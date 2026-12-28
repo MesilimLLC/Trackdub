@@ -1,4 +1,5 @@
 #include "worker-helpers.hpp"
+#include "model-verification.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -220,6 +221,10 @@ static void test_qwen_helpers() {
         size_rejected = std::string(error.what()).find("Invalid or oversized PCM data") != std::string::npos;
     }
     check(size_rejected, "WAV over the data-chunk bound was not rejected");
+    check(pcm_data_error(115200000u) == "Invalid or oversized PCM data (max one hour)",
+          "Whisper PCM limit diagnostic changed");
+    check(pcm_data_error(300u * 32000u) == "Invalid or oversized PCM data (max 300 seconds)",
+          "Qwen PCM limit diagnostic is inaccurate");
     check(read_pcm(wave.path).size() == 2, "Valid WAV was rejected by the default bound");
 }
 
@@ -244,9 +249,94 @@ static void test_word_span_validation() {
     check(!word_span(1.0, 2.0, 0.0, 10.0, "  "), "Blank word text was accepted");
 }
 
+struct TempModelDirectory {
+    std::filesystem::path root = std::filesystem::temp_directory_path() /
+        ("trackdub-openvino-model-" + std::to_string(
+            std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::filesystem::path model = root / "model";
+    std::filesystem::path pins = root / "pins.txt";
+
+    TempModelDirectory() {
+        std::filesystem::create_directories(model);
+    }
+
+    ~TempModelDirectory() {
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+    }
+
+    void write(const std::filesystem::path& relative, const std::string& bytes) const {
+        const auto target = root / relative;
+        std::filesystem::create_directories(target.parent_path());
+        std::ofstream output(target, std::ios::binary);
+        check(static_cast<bool>(output), "Could not create model fixture");
+        output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        check(static_cast<bool>(output), "Could not write model fixture");
+    }
+
+    void write_pins(const std::string& text) const {
+        write("pins.txt", text);
+    }
+};
+
+static void check_model_error(const TempModelDirectory& fixture, const std::string& expected) {
+    try {
+        verify_model_directory(fixture.model, fixture.pins);
+    } catch (const std::runtime_error& error) {
+        check(std::string(error.what()).find(expected) != std::string::npos,
+              "Unexpected model verification error: " + std::string(error.what()));
+        return;
+    }
+    throw std::runtime_error("Invalid model directory was accepted");
+}
+
+static void test_sha256() {
+    TempWave empty;
+    empty.write("");
+    check(sha256_file(empty.path) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "SHA-256 empty-input vector failed");
+    TempWave abc;
+    abc.write("abc");
+    check(sha256_file(abc.path) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+          "SHA-256 abc vector failed");
+    TempWave million;
+    million.write(std::string(1000000, 'a'));
+    check(sha256_file(million.path) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
+          "SHA-256 streaming vector failed");
+}
+
+static void test_model_verification() {
+    TempModelDirectory fixture;
+    fixture.write("model/model.bin", "abc");
+    fixture.write("model/nested/config.json", "{}");
+    const std::string valid_pins =
+        "# test pins\n"
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\tmodel.bin\n"
+        "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\t2\tnested/config.json\n";
+    fixture.write_pins(valid_pins);
+    verify_model_directory(fixture.model, fixture.pins);
+
+    fixture.write("model/model.bin", "abd");
+    check_model_error(fixture, "SHA-256 mismatch");
+    fixture.write("model/model.bin", "abc");
+    fixture.write("model/extra.bin", "x");
+    check_model_error(fixture, "Unpinned model file");
+    std::filesystem::remove(fixture.model / "extra.bin");
+    std::filesystem::remove(fixture.model / "nested/config.json");
+    check_model_error(fixture, "Missing or non-regular pinned model file");
+    fixture.write("model/nested/config.json", "{}");
+
+    fixture.write_pins(valid_pins + valid_pins.substr(valid_pins.find('\n') + 1));
+    check_model_error(fixture, "Duplicate path");
+    fixture.write_pins("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\t3\t../escape.bin\n");
+    check_model_error(fixture, "Unsafe path");
+}
+
 int main() {
     try {
         test_wav_chunks();
+        test_sha256();
+        test_model_verification();
         test_device_and_timestamp_helpers();
         test_json_utf8();
         test_json_number_precision();

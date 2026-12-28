@@ -200,6 +200,13 @@ inline std::string fourcc(const unsigned char* bytes) {
     return std::string(reinterpret_cast<const char*>(bytes), 4);
 }
 
+inline std::string pcm_data_error(std::uint32_t max_data_bytes) {
+    if (max_data_bytes == 115200000u) return "Invalid or oversized PCM data (max one hour)";
+    if (max_data_bytes % 32000u == 0)
+        return "Invalid or oversized PCM data (max " + std::to_string(max_data_bytes / 32000u) + " seconds)";
+    return "Invalid or oversized PCM data (max " + std::to_string(max_data_bytes) + " bytes)";
+}
+
 inline std::vector<float> read_pcm(const std::filesystem::path& path,
                                    std::uint32_t max_data_bytes = 115200000u) {
     std::ifstream input(path, std::ios::binary);
@@ -242,7 +249,7 @@ inline std::vector<float> read_pcm(const std::filesystem::path& path,
             if (!format_ok) throw std::runtime_error("Expected mono PCM16 at 16000 Hz");
         } else if (fourcc(chunk) == "data") {
             if (!format_ok || !samples.empty() || count == 0 || count % 2 || count > max_data_bytes)
-                throw std::runtime_error("Invalid or oversized PCM data");
+                throw std::runtime_error(pcm_data_error(max_data_bytes));
             std::vector<unsigned char> raw(count);
             read_exact(input, raw.data(), raw.size());
             samples.reserve(count / 2);
