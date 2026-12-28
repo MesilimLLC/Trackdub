@@ -1036,6 +1036,6 @@ public static class QualityStageScorer
         {
             return sorted[lo];
         }
-        return sorted[lo] + (sorted[hi] - sorted[lo]) * (index - lo);
+        return sorted[lo] + ((sorted[hi] - sorted[lo]) * (index - lo));
     }
 }
