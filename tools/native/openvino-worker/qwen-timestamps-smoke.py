@@ -71,9 +71,10 @@ def main():
         duration = wav.getnframes() / wav.getframerate()
     assert proof["requestedDevice"] == "CPU" and proof["language"] == args.language
     assert proof["text"].strip() and proof["words"]
+    assert "timestampsAdjusted" in proof
     previous = 0
     for word in proof["words"]:
-        assert word["text"].strip() and 0 <= word["startSeconds"] <= word["endSeconds"] <= duration + .08
+        assert word["text"].strip() and 0 <= word["startSeconds"] <= word["endSeconds"] <= duration
         assert word["startSeconds"] + .001 >= previous
         previous = word["endSeconds"]
     assert normalize(" ".join(word["text"] for word in proof["words"])) == normalize(proof["text"])

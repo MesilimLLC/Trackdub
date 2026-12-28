@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Composition;
 using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Apple;
+using Trackdub.Inference.Pipelines.Translation;
 using Trackdub.Inference.Runtime.Planning;
 using Xunit;
 
@@ -36,5 +38,19 @@ public sealed class AppleRuntimePlannerCompositionTests
         using IServiceScope scope = provider.CreateScope();
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<IRuntimeModelBootstrapService>());
+    }
+
+    [Fact]
+    public void CompositionRoot_RegistersAppleTranslationRouteContributor()
+    {
+        var services = new ServiceCollection();
+        services.AddTrackdub();
+        using ServiceProvider provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+
+        Assert.Single(
+            provider.GetServices<ITranslationRouteContributor>(),
+            contributor => contributor is AppleNativeTranslationRouteContributor);
+        Assert.NotNull(provider.GetRequiredService<ITranslationLanguageRouter>());
     }
 }
