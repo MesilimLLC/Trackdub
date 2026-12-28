@@ -17,7 +17,8 @@ using Clock = std::chrono::steady_clock;
 using trackdub::openvino_worker::direct_device;
 using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
-using trackdub::openvino_worker::normalize_timestamp;
+using trackdub::openvino_worker::normalize_segments;
+using trackdub::openvino_worker::TimestampedSegment;
 using trackdub::openvino_worker::read_pcm;
 
 static bool try_device_name(ov::Core& core, const std::string& device, std::string& name) {
@@ -89,22 +90,20 @@ static int run(const std::vector<fs::path>& args) {
         << ",\"text\":" << json_string(text) << ",\"segments\":[";
     bool first = true;
     const std::size_t chunk_count = result.chunks ? result.chunks->size() : 0;
-    bool timestamps_adjusted = false;
+    std::vector<TimestampedSegment> raw_segments;
+    raw_segments.reserve(chunk_count);
     for (std::size_t i = 0; i < chunk_count; ++i) {
         const auto& chunk = (*result.chunks)[i];
-        const auto timestamp = normalize_timestamp(chunk.start_ts, chunk.end_ts, duration);
-        if (!timestamp) {
-            timestamps_adjusted = true;
-            continue;
-        }
-        timestamps_adjusted = timestamps_adjusted || timestamp->adjusted;
+        raw_segments.push_back({chunk.start_ts, chunk.end_ts, chunk.text});
+    }
+    const auto segments = normalize_segments(raw_segments, duration);
+    for (const auto& segment : segments.segments) {
         if (!first) out << ',';
         first = false;
-        out << "{\"startSeconds\":" << json_number(timestamp->start_seconds) << ",\"endSeconds\":"
-            << json_number(timestamp->end_seconds) << ",\"text\":" << json_string(chunk.text) << '}';
+        out << "{\"startSeconds\":" << json_number(segment.start_seconds) << ",\"endSeconds\":"
+            << json_number(segment.end_seconds) << ",\"text\":" << json_string(segment.text) << '}';
     }
-    if (first && chunk_count != 0) throw std::runtime_error("No usable timestamped segments");
-    std::cout << out.str() << "],\"timestampsAdjusted\":" << (timestamps_adjusted ? "true" : "false") << "}\n";
+    std::cout << out.str() << "],\"timestampsAdjusted\":" << (segments.adjusted ? "true" : "false") << "}\n";
     return 0;
 }
 #ifdef _WIN32

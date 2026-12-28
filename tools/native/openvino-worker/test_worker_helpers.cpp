@@ -118,6 +118,13 @@ static void test_device_and_timestamp_helpers() {
     check(sentinel && sentinel->end_seconds == 5.0, "Open-ended timestamp was not bounded to audio duration");
     check(!normalize_timestamp(std::numeric_limits<float>::quiet_NaN(), 1.0f, 5.0),
           "Non-finite timestamp was not rejected");
+    const auto normalized = normalize_segments({{std::numeric_limits<double>::quiet_NaN(), 1.0, "drop"},
+                                                {1.0, 2.0, "keep"}}, 5.0);
+    check(normalized.adjusted && normalized.segments.size() == 1 && normalized.segments[0].text == "keep",
+          "Invalid timestamp did not drop only its segment");
+    const auto all_invalid = normalize_segments({{std::numeric_limits<double>::infinity(), 1.0, "kept as text"}}, 5.0);
+    check(all_invalid.adjusted && all_invalid.segments.empty(),
+          "All-invalid timestamps did not preserve successful empty-segment state");
 }
 
 static void test_json_utf8() {
