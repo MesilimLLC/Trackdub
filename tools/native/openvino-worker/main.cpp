@@ -21,6 +21,29 @@
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
+// Emits model-controlled text as JSON. Invalid UTF-8 (truncated, overlong, surrogate,
+// > U+10FFFF, or 0xF8+ leads) is replaced with U+FFFD so output is always valid UTF-8.
+static size_t valid_utf8_length(const std::string& v, size_t i) {
+    const auto b = [&](size_t k) { return static_cast<unsigned char>(v[k]); };
+    const auto cont = [&](size_t k) { return k < v.size() && (b(k) & 0xC0) == 0x80; };
+    const unsigned c = b(i);
+    if (c >= 0xC2 && c <= 0xDF) return cont(i+1) ? 2 : 0;
+    if (c >= 0xE0 && c <= 0xEF) {
+        if (!cont(i+1) || !cont(i+2)) return 0;
+        const unsigned c1 = b(i+1);
+        if (c == 0xE0 && c1 < 0xA0) return 0;
+        if (c == 0xED && c1 > 0x9F) return 0;
+        return 3;
+    }
+    if (c >= 0xF0 && c <= 0xF4) {
+        if (!cont(i+1) || !cont(i+2) || !cont(i+3)) return 0;
+        const unsigned c1 = b(i+1);
+        if (c == 0xF0 && c1 < 0x90) return 0;
+        if (c == 0xF4 && c1 > 0x8F) return 0;
+        return 4;
+    }
+    return 0;
+}
 static std::string json_string(const std::string& value) {
     std::ostringstream out;
     out << '"';
@@ -30,19 +53,32 @@ static std::string json_string(const std::string& value) {
         else if (c < 32) { out << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(c) << std::dec; ++i; }
         else if (c < 0x80) { out << static_cast<char>(c); ++i; }
         else {
-            size_t len = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 0;
-            if (len == 0 || i + len > value.size())
-                throw std::runtime_error("Invalid UTF-8 in model output");
-            for (size_t j = 1; j < len; ++j) {
-                if ((static_cast<unsigned char>(value[i+j]) & 0xC0) != 0x80)
-                    throw std::runtime_error("Invalid UTF-8 in model output");
-            }
-            out.write(value.data()+i, len);
-            i += len;
+            const size_t len = valid_utf8_length(value, i);
+            if (len == 0) { out << "\xEF\xBF\xBD"; ++i; }
+            else { out.write(value.data()+i, static_cast<std::streamsize>(len)); i += len; }
         }
     }
     out << '"';
     return out.str();
+}
+// Device and language arguments are ASCII identifiers; reject anything else instead of
+// relying on fs::path narrow conversion (which can throw on Windows).
+static std::string ascii_arg(const fs::path& path) {
+    std::string result;
+    for (const auto ch : path.native()) {
+        const auto code = static_cast<unsigned long>(ch);
+        if (code == 0 || code >= 0x80) throw std::runtime_error("Device and language arguments must be ASCII");
+        result.push_back(static_cast<char>(code));
+    }
+    return result;
+}
+static std::string ascii_alnum_lower(const std::string& text) {
+    std::string result;
+    for (const unsigned char c : text) {
+        if (c >= 'A' && c <= 'Z') result.push_back(static_cast<char>(c + 32));
+        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) result.push_back(static_cast<char>(c));
+    }
+    return result;
 }
 static uint32_t le(const unsigned char* b, size_t n) {
     uint32_t value = 0;
@@ -119,19 +155,29 @@ static std::string alignment_language(const std::string& code) {
 static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
                            const std::vector<std::string>& devices) {
     if (args.size() != 7) throw std::runtime_error("Usage: transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE");
-    const std::string device = args[5].string();
+    const std::string device = ascii_arg(args[5]);
     if (!direct_device(device) || std::find(devices.begin(), devices.end(), device) == devices.end())
         throw std::runtime_error("Requested direct OpenVINO device is unavailable");
-    const std::string code = args[6].string();
+    const std::string code = ascii_arg(args[6]);
     const std::string language = alignment_language(code);
+    // Fail fast on a missing aligner export before the slow ASR model load.
+    if (!fs::is_directory(args[3])) throw std::runtime_error("Forced aligner directory not found");
     const auto audio = read_pcm(args[4], 300u * 32000u);
     const double duration = static_cast<double>(audio.size()) / 16000.0;
-    const auto initialized = Clock::now();
+    std::string device_name;
+    try {
+        device_name = core.get_property(device, ov::device::full_name).as<std::string>();
+    } catch (const std::exception&) {
+        device_name = device;
+    }
+    double init_ms = 0;
     std::string transcript;
     double asr_ms = 0;
     {
+        const auto initialized = Clock::now();
         ov::genai::ASRPipeline pipeline(args[2], device);
         const auto started = Clock::now();
+        init_ms += std::chrono::duration<double,std::milli>(started-initialized).count();
         auto config = pipeline.get_generation_config();
         config.language = language;
         auto result = pipeline.generate(audio, config);
@@ -140,19 +186,26 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
             throw std::runtime_error("No final Qwen transcription");
         transcript = result.texts.front();
     }
+    // The ASR pipeline is out of scope here, so only one model is resident at a time.
+    const auto aligner_init_started = Clock::now();
     ov::genai::ASRForcedAligner aligner(args[3], device);
     const auto align_started = Clock::now();
+    init_ms += std::chrono::duration<double,std::milli>(align_started-aligner_init_started).count();
     auto words = aligner.align(audio, transcript, ov::genai::language(language));
     const auto ended = Clock::now();
     if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
+    std::string aligned_text;
+    for (const auto& word : words) aligned_text += word.text;
+    if (ascii_alnum_lower(aligned_text) != ascii_alnum_lower(transcript))
+        throw std::runtime_error("Forced aligner words do not cover the transcript");
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << "{\"runtimeVersion\":" << json_string(ov::get_openvino_version().buildNumber)
         << ",\"requestedDevice\":" << json_string(device)
-        << ",\"deviceName\":" << json_string(core.get_property(device, ov::device::full_name))
+        << ",\"deviceName\":" << json_string(device_name)
         << ",\"executionVerificationLevel\":\"SelectedDeviceOnly\",\"language\":" << json_string(code)
         << ",\"timingSource\":\"qwen3-forced-aligner\",\"initMs\":"
-        << std::chrono::duration<double,std::milli>(align_started-initialized).count()
+        << init_ms
         << ",\"asrMs\":" << asr_ms
         << ",\"alignmentMs\":" << std::chrono::duration<double,std::milli>(ended-align_started).count()
         << ",\"text\":" << json_string(transcript) << ",\"words\":[";

@@ -171,6 +171,14 @@ The successful output includes the transcript, `words` with individual
 start/end seconds, `timingSource`, ASR and alignment durations, initialization
 duration, and requested device evidence. Empty, non-finite, out-of-bounds or
 non-monotonic timings fail with nonzero exit instead of estimating timing.
+`initMs` is the sum of ASR pipeline and aligner construction only; it excludes
+inference. Only one model is resident at a time (the ASR pipeline is released
+before the aligner loads). The worker also checks that the returned word text
+matches the transcript after dropping everything except ASCII letters and
+digits, so it cannot detect dropped non-Latin words; clients needing stronger
+coverage guarantees must validate it themselves. Device and language arguments
+must be ASCII. Invalid UTF-8 in model text is replaced with U+FFFD in JSON
+output for all commands.
 The existing Whisper protocol is unchanged. The managed backend must map
 these relative word spans to its requested region offsets and validate
 artifact hashes, memory admission, and selected model before launching.
@@ -204,6 +212,10 @@ Qwen ASR candidates using the derived FP16 aligner:
 | 0.6B | English CC0 6.34 s | 16 | 27511 | 60061.7 | 53419.2 | 0 |
 | 1.7B | English CC0 6.34 s | 16 | 23779.7 | 130288 | 72674.2 | 0 |
 | 0.6B | Private Spanish 24.49 s | 76 | 33370.5 | 69195.2 | 88053.6 | unknown |
+
+The Init ms column was recorded before `initMs` was corrected to exclude
+inference and has not been re-measured; treat it as approximate until the
+runs are repeated with the current worker.
 
 Every returned span passed boundedness and monotonicity checks; the smoke
 harness checked normalized word text against the ASR transcript. The English

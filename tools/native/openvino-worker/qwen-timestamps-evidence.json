@@ -4,6 +4,7 @@
   "alignerSource": "Qwen/Qwen3-ForcedAligner-0.6B",
   "alignerRevision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
   "alignerProvenanceSha256": "f9790ff5595553a7117bbfb884beceed3d7d4743149cf7492b89529f53698e15",
+  "alignerProvenanceSha256Note": "SHA-256 of qwen-forced-aligner-fp16-provenance.json as committed (LF line endings per .gitattributes); verify with sha256sum on a fresh checkout.",
   "mirror": {
     "status": "PrivateAzureSha256ReadbackVerified",
     "verifiedObjects": 24,
@@ -264,5 +265,6 @@
     "No independently annotated timestamp boundaries",
     "No GPU/NPU, Windows package/managed route or full performance campaign",
     "No public artifact distribution"
-  ]
+  ],
+  "initMsNote": "initMs values were captured with an earlier worker build and were not re-measured after initMs was corrected to exclude inference; treat as approximate."
 }
