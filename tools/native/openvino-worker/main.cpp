@@ -116,9 +116,29 @@ static int run(const std::vector<fs::path>& args) {
     const auto initialized = Clock::now();
     ov::genai::WhisperPipeline pipeline(args[2], device);
     const auto started = Clock::now();
+    bool is_multilingual = true;
+    {
+        std::ifstream config_in(args[2] / "config.json");
+        if (config_in) {
+            std::string content((std::istreambuf_iterator<char>(config_in)), std::istreambuf_iterator<char>());
+            const size_t key_pos = content.find("\"is_multilingual\"");
+            if (key_pos != std::string::npos) {
+                const size_t colon_pos = content.find(':', key_pos);
+                if (colon_pos != std::string::npos) {
+                    const size_t val_pos = content.find_first_not_of(" \t\r\n", colon_pos + 1);
+                    if (val_pos != std::string::npos && content.compare(val_pos, 5, "false") == 0)
+                        is_multilingual = false;
+                }
+            }
+        }
+    }
     ov::genai::WhisperGenerationConfig config(args[2] / "generation_config.json");
-    if (language != "auto") config.language = "<|" + language + "|>";
-    config.task = "transcribe";
+    if (is_multilingual) {
+        if (language != "auto") config.language = "<|" + language + "|>";
+        config.task = "transcribe";
+    } else if (language != "auto" && language != "en") {
+        throw std::runtime_error("English-only Whisper model requires en or auto");
+    }
     config.return_timestamps = true;
     auto result = pipeline.generate(audio, config);
     const auto ended = Clock::now();
