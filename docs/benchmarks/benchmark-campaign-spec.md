@@ -6,9 +6,9 @@ This specification defines the methodology for building Trackdub's evidence-back
 
 Discover models, variants, and stages dynamically from [`src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`](../../src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json). Never hardcode model counts.
 
-> **Implemented vs planned:** Only **`asr`** (`asr-bench`) has an implemented portable stage runner today. The remaining 12 catalog stages below are planned coverage.
+> **Implemented vs planned:** `asr` (`asr-bench`) and the 12 non-ASR stages (`stage-bench`) have portable stage runners. Deterministic local quality scoring via `quality-corpus score` is validated for **`asr`**, **`vad`**, **`diarization`** (250 ms collar primary + zero-collar and overlap-only diagnostics), **`forced-alignment`**, and **`translation`** (chrF 0–100); stages without a validated scorer implementation remain `Unscored` (never `NotApplicable`, which is reserved for genuinely inapplicable fixtures/stages).
 
-Every `task` stage in the manifest uses stage-specific quality metrics. Record a metric **only** when a valid reference and evaluator exist; missing metrics serialize as `null`, never `0`.
+Every `task` stage in the manifest uses stage-specific quality metrics. Record a metric **only** when a valid adjudicated `gold` reference and evaluator exist; missing metrics serialize as `null`, never `0`. Draft or unreviewed annotations remain `Unscored` and never qualify a model. `CatalogMatrixGenerator` tracks `QualityStatus` (`Unscored`, `Provisional`, `Pass`, `Fail`, `NotApplicable`) separately from runtime/performance `QualificationStatus` (`Untested`, `SmokeOnly`, `Preliminary`, `Qualified`, `Disqualified`).
 
 | Stage (`task`) | Example families | Quality metrics |
 | --- | --- | --- |
