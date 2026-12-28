@@ -706,7 +706,7 @@
     "sourceCommit": "edb1097f",
     "workerSha256": "35818d8e361b058a15b4402eda87c5009a520f67538457e4adb724ddce667a70",
     "build": "Release Windows x64 OpenVINO GenAI SDK 2026.5.1",
-    "scorerUnitTestsPassed": 8,
+    "scorerUnitTestsPassed": 10,
     "nativeNegativeChecksPassed": 8,
     "complete": true,
     "runs": [

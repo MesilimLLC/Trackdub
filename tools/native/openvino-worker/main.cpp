@@ -25,34 +25,20 @@ using trackdub::openvino_worker::direct_device;
 using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
 using trackdub::openvino_worker::normalize_timestamp;
+using trackdub::openvino_worker::parse_cpu_threads;
 using trackdub::openvino_worker::read_pcm;
-using trackdub::openvino_worker::utf8_sequence_length;
+using trackdub::openvino_worker::require_utf8;
 using trackdub::openvino_worker::word_span_valid;
-
-static void require_utf8(const std::string& value, const char* error) {
-    for (std::size_t i = 0; i < value.size();) {
-        const std::size_t width = static_cast<unsigned char>(value[i]) < 0x80
-            ? 1 : utf8_sequence_length(value, i);
-        if (width == 0) throw std::runtime_error(error);
-        i += width;
-    }
-}
 
 static ov::AnyMap qwen_properties(const std::vector<fs::path>& args, const std::string& device) {
     if (args.size() == 7) return {};
     if (args.size() != 8) throw std::runtime_error("Unexpected extra Qwen arguments");
     if (device != "CPU") throw std::runtime_error("Optional thread count is CPU-only");
-    const auto raw = ascii_arg(args[7]);
-    if (raw.empty() || raw.size() > 3 ||
-        !std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; }))
-        throw std::runtime_error("Invalid CPU thread count");
-    const auto threads = std::stoi(raw);
-    if (threads < 1 || threads > 256) throw std::runtime_error("CPU threads must be 1-256");
-    return {ov::inference_num_threads(threads)};
+    return {ov::inference_num_threads(parse_cpu_threads(ascii_arg(args[7])))};
 }
 
 static std::string requested_threads(const std::vector<fs::path>& args) {
-    return args.size() == 8 ? std::to_string(std::stoi(ascii_arg(args[7]))) : "null";
+    return args.size() == 8 ? std::to_string(parse_cpu_threads(ascii_arg(args[7]))) : "null";
 }
 
 static double elapsed_ms(Clock::time_point start, Clock::time_point end) {

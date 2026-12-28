@@ -43,6 +43,27 @@ inline std::size_t utf8_sequence_length(const std::string& v, std::size_t i) {
     return 0;
 }
 
+// Parses an ASCII CPU thread count. Throws std::runtime_error when the text is
+// empty, longer than 3 characters, has a non-digit, or is outside 1-256.
+inline int parse_cpu_threads(const std::string& raw) {
+    if (raw.empty() || raw.size() > 3 ||
+        !std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; }))
+        throw std::runtime_error("Invalid CPU thread count");
+    const auto threads = std::stoi(raw);
+    if (threads < 1 || threads > 256) throw std::runtime_error("CPU threads must be 1-256");
+    return threads;
+}
+
+// Throws std::runtime_error(error) when value is not well-formed UTF-8.
+inline void require_utf8(const std::string& value, const char* error) {
+    for (std::size_t i = 0; i < value.size();) {
+        const std::size_t width = static_cast<unsigned char>(value[i]) < 0x80
+            ? 1 : utf8_sequence_length(value, i);
+        if (width == 0) throw std::runtime_error(error);
+        i += width;
+    }
+}
+
 // Emits model-controlled text as JSON. Invalid UTF-8 (truncated, overlong,
 // surrogate, > U+10FFFF, or 0xF8+ leads) is replaced with U+FFFD so output is
 // always valid UTF-8.

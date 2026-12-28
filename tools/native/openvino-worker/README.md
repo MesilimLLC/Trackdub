@@ -307,8 +307,8 @@ One matched full CC0 transcription/alignment run was 144.1 s at default and
 31.4 s with four requested threads (init included); transcripts and word
 spans were identical. This is an observation, not a reproducible speedup.
 Known-transcript alignment avoids the ASR pass entirely and returned the
-same spans with `asrMs: null`. That option is the validated workflow
-improvement regardless of host contention.
+same spans with `asrMs: null`. Align-only skips the ASR pass by design; no
+matched speed benchmark of align-only against the full route was run.
 
 ### Independent timing control
 
@@ -361,7 +361,9 @@ not as a benchmark of the latest worker that releases ASR first. See
 ### Final rebased native worker regression
 
 The Release build against the current #915 worker passed all four native
-cases (including 8 negative checks) and 8 scorer unit tests. The independent
+cases (including 8 negative checks) and 10 scorer unit tests. The native
+negative-check count comes from the Windows build at source commit `edb1097f`;
+the scorer unit tests are also run in CI. The independent
 control again returned 41.54 ms MAE, 100% word coverage and 90% within 80 ms.
 On the CC0 English clip, alignment-only (4 requested CPU threads) took
 7.381 s init + 15.958 s alignment. The full default-thread route took

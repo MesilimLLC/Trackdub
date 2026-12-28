@@ -1,0 +1,28 @@
+{
+  "id": "FEAT-001",
+  "type": "fix",
+  "status": "completed",
+  "description": "Address PR 917 review comments 1-8 in tools/native/openvino-worker",
+  "steps": [
+    "1 CI: in .github/workflows/openvino-worker-tools.yml python-tools job add step running `python3 -m unittest -v test_qwen_timing_score` with working-directory tools/native/openvino-worker.",
+    "2 Re-run scorer tests; correct count (expect 10) in README.md (~line 364) and qwen-cpu-quality-evidence.json finalRegression.scorerUnitTestsPassed, noting native negative checks count is from the Windows build at sourceCommit edb1097f.",
+    "3 Move CPU thread-count parsing/validation (empty, >3 chars, non-digit, range 1-256) and UTF-8 validation from main.cpp into worker-helpers.hpp as SDK-free functions (throw std::runtime_error with the same messages, or return int); main.cpp keeps ov::AnyMap, CPU-only check may stay. Also make requested_threads reuse the parser. Add cases to test_worker_helpers.cpp (0, 257, abc, empty, 1000, 1, 256, valid/invalid UTF-8). Build with g++ command and run.",
+    "4 qwen-align-only-smoke.py: wrap subprocess.run in a helper catching TimeoutExpired and raising SystemExit with partial stderr (mirror invoke() in smoke-test.py); replace asserts with explicit `raise SystemExit(...)` including stderr/stdout; negative cases report returncode, stdout and stderr.",
+    "5 qwen_timing_score.py: add `reviewVerified: False` to score() result (human-adjudicated is only format-checked; add short comment). Add test asserting it for both reference kinds.",
+    "6 qwen_timing_score.py: validate required keys/types up front (fixtureSha256, sampleRate, durationSamples, words list, each word's text str, startSample/endSample or startSeconds/endSeconds numeric, predicted words list) and raise ValueError with descriptive messages instead of KeyError/TypeError. Add tests for each missing key and non-string text. Keep existing behavior otherwise (bool is not int is optional).",
+    "7 Fix the comment above the LCS loop in qwen_timing_score.py to accurately say: ties use text order only, traceback pairs greedily with earliest equal-text occurrence, so repeated words (e.g. 'the') may pair with an earlier occurrence when another was omitted; this is intentional and pinned by test_repeated_words. No semantic change.",
+    "8 README.md ~line 309-311: replace 'That option is the validated workflow improvement regardless of host contention.' with wording that align-only skips the ASR pass by design and no matched speed benchmark was run.",
+    "Commit locally (no push)."
+  ],
+  "acceptance_criteria": [
+    "python3 -m unittest -v test_qwen_timing_score test_tools pass",
+    "g++ helper tests build warning-free and pass",
+    "workflow runs scorer tests"
+  ],
+  "verification": [
+    "cd tools/native/openvino-worker && python3 -m unittest -v test_qwen_timing_score test_tools",
+    "g++ -std=c++17 -Wall -Wextra -Wpedantic test_worker_helpers.cpp -o /tmp/wh-tests && /tmp/wh-tests"
+  ],
+  "blocked_reason": null,
+  "findings": "All 8 review items done. Python: 35 tests pass (test_qwen_timing_score + test_tools); g++ -Wall -Wextra -Wpedantic helper tests build warning-free and pass. main.cpp not compilable here (no OpenVINO SDK): require_utf8 and new parse_cpu_threads moved to worker-helpers.hpp, using-declarations updated (utf8_sequence_length no longer used in main.cpp); requested_threads reuses parse_cpu_threads. Scorer test count in README/evidence set to 10 per plan (the pre-existing count of the original tests; this change adds 4 more, so the current count is 14 and the Windows run at edb1097f is not re-run). qwen-align-only-smoke.py not run (needs worker), only py_compile checked."
+}

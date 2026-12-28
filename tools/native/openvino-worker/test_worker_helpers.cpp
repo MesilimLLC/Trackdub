@@ -231,6 +231,45 @@ static void test_word_span_validation() {
     check(!word_span_valid(1.0, 2.0, 0.0, 10.0, "  "), "Blank word text was accepted");
 }
 
+static void expect_threads_error(const std::string& raw, const std::string& expected) {
+    try {
+        parse_cpu_threads(raw);
+    } catch (const std::runtime_error& error) {
+        check(error.what() == expected, "Wrong thread error for '" + raw + "': " + error.what());
+        return;
+    }
+    check(false, "CPU thread count '" + raw + "' was accepted");
+}
+
+static void test_cpu_threads() {
+    check(parse_cpu_threads("1") == 1, "Thread count 1 was rejected");
+    check(parse_cpu_threads("256") == 256, "Thread count 256 was rejected");
+    check(parse_cpu_threads("008") == 8, "Leading-zero thread count was rejected");
+    expect_threads_error("0", "CPU threads must be 1-256");
+    expect_threads_error("257", "CPU threads must be 1-256");
+    expect_threads_error("abc", "Invalid CPU thread count");
+    expect_threads_error("", "Invalid CPU thread count");
+    expect_threads_error("1000", "Invalid CPU thread count");
+    expect_threads_error("-1", "Invalid CPU thread count");
+    expect_threads_error("1 ", "Invalid CPU thread count");
+}
+
+static void test_require_utf8() {
+    require_utf8("", "bad");
+    require_utf8("ascii \xc3\xa9 \xe2\x82\xac \xf0\x9f\x98\x80", "bad");
+    for (const auto& invalid : {std::string("\xc3"), std::string("\x80"), std::string("\xc0\xaf"),
+                                      std::string("\xed\xa0\x80"), std::string("\xf8\x88\x80\x80\x80"),
+                                      std::string("ok\xe2\x82")}) {
+        bool rejected = false;
+        try {
+            require_utf8(invalid, "Invalid UTF-8 test");
+        } catch (const std::runtime_error& error) {
+            rejected = std::string(error.what()) == "Invalid UTF-8 test";
+        }
+        check(rejected, "Invalid UTF-8 was accepted");
+    }
+}
+
 int main() {
     try {
         test_wav_chunks();
@@ -239,6 +278,8 @@ int main() {
         test_json_number_precision();
         test_qwen_helpers();
         test_word_span_validation();
+        test_cpu_threads();
+        test_require_utf8();
         std::cout << "OpenVINO worker helper tests passed\n";
         return 0;
     } catch (const std::exception& error) {
