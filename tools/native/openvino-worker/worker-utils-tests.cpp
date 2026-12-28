@@ -5,7 +5,9 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <string>
+#include <system_error>
 
 namespace fs = std::filesystem;
 
@@ -66,7 +68,9 @@ static void test_json_string() {
 static void test_coverage_normalize() {
     expect(coverage_normalize("Hello, World!") == "helloworld", "coverage_normalize ascii case and punctuation");
     expect(coverage_normalize("The train leaves at noon.") == "thetrainleavesatnoon", "coverage_normalize sentence");
-    expect(coverage_normalize(u8"今天天气很好。") == u8"今天天气很好。", "coverage_normalize keeps CJK");
+    expect(coverage_normalize(u8"今天天气很好。") == u8"今天天气很好", "coverage_normalize drops CJK punctuation");
+    expect(coverage_normalize(u8"今天天气很好。") == coverage_normalize(u8"今天天气很好"), "coverage_normalize CJK punctuation-insensitive pair");
+    expect(coverage_normalize(u8"¿Qué?") == coverage_normalize(u8"Qué"), "coverage_normalize drops inverted and closing punctuation");
     expect(coverage_normalize(u8"El niño viene") == u8"elniñoviene", "coverage_normalize keeps accented letters");
     expect(coverage_normalize(u8"Привет мир") == u8"Приветмир", "coverage_normalize keeps Cyrillic");
     expect(coverage_normalize(u8"hello\u3000world") == "helloworld", "coverage_normalize drops ideographic space");
@@ -116,9 +120,17 @@ static void write_wav_header(std::ofstream& out, uint32_t data_bytes) {
     out.write("data", 4); u32(data_bytes);
 }
 
+// Removes the test directory even when a test throws.
+struct TempDirGuard {
+    fs::path dir;
+    ~TempDirGuard() { std::error_code ec; fs::remove_all(dir, ec); }
+};
+
 static void test_read_pcm() {
-    const fs::path dir = fs::temp_directory_path() / "trackdub-worker-utils-tests";
+    const fs::path dir = fs::temp_directory_path() /
+        ("trackdub-worker-utils-tests-" + std::to_string(std::random_device{}()));
     fs::create_directories(dir);
+    const TempDirGuard guard{dir};
 
     expect_throw([&] { read_pcm(dir / "missing.wav"); }, "Cannot open WAV", "read_pcm rejects missing file");
 
@@ -135,24 +147,29 @@ static void test_read_pcm() {
     for (float s : samples) all_zero = all_zero && s == 0.0f;
     expect(all_zero, "read_pcm reads valid WAV samples");
 
+    // A small data limit keeps the fixture tiny while exercising the same
+    // max_data_bytes guard the Qwen path uses with its five-minute bound.
     const fs::path oversized = dir / "oversized.wav";
-    const uint32_t data_bytes = 300u * 32000u + 2;  // just over the Qwen five-minute limit
+    const uint32_t data_bytes = 1026;
     {
         std::ofstream out(oversized, std::ios::binary);
         write_wav_header(out, data_bytes);
     }
-    fs::resize_file(oversized, 44 + data_bytes);  // sparse zero payload
-    expect_throw([&] { read_pcm(oversized, 300u * 32000u); }, "Invalid or oversized PCM data",
-                 "read_pcm rejects WAV over the five-minute limit");
-
-    fs::remove_all(dir);
+    fs::resize_file(oversized, 44 + data_bytes);  // zero payload
+    expect_throw([&] { read_pcm(oversized, 1024); }, "Invalid or oversized PCM data",
+                 "read_pcm rejects WAV over the data limit");
 }
 
 int main() {
-    test_json_string();
-    test_coverage_normalize();
-    test_arguments_and_devices();
-    test_read_pcm();
+    try {
+        test_json_string();
+        test_coverage_normalize();
+        test_arguments_and_devices();
+        test_read_pcm();
+    } catch (const std::exception& e) {
+        std::cerr << "FAIL unexpected exception: " << e.what() << '\n';
+        ++failures;
+    }
     std::cout << (failures == 0 ? "ALL TESTS PASSED\n" : "FAILURES PRESENT\n");
     return failures == 0 ? 0 : 1;
 }

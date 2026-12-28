@@ -180,10 +180,10 @@ non-monotonic timings fail with nonzero exit instead of estimating timing.
 inference. Only one model is resident at a time (the ASR pipeline is released
 before the aligner loads). The worker also checks that the returned word text
 matches the transcript after Unicode-aware normalization: ASCII is case-folded
-to letters and digits, and non-ASCII code points are kept except Unicode
-whitespace, so dropped or garbled words fail the run for Latin, Cyrillic and
-CJK text alike. Non-ASCII punctuation is compared as-is; clients needing
-stronger coverage guarantees must still validate it themselves. Device and
+to letters and digits, non-ASCII letters are kept, and Unicode whitespace,
+punctuation and symbols are dropped, so dropped or garbled words fail the run
+for Latin, Cyrillic and CJK text alike. Clients needing stronger coverage
+guarantees must still validate it themselves. Device and
 language arguments must be ASCII. Invalid UTF-8 in model text is replaced with
 U+FFFD in JSON output for all commands.
 The existing Whisper protocol is unchanged. The managed backend must map
@@ -298,8 +298,11 @@ The scorer checks fixture identity, explicit reference kind, bounded and
 monotonic spans, exact normalized text matching in order (not optimized by
 timestamp proximity), coverage, unmatched words and boundary errors. Missing
 matches are not rewarded with zero error; the within-80-ms fraction uses all
-reference boundaries. It rejects drafts; an independent human-reviewed
-reference must have an explicit adjudication receipt. The current pipeline's
+reference boundaries. For references marked `human-adjudicated` it only
+checks that review fields (`reviewStatus` of `gold`, reviewer, revision,
+attestation, and a well-formed `reviewedTsvSha256`) are present. This is a
+format-only check: the scorer does not verify the hash against a reviewed TSV or
+validate the attestation, so the private corpus curator must own that gate. The current pipeline's
 word accuracy on real footage remains unqualified until that review occurs.
 
 ### INT8 candidate (-49% artifact size)

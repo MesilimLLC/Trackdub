@@ -17,8 +17,9 @@ def score(reference, predicted, fixture_sha):
     if reference.get("referenceKind") not in ("controlled-synthetic-known-placement", "human-adjudicated"):
         raise ValueError("Independent controlled or adjudicated reference required")
     if reference["referenceKind"] == "human-adjudicated":
-        # Require provenance of the human decision. This does not independently
-        # authenticate the reviewer; the private corpus curator owns that gate.
+        # Format-only check: fields must be present and the checksum well-formed.
+        # The hash is not verified against a reviewed TSV and the attestation is not
+        # validated; the private corpus curator owns that gate.
         if reference.get("reviewStatus") != "gold" or not all(
             isinstance(reference.get(k), str) and reference[k].strip()
             for k in ("reviewerId", "annotationRevision", "attestation", "reviewedTsvSha256")
@@ -35,11 +36,17 @@ def score(reference, predicted, fixture_sha):
     gold = reference["words"]
     if not gold or max(len(gold), len(predicted)) > 2048:
         raise ValueError("Nonempty reference required; maximum 2048 words per scored excerpt")
+    skipped = []
     def checked(words, is_gold):
         result = []
         previous = 0.0
         for w in words:
             text = normalize(w["text"])
+            if not text and not is_gold:
+                # Standalone punctuation in a prediction is counted as unmatched
+                # (it is never in the reference) instead of aborting scoring.
+                skipped.append(w)
+                continue
             if is_gold:
                 a, b = w["startSample"], w["endSample"]
                 if not isinstance(a,int) or not isinstance(b,int): raise ValueError("Gold boundaries must be integer samples")
@@ -72,8 +79,8 @@ def score(reference, predicted, fixture_sha):
     errors=starts+ends
     mean=lambda x: statistics.mean(x) if x else None
     return {"schemaVersion":1,"referenceKind":reference["referenceKind"],"fixtureSha256":fixture_sha,
-            "referenceWords":n,"predictedWords":m,"matchedWords":len(pairs),"coverage":len(pairs)/n,
-            "unmatchedReferenceWords":n-len(pairs),"unmatchedPredictedWords":m-len(pairs),
+            "referenceWords":n,"predictedWords":m+len(skipped),"matchedWords":len(pairs),"coverage":len(pairs)/n,
+            "unmatchedReferenceWords":n-len(pairs),"unmatchedPredictedWords":m-len(pairs)+len(skipped),
             "startMaeMs":mean(starts),"endMaeMs":mean(ends),"boundaryMaeMs":mean(errors),
             "boundaryMedianMs":statistics.median(errors) if errors else None,
             "boundaryP95Ms":sorted(errors)[math.ceil(.95*len(errors))-1] if len(errors)>=20 else None,

@@ -35,7 +35,7 @@ def generate(args):
     for i, (word, gap) in enumerate(zip(WORDS, GAPS)):
         raw = args.output / f"word-{i:02d}.wav"
         subprocess.run([args.espeak, "-v", "en-us", "-s", "150", "-w", str(raw), word], check=True, timeout=COMMAND_TIMEOUT_SECONDS)
-        pcm = subprocess.run([args.ffmpeg, "-v", "error", "-i", str(raw), "-ar", str(RATE), "-ac", "1", "-f", "s16le", "-"], check=True, capture_output=True, timeout=COMMAND_TIMEOUT_SECONDS).stdout
+        pcm = subprocess.run([args.ffmpeg, "-nostdin", "-v", "error", "-i", str(raw), "-ar", str(RATE), "-ac", "1", "-f", "s16le", "-"], check=True, capture_output=True, timeout=COMMAND_TIMEOUT_SECONDS).stdout
         samples = array.array("h")
         samples.frombytes(pcm)
         if sys.byteorder != "little":
