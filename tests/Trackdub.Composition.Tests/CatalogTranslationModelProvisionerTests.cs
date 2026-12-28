@@ -328,6 +328,38 @@ public sealed class CatalogTranslationModelProvisionerTests
         Assert.Equal("Qwen/Qwen3-8B", alias);
     }
 
+    [Theory]
+    [InlineData("NVIDIA", ExecutionProviderKind.Cuda, true)]
+    [InlineData("AMD", ExecutionProviderKind.DirectMl, false)]
+    public async Task StrictVramModel_unsupported_provider_preference_admits_only_gpus_that_run_the_default_variant(
+        string vendor, ExecutionProviderKind gpuProvider, bool expectDownload)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, $"{vendor} GPU", vendor, 24_576, 0,
+                [gpuProvider, ExecutionProviderKind.Vulkan]),
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: new FakeHardwareProfileProviderUnsetDevices(),
+            providerDiscovery: new FakeExecutionProviderDiscovery(
+            [
+                new ExecutionProviderAvailability(ExecutionProviderKind.Cpu, true),
+                new ExecutionProviderAvailability(gpuProvider, true),
+                new ExecutionProviderAvailability(ExecutionProviderKind.Vulkan, true),
+            ]),
+            deviceEnumerator: deviceEnumerator);
+
+        await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None,
+            preferredExecutionProvider: "Vulkan");
+
+        Assert.Equal(expectDownload ? "Qwen/Qwen3-8B" : null, downloader.Selected);
+    }
+
     private sealed class FakeHardwareProfileProviderUnsetDevices : IHardwareProfileProvider
     {
         public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
