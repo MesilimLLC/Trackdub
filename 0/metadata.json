@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAX1Z1PTJKWAQSM78RC6446J",
+  "session_id": "5105c586-9657-42df-87a0-8857443c684e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-28T00:49:29.2171528Z",
+  "branch": "feat/maxine-component-catalog",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tests/Trackdub.Composition.Tests/LipSynthesis/LipSynthesisCompanionReadinessTests.cs",
+    "tests/Trackdub.Composition.Tests/LipSynthesis/MaxineModelSetupTests.cs",
+    "tests/Trackdub.Composition.Tests/LipSynthesis/PreferredLipSynthesisEngineTests.cs",
+    "tests/Trackdub.Inference.Tests/ModelManifestComponentPackageTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "0060d8c1216e",
+  "checkpoint_transcript_start": 710,
+  "transcript_lines_at_start": 710,
+  "compact_transcript_start": 35,
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 36100,
+    "cache_read_tokens": 3188272,
+    "output_tokens": 9211,
+    "api_call_count": 8
+  },
+  "session_token_usage": {
+    "input_tokens": 71,
+    "cache_creation_tokens": 379297,
+    "cache_read_tokens": 10249301,
+    "output_tokens": 29458,
+    "api_call_count": 33
+  },
+  "redaction": {
+    "replacements": 28,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 6,
+      "credentialed_uri": 0,
+      "entropy": 105,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
