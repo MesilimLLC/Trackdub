@@ -416,6 +416,7 @@ public sealed class CatalogTranslationModelProvisionerTests
 
         // Download should proceed: the CUDA variant is eligible and the NVIDIA GPU qualifies.
         Assert.Equal("Qwen/Qwen3-8B", downloader.Selected);
+        Assert.Equal("cuda-int4", downloader.Variant);
     }
 
     private sealed class FakeExecutionProviderDiscovery(
