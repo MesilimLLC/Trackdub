@@ -57,6 +57,30 @@ public sealed class QualityCorpusTests
             QualityCorpusValidator.ComputeCanonicalJsonSha256(rubric));
     }
 
+    [Theory]
+    [InlineData(FakeShaA, FakeShaC)]
+    [InlineData(FakeShaC, FakeShaB)]
+    [InlineData(FakeShaB, FakeShaC)]
+    [InlineData(FakeShaC, FakeShaA)]
+    public void ValidateEvalSet_RejectsSharedMediaAcrossGroupsOnlyWhenSplitDiffers(string original, string input)
+    {
+        var fixture = CreateFixtureHarness();
+        var other = fixture.Entry with
+        {
+            FixtureId = "fx-002",
+            SourceGroupId = "grp-002",
+            OriginalSha256 = original.ToUpperInvariant(),
+            StageInputSha256 = input.ToUpperInvariant(),
+        };
+        var sameSplit = fixture.EvalSet with { Entries = [fixture.Entry, other] };
+        Assert.True(QualityCorpusValidator.ValidateEvalSet(sameSplit).IsValid);
+
+        var mixed = sameSplit with { Entries = [fixture.Entry, other with { Split = QualityCorpusSplits.Holdout }] };
+        var result = QualityCorpusValidator.ValidateEvalSet(mixed);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Contains("media SHA-256", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ValidateEvalSet_RejectsSourceGroupSplitLeakage()
     {

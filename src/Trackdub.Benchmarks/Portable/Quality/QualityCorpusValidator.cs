@@ -39,6 +39,15 @@ public static class QualityCorpusValidator
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
+    private static void CheckMediaSplit(string hash, string split, Dictionary<string, string> splits, List<string> errors)
+    {
+        if (IsValidSha256(hash) && !splits.TryAdd(hash, split) &&
+            !string.Equals(splits[hash], split, StringComparison.OrdinalIgnoreCase))
+        {
+            errors.Add($"Split leakage detected: media SHA-256 '{hash}' appears in both '{splits[hash]}' and '{split}'.");
+        }
+    }
+
     public static QualityValidationResult ValidateEvalSet(QualityEvalSetManifest manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
@@ -67,6 +76,7 @@ public static class QualityCorpusValidator
         }
 
         var seenFixtureIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var mediaSplits = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var splitsBySourceGroup = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
 
         for (int i = 0; i < manifest.Entries.Count; i++)
@@ -120,6 +130,9 @@ public static class QualityCorpusValidator
                     splitsBySourceGroup[entry.SourceGroupId] = groupSplits;
                 }
                 groupSplits.Add(entry.Split);
+                // A derivative may be imported as a new original under another group.
+                CheckMediaSplit(entry.OriginalSha256, entry.Split, mediaSplits, errors);
+                CheckMediaSplit(entry.StageInputSha256, entry.Split, mediaSplits, errors);
             }
 
             if (!QualityAnnotationStatuses.All.Contains(entry.AnnotationStatus))
