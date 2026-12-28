@@ -6,8 +6,10 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -18,30 +20,6 @@
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
-// Emits model-controlled text as JSON. Invalid UTF-8 (truncated, overlong, surrogate,
-// > U+10FFFF, or 0xF8+ leads) is replaced with U+FFFD so output is always valid UTF-8.
-static size_t valid_utf8_length(const std::string& v, size_t i) {
-    const auto b = [&](size_t k) { return static_cast<unsigned char>(v[k]); };
-    const auto cont = [&](size_t k) { return k < v.size() && (b(k) & 0xC0) == 0x80; };
-    const unsigned c = b(i);
-    if (c >= 0xC2 && c <= 0xDF) return cont(i+1) ? 2 : 0;
-    if (c >= 0xE0 && c <= 0xEF) {
-        if (!cont(i+1) || !cont(i+2)) return 0;
-        const unsigned c1 = b(i+1);
-        if (c == 0xE0 && c1 < 0xA0) return 0;
-        if (c == 0xED && c1 > 0x9F) return 0;
-        return 3;
-    }
-    if (c >= 0xF0 && c <= 0xF4) {
-        if (!cont(i+1) || !cont(i+2) || !cont(i+3)) return 0;
-        const unsigned c1 = b(i+1);
-        if (c == 0xF0 && c1 < 0x90) return 0;
-        if (c == 0xF4 && c1 > 0x8F) return 0;
-        return 4;
-    }
-    return 0;
-}
-
 static void require_utf8(const std::string& value, const char* error) {
     for (size_t i = 0; i < value.size();) {
         const size_t width = static_cast<unsigned char>(value[i]) < 0x80
@@ -49,114 +27,6 @@ static void require_utf8(const std::string& value, const char* error) {
         if (width == 0) throw std::runtime_error(error);
         i += width;
     }
-}
-
-static std::string json_string(const std::string& value) {
-    std::ostringstream out;
-    out << '"';
-    for (size_t i = 0; i < value.size();) {
-        const unsigned char c = static_cast<unsigned char>(value[i]);
-        if (c == '"' || c == '\\') { out << '\\' << static_cast<char>(c); ++i; }
-        else if (c < 32) { out << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(c) << std::dec; ++i; }
-        else if (c < 0x80) { out << static_cast<char>(c); ++i; }
-        else {
-            const size_t len = valid_utf8_length(value, i);
-            if (len == 0) { out << "\xEF\xBF\xBD"; ++i; }
-            else { out.write(value.data()+i, static_cast<std::streamsize>(len)); i += len; }
-        }
-    }
-    out << '"';
-    return out.str();
-}
-// Device and language arguments are ASCII identifiers; reject anything else instead of
-// relying on fs::path narrow conversion (which can throw on Windows).
-static std::string ascii_arg(const fs::path& path) {
-    std::string result;
-    for (const auto ch : path.native()) {
-        const auto code = static_cast<unsigned long>(ch);
-        if (code == 0 || code >= 0x80) throw std::runtime_error("Device and language arguments must be ASCII");
-        result.push_back(static_cast<char>(code));
-    }
-    return result;
-}
-static std::string ascii_alnum_lower(const std::string& text) {
-    std::string result;
-    for (const unsigned char c : text) {
-        if (c >= 'A' && c <= 'Z') result.push_back(static_cast<char>(c + 32));
-        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) result.push_back(static_cast<char>(c));
-    }
-    return result;
-}
-static uint32_t le(const unsigned char* b, size_t n) {
-    uint32_t value = 0;
-    for (size_t i = 0; i < n; ++i) value |= uint32_t(b[i]) << (8*i);
-    return value;
-}
-static void read_exact(std::ifstream& in, unsigned char* bytes, size_t n) {
-    if (!in.read(reinterpret_cast<char*>(bytes), static_cast<std::streamsize>(n)))
-        throw std::runtime_error("Truncated WAV");
-}
-static std::string fourcc(const unsigned char* bytes) {
-    return std::string(reinterpret_cast<const char*>(bytes), 4);
-}
-static std::vector<float> read_pcm(const fs::path& path, uint32_t max_data_bytes = 115200000u) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) throw std::runtime_error("Cannot open WAV");
-    const auto size = fs::file_size(path);
-    unsigned char header[12];
-    read_exact(in, header, sizeof(header));
-    if (fourcc(header) != "RIFF" || fourcc(header + 8) != "WAVE")
-        throw std::runtime_error("Expected RIFF/WAVE");
-    const uint64_t end = uint64_t(le(header + 4, 4)) + 8;
-    if (end > size || end < 12) throw std::runtime_error("Invalid RIFF size");
-    bool format_ok = false;
-    std::vector<float> samples;
-    while (static_cast<uint64_t>(in.tellg()) + 8 <= end) {
-        unsigned char ch[8];
-        read_exact(in, ch, sizeof(ch));
-        const uint32_t n = le(ch + 4, 4);
-        const uint64_t start = static_cast<uint64_t>(in.tellg());
-        if (start + n > end) throw std::runtime_error("Invalid WAV chunk size");
-        const uint64_t next = start + n + ((n & 1u) && start + n < end ? 1u : 0u);
-        if (fourcc(ch) == "fmt ") {
-            if (n < 16) throw std::runtime_error("Invalid WAV format");
-            unsigned char fmt[16];
-            read_exact(in, fmt, 16);
-            format_ok = le(fmt,2)==1 && le(fmt+2,2)==1 && le(fmt+4,4)==16000 &&
-                le(fmt+8,4)==32000 && le(fmt+12,2)==2 && le(fmt+14,2)==16;
-            if (!format_ok) throw std::runtime_error("Expected mono PCM16 at 16000 Hz");
-        } else if (fourcc(ch) == "data") {
-            if (!format_ok || !samples.empty() || n == 0 || n%2 || n > max_data_bytes)
-                throw std::runtime_error("Invalid or oversized PCM data");
-            std::vector<unsigned char> raw(n);
-            read_exact(in, raw.data(), raw.size());
-            samples.reserve(n/2);
-            for (size_t i=0; i<raw.size(); i+=2) {
-                const int value = static_cast<int>(le(raw.data()+i,2));
-                samples.push_back(static_cast<float>(value >= 32768 ? value-65536 : value) / 32768.0f);
-            }
-        }
-        in.seekg(static_cast<std::streamoff>(next), std::ios::beg);
-    }
-    if (samples.empty()) throw std::runtime_error("No PCM samples");
-    return samples;
-}
-static bool direct_device(const std::string& device) {
-    if (device == "CPU" || device == "GPU" || device == "NPU") return true;
-    if (device.rfind("GPU.",0) != 0 && device.rfind("NPU.",0) != 0) return false;
-    return device.size()>4 && std::all_of(device.begin()+4,device.end(),[](char c){return c>='0' && c<='9';});
-}
-static std::string alignment_language(const std::string& code) {
-    static const std::map<std::string, std::string> supported = {
-        {"zh", "Chinese"}, {"en", "English"}, {"yue", "Cantonese"},
-        {"fr", "French"}, {"de", "German"}, {"it", "Italian"},
-        {"ja", "Japanese"}, {"ko", "Korean"}, {"pt", "Portuguese"},
-        {"ru", "Russian"}, {"es", "Spanish"}
-    };
-    const auto it = supported.find(code);
-    if (it == supported.end())
-        throw std::runtime_error("Unsupported Qwen forced-alignment language; pass an explicit supported ISO code");
-    return it->second;
 }
 
 static ov::AnyMap qwen_properties(const std::vector<fs::path>& args, const std::string& device) {
@@ -179,7 +49,7 @@ static int emit_aligned_words(ov::Core& core, const std::string& device, const s
     if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
     std::string aligned_text;
     for (const auto& word : words) aligned_text += word.text;
-    if (ascii_alnum_lower(aligned_text) != ascii_alnum_lower(text))
+    if (coverage_normalize(aligned_text) != coverage_normalize(text))
         throw std::runtime_error("Forced aligner words do not cover the transcript");
 
     std::string device_name;
@@ -188,34 +58,6 @@ static int emit_aligned_words(ov::Core& core, const std::string& device, const s
     } catch (const std::exception&) {
         device_name = device;
     }
-    double init_ms = 0;
-    std::string transcript;
-    double asr_ms = 0;
-    {
-        const auto initialized = Clock::now();
-        ov::genai::ASRPipeline pipeline(args[2], device);
-        const auto started = Clock::now();
-        init_ms += std::chrono::duration<double,std::milli>(started-initialized).count();
-        auto config = pipeline.get_generation_config();
-        config.language = language;
-        auto result = pipeline.generate(audio, config);
-        asr_ms = std::chrono::duration<double,std::milli>(Clock::now()-started).count();
-        if (result.texts.size() != 1 || result.texts.front().find_first_not_of(" \t\r\n") == std::string::npos)
-            throw std::runtime_error("No final Qwen transcription");
-        transcript = result.texts.front();
-    }
-    // The ASR pipeline is out of scope here, so only one model is resident at a time.
-    const auto aligner_init_started = Clock::now();
-    ov::genai::ASRForcedAligner aligner(args[3], device);
-    const auto align_started = Clock::now();
-    init_ms += std::chrono::duration<double,std::milli>(align_started-aligner_init_started).count();
-    auto words = aligner.align(audio, transcript, ov::genai::language(language));
-    const auto ended = Clock::now();
-    if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
-    std::string aligned_text;
-    for (const auto& word : words) aligned_text += word.text;
-    if (coverage_normalize(aligned_text) != coverage_normalize(transcript))
-        throw std::runtime_error("Forced aligner words do not cover the transcript");
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << "{\"runtimeVersion\":" << json_string(ov::get_openvino_version().buildNumber)

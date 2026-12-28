@@ -298,8 +298,11 @@ The scorer checks fixture identity, explicit reference kind, bounded and
 monotonic spans, exact normalized text matching in order (not optimized by
 timestamp proximity), coverage, unmatched words and boundary errors. Missing
 matches are not rewarded with zero error; the within-80-ms fraction uses all
-reference boundaries. It rejects drafts; an independent human-reviewed
-reference must have an explicit adjudication receipt. The current pipeline's
+reference boundaries. For references marked `human-adjudicated` it only
+checks that review fields (`reviewStatus` of `gold`, reviewer, revision,
+attestation, and a well-formed `reviewedTsvSha256`) are present. This is a
+format-only check: the scorer does not verify the hash against a reviewed TSV or
+validate the attestation, so the private corpus curator must own that gate. The current pipeline's
 word accuracy on real footage remains unqualified until that review occurs.
 
 ### INT8 candidate (-49% artifact size)

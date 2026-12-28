@@ -17,8 +17,9 @@ def score(reference, predicted, fixture_sha):
     if reference.get("referenceKind") not in ("controlled-synthetic-known-placement", "human-adjudicated"):
         raise ValueError("Independent controlled or adjudicated reference required")
     if reference["referenceKind"] == "human-adjudicated":
-        # Require provenance of the human decision. This does not independently
-        # authenticate the reviewer; the private corpus curator owns that gate.
+        # Format-only check: fields must be present and the checksum well-formed.
+        # The hash is not verified against a reviewed TSV and the attestation is not
+        # validated; the private corpus curator owns that gate.
         if reference.get("reviewStatus") != "gold" or not all(
             isinstance(reference.get(k), str) and reference[k].strip()
             for k in ("reviewerId", "annotationRevision", "attestation", "reviewedTsvSha256")
