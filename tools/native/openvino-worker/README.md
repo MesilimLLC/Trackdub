@@ -32,6 +32,11 @@ python tools/native/openvino-worker/smoke-test.py --worker <exe> --model-dir <pi
 # whisper-cpu-smoke-evidence.json; comparison ignores case and punctuation.
 ```
 
+Model-free unit tests for the pure helpers (JSON/UTF-8 handling, coverage
+normalization, argument and device validation, WAV parsing) build as
+`trackdub-openvino-worker-utils-tests` in the same CMake project and run with
+`ctest --test-dir <build> -C Release`. They need no model files.
+
 Linux: use the matching official Linux SDK archive, set its setup environment,
 configure the same CMake project without -A, build Release, and run the same
 smoke script. Linux has not yet been tested. Python is solely a developer test
@@ -174,11 +179,13 @@ non-monotonic timings fail with nonzero exit instead of estimating timing.
 `initMs` is the sum of ASR pipeline and aligner construction only; it excludes
 inference. Only one model is resident at a time (the ASR pipeline is released
 before the aligner loads). The worker also checks that the returned word text
-matches the transcript after dropping everything except ASCII letters and
-digits, so it cannot detect dropped non-Latin words; clients needing stronger
-coverage guarantees must validate it themselves. Device and language arguments
-must be ASCII. Invalid UTF-8 in model text is replaced with U+FFFD in JSON
-output for all commands.
+matches the transcript after Unicode-aware normalization: ASCII is case-folded
+to letters and digits, and non-ASCII code points are kept except Unicode
+whitespace, so dropped or garbled words fail the run for Latin, Cyrillic and
+CJK text alike. Non-ASCII punctuation is compared as-is; clients needing
+stronger coverage guarantees must still validate it themselves. Device and
+language arguments must be ASCII. Invalid UTF-8 in model text is replaced with
+U+FFFD in JSON output for all commands.
 The existing Whisper protocol is unchanged. The managed backend must map
 these relative word spans to its requested region offsets and validate
 artifact hashes, memory admission, and selected model before launching.
@@ -209,13 +216,14 @@ Qwen ASR candidates using the derived FP16 aligner:
 
 | ASR | Fixture | Word spans | Init ms | ASR ms | Alignment ms | WER |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 0.6B | English CC0 6.34 s | 16 | 27511 | 60061.7 | 53419.2 | 0 |
-| 1.7B | English CC0 6.34 s | 16 | 23779.7 | 130288 | 72674.2 | 0 |
-| 0.6B | Private Spanish 24.49 s | 76 | 33370.5 | 69195.2 | 88053.6 | unknown |
+| 0.6B | English CC0 6.34 s | 16 | n/a | 60061.7 | 53419.2 | 0 |
+| 1.7B | English CC0 6.34 s | 16 | n/a | 130288 | 72674.2 | 0 |
+| 0.6B | Private Spanish 24.49 s | 76 | n/a | 69195.2 | 88053.6 | unknown |
 
-The Init ms column was recorded before `initMs` was corrected to exclude
-inference and has not been re-measured; treat it as approximate until the
-runs are repeated with the current worker.
+The Init ms column is omitted: those values were recorded before `initMs`
+was corrected to exclude inference and have not been re-measured. Re-run the
+smoke with the current worker to populate it; see the `initMsNote` in
+[qwen-timestamps-evidence.json](qwen-timestamps-evidence.json).
 
 Every returned span passed boundedness and monotonicity checks; the smoke
 harness checked normalized word text against the ASR transcript. The English
