@@ -1,0 +1,180 @@
+# Kiro reviewer rules. Complements REVIEW.md (guidance) with checks that must be enforced.
+# Schema: https://github.com/kirodotdev/kiro-reviewer-action
+
+default-rule:
+  confidence-threshold: 8
+
+custom-rules:
+  - id: domain-depends-on-nothing
+    rule: >-
+      src/Trackdub.Domain/Trackdub.Domain.csproj must contain no ProjectReference
+      and no namespace imports from other Trackdub.* assemblies.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Domain/**/*.cs",
+        "src/Trackdub.Domain/Trackdub.Domain.csproj",
+      ]
+
+  - id: project-graph-direction
+    rule: >-
+      New or changed ProjectReference entries must follow the dependency
+      direction documented in AGENTS.md and must not create a project cycle.
+    blocking: true
+    file-patterns: ["**/*.csproj"]
+
+  - id: no-inference-above-inference-layer
+    rule: >-
+      Inference implementations (ONNX sessions, engine adapters) live only in
+      Trackdub.Inference, Trackdub.Inference.Onnx, Trackdub.Inference.Apple, or
+      Trackdub.InferenceWorker. Flag inference code added to Application,
+      Domain, Contracts, Cli, or Sdk.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Domain/**/*.cs",
+        "src/Trackdub.Contracts/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+      ]
+
+  - id: routing-through-planner
+    rule: >-
+      Runtime and provider selection (CPU, DirectML, CUDA, TensorRT-RTX, cloud)
+      must go through IRuntimePlanner. Flag engines that hardcode provider
+      routing, and translation routing that infers behavior from model-name
+      strings instead of manifest metadata (engine_family, capabilities,
+      language_coverage). The planner and router implementations under
+      Trackdub.Inference/Runtime/Planning and Runtime/Routing are the allowed
+      location for this logic and are exempt.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+      ]
+
+  - id: stage-names-constants
+    rule: >-
+      StageRunRecord.Start(...) must use StageNames.* constants, never inline
+      string literals. A new stage requires updating StageNames and its guard
+      tests in the same PR.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Domain/**/*.cs",
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+      ]
+
+  - id: model-manifest-and-license
+    rule: >-
+      Applies only when a change introduces or alters a model id, asset, or
+      download source; refactors, bug fixes, and test-only changes need no
+      manifest update. Such a change must update
+      src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json
+      with license and commercial-safe handling in the same PR. Unknown or
+      unverified license is unsafe. Models with requires_attribution true need a
+      docs/legal/THIRD_PARTY_NOTICES.md update. Flag new end-user runtime
+      dependencies on Python, Conda, Docker, or the CUDA Toolkit.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Inference/Runtime/ModelManifest/**",
+        "src/Trackdub.Inference/Runtime/ModelRegistry/**",
+        "src/Trackdub.Inference/Runtime/ModelDownloads/**",
+        "src/Trackdub.Inference/Runtime/Planning/**",
+        "src/Trackdub.Composition/Runtime/ModelDownload*.cs",
+        "src/Trackdub.Inference/Pipelines/**",
+        "src/Trackdub.Inference.Onnx/**",
+        "src/Trackdub.Inference.Apple/**",
+        "src/Trackdub.InferenceWorker/**",
+        "docs/legal/THIRD_PARTY_NOTICES.md",
+      ]
+
+  - id: no-fake-readiness
+    rule: >-
+      Provider registered, model downloaded, stage ran, and stage succeeded are
+      distinct states. Flag code or messages that treat one as proof of another,
+      and skip/failure paths that do not preserve original artifacts or record
+      an explicit reason.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Media*/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+      ]
+
+  - id: no-gated-product-code
+    rule: >-
+      Avalonia desktop shell code and gated licensing trust-ring or revocation
+      product policy belong in MesilimLLC/Trackdub-gated, not this public core.
+    blocking: true
+
+  - id: central-package-versions
+    rule: >-
+      New or upgraded packages must be versioned in Directory.Packages.props, not
+      inline in a csproj. A packages.lock.json change must match an intentional
+      change in Directory.Packages.props.
+    file-patterns:
+      ["**/*.csproj", "Directory.Packages.props", "**/packages.lock.json"]
+
+  - id: prefer-path-join
+    rule: >-
+      New or changed code should use Path.Join instead of Path.Combine.
+    file-patterns: ["src/**/*.cs", "tests/**/*.cs"]
+
+  # file-patterns has no documented negation syntax, so "Dockerfile*" also
+  # matches *.dockerignore files; the rule text tells the reviewer to skip them.
+  - id: dockerfile-digest-pins
+    rule: >-
+      Applies to Dockerfiles only, not *.dockerignore files. Base images in
+      Dockerfile* must be pinned to a digest (@sha256:...), and native library
+      copies must hard-fail when a file is missing (test -f ... || exit 1)
+      rather than using "test -f && cp".
+    blocking: true
+    file-patterns: ["Dockerfile*"]
+
+  - id: dockerfile-fixtures-and-ci-build
+    rule: >-
+      Applies to Dockerfiles only, not *.dockerignore files. A Dockerfile that
+      copies test fixtures needs a matching <Dockerfile>.dockerignore next to it
+      that re-includes the required paths (the root .dockerignore excludes
+      tests/ and **/*.wav).
+    blocking: true
+    file-patterns: ["Dockerfile*"]
+  - id: dockerfile-ci-build-job
+    rule: >-
+      Applies to Dockerfiles only, not *.dockerignore files. Each documented
+      image build path (a new or renamed Dockerfile) needs a build-only job in
+      .github/workflows/ci.yml so docker build regressions are caught.
+    file-patterns: ["Dockerfile*", ".github/workflows/ci.yml"]
+
+  - id: tests-match-change
+    rule: >-
+      New seams, routes, lifetime rules, or architectural guards need an
+      enforcing test in the same PR. Pipeline changes cover success,
+      disabled/skipped, missing-prerequisite, and failure paths.
+    file-patterns:
+      [
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Media*/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+      ]
+
+file-exclusions:
+  use-defaults: true # defaults skip lock files, so re-include them for central-package-versions
+  include: ["**/packages.lock.json"]
