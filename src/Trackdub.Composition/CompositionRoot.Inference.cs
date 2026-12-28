@@ -222,6 +222,7 @@ public static partial class CompositionRoot
                 sp.GetServices<IRuntimeEngineFamilyPolicyContributor>()));
         services.TryAddSingleton<RuntimePlanner>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, AppleNativeRuntimePlanContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITranslationRouteContributor, AppleNativeTranslationRouteContributor>());
         services.TryAddSingleton<IRuntimePlanner>(sp =>
             new CompositeRuntimePlanner(
                 sp.GetRequiredService<RuntimePlanner>(),

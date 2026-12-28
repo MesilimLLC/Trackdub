@@ -170,6 +170,8 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
         string? requiredFamily = stage switch
         {
             RuntimeStage.Asr => AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+            RuntimeStage.Translation => AppleWorkerConstants.MlxQwen3TranslationEngineFamily,
+            RuntimeStage.Tts => AppleWorkerConstants.MlxQwen3TtsEngineFamily,
             RuntimeStage.Diarization => AppleWorkerConstants.FluidAudioEngineFamily,
             _ => null,
         };
