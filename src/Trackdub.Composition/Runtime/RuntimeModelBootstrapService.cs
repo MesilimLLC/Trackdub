@@ -728,11 +728,11 @@ public sealed class RuntimeModelBootstrapService(
             ExpectedFileName: string.Empty,
             ModelPath: string.Empty,
             SourceUrl: string.Empty,
-            License: plan.Stage == RuntimeStage.Asr ? "Apple OS-provided asset" : FluidAudioModelSpec.AggregateLicenseSummary,
+            License: ResolveAppleStatusLicense(plan),
             IsAvailable: plan.IsRunnable(),
             CanAutoDownload: appleWorker is not null && plan.Status == StageRuntimePlanStatus.DownloadRequired,
             CanImportSingleFile: false,
-            RequiresAttribution: plan.Stage == RuntimeStage.Diarization && FluidAudioModelSpec.RequiresAttribution,
+            RequiresAttribution: ResolveAppleStatusRequiresAttribution(plan),
             RequiresUserConsent: false,
             HelpText: "Apple assets are managed by the Trackdub Apple worker.",
             FailureReason: plan.Fallback?.Detail);
@@ -755,6 +755,31 @@ public sealed class RuntimeModelBootstrapService(
             RequiresUserConsent: false,
             $"Model provisioning is managed by the '{plan.BackendId}' backend.",
             plan.Fallback?.Detail);
+    /// <summary>
+    /// License display follows the bundled manifest entry when one exists (MLX families are Apache-2.0);
+    /// only unresolvable entries fall back to the FluidAudio aggregate summary.
+    /// </summary>
+    private string ResolveAppleStatusLicense(StageRuntimePlan plan)
+    {
+        if (plan.Stage == RuntimeStage.Asr)
+        {
+            return "Apple OS-provided asset";
+        }
+
+        return TryResolveEntry(plan, out BundledModelManifestEntry? entry) && !string.IsNullOrWhiteSpace(entry.License)
+            ? entry.License
+            : FluidAudioModelSpec.AggregateLicenseSummary;
+    }
+
+    private bool ResolveAppleStatusRequiresAttribution(StageRuntimePlan plan)
+    {
+        if (TryResolveEntry(plan, out BundledModelManifestEntry? entry))
+        {
+            return entry.RequiresAttribution;
+        }
+
+        return plan.Stage == RuntimeStage.Diarization && FluidAudioModelSpec.RequiresAttribution;
+    }
 
     private RequiredRuntimeModelStatus CreateUnresolvedStatus(
         RuntimeModelRequest request,

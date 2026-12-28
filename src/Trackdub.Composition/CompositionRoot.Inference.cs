@@ -228,6 +228,7 @@ public static partial class CompositionRoot
                 sp.GetServices<IRuntimeEngineFamilyPolicyContributor>()));
         services.TryAddSingleton<RuntimePlanner>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, AppleNativeRuntimePlanContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITranslationRouteContributor, AppleNativeTranslationRouteContributor>());
         services.TryAddSingleton<IRuntimePlanner>(sp =>
             new CompositeRuntimePlanner(
                 sp.GetRequiredService<RuntimePlanner>(),
@@ -300,8 +301,8 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, NemotronAsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, ParakeetTdtOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, SpeechAnalyzerAudioTranscriptionEngine>());
-        services.TryAddSingleton<IAudioSegmentExtractor, Trackdub.Media.Extraction.FfmpegAudioSegmentExtractor>();
-        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, OpenVinoWhisperEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, FluidAudioParakeetTranscriptionEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperKitTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, SortFormerDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, FluidAudioDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SpleeterStemSeparationEngine>());
@@ -316,12 +317,15 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, OpusMtTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, MadladTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, PhiGenAiTranslationEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, MlxQwen3TranslationEngine>());
         TryAddTranslationEngineAdapterFactory(services, CreateQwenGenAiAdapter);
         TryAddTranslationEngineAdapterFactory(services, CreateGemmaGenAiAdapter);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, KokoroTtsEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, ChatterboxVoiceCloneTtsEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, Qwen3TtsEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, CosyVoiceTtsEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, FluidAudioKokoroTtsEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, MlxQwen3TtsEngine>());
         services.TryAddScoped<QwenTextRefinementEngine>();
     }
 

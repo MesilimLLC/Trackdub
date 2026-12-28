@@ -263,12 +263,44 @@ jobs:
           test -x "$ESPEAK_DIR/espeak-ng"
           codesign --verify --strict "$ESPEAK_DIR/espeak-ng"
           ESPEAK_DATA_PATH="$ESPEAK_DIR/espeak-ng-data" "$ESPEAK_DIR/espeak-ng" --version
-          # Verify bundled Apple native worker signature and probe (hosted packaging only; no real model downloads).
+          # Verify bundled Apple native worker signature and probe across all Apple-native families (hosted packaging only; no real model downloads).
           APPLE_WORKER="./kit-run/runtimes/osx-arm64/native/trackdub-apple-worker"
           test -x "$APPLE_WORKER"
           codesign --verify --strict "$APPLE_WORKER"
-          env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command probe
-          env -i PATH=/usr/bin:/bin HOME="$HOME" TRACKDUB_APPLE_WORKER_FAKE_MODE=hosted-packaging "$APPLE_WORKER" --command acquire --locale en_US
+          for FAMILY in speech-analyzer fluid-audio fluid-audio-parakeet fluid-audio-kokoro whisperkit mlx-qwen3-translation mlx-qwen3-tts; do
+            if ! PROBE_JSON="$(env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command probe --engine-family "$FAMILY")"; then
+              printf '%s\n' "$PROBE_JSON" >&2
+              exit 1
+            fi
+            printf '%s\n' "$PROBE_JSON"
+            case "$FAMILY" in
+              mlx-qwen3-translation|mlx-qwen3-tts)
+                # The MLX engines cannot run without the Metal shader library. The probe
+                # exits 0 with probe.available=false when mlx.metallib is missing from the
+                # kit, so parse the response and require availability instead of trusting
+                # the exit code alone.
+                if ! printf '%s' "$PROBE_JSON" | /usr/bin/python3 -c 'import json,sys; r=json.load(sys.stdin); p=r.get("probe") or {}; sys.exit(0 if r.get("ok") is True and p.get("available") is True else 1)'; then
+                  echo "ERROR: MLX probe for $FAMILY reports unavailable (missing mlx.metallib or Metal runtime)." >&2
+                  exit 1
+                fi
+                ;;
+            esac
+            env -i PATH=/usr/bin:/bin HOME="$HOME" TRACKDUB_APPLE_WORKER_FAKE_MODE=hosted-packaging "$APPLE_WORKER" --command acquire --engine-family "$FAMILY" --locale en_US
+          done
+          # --command translate must derive its segments from --text: without --text it
+          # fails with a clear missing_text usage error; with --text it gets past the
+          # segments guard and only then fails on missing models (no downloads in CI).
+          if env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command translate --engine-family mlx-qwen3-translation --source-language en --target-language es > translate-no-text.json 2>&1; then
+            echo "ERROR: translate without --text unexpectedly succeeded" >&2
+            exit 1
+          fi
+          grep -q 'missing_text' translate-no-text.json
+          if TRANSLATE_OUT="$(env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command translate --engine-family mlx-qwen3-translation --source-language en --target-language es --text 'hello world' 2>&1)"; then
+            echo "ERROR: translate without installed models unexpectedly succeeded" >&2
+            exit 1
+          fi
+          printf '%s\n' "$TRANSLATE_OUT"
+          printf '%s' "$TRANSLATE_OUT" | grep -q 'missing_models\|missing_metal_runtime'
 
   docker-cpu:
     name: Build & verify CPU Docker image

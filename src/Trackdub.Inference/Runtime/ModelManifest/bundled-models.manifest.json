@@ -10657,6 +10657,63 @@
         "fluid-audio",
         "FluidInference/speaker-diarization-coreml"
       ]
+    },
+    {
+      "model_id": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
+      "display_name": "Qwen3 4B Instruct 2507 4-bit (MLX, Apple Metal)",
+      "task": "translation",
+      "engine_family": "mlx-qwen3-translation",
+      "capabilities": [
+        "translation",
+        "apple-native"
+      ],
+      "tier": "balanced",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit",
+      "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b",
+      "sha256": "2a73c6c248601ab904e035548abd8e6abb65ea27dcb5f342fb0a8910eb44173f",
+      "root_path": "../../../../models/apple-native/mlx-qwen3-translation",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "mlx-qwen3-translation",
+        "mlx-qwen3-4b-4bit"
+      ],
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit",
+      "display_name": "Qwen3 TTS 0.6B CustomVoice 8-bit (MLX, Apple Metal)",
+      "task": "tts",
+      "engine_family": "mlx-qwen3-tts",
+      "capabilities": [
+        "tts",
+        "voice-cloning",
+        "apple-native"
+      ],
+      "tier": "balanced",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": true,
+      "voice_cloning": true,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit",
+      "revision": "049ef77fe8816b536193c0c25f9a214d17921282",
+      "sha256": "3bcb2c4a127e6243e81a30b7126c7865f686d3559de4f938e5d3b150c6a9560d",
+      "root_path": "../../../../models/apple-native/mlx-qwen3-tts",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "mlx-qwen3-tts",
+        "mlx-qwen3-tts-0.6b-8bit"
+      ],
+      "explicit_selection_only": true
     }
   ]
 }
