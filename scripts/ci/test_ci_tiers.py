@@ -1,4 +1,5 @@
 import importlib.util
+import io
 from pathlib import Path
 import tempfile
 import unittest
@@ -104,9 +105,34 @@ class SmokeTests(unittest.TestCase):
                                 for path in directory.rglob("*.cs") if "obj" not in path.parts),
                             f"Missing smoke class {project}/{target}")
 
+    def test_windows_smoke_uses_built_native_tfms_and_no_duplicate_common_modules(self):
+        for platform in ("windows_arm64", "linux_arm64", "macos"):
+            with self.subTest(platform=platform), patch("sys.argv", ["run_ci_tests.py", "--tier", "smoke", "--platform", platform]), patch.object(runner, "execute") as execute, patch.object(runner, "configure_console"):
+                runner.main()
+            selected = []
+            for call in execute.call_args_list:
+                args = call.args[0]
+                if "--filter-class" not in args:
+                    continue
+                project = args[args.index("--project") + 1]
+                pattern = args[args.index("--filter-class") + 1]
+                framework = args[args.index("-f") + 1]
+                selected.append((project, pattern))
+                if platform == "windows_arm64" and (pattern.startswith("*Windows") or pattern == "*ResourceTelemetryRegistrationTests"):
+                    self.assertEqual(framework, "net11.0-windows10.0.19041.0")
+                    self.assertNotIn("/Trackdub.Inference.Tests/", project)
+                    # The project clears the inherited single TFM, so the
+                    # native executable exists after solution compilation.
+                    text = (ROOT.parent.parent / project).read_text(encoding="utf-8")
+                    self.assertIn('<TargetFramework Condition=', text)
+                else:
+                    self.assertEqual(framework, "net11.0")
+            self.assertEqual(len(selected), len(set(selected)))
+            self.assertEqual(sum(pattern == "*ResourceTelemetryRegistrationTests" for _, pattern in selected), 1)
+
     def test_x64_smoke_rejected_explicitly(self):
         for platform in ("windows", "linux"):
-            with patch("sys.argv", ["run_ci_tests.py", "--tier", "smoke", "--platform", platform]):
+            with patch("sys.argv", ["run_ci_tests.py", "--tier", "smoke", "--platform", platform]), patch.object(runner, "configure_console"):
                 with self.assertRaises(SystemExit) as error:
                     runner.main()
                 self.assertEqual(error.exception.code, 2)
@@ -135,6 +161,19 @@ class SmokeTests(unittest.TestCase):
             runner.execute(["test"], True)
             self.assertEqual(popen.call_count, 2)
             self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
+
+    def test_redirected_windows_console_preserves_utf8_test_log(self):
+        stdout_raw, stderr_raw = io.BytesIO(), io.BytesIO()
+        with io.TextIOWrapper(stdout_raw, encoding="cp1252", errors="strict", newline="\n") as stdout, io.TextIOWrapper(stderr_raw, encoding="cp1252", errors="strict", newline="\n") as stderr:
+            # A real Windows CI test emitted this arrow. Verify both streams
+            # without mutating the process's actual stdout or stderr.
+            diagnostic = "provider \u2192 cpu\n"
+            with patch.object(runner.sys, "stdout", stdout), patch.object(runner.sys, "stderr", stderr):
+                runner.configure_console()
+                print(diagnostic, end="", flush=True)
+                print(diagnostic, end="", flush=True, file=runner.sys.stderr)
+            self.assertEqual(stdout_raw.getvalue(), diagnostic.encode("utf-8"))
+            self.assertEqual(stderr_raw.getvalue(), diagnostic.encode("utf-8"))
 
     def test_assertion_failure_never_retried(self):
         failure = self.process(["Catastrophic failure in assertion message\n", "\x1b[m  failed: 1\n"], 1)
