@@ -165,7 +165,7 @@ public static class ModelManifestLoader
                 $"Manifest '{sourceName}' entry '{path}' declares an OS-managed asset but does not meet its non-redistribution, explicit-selection, no-file-download or commercial evidence requirements.");
         }
 
-        if (commercialUseVerified && !osManagedAsset && !HasCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry))
+        if (commercialUseVerified && componentPackage is null && !osManagedAsset)
         {
             ValidateCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry, path, sourceName);
         }

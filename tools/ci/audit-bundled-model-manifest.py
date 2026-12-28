@@ -96,7 +96,12 @@ def main() -> int:
             errors.append(f"{prefix} os_managed_asset is invalid: {os_managed_problem}.")
         valid_os_managed_asset = model.get("os_managed_asset") is True and os_managed_problem is None
 
-        if model.get("commercial_use_verified") is True and not valid_os_managed_asset:
+        component = model.get("component_package")
+        if component is not None:
+            # Component-package entries install through the ComponentStore and pin integrity
+            # per package (or in the installer's own runtime manifest), not in a top-level sha256.
+            errors.extend(audit_component_package(prefix, component))
+        elif model.get("commercial_use_verified") is True and not valid_os_managed_asset:
             if not has_commercial_use_hash_evidence(model):
                 errors.append(
                     f"{prefix} commercial_use_verified=true requires sha256 or valid download_file_hashes evidence for benchmark_entry."

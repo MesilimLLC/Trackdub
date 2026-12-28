@@ -88,7 +88,9 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
         errors.append(f"{prefix} os_managed_asset is invalid: {os_managed_problem}.")
     valid_os_managed_asset = model.get("os_managed_asset") is True and os_managed_problem is None
 
-    if model.get("commercial_use_verified") is True and not valid_os_managed_asset:
+    # Component-package entries pin integrity per package (audited in
+    # audit-bundled-model-manifest.py) or in the installer's own runtime manifest.
+    if model.get("commercial_use_verified") is True and model.get("component_package") is None and not valid_os_managed_asset:
         if not has_commercial_use_hash_evidence(model):
             errors.append(f"{prefix} commercial_use_verified=true requires sha256 or benchmark hash evidence.")
 
