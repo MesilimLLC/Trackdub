@@ -183,6 +183,7 @@ public sealed class CatalogMatrixGeneratorTests
                     RequestedProvider = "apple|coreml",
                     ActualProvider = "coreml|native",
                     QualificationStatus = "Preliminary|review",
+                    QualityStatus = "Pass|gold",
                     Mode = "full|native",
                 },
             ],
@@ -190,7 +191,7 @@ public sealed class CatalogMatrixGeneratorTests
 
         string markdown = CatalogMatrixGenerator.RenderMarkdown(matrix);
         Assert.Contains(
-            "| asr\\|stage | `report\\|only` | fp16\\|optimized | coreml\\|native | macOS\\|Apple | Apple M1\\|Pro | Apple GPU\\|Metal | unknown\\|driver | apple\\|coreml → coreml\\|native | Preliminary\\|review | full\\|native | null | null | null | null | null | null | null | null |",
+            "| asr\\|stage | `report\\|only` | fp16\\|optimized | coreml\\|native | macOS\\|Apple | Apple M1\\|Pro | Apple GPU\\|Metal | unknown\\|driver | apple\\|coreml → coreml\\|native | Preliminary\\|review | Pass\\|gold | full\\|native | null | null | null | null | null | null | null | null |",
             markdown,
             StringComparison.Ordinal);
     }
