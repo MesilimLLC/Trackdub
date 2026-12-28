@@ -108,3 +108,15 @@ partial entries remain Pending. `api-smoke.py` is a **developer-only** native
 Python-binding feasibility script for the remaining pipeline types, not a
 shipping dependency. Use the pinned OpenVINO GenAI 2026.5.1 SDK, numpy and local
 verified models.
+
+For portable developer acquisition, run (with huggingface-hub available in
+the development environment):
+
+```text
+python tools/native/openvino-worker/acquire-candidate.py --model OpenVINO/whisper-base-int8-ov --destination <model-dir>
+python tools/native/openvino-worker/acquire-candidate.py --model OpenVINO/whisper-base-int8-ov --destination <model-dir> --verify-only
+```
+
+The helper refuses incomplete candidate sets, checks file lengths and every
+SHA-256, and downloads only using the exact public upstream revision. It
+does not use private Azure credentials or change the shipping catalog.
