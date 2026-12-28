@@ -53,6 +53,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: kirodotdev/kiro-reviewer-action@a8e5d5bfca9ce2bcbb1daf88266db9a488ab4a67 # v0.0.2
+        # The Kiro service rejects diffs over 200 KB with a validation error that
+        # fail-on-skipped does not cover. Keep the job green; the "Kiro Reviewer"
+        # commit status still shows the error, so check it when a run fails.
+        continue-on-error: true
         with:
           kiro-api-key: ${{ secrets.KIRO_API_KEY }}
           # Oversized PRs (over 50 files, 8,000 lines or 1 MB of diff) are not
