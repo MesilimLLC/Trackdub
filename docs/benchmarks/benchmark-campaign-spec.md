@@ -84,6 +84,26 @@ Pin original and derived fixtures by SHA-256, recording processing settings, sou
   - Identical text, reference voice, and timing constraints for `tts`.
   - Identical aligned audio/video clips for `forced-alignment`, `face-detection`, `face-landmarks`, and `lip-synthesis`.
 
+### Quality corpus v1 review and split checks
+
+Keep candidate collections outside the pinned dev and holdout sets until provenance review
+groups related recordings, alternate encodes, excerpts and synthetic derivatives. Validate
+the combined split manifest before freezing it. Within one manifest, `quality-corpus validate`
+rejects a source group or media SHA-256 shared across splits, including a stage input reused
+as an original. Separate manifests, different crops and re-encodes still need a joint lineage
+check. Recompute hashes from the actual media before each run.
+
+Keep the review queue separate from scoring. Have reviewers listen independently before
+revealing captions or model drafts. Resolve disagreements against the pinned audio, record
+uncertain spans and preserve the previous revision. A reviewed transcript alone supplies
+no evidence for speaker turns, overlap, translation or word boundaries. Keep models that
+contributed drafts out of independent accuracy comparisons against those drafts.
+
+Calibrate each stage on adjudicated dev labels and freeze the rubric, normalizer, evaluator,
+baseline outputs and input hashes before opening holdout. Report sample counts by language,
+condition and independent source group. Report synthetic placement and additive-noise controls
+separately from natural speech. Keep private review artifacts in the fixture store.
+
 ## 6. Central Evidence Storage & Multi-Machine Matrix Rebuild
 
 Store raw benchmark evidence centrally in Azure Blob Storage so multiple machines contribute to one reproducible matrix:
