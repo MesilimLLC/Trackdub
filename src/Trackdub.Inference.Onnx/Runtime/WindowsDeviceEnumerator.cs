@@ -114,6 +114,12 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
             _logger.LogError(ex, "DXGI adapter enumeration failed. Returning CPU-only device list.");
         }
 
+        // For strict CUDA models, the worker can only bind to CUDA device 0 when using
+        // built-in CUDA on Windows (no plugin). Only advertise Cuda on the device entry
+        // that matches CUDA device 0; when the plugin is available or not on Windows,
+        // advertise Cuda on all NVIDIA adapters.
+        ApplyCudaProviderAdvertisement(devices);
+
         // Probe for NPUs with the same defensive posture as DXGI enumeration:
         // if any probe throws, log it and degrade gracefully rather than aborting
         // the entire device list (which would leave the user with zero devices).
@@ -225,9 +231,7 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         {
             _logger.LogError("CreateDXGIFactory1 failed with HRESULT 0x{HResult:X8}.", hr);
             return deviceIndex;
-        }
-
-        try
+        }        try
         {
             uint adapterIndex = 0;
             while (true)
@@ -263,6 +267,52 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         }
 
         return deviceIndex;
+    }
+
+    /// <summary>
+    /// Advertises Cuda on NVIDIA device entries. On Windows without the CUDA plugin,
+    /// GenAI uses built-in CUDA which always targets CUDA device 0, so only the device
+    /// entry matching CUDA device 0 may advertise Cuda. When the plugin is available
+    /// or not on Windows, all NVIDIA adapters may advertise Cuda.
+    /// </summary>
+    private static void ApplyCudaProviderAdvertisement(List<DeviceEntry> devices)
+    {
+        bool cudaPluginPossible = !OperatingSystem.IsWindows()
+            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ORT_CUDA_PLUGIN_EP_PATH"));
+
+        // Find the CUDA device 0 entry when on Windows without the plugin.
+        CudaPrimaryDevice? cudaPrimary = null;
+        if (!cudaPluginPossible)
+        {
+            try
+            {
+                cudaPrimary = CudaPrimaryDeviceResolver.Resolve(devices);
+            }
+            catch
+            {
+                // If the CUDA driver cannot be queried, fail closed: do not advertise Cuda.
+                cudaPrimary = null;
+            }
+        }
+
+        for (int i = 0; i < devices.Count; i++)
+        {
+            DeviceEntry device = devices[i];
+            if (device.VendorName != "NVIDIA" || device.Kind != DeviceKind.DiscreteGpu)
+            {
+                continue;
+            }
+
+            bool shouldAdvertiseCuda = cudaPluginPossible
+                || (cudaPrimary is not null && cudaPrimary.DeviceIndex == device.DeviceIndex);
+            if (!shouldAdvertiseCuda || device.SupportedProviders.Contains(ExecutionProviderKind.Cuda))
+            {
+                continue;
+            }
+
+            var providers = new List<ExecutionProviderKind>(device.SupportedProviders) { ExecutionProviderKind.Cuda };
+            devices[i] = device with { SupportedProviders = providers.AsReadOnly() };
+        }
     }
 
     private DeviceEntry? CreateDeviceEntryFromAdapter(nint adapterPtr, int deviceIndex)
@@ -303,13 +353,6 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         if (desc.VendorId == 0x1002)
         {
             supportedProviders.Insert(0, ExecutionProviderKind.Migraphx);
-        }
-        else if (desc.VendorId == 0x10DE)
-        {
-            // NVIDIA adapters support CUDA via the ONNX Runtime CUDA execution provider.
-            // Worker-backed discovery reports CUDA availability separately; the device
-            // entry must advertise it so strict CUDA-only models can be admitted.
-            supportedProviders.Insert(0, ExecutionProviderKind.Cuda);
         }
 
         if (_openVinoAvailability.IsAvailable)
