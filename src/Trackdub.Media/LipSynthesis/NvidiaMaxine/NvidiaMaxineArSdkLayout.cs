@@ -12,13 +12,35 @@ public static class NvidiaMaxineArSdkLayout
 {
     public static string LibraryFolderName(bool isWindows) => isWindows ? "bin" : "lib";
 
+    /// <summary>
+    /// Uses NVIDIA's current Linux <c>lib</c> layout, falling back to the legacy <c>bin</c> layout
+    /// when that is where the installed core library lives.
+    /// </summary>
+    public static string LibraryFolderName(string sdkRoot, bool isWindows)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sdkRoot);
+        if (isWindows)
+        {
+            return "bin";
+        }
+
+        string currentCoreLibrary = Path.Join(sdkRoot, "lib", CoreLibraryFileName(isWindows: false));
+        if (File.Exists(currentCoreLibrary))
+        {
+            return "lib";
+        }
+
+        string legacyCoreLibrary = Path.Join(sdkRoot, "bin", CoreLibraryFileName(isWindows: false));
+        return File.Exists(legacyCoreLibrary) ? "bin" : "lib";
+    }
+
     public static string CoreLibraryFileName(bool isWindows) => isWindows ? "nvARPose.dll" : "libnvARPose.so";
 
     public static string ModelDirectory(string sdkRoot, bool isWindows) =>
-        Path.Join(sdkRoot, LibraryFolderName(isWindows), "models");
+        Path.Join(sdkRoot, LibraryFolderName(sdkRoot, isWindows), "models");
 
     public static string CoreLibraryPath(string sdkRoot, bool isWindows) =>
-        Path.Join(sdkRoot, LibraryFolderName(isWindows), CoreLibraryFileName(isWindows));
+        Path.Join(sdkRoot, LibraryFolderName(sdkRoot, isWindows), CoreLibraryFileName(isWindows));
 
     public static string FeatureDirectory(string sdkRoot, string feature) =>
         Path.Join(sdkRoot, "features", feature);
@@ -30,7 +52,7 @@ public static class NvidiaMaxineArSdkLayout
     /// </summary>
     public static IReadOnlyList<string> NativeLibraryDirectories(string sdkRoot, bool isWindows)
     {
-        string libraryFolder = LibraryFolderName(isWindows);
+        string libraryFolder = LibraryFolderName(sdkRoot, isWindows);
         var directories = new List<string> { Path.Join(sdkRoot, libraryFolder) };
         directories.AddRange(ExistingSubfolders(Path.Join(sdkRoot, "features"), libraryFolder));
         if (!isWindows)

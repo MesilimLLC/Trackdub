@@ -26,9 +26,9 @@ public sealed record PartTransferRequest(
 /// holds <c>archive.partial</c> (the parts appended in order) and one <c>partNNN.done</c> marker per
 /// finished part (its byte length). A new pinned SHA-256 gives a new directory, so stale bytes are
 /// never reused. <see cref="DownloadAsync"/> runs the caller's verification on the assembled archive
-/// before moving it out. The caller deletes the cache through <see cref="DeleteCache"/> once
-/// verification succeeds, or when it fails with a size overrun or checksum mismatch; any other failure
-/// keeps the cache so the next attempt resumes.
+/// before copying it to the requested destination. The caller deletes the cache through
+/// <see cref="DeleteCache"/> after the component installation succeeds, or when verification fails
+/// with a size overrun or checksum mismatch; any other failure keeps the cache so the next attempt resumes.
 /// </remarks>
 public sealed class ResumablePartTransfer(
     HttpClient httpClient,
@@ -105,6 +105,7 @@ public sealed class ResumablePartTransfer(
 
                 DeleteMarkersFrom(cacheDirectory, partIndex, request.PartCount);
                 bool restartedPart = false;
+                long? declaredPartLength = null;
                 while (true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -151,12 +152,15 @@ public sealed class ResumablePartTransfer(
                     if (outcome == RangeOutcome.RestartPart)
                     {
                         // Restart once; a second mismatch is a transient HTTP failure that keeps the cache.
-                        restartedPart = !restartedPart
-                            ? true
-                            : throw new HttpRequestException(
+                        if (restartedPart)
+                        {
+                            throw new HttpRequestException(
                                 $"Part {partIndex} of '{request.PackageId}' does not continue at byte {resumeFrom} after a restart ({(int)response.StatusCode}).",
                                 null,
                                 response.StatusCode);
+                        }
+
+                        restartedPart = true;
                         output.SetLength(doneOffset);
                         continue;
                     }
@@ -169,6 +173,7 @@ public sealed class ResumablePartTransfer(
 
                     output.Seek(0, SeekOrigin.End);
                     await using Stream content = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                    long responseBytes = 0;
                     int read;
                     while ((read = await content.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
                     {
@@ -180,7 +185,39 @@ public sealed class ResumablePartTransfer(
 
                         await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                         renewalsWithoutProgress = 0;
+                        responseBytes += read;
                         onBytes?.Invoke(output.Length);
+                    }
+
+                    if (response.StatusCode == HttpStatusCode.PartialContent)
+                    {
+                        ContentRangeHeaderValue range = response.Content.Headers.ContentRange!;
+                        long expectedResponseBytes = range.To!.Value - range.From!.Value + 1;
+                        if (responseBytes != expectedResponseBytes)
+                        {
+                            throw new HttpRequestException(
+                                $"Part {partIndex} of '{request.PackageId}' returned {responseBytes} bytes for a declared range of {expectedResponseBytes} bytes.");
+                        }
+
+                        long responsePartLength = range.Length!.Value;
+                        if (declaredPartLength is long previousLength && previousLength != responsePartLength)
+                        {
+                            throw new HttpRequestException(
+                                $"Part {partIndex} of '{request.PackageId}' changed its declared length from {previousLength} to {responsePartLength} bytes.");
+                        }
+
+                        declaredPartLength = responsePartLength;
+                        long receivedPartLength = output.Length - doneOffset;
+                        if (receivedPartLength < responsePartLength)
+                        {
+                            continue;
+                        }
+
+                        if (receivedPartLength > responsePartLength)
+                        {
+                            throw new ComponentPackageIntegrityException(
+                                $"Package '{request.PackageId}' part {partIndex} exceeds its declared range length of {responsePartLength} bytes.");
+                        }
                     }
 
                     break;
@@ -204,7 +241,7 @@ public sealed class ResumablePartTransfer(
             Directory.CreateDirectory(destinationDirectory);
         }
 
-        File.Move(archivePath, destinationPath, overwrite: true);
+        File.Copy(archivePath, destinationPath, overwrite: true);
     }
 
     /// <summary>
@@ -307,11 +344,13 @@ public sealed class ResumablePartTransfer(
     private static RangeOutcome ClassifyRangeNotSatisfiable(ContentRangeHeaderValue? range, long resumeFrom) =>
         resumeFrom > 0 && range?.Length == resumeFrom ? RangeOutcome.PartComplete : RangeOutcome.RestartPart;
 
-    /// <summary>A 200 always replaces the part; a 206 must start exactly at <paramref name="resumeFrom"/>.</summary>
+    /// <summary>A 200 always replaces the part; a 206 must provide a valid range starting at <paramref name="resumeFrom"/>.</summary>
     private static RangeOutcome ClassifySuccess(HttpResponseMessage response, long resumeFrom)
     {
         response.EnsureSuccessStatusCode();
-        return response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange?.From == resumeFrom
+        ContentRangeHeaderValue? range = response.Content.Headers.ContentRange;
+        return response.StatusCode != HttpStatusCode.PartialContent ||
+            (range?.From == resumeFrom && range.To is long to && range.Length is long length && to >= resumeFrom && to < length)
             ? RangeOutcome.WriteBody
             : RangeOutcome.RestartPart;
     }

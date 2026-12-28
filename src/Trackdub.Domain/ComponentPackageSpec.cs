@@ -61,6 +61,7 @@ public sealed record ComponentPackageFile(
     /// symbolic links Linux shared libraries rely on; otherwise it is a zip.
     /// </summary>
     public bool IsTarGzip =>
-        DownloadUrl.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
-        DownloadUrl.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase);
+        Uri.TryCreate(DownloadUrl, UriKind.Absolute, out Uri? uri) &&
+        (uri.AbsolutePath.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
+         uri.AbsolutePath.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase));
 }

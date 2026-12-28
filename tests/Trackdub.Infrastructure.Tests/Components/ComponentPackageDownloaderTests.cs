@@ -113,6 +113,17 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         AssertNothingLeft(store);
     }
 
+    [Theory]
+    [InlineData("https://cdn.test/libs.tar.gz?sig=abc", true)]
+    [InlineData("https://cdn.test/libs.tgz?sig=abc", true)]
+    [InlineData("https://cdn.test/libs.zip?sig=abc", false)]
+    public void TarGzipDetection_UsesTheUrlPath(string url, bool expected)
+    {
+        ComponentPackageFile package = Pkg("test", "libs", [], 1) with { DownloadUrl = url };
+
+        Assert.Equal(expected, package.IsTarGzip);
+    }
+
     [Fact]
     public async Task SizeOverrun_LeavesNoInstall()
     {
@@ -214,6 +225,43 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         Assert.Equal(1, handler.Requested.Count(static url => url.EndsWith(".part001", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public async Task InterruptedSecondArchive_ReusesTheFirstVerifiedArchive()
+    {
+        byte[] libs = Zip(("lib/a.dll", "lib"));
+        byte[] models = Zip(("models/m.bin", "model"));
+        const string libsUrl = "https://cdn.test/libs.zip";
+        const string modelsUrl = "https://cdn.test/models.zip";
+        var handler = new MapHandler(new() { [libsUrl] = libs, [modelsUrl] = models });
+        handler.FailOnce.Add(modelsUrl);
+        (ComponentPackageDownloader dl, _) = Create(handler);
+        ComponentPackageFile[] packages = [Pkg("libs", "libs", libs, 1), Pkg("models", "models", models, 1)];
+        ComponentPackageSpec spec = Spec("lib/a.dll", "models/m.bin");
+
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => dl.DownloadAndInstallAsync(spec, packages, null, CancellationToken.None));
+        await dl.DownloadAndInstallAsync(spec, packages, null, CancellationToken.None);
+
+        Assert.Equal(1, handler.Requested.Count(url => url == libsUrl));
+        Assert.Equal(2, handler.Requested.Count(url => url == modelsUrl));
+    }
+
+    [Fact]
+    public async Task ShortPartialResponses_ContinueUntilTheWholePartIsDownloaded()
+    {
+        byte[] archive = Zip(("models/m.bin", "model"));
+        var handler = new ShortRangeHandler(archive);
+        (ComponentPackageDownloader dl, _) = Create(handler);
+        ComponentPackageFile package = Pkg("models", "models", archive, 1);
+
+        await dl.DownloadAndInstallAsync(Spec("models/m.bin"), [package], null, CancellationToken.None);
+
+        Assert.Equal(3, handler.RequestedStarts.Count);
+        Assert.Equal(0, handler.RequestedStarts[0]);
+        Assert.Equal(handler.ChunkSize, handler.RequestedStarts[1]);
+        Assert.Equal(handler.ChunkSize * 2, handler.RequestedStarts[2]);
+    }
+
     private static PartTransferRequest ToRequest(ComponentPackageFile pkg) =>
         new(Id, pkg.PackageId, pkg.DownloadUrl, pkg.RuntimeVersion, pkg.PartCount, pkg.SizeBytes, pkg.Sha256, static (_, _) => Task.CompletedTask);
 
@@ -287,6 +335,9 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     }
     private sealed class MapHandler(Dictionary<string, byte[]> map) : HttpMessageHandler
     {
+        private static readonly HttpResponseMessage ServiceUnavailableResponse = new(HttpStatusCode.ServiceUnavailable);
+        private static readonly HttpResponseMessage NotFoundResponse = new(HttpStatusCode.NotFound);
+
         public List<string> Requested { get; } = [];
         public HashSet<string> FailOnce { get; } = [];
         public HashSet<string> ThrowOnce { get; } = [];
@@ -296,7 +347,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
             Requested.Add(url);
             if (FailOnce.Remove(url))
             {
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+                return Task.FromResult(ServiceUnavailableResponse);
             }
             if (ThrowOnce.Remove(url))
             {
@@ -304,8 +355,43 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
                 throw new InvalidOperationException("handler failure");
             }
             return Task.FromResult(map.TryGetValue(url, out byte[]? c)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(c) }
-                : new HttpResponseMessage(HttpStatusCode.NotFound));
+                ? CreateResponse(HttpStatusCode.OK, c)
+                : NotFoundResponse);
+        }
+
+        private static HttpResponseMessage CreateResponse(HttpStatusCode statusCode, byte[]? content = null) =>
+            new(statusCode) { Content = content is null ? null : new ByteArrayContent(content) };
+    }
+
+    private sealed class ShortRangeHandler(byte[] archive) : HttpMessageHandler
+    {
+        public int ChunkSize { get; } = Math.Max(1, (archive.Length + 2) / 3);
+        public List<long> RequestedStarts { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            long start = request.Headers.Range?.Ranges.Single().From ?? 0;
+            RequestedStarts.Add(start);
+            long end = Math.Min(start + ChunkSize - 1, archive.Length - 1);
+            return Task.FromResult(CreatePartialResponse(start, end));
+        }
+
+        private HttpResponseMessage CreatePartialResponse(long start, long end) =>
+            new(HttpStatusCode.PartialContent)
+            {
+                Content = new PartialByteArrayContent(
+                    archive.AsMemory((int)start, checked((int)(end - start + 1))).ToArray(),
+                    start,
+                    end,
+                    archive.Length),
+            };
+
+        private sealed class PartialByteArrayContent : ByteArrayContent
+        {
+            public PartialByteArrayContent(byte[] bytes, long start, long end, long length) : base(bytes)
+            {
+                Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(start, end, length);
+            }
         }
     }
     private sealed class NoopLogger : IApplicationLogger

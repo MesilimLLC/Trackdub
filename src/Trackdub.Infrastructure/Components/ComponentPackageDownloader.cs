@@ -52,6 +52,7 @@ public sealed class ComponentPackageDownloader(
         string parent = Path.GetDirectoryName(componentDirectory) ?? componentDirectory;
         string staging = Path.Join(parent, $"{Path.GetFileName(componentDirectory)}{StagingSuffix}");
         string tempDirectory = Path.Join(parent, $"{Path.GetFileName(componentDirectory)}{TempSuffix}");
+        bool keepResumeCache = false;
         try
         {
             ResetDirectory(staging);
@@ -61,7 +62,17 @@ public sealed class ComponentPackageDownloader(
             foreach (ComponentPackageFile package in packages)
             {
                 string archivePath = Path.Join(tempDirectory, $"{package.PackageId}{(package.IsTarGzip ? ".tar.gz" : ".zip")}");
-                await DownloadArchiveAsync(spec, package, archivePath, completedBytes, totalBytes, progress, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await DownloadArchiveAsync(spec, package, archivePath, completedBytes, totalBytes, progress, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch
+                {
+                    keepResumeCache = true;
+                    throw;
+                }
+
                 await ExtractAsync(package, archivePath, staging, cancellationToken).ConfigureAwait(false);
                 File.Delete(archivePath);
                 completedBytes += package.SizeBytes;
@@ -74,6 +85,8 @@ public sealed class ComponentPackageDownloader(
             }
             Directory.Move(staging, componentDirectory);
             componentStore.MarkInstalled(spec.ComponentId);
+            DeletePackageCaches(spec, packages);
+
             progress?.Report(1.0);
             logger.LogInformation($"Component '{spec.ComponentId}' installed at '{componentDirectory}'.");
             return componentDirectory;
@@ -81,6 +94,11 @@ public sealed class ComponentPackageDownloader(
         catch
         {
             TryDeleteDirectory(staging);
+            if (!keepResumeCache && !cancellationToken.IsCancellationRequested)
+            {
+                DeletePackageCaches(spec, packages);
+            }
+
             throw;
         }
         finally
@@ -141,15 +159,7 @@ public sealed class ComponentPackageDownloader(
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        var request = new PartTransferRequest(
-            spec.ComponentId,
-            package.PackageId,
-            package.DownloadUrl,
-            package.RuntimeVersion,
-            package.PartCount,
-            package.SizeBytes,
-            package.Sha256,
-            (path, token) => VerifyArchiveAsync(package, path, token));
+        PartTransferRequest request = CreateTransferRequest(spec, package);
         string cacheDirectory = ResumablePartTransfer.GetCacheDirectory(componentStore.RootDirectory, request);
         try
         {
@@ -172,9 +182,27 @@ public sealed class ComponentPackageDownloader(
             ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
             throw;
         }
+    }
 
-        // Verified and moved to destinationPath: the cache is spent.
-        ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
+    private static PartTransferRequest CreateTransferRequest(ComponentPackageSpec spec, ComponentPackageFile package) =>
+        new(
+            spec.ComponentId,
+            package.PackageId,
+            package.DownloadUrl,
+            package.RuntimeVersion,
+            package.PartCount,
+            package.SizeBytes,
+            package.Sha256,
+            (path, token) => VerifyArchiveAsync(package, path, token));
+
+    private void DeletePackageCaches(ComponentPackageSpec spec, IReadOnlyList<ComponentPackageFile> packages)
+    {
+        foreach (ComponentPackageFile package in packages)
+        {
+            PartTransferRequest request = CreateTransferRequest(spec, package);
+            string cacheDirectory = ResumablePartTransfer.GetCacheDirectory(componentStore.RootDirectory, request);
+            ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
+        }
     }
 
     private static async Task VerifyArchiveAsync(ComponentPackageFile package, string archivePath, CancellationToken cancellationToken)

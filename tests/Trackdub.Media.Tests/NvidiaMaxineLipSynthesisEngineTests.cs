@@ -205,6 +205,27 @@ public sealed class NvidiaMaxineLipSynthesisEngineTests : IDisposable
     }
 
     [Fact]
+    public void Linux_sdk_layout_prefers_lib_and_falls_back_to_legacy_bin()
+    {
+        string sdk = Path.Join(root, "legacy-linux-arsdk");
+        string bin = Path.Join(sdk, "bin");
+        string featureBin = Path.Join(sdk, "features", "nvarlipsync", "bin");
+        Directory.CreateDirectory(Path.Join(bin, "models"));
+        Directory.CreateDirectory(featureBin);
+        WriteFile(Path.Join(bin, "libnvARPose.so"));
+
+        Assert.Equal("bin", NvidiaMaxineArSdkLayout.LibraryFolderName(sdk, isWindows: false));
+        Assert.Equal(Path.Join(bin, "libnvARPose.so"), NvidiaMaxineArSdkLayout.CoreLibraryPath(sdk, isWindows: false));
+        Assert.Equal(Path.Join(bin, "models"), NvidiaMaxineArSdkLayout.ModelDirectory(sdk, isWindows: false));
+        Assert.Contains(featureBin, NvidiaMaxineArSdkLayout.NativeLibraryDirectories(sdk, isWindows: false));
+
+        string currentLib = Path.Join(sdk, "lib");
+        Directory.CreateDirectory(currentLib);
+        WriteFile(Path.Join(currentLib, "libnvARPose.so"));
+        Assert.Equal("lib", NvidiaMaxineArSdkLayout.LibraryFolderName(sdk, isWindows: false));
+    }
+
+    [Fact]
     public void Turn_extraction_cuts_the_snapped_window_and_writes_plain_16khz_mono_pcm()
     {
         var window = new TurnFrameWindow(33, 81, 30);

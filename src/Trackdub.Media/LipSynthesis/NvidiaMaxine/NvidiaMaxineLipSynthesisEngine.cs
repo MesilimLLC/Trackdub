@@ -166,7 +166,7 @@ public sealed class NvidiaMaxineLipSynthesisEngine : ILipSynthesisEngine, IDispo
         if (!File.Exists(NvidiaMaxineArSdkLayout.CoreLibraryPath(options.ArSdkRoot, isWindows)))
         {
             return $"Maxine AR SDK runtime ({NvidiaMaxineArSdkLayout.CoreLibraryFileName(isWindows)}) is missing from " +
-                $"<ArSdkRoot>/{NvidiaMaxineArSdkLayout.LibraryFolderName(isWindows)}.";
+                $"<ArSdkRoot>/{NvidiaMaxineArSdkLayout.LibraryFolderName(options.ArSdkRoot, isWindows)}.";
         }
 
         if (!Directory.Exists(NvidiaMaxineArSdkLayout.FeatureDirectory(options.ArSdkRoot, "nvarlipsync")))
@@ -178,7 +178,7 @@ public sealed class NvidiaMaxineLipSynthesisEngine : ILipSynthesisEngine, IDispo
         if (modelDirectory is null || !Directory.Exists(modelDirectory) ||
             !Directory.EnumerateFiles(modelDirectory, "lipsync_fp16_*.trtpkg").Any())
         {
-            return $"Maxine LipSync models are missing from <ArSdkRoot>/{NvidiaMaxineArSdkLayout.LibraryFolderName(isWindows)}/models.";
+            return $"Maxine LipSync models are missing from <ArSdkRoot>/{NvidiaMaxineArSdkLayout.LibraryFolderName(options.ArSdkRoot, isWindows)}/models.";
         }
 
         return null;
