@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAXW7NH37BDS7AZX5NSSE5J8",
   "strategy": "manual-commit",
   "branch": "pr-927-work",
-  "checkpoints_count": 36,
+  "checkpoints_count": 45,
   "files_touched": [
     "tests/Trackdub.Inference.Tests/ModelManifestTests.cs"
   ],
@@ -21,25 +21,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 240,
-    "cache_creation_tokens": 1291092,
-    "cache_read_tokens": 35898465,
-    "output_tokens": 118344,
-    "api_call_count": 117
+    "input_tokens": 328,
+    "cache_creation_tokens": 1859057,
+    "cache_read_tokens": 48047742,
+    "output_tokens": 167548,
+    "api_call_count": 159
   },
   "redaction": {
-    "replacements": 4365,
+    "replacements": 4409,
     "layers": {
       "betterleaks": 8,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 332,
       "credentialed_uri": 0,
-      "entropy": 4391,
-      "key_context": 85,
+      "entropy": 4425,
+      "key_context": 95,
       "provider_token": 0,
       "shell_stdin": 0
     }
