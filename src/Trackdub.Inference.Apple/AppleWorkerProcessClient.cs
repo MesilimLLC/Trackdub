@@ -187,7 +187,6 @@ internal static class AppleWorkerCommandFactory
 
     internal static Task<AppleWorkerResponse> AcquireEngineVariantAsync(
         AppleWorkerCommandSender send,
-        bool validateArguments,
         string engineFamily,
         string locale,
         string? modelVariant,
@@ -198,11 +197,8 @@ internal static class AppleWorkerCommandFactory
         double? maxCacheGb,
         CancellationToken cancellationToken)
     {
-        if (validateArguments)
-        {
-            ArgumentException.ThrowIfNullOrWhiteSpace(engineFamily);
-            ArgumentException.ThrowIfNullOrWhiteSpace(locale);
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(engineFamily);
+        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
 
         int boundedTimeout = Math.Clamp(
             timeoutSeconds ?? AppleWorkerConstants.DefaultAcquireTimeoutSeconds,
@@ -360,7 +356,6 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         CancellationToken cancellationToken = default) =>
         AppleWorkerCommandFactory.AcquireEngineVariantAsync(
             InvokeAsync,
-            validateArguments: true,
             engineFamily,
             locale,
             modelVariant,
@@ -884,7 +879,6 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         CancellationToken cancellationToken = default) =>
         AppleWorkerCommandFactory.AcquireEngineVariantAsync(
             SendAsync,
-            validateArguments: false,
             engineFamily,
             locale,
             modelVariant,
