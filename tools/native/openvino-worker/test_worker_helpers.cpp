@@ -149,13 +149,17 @@ static void test_json_utf8() {
 static void test_qwen_helpers() {
     // Coverage normalization compares letters across scripts while dropping
     // whitespace, punctuation and symbols the aligner strips from word text.
-    check(coverage_normalize(u8"今天天气很好。") == coverage_normalize(u8"今天天气很好"),
+    // Test strings use UTF-8 byte escapes so this file stays pure ASCII and
+    // compiles identically on any source code page (MSVC without /utf-8).
+    const std::string cjk = "\xe4\xbb\x8c\xe5\xa4\xa9\xe6\xb0\x94\xe5\xa4\xa9\xe5\xbe\x88";  // "Today the weather is good" in Chinese
+    const std::string cjk_sentence = cjk + "\xe3\x80\x82";  // + ideographic full stop
+    check(coverage_normalize(cjk_sentence) == coverage_normalize(cjk),
           "CJK punctuation made the coverage check reject a valid transcript");
-    check(coverage_normalize(u8"¿Qué?") == coverage_normalize(u8"Qué"),
+    check(coverage_normalize("\xc2\xbf" "Qu\xc3\xa9" "?") == coverage_normalize("Qu\xc3\xa9"),
           "Spanish punctuation made the coverage check reject a valid transcript");
     check(coverage_normalize("Hello, World!") == coverage_normalize("hello world"),
           "ASCII case and punctuation were not normalized");
-    check(coverage_normalize(u8"El niño") != coverage_normalize(u8"El nio"),
+    check(coverage_normalize("El ni\xc3\xb1o") != coverage_normalize("El nio"),
           "Accented letters were dropped from the coverage comparison");
     check(coverage_normalize("The train at noon.") != coverage_normalize("The train leaves at noon."),
           "A dropped word was not detected by the coverage comparison");
