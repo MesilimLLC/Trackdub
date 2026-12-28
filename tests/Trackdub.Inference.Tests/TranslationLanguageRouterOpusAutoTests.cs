@@ -140,4 +140,24 @@ public sealed partial class TranslationLanguageRouterTests
         Assert.Equal("Transcribe first so the source language is known.", route.UnavailableReason);
         Assert.Equal(TranslationPreparationStatus.SourceUnresolved, route.Status);
     }
+    [Fact]
+    public async Task OptInPrecisionVariantIsNotSelectedAutomaticallyButCanBeRequested()
+    {
+        using var workspace = CreateWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateTranslationSpec("test/opus-en-es", ["opus-en-es"], "manifest-models/base"));
+        BundledModelManifestEntry baseline = registry.Entries.Single();
+        registry.AddCatalogEntries([baseline with
+        {
+            ModelId = "test/opus-en-es-int8", Aliases = ["opus-en-es-int8"], ExplicitSelectionOnly = true
+        }]);
+        string optInRoot = workspace.CreateCacheRoot("test/opus-en-es-int8");
+        workspace.WriteOpusCacheFiles(optInRoot);
+        TranslationLanguageRouter router = CreateRouter(registry, settings: null, ("test/opus-en-es-int8", optInRoot));
+        TranslationRouteSelection automatic = await router.ResolveRouteAsync("en", "es", CancellationToken.None, preferredModelAlias: OpusMtAutoModel.Alias);
+        Assert.NotEqual("test/opus-en-es-int8", automatic.ModelId);
+        TranslationRouteSelection explicitRoute = await router.ResolveRouteAsync("en", "es", CancellationToken.None, preferredModelAlias: "opus-en-es-int8");
+        Assert.True(explicitRoute.IsAvailable);
+        Assert.Equal("test/opus-en-es-int8", explicitRoute.ModelId);
+    }
 }

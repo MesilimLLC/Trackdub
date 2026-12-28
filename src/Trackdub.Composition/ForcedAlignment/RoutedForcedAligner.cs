@@ -31,10 +31,10 @@ public sealed class RoutedForcedAligner : IForcedAligner
     }
 
     public string ProviderId =>
-        _adapters.FirstOrDefault(static a => a.IsAvailable)?.ProviderId ?? "none";
+        _adapters.FirstOrDefault(static a => a.IsAvailable && a.SupportsAutomaticSelection)?.ProviderId ?? "none";
 
     public string ModelId =>
-        _adapters.FirstOrDefault(static a => a.IsAvailable)?.ModelId ?? "none";
+        _adapters.FirstOrDefault(static a => a.IsAvailable && a.SupportsAutomaticSelection)?.ModelId ?? "none";
 
     public async Task<ForcedAlignmentResult> AlignAsync(
         ForcedAlignmentRequest request,
@@ -47,7 +47,10 @@ public sealed class RoutedForcedAligner : IForcedAligner
         if (adapter is null)
         {
             bool anyAvailable = _adapters.Any(static a => a.IsAvailable);
-            string skipReason = anyAvailable && request.Options.RequirePhonemeTimings
+            IForcedAlignerAdapter? explicitOnly = FindExplicitOnlyAdapter(request.Options);
+            string skipReason = explicitOnly is not null
+                ? $"Explicit-only forced-alignment model '{explicitOnly.ModelId}' is unavailable or cannot satisfy the requested timing capabilities. Check model files and hardware requirements."
+                : anyAvailable && request.Options.RequirePhonemeTimings
                 ? "No phoneme-capable forced-alignment model is installed. The installed aligner is word-level only; download the wav2vec2-lv60-espeak-cv-ft model from the Model Manager."
                 : "No forced-alignment model is installed and verified. Download a model from the Model Manager.";
 
@@ -90,13 +93,20 @@ public sealed class RoutedForcedAligner : IForcedAligner
 
     private IForcedAlignerAdapter? SelectAdapter(ForcedAlignmentOptions options)
     {
+        // Explicit-only models never silently degrade to a sibling model.
+        if (FindExplicitOnlyAdapter(options) is { } explicitOnly)
+        {
+            return explicitOnly.IsAvailable && (!options.RequirePhonemeTimings || explicitOnly.SupportsPhonemeTimings)
+                ? explicitOnly : null;
+        }
+
         // 1. Explicit preference: match on model id or provider id, availability required.
         if (!string.IsNullOrWhiteSpace(options.PreferredModelAlias))
         {
             IForcedAlignerAdapter? preferred = _adapters.FirstOrDefault(a =>
                 a.IsAvailable &&
                 (string.Equals(a.ModelId, options.PreferredModelAlias, StringComparison.OrdinalIgnoreCase)
-                 || string.Equals(a.ProviderId, options.PreferredModelAlias, StringComparison.OrdinalIgnoreCase)));
+                 || (a.SupportsAutomaticSelection && string.Equals(a.ProviderId, options.PreferredModelAlias, StringComparison.OrdinalIgnoreCase))));
 
             if (preferred is not null)
             {
@@ -115,9 +125,12 @@ public sealed class RoutedForcedAligner : IForcedAligner
 
         // 2. Capability gate: phoneme-dependent requests must not land on word-level aligners.
         if (options.RequirePhonemeTimings)
-            return _adapters.FirstOrDefault(static a => a.IsAvailable && a.SupportsPhonemeTimings);
+            return _adapters.FirstOrDefault(static a => a.IsAvailable && a.SupportsAutomaticSelection && a.SupportsPhonemeTimings);
 
         // 3. Default: registration order.
-        return _adapters.FirstOrDefault(static a => a.IsAvailable);
+        return _adapters.FirstOrDefault(static a => a.IsAvailable && a.SupportsAutomaticSelection);
     }
+    private IForcedAlignerAdapter? FindExplicitOnlyAdapter(ForcedAlignmentOptions options) =>
+        _adapters.FirstOrDefault(a => !a.SupportsAutomaticSelection &&
+            string.Equals(a.ModelId, options.PreferredModelAlias, StringComparison.OrdinalIgnoreCase));
 }
