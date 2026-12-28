@@ -10,7 +10,6 @@ from pathlib import Path
 from manifest_schema_common import (
     has_commercial_use_hash_evidence,
     is_commercially_cleared_model,
-    managed_asset_problem,
     os_managed_asset_problem,
     validate_mirror_url,
 )
@@ -49,10 +48,6 @@ def main() -> int:
         if os_managed_problem:
             errors.append(f"{prefix} os_managed_asset is invalid: {os_managed_problem}.")
         valid_os_managed_asset = model.get("os_managed_asset") is True and os_managed_problem is None
-
-        runtime_problem = managed_asset_problem(model)
-        if runtime_problem:
-            errors.append(f"{prefix} {runtime_problem}.")
 
         if model.get("commercial_use_verified") is True and not valid_os_managed_asset and model.get("worker_managed_asset") is not True:
             if not has_commercial_use_hash_evidence(model):

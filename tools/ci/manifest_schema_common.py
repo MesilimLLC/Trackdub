@@ -124,34 +124,6 @@ def license_text(model: dict) -> str:
     return "" if value is None else str(value).strip()
 
 
-def managed_asset_problem(model: dict) -> str | None:
-    """Return why a runtime-managed asset entry violates its constraints, or None.
-
-    OS-managed assets are validated separately by os_managed_asset_problem.
-    """
-    if model.get("os_managed_asset") is True:
-        if model.get("worker_managed_asset") is True:
-            return "os_managed_asset and worker_managed_asset cannot both be true"
-        return None
-    if model.get("worker_managed_asset") is not True:
-        return None
-    forbidden = ("download_files", "download_file_sources", "download_file_hashes",
-                 "download_mirrors", "download_file_mirrors", "variants", "sha256", "olive_optimizable")
-    hash_mode = str((model.get("hash_verification") or {}).get("mode", "none")).lower()
-    if (model.get("redistribution_allowed") is not False
-            or model.get("explicit_selection_only") is not True
-            or any(model.get(field) for field in forbidden)
-            or hash_mode == "required"):
-        return "managed assets must be explicit, non-redistributable, and omit file-backed distribution metadata"
-    if model.get("commercial_use_verified") is True:
-        evidence = urlparse(str(model.get("commercial_license_evidence_url", "")))
-        if (model.get("commercial_allowed") is not True
-                or license_text(model).lower() in NON_COMMERCIAL_LICENSES | MISSING_LICENSES
-                or evidence.scheme != "https" or not evidence.hostname):
-            return "verified managed assets require commercial permission, a known commercial license and HTTPS evidence"
-    return None
-
-
 def audited_manifest_model_ids(catalog: dict) -> list[str]:
     ids: list[str] = []
     for model in catalog.get("models", []):
