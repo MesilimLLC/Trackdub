@@ -304,6 +304,7 @@ public sealed class BundledModelManifestRegistry
             StrictMinVram = model.StrictMinVram,
             ExplicitSelectionOnly = model.ExplicitSelectionOnly,
             OsManagedAsset = model.OsManagedAsset,
+            WorkerManagedAsset = model.WorkerManagedAsset,
             CommercialLicenseEvidenceUrl = model.CommercialLicenseEvidenceUrl,
             DownloadMirrors = model.DownloadMirrors,
             DownloadFileMirrors = model.DownloadFileMirrors,
@@ -315,6 +316,7 @@ public sealed class BundledModelManifestRegistry
         existing.EngineFamily.Equals(incoming.EngineFamily, StringComparison.OrdinalIgnoreCase) &&
         existing.Lane == incoming.Lane &&
         existing.OsManagedAsset == incoming.OsManagedAsset &&
+        existing.WorkerManagedAsset == incoming.WorkerManagedAsset &&
         string.Equals(existing.CommercialLicenseEvidenceUrl, incoming.CommercialLicenseEvidenceUrl, StringComparison.Ordinal) &&
         HasMatchingLicensing(existing, incoming) &&
         existing.VoiceCloning == incoming.VoiceCloning &&
@@ -782,6 +784,8 @@ public sealed record BundledModelManifestEntry(
     public bool ExplicitSelectionOnly { get; init; }
 
     public bool OsManagedAsset { get; init; }
+
+    public bool WorkerManagedAsset { get; init; }
 
     public string? CommercialLicenseEvidenceUrl { get; init; }
 

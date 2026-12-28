@@ -55,6 +55,45 @@ public sealed partial class ModelManifestLoaderTests
     }
 
     [Fact]
+    public void LoadCatalog_OsManagedCommercialVerificationRejectsOptimizationProfileWhenOliveOptimizableIsFalse()
+    {
+        var input = new
+        {
+            model_id = "example/os-service",
+            task = "asr",
+            engine_family = "os-service",
+            capabilities = new[] { "asr" },
+            license = "custom",
+            commercial_allowed = true,
+            redistribution_allowed = false,
+            requires_attribution = false,
+            requires_user_consent = false,
+            voice_cloning = false,
+            commercial_use_verified = true,
+            os_managed_asset = true,
+            commercial_license_evidence_url = "https://example.invalid/terms",
+            explicit_selection_only = true,
+            olive_optimizable = false,
+            optimization = new
+            {
+                olive = new
+                {
+                    mode = "ort-genai-builder",
+                    components = new[] { "model.bin" },
+                    supported_providers = new[] { "cpu" },
+                    supported_precisions = new[] { "fp16" },
+                },
+            },
+        };
+
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+        ModelManifestValidationException exception = Assert.Throws<ModelManifestValidationException>(
+            () => ModelManifestLoader.LoadCatalog(json, "os-service-optimization-test"));
+
+        Assert.Contains("declares an OS-managed asset", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LoadCatalog_LoadsValidManifest()
     {
         string manifestPath = WriteTempManifest(

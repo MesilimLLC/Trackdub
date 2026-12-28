@@ -685,6 +685,9 @@ public sealed class ModelInventoryService(
 
     internal static ModelCacheState DetermineState(BundledModelManifestEntry manifest, LocalModelCacheRecord? cacheRecord)
     {
+        if (manifest.WorkerManagedAsset)
+            return ModelCacheState.Missing;
+
         if (cacheRecord is null)
             return ModelCacheState.Missing;
 

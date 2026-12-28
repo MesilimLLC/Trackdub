@@ -10685,7 +10685,8 @@
         "fluid-audio",
         "FluidInference/speaker-diarization-coreml"
       ],
-      "explicit_selection_only": true
+      "explicit_selection_only": true,
+      "worker_managed_asset": true
     },
     {
       "model_id": "OpenVINO/whisper-base-int8-ov",

@@ -92,14 +92,16 @@ internal static class ModelDownloadManifestFiles
     }
 
     /// <summary>
-    /// The commercial gate for download and model-manager paths: commercial use is allowed and the model is either
-    /// verified or carries a loader-validated owner risk acceptance (MODEL_LICENSE_POLICY.md, accepted-risk exception).
+    /// The generic model-manager gate: commercial use is allowed and verified or risk-accepted, and acquisition is not
+    /// delegated to a native worker (MODEL_LICENSE_POLICY.md, accepted-risk exception).
     /// </summary>
     public static bool IsCommerciallyCleared(BundledModelManifestEntry entry) =>
-        entry.CommercialAllowed && entry.CommercialSafeMode;
+        !entry.WorkerManagedAsset && entry.CommercialAllowed && entry.CommercialSafeMode;
 
     public static string DescribeGateRefusal(BundledModelManifestEntry entry) =>
-        $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
+        entry.WorkerManagedAsset
+            ? $"Model '{entry.ModelId}' is acquired by its native worker and cannot be installed by the generic model downloader."
+            : $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
 
     public static bool CanAutoDownloadAll(BundledModelManifestEntry entry) =>
         !IsAppleWorkerManaged(entry) &&

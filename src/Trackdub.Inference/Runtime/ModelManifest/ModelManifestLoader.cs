@@ -151,6 +151,7 @@ public static class ModelManifestLoader
 
         bool explicitSelectionOnly = ReadOptionalNullableBoolean(element, "explicit_selection_only", path, sourceName) ?? false;
         bool osManagedAsset = ReadOptionalNullableBoolean(element, "os_managed_asset", path, sourceName) ?? false;
+        bool workerManagedAsset = ReadOptionalNullableBoolean(element, "worker_managed_asset", path, sourceName) ?? false;
         string? commercialLicenseEvidenceUrl = ReadOptionalNullableString(element, "commercial_license_evidence_url", path, sourceName);
         if (osManagedAsset && (redistributionAllowed || !explicitSelectionOnly || downloadFiles.Count != 0 ||
             downloadFileSources.Count != 0 || downloadFileHashes.Count != 0 || downloadMirrors.Count != 0 ||
@@ -209,6 +210,7 @@ public static class ModelManifestLoader
             StrictMinVram = strictMinVram,
             ExplicitSelectionOnly = explicitSelectionOnly,
             OsManagedAsset = osManagedAsset,
+            WorkerManagedAsset = workerManagedAsset,
             CommercialLicenseEvidenceUrl = commercialLicenseEvidenceUrl,
             DownloadMirrors = downloadMirrors,
             DownloadFileMirrors = downloadFileMirrors,

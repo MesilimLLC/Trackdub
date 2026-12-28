@@ -188,9 +188,10 @@ public sealed class FluidAudioEngineTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ProductPlanner_RequiresAllPinnedFluidAudioFileHashes(bool correctHashes)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ProductPlanner_RequiresAllPinnedFluidAudioFileHashes(bool correctHashes, bool uppercaseHashes)
     {
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
         Assert.True(registry!.TryResolve(AppleWorkerConstants.FluidAudioModelRepo, out BundledModelManifestResolution? resolution));
@@ -199,7 +200,9 @@ public sealed class FluidAudioEngineTests
         {
             string bundlePath = "/tmp/fluid/" + group.Key;
             AppleFluidAudioBundleFilePayload[] files = group.Select(pair => new AppleFluidAudioBundleFilePayload(
-                "/tmp/fluid/" + pair.Key, 1, correctHashes ? pair.Value : new string('0', 64))).ToArray();
+                "/tmp/fluid/" + pair.Key,
+                1,
+                correctHashes ? (uppercaseHashes ? pair.Value.ToUpperInvariant() : pair.Value) : new string('0', 64))).ToArray();
             return new AppleFluidAudioModelBundlePayload(group.Key, bundlePath, (ulong)files.Length, files.Length, files);
         }).ToArray();
         var worker = new FakeFluidAudioWorkerClient { FluidAudioBundles = bundles };
@@ -209,8 +212,9 @@ public sealed class FluidAudioEngineTests
             AppleWorkerConstants.FluidAudioModelRepo, RequirePreferredModelAlias: true), TestContext.Current.CancellationToken);
 
         Assert.NotNull(plan);
-        Assert.Equal(correctHashes ? StageRuntimePlanStatus.Ready : StageRuntimePlanStatus.Blocked, plan.Status);
-        if (correctHashes)
+        bool accepted = correctHashes && !uppercaseHashes;
+        Assert.Equal(accepted ? StageRuntimePlanStatus.Ready : StageRuntimePlanStatus.Blocked, plan.Status);
+        if (accepted)
         {
             Assert.Equal(RuntimeModelIntegrityStatus.Verified, plan.ModelIntegrityStatus);
         }
