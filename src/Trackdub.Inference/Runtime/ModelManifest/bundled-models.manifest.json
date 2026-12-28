@@ -10637,7 +10637,8 @@
       "benchmark_entry": "apple-managed-asset",
       "aliases": [
         "speech-analyzer"
-      ]
+      ],
+      "explicit_selection_only": true
     },
     {
       "model_id": "fluid-inference/speaker-diarization-coreml",
@@ -10668,7 +10669,8 @@
       "aliases": [
         "fluid-audio",
         "FluidInference/speaker-diarization-coreml"
-      ]
+      ],
+      "explicit_selection_only": true
     },
     {
       "model_id": "OpenVINO/whisper-base-int8-ov",

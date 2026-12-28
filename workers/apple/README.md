@@ -33,23 +33,22 @@ when no mlx.metallib can be produced or supplied.
 
 Hosted CI runners on macOS 15 compile cleanly with the macOS 26+ SpeechAnalyzer code path guarded by `#if compiler(>=6.2) && canImport(Speech)` and `@available(macOS 26.0, *)`.
 
-## Select SpeechAnalyzer in Trackdub
+## SpeechAnalyzer and FluidAudio evaluation and product eligibility
 
-Place the worker beside the CLI, use the worker bundled in the macOS benchmark kit, or set
-`TRACKDUB_APPLE_WORKER_PATH` to its absolute path. On macOS 26 or later, select
-`speech-analyzer` or `apple/speech-analyzer` explicitly for ASR.
+SpeechAnalyzer is an OS-provided asset on macOS 26 or later, installed by Apple's
+asset APIs on the host. Trackdub does not mirror, copy, or redistribute that asset.
+Use the standalone worker or the portable benchmark kit only for separately
+authorized evaluation. A successful probe or benchmark does not establish commercial rights.
 
-```bash
-trackdub dub --media ./video.mp4 --source-language en-US --target-language es \
-  --model asr:speech-analyzer --model separation:sam-audio-small-onnx
-```
-
-This ASR selection uses the macOS speech asset and acquires it through the worker when needed.
-An ONNX provider preference still applies to the ONNX stages. Leave off
-`--require-execution-provider` when using a native Apple stage.
-
-FluidAudio's diarization aliases resolve to the Apple worker model. Product runs report a
-license block until the Core ML bundles' commercial terms are verified.
+The bundled catalog registers `speech-analyzer` / `apple/speech-analyzer` and the
+FluidAudio diarization bundle as explicit-selection-only. Both currently report a
+product license block: the Apple asset's applicable commercial terms and the
+FluidAudio Core ML model components' commercial terms remain unverified. Explicit
+selection cannot bypass this gate or trigger automatic installation. A future verified
+entry must declare the matching task/capability and, for SpeechAnalyzer, the source
+language; the worker must also confirm the requested locale. An entry must pass the
+manifest's commercial-safe policy and the engine-specific license checks before
+it can become ready or download-required.
 
 ## Engine family routing status (next-wave families)
 
