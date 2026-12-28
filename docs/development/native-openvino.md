@@ -36,8 +36,9 @@ a conservative 2 GiB of host memory headroom, and the exact XML/BIN,
 tokenizer, and configuration file set. The memory floor is an admission
 guard, not a measured footprint. Planning readiness describes those
 checks. Successful ASR execution is reported separately. The adapter
-serializes worker admissions within the managed process, rechecks the
-runtime before use and memory and file hashes before each command, and
+serializes worker admissions within the managed process, checks runtime and
+memory once per request, verifies a private copy of the pinned artifacts for
+all worker commands in that request, and
 keeps the input region indices and timeline. Product audio uses the existing
 media normalization tooling when a clip needs conversion to 16 kHz mono.
 Treat the cache as application-owned and provision it before running inference.

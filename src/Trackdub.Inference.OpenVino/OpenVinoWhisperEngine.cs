@@ -55,6 +55,11 @@ public sealed class OpenVinoWhisperEngine(
             string clipPath = Path.Join(scratch.FullName, "clip.wav");
             try
             {
+                planner.EnsureMemory();
+                string modelSnapshot = Path.Join(scratch.FullName, "model");
+                await OpenVinoWhisperModel.Pinned.VerifyAsync(
+                    planner.ModelDirectory, cancellationToken, snapshotDirectory: modelSnapshot).ConfigureAwait(false);
+
                 foreach (SpeechRegion region in request.Regions)
                 {
                     AudioClipExtractionResult clip = await clipExtractor.ExtractAsync(
@@ -72,10 +77,8 @@ public sealed class OpenVinoWhisperEngine(
                             Path.Join(scratch.FullName, "normalized.wav"), cancellationToken).ConfigureAwait(false);
                     }
 
-                    planner.EnsureMemory();
-                    await OpenVinoWhisperModel.Pinned.VerifyAsync(planner.ModelDirectory, cancellationToken).ConfigureAwait(false);
                     OpenVinoTranscript result = await worker.TranscribeWhisperAsync(
-                        planner.ModelDirectory, wavePath, device, language, cancellationToken).ConfigureAwait(false);
+                        modelSnapshot, wavePath, device, language, cancellationToken).ConfigureAwait(false);
                     if (result.RequestedDevice != device || result.DeviceName != selected.Name ||
                         result.RuntimeVersion != probe.RuntimeVersion || result.ExecutionVerificationLevel != "SelectedDeviceOnly" ||
                         string.IsNullOrWhiteSpace(result.Text) || result.Segments is not { Length: > 0 })
