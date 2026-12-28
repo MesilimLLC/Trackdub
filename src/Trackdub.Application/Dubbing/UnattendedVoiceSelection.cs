@@ -111,6 +111,8 @@ internal static class UnattendedVoiceSelection
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    private const string AppleKokoroAlias = "fluid-audio-kokoro";
+
     private static string? ResolveUnattendedFallbackVoiceId(
         TranscriptProjectState state,
         string? targetLanguageCode,
@@ -121,6 +123,24 @@ internal static class UnattendedVoiceSelection
             Qwen3TtsDefaults.SupportsLanguage(targetLanguageCode))
         {
             return Qwen3TtsDefaults.ResolveDefaultPresetVoiceId(targetLanguageCode);
+        }
+
+        // Apple Kokoro (fluid-audio-kokoro) declares target language coverage for en, es, fr, ja, zh
+        // in the bundled model manifest. When explicitly selected, prefer a non-Qwen3 catalog voice
+        // matching the target language instead of forcing a Qwen3 preset.
+        if (string.Equals(preferredTtsModelAlias, AppleKokoroAlias, StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(targetLanguageCode))
+        {
+            string? appleKokoroVoice = state.AvailableVoices
+                .Where(voice => !Qwen3TtsDefaults.IsPresetVoiceId(voice.VoiceId) &&
+                                IsVoiceLanguageMatch(voice.LanguageCode, targetLanguageCode))
+                .OrderBy(static voice => voice.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(static voice => voice.VoiceId)
+                .FirstOrDefault();
+            if (appleKokoroVoice is not null)
+            {
+                return appleKokoroVoice;
+            }
         }
 
         // Languages Kokoro does not cover use the Qwen3 CustomVoice preset whose native language
