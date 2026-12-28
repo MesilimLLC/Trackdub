@@ -47,7 +47,6 @@ public sealed class BundledModelManifestRegistryTests
         Assert.NotNull(entry.Variants[0].SupportedProviders);
         Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
     }
-
     [Fact]
     public void ParakeetInt8MapsBothQuantizedGraphsToDistinctCanonicalCache()
     {
