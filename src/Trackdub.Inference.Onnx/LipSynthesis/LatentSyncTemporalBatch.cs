@@ -98,10 +98,9 @@ internal static class LatentSyncTemporalBatch
         ArgumentNullException.ThrowIfNull(scheduler);
         ArgumentNullException.ThrowIfNull(predict);
         cancellationToken.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(latentResolution);
         int pixels = checked(latentResolution * latentResolution);
         ValidateFrames(actualFrames, fixedFrames, pixels);
-        if (latentResolution <= 0)
-            throw new ArgumentOutOfRangeException(nameof(latentResolution));
         int frameValues = checked(LatentChannels * pixels);
         // Upstream initializes one random noise frame and repeats it across the temporal group.
         float[] frameNoise = initialNoiseFrame ?? BuildNoise(frameValues, seed);

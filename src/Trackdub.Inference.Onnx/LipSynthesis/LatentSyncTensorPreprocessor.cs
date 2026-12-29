@@ -122,5 +122,4 @@ internal static class LatentSyncTensorPreprocessor
     }
 
     public static (int MelBins, int MelFrames) MelShape => (MelBins, MelFrames);
-
 }

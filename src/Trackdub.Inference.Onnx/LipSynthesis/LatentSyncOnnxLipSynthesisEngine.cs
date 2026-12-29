@@ -119,8 +119,6 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
         if (!LatentSyncModelPaths.AreLatentSyncFilesPresent(modelRoot))
             return Skipped(request, "LatentSync model files are not present.");
 
-        ExecutionProviderKind provider = plan.ExecutionProvider ?? ExecutionProviderKind.Cpu;
-
         using OnnxExecutionSessionFactory.LatentSyncSessionLease lease = await OnnxExecutionSessionFactory.CreatePooledLatentSyncAsync(PooledProviderRequest.ForPlan(plan).ToSessionRequest(EngineFamilyName, cancellationToken), new OnnxExecutionSessionFactory.LatentSyncModelPaths(LatentSyncModelPaths.UNetPath(modelRoot), LatentSyncModelPaths.VaeEncoderPath(modelRoot), LatentSyncModelPaths.VaeDecoderPath(modelRoot), LatentSyncModelPaths.WhisperEncoderPath(modelRoot)))
             .ConfigureAwait(false);
 

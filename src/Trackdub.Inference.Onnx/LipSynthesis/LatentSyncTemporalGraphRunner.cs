@@ -13,6 +13,7 @@ internal static class LatentSyncTemporalGraphRunner
     {
         Require(session.InputMetadata, "input_features", typeof(float), [1, 80, 3000]);
         Require(session.OutputMetadata, "encoder_embeddings", typeof(float), [1, 1500, 5, 384]);
+        ValidateInput(mel, 80 * 3000, nameof(mel));
         using var output = session.RunWithRetry(
             [NamedOnnxValue.CreateFromTensor("input_features", new DenseTensor<float>(mel, [1, 80, 3000]))],
             cancellationToken: cancellationToken);
@@ -29,6 +30,8 @@ internal static class LatentSyncTemporalGraphRunner
         Require(session.InputMetadata, "sample", typeof(float), [1, 3, resolution, resolution]);
         Require(session.OutputMetadata, "latent_mean", typeof(float), latentShape);
         Require(session.OutputMetadata, "latent_logvar", typeof(float), latentShape);
+        ValidateInput(face, 3 * resolution * resolution, nameof(face));
+        ValidateInput(noise, 4 * side * side, nameof(noise));
         using var output = session.RunWithRetry(
             [NamedOnnxValue.CreateFromTensor("sample", new DenseTensor<float>(face, [1, 3, resolution, resolution]))],
             cancellationToken: cancellationToken);
@@ -44,6 +47,7 @@ internal static class LatentSyncTemporalGraphRunner
         int side = resolution / 8;
         Require(session.InputMetadata, "latent_sample", typeof(float), [1, 4, side, side]);
         Require(session.OutputMetadata, "sample", typeof(float), [1, 3, resolution, resolution]);
+        ValidateInput(latent, 4 * side * side, nameof(latent));
         using var output = session.RunWithRetry(
             [NamedOnnxValue.CreateFromTensor("latent_sample", new DenseTensor<float>(latent, [1, 4, side, side]))],
             cancellationToken: cancellationToken);
@@ -78,6 +82,15 @@ internal static class LatentSyncTemporalGraphRunner
                     cancellationToken: cancellationToken);
                 return Read(output, "out_sample", outputShape);
             }, cancellationToken, initialNoiseFrame);
+    }
+
+    private static void ValidateInput(float[] input, int expectedLength, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(input, parameter);
+        if (input.Length != expectedLength)
+            throw new ArgumentException($"Expected {expectedLength} values, got {input.Length}.", parameter);
+        if (input.Any(value => !float.IsFinite(value)))
+            throw new ArgumentException("Input contains non-finite values.", parameter);
     }
 
     private static void Require(IReadOnlyDictionary<string, NodeMetadata> metadata, string name, Type type, int[] shape)

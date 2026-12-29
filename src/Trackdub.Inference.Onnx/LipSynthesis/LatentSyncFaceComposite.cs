@@ -41,7 +41,7 @@ internal static class LatentSyncFaceComposite
         Vector2 corner0 = Vector2.Transform(Vector2.Zero, alignedToSource);
         Vector2 corner1 = Vector2.Transform(new Vector2(resolution - 1, 0), alignedToSource);
         Vector2 corner2 = Vector2.Transform(new Vector2(0, resolution - 1), alignedToSource);
-        Vector2 corner3 = Vector2.Transform(new Vector2(resolution - 1), alignedToSource);
+        Vector2 corner3 = Vector2.Transform(new Vector2(resolution - 1, resolution - 1), alignedToSource);
         Vector2 min = Vector2.Min(Vector2.Min(corner0, corner1), Vector2.Min(corner2, corner3));
         Vector2 max = Vector2.Max(Vector2.Max(corner0, corner1), Vector2.Max(corner2, corner3));
         if (!float.IsFinite(min.X) || !float.IsFinite(min.Y) || !float.IsFinite(max.X) || !float.IsFinite(max.Y))

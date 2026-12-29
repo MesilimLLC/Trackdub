@@ -27,19 +27,24 @@ public sealed class LatentSyncTemporalPipelineTests
         float[] samples = LatentSyncWavAudioReader.ReadMono16Khz(File.ReadAllBytes(audioPath!));
         using (var whisper = new InferenceSession(Path.Join(bundle!, "whisper_encoder.onnx"), options))
         {
+            Assert.Throws<ArgumentException>(() => LatentSyncTemporalGraphRunner.EncodeWhisper(whisper, [], ct));
             float[] features = LatentSyncTemporalGraphRunner.EncodeWhisper(whisper,
                 LatentSyncTensorPreprocessor.ComputeWhisperMelSpectrogram(samples), ct);
             Assert.Equal(1500 * 5 * 384, features.Length);
-            Assert.Contains(features, value => value != 0);
+            Assert.Contains(features, value => MathF.Abs(value) > 1e-6f);
         }
         var face = new float[3 * 256 * 256];
         float[] latent;
         using (var encoder = new InferenceSession(Path.Join(bundle!, "vae_encoder.onnx"), options))
+        {
+            Assert.Throws<ArgumentException>(() => LatentSyncTemporalGraphRunner.EncodeFace(encoder, face, [], 256, ct));
             latent = LatentSyncTemporalGraphRunner.EncodeFace(encoder, face, new float[4 * 32 * 32], 256, ct);
+        }
         using var decoder = new InferenceSession(Path.Join(bundle!, "vae_decoder.onnx"), options);
+        Assert.Throws<ArgumentException>(() => LatentSyncTemporalGraphRunner.DecodeFace(decoder, [], 256, ct));
         float[] decoded = LatentSyncTemporalGraphRunner.DecodeFace(decoder, latent, 256, ct);
         Assert.Equal(face.Length, decoded.Length);
-        Assert.Contains(decoded, value => value != 0);
+        Assert.Contains(decoded, value => MathF.Abs(value) > 1e-6f);
     }
 
     [Fact]
@@ -104,6 +109,18 @@ public sealed class LatentSyncTemporalPipelineTests
         float[] raw = [1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18];
         Assert.Equal(new float[] { 16, 18, 20, 22, 17, 19, 21, 23 },
             LatentSyncTemporalBatch.GuideNoise(raw, 2, 1, 1.5f));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void Denoiser_rejects_invalid_resolution_before_size_arithmetic(int resolution)
+    {
+        Assert.Equal("latentResolution", Assert.Throws<ArgumentOutOfRangeException>(() =>
+            LatentSyncTemporalBatch.Denoise([], [], [], [], 1, 1, resolution, 1, 1.5f,
+                123, new DdimScheduler(20), (_, _, _) => throw new InvalidOperationException(),
+                TestContext.Current.CancellationToken)).ParamName);
     }
 
     [Fact]
