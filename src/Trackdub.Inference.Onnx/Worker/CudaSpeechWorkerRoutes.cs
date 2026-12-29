@@ -1,6 +1,7 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.CosyVoice;
 using Trackdub.Inference.Onnx.OpusMt;
+using Trackdub.Inference.Onnx.OverlapRescue;
 using Trackdub.Inference.Onnx.Qwen3Tts;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.SileroVad;
@@ -18,6 +19,8 @@ internal static class CudaSpeechWorkerRoutes
         (RuntimeStage.Translation, OpusMtTranslationEngine.EngineFamilyName),
         (RuntimeStage.Tts, Qwen3TtsEngine.EngineFamilyName),
         (RuntimeStage.Tts, CosyVoiceTtsEngine.EngineFamilyName),
+        (RuntimeStage.OverlapRescue, Libri3MixOverlapRescueEngine.EngineFamilyName),
+        (RuntimeStage.OverlapRescue, AvMossFormerOverlapRescueEngine.EngineFamilyName),
     ];
 
     public static IEnumerable<string> EngineFamilies => Routes.Select(static route => route.EngineFamily);

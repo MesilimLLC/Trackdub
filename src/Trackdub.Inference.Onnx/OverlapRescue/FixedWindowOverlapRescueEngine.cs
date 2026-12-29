@@ -5,6 +5,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Runtime.Routing;
 
@@ -14,7 +15,7 @@ namespace Trackdub.Inference.Onnx.OverlapRescue;
 /// Native fixed-window overlap rescue adapters. The planner must resolve a verified manifest
 /// entry before these graph contracts can be used; neither candidate is selected automatically.
 /// </summary>
-public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapter, IStageRuntimeExecutionReporter
+public abstract class FixedWindowOverlapRescueEngine(IInferenceWorkerClient? workerClient = null) : IOverlapRescueEngineAdapter, IStageRuntimeExecutionReporter
 {
     public abstract string EngineFamily { get; }
     protected abstract int SampleRate { get; }
@@ -50,6 +51,23 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         if (sources.Any(static source => File.Exists(source.OutputPath)))
         {
             throw new IOException("Overlap rescue output paths must be new.");
+        }
+
+        if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
+        {
+            OverlapRescueRequest workerRequest = WithFullPaths(request, sources);
+            WorkerSpeechAnalysisResult<OverlapRescueResult> result = await workerClient!
+                .RunSpeechAnalysisAsync<OverlapRescueRequest, OverlapRescueResult>(workerRequest, plan, cancellationToken)
+                .ConfigureAwait(false);
+            _ = result.Result.GetCandidateOutcomes(sources);
+            LastExecutionSummary = result.ExecutionSummary;
+            if (!string.Equals(LastExecutionSummary?.SelectedProvider, "cuda", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("The CUDA overlap worker did not report CUDA execution.");
+            }
+
+            progress?.Report(new(1, 1, 0, request.RegionStartSeconds, request.RegionEndSeconds));
+            return result.Result;
         }
 
         using IAudioSamples region = await WaveAudioReader
@@ -166,6 +184,29 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         }
     }
 
+    internal static OverlapRescueRequest WithFullPaths(
+        OverlapRescueRequest request, IReadOnlyList<OverlapRescueSourceRequest> sources) =>
+        request with
+        {
+            RegionAudioPath = Path.GetFullPath(request.RegionAudioPath),
+            SourceCandidate0OutputPath = Path.GetFullPath(request.SourceCandidate0OutputPath),
+            SourceCandidate1OutputPath = Path.GetFullPath(request.SourceCandidate1OutputPath),
+            Sources = sources.Select(source => source with
+            {
+                OutputPath = Path.GetFullPath(source.OutputPath),
+                Target = source.Target is { } target ? target with
+                {
+                    EnrollmentAudioPath = target.EnrollmentAudioPath is { } enrollment ? Path.GetFullPath(enrollment) : null,
+                    MouthFrames = target.MouthFrames?.Select(frame => frame with
+                    {
+                        PixelsPath = Path.GetFullPath(frame.PixelsPath)
+                    }).ToArray(),
+                    MaskedVideo = target.MaskedVideo is { } video ? new StemSeparationVideoPrompt(
+                        video.Frames.Select(frame => frame with { PixelsPath = Path.GetFullPath(frame.PixelsPath) }).ToArray()) : null
+                } : null
+            }).ToArray()
+        };
+
     private static bool HasSignal(float[] track) => track.Any(static sample => MathF.Abs(sample) > 1f / 32768f);
 
     private static void LimitPeaks(float[][] tracks)
@@ -233,7 +274,7 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
     }
 }
 
-public sealed class Libri3MixOverlapRescueEngine : FixedWindowOverlapRescueEngine
+public sealed class Libri3MixOverlapRescueEngine(IInferenceWorkerClient? workerClient = null) : FixedWindowOverlapRescueEngine(workerClient)
 {
     public const string EngineFamilyName = "sepformer-libri3mix";
     public override string EngineFamily => EngineFamilyName;
@@ -242,7 +283,7 @@ public sealed class Libri3MixOverlapRescueEngine : FixedWindowOverlapRescueEngin
     protected override bool Targeted => false;
 }
 
-public sealed class AvMossFormerOverlapRescueEngine : FixedWindowOverlapRescueEngine
+public sealed class AvMossFormerOverlapRescueEngine(IInferenceWorkerClient? workerClient = null) : FixedWindowOverlapRescueEngine(workerClient)
 {
     public const string EngineFamilyName = "av-mossformer2-tse";
     public override string EngineFamily => EngineFamilyName;
