@@ -98,6 +98,16 @@ public sealed class VisualMapTests
         Assert.Throws<ArgumentException>(() => (map with { ConditioningArtifacts = [artifact with { TrackId = Guid.NewGuid() }] }).Validate());
         Assert.Throws<ArgumentException>(() => (map with { ConditioningArtifacts = [artifact with { Sha256 = "../escape" }] }).Validate());
         Assert.Throws<ArgumentException>(() => (map with { ConditioningArtifacts = [artifact with { ModelSha256 = "unknown" }] }).Validate());
+        Assert.Throws<ArgumentException>(() => (map with
+        {
+            ConditioningArtifacts = [artifact, artifact with { Range = new(50, 100), ByteCount = 13 }],
+            ConditioningGaps = []
+        }).Validate());
+        (map with
+        {
+            ConditioningArtifacts = [artifact, artifact with { Range = new(50, 100) }],
+            ConditioningGaps = []
+        }).Validate();
         var speaker = Guid.NewGuid();
         var enrollment = artifact with { Kind = VisualConditioningKind.SpeakerEnrollment, TrackId = null, SpeakerId = speaker };
         var enrolled = map with { ConditioningArtifacts = [enrollment] };

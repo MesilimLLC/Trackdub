@@ -116,7 +116,7 @@ public sealed class SqliteVisualMapRepository(SqliteProjectDatabase database, IA
 
     private async Task VerifyConditioningAsync(VisualMap map, CancellationToken cancellationToken)
     {
-        foreach (var artifact in map.ConditioningArtifacts.DistinctBy(a => (a.RelativePath, a.ByteCount)))
+        foreach (var artifact in map.ConditioningArtifacts.DistinctBy(a => a.RelativePath))
         {
             cancellationToken.ThrowIfCancellationRequested();
             await using var stream = File.OpenRead(store.GetPath(artifact.RelativePath));

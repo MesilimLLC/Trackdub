@@ -224,6 +224,13 @@ public sealed record VisualMap(
             }
         }
 
+        // A content hash identifies one immutable byte sequence, regardless of range or target.
+        if (ConditioningArtifacts.GroupBy(a => a.RelativePath)
+            .Any(g => g.Select(a => a.ByteCount).Distinct().Skip(1).Any()))
+        {
+            throw new ArgumentException("Conditioning references disagree on the length of the same content.");
+        }
+
         foreach (var gap in ConditioningGaps)
         {
             if (!ValidScope(gap.Kind, gap.TrackId, gap.SpeakerId, gap.Range) || !Enum.IsDefined(gap.Reason))
