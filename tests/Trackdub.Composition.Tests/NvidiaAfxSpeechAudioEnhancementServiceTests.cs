@@ -197,6 +197,7 @@ public sealed class NvidiaAfxSpeechAudioEnhancementServiceTests
         Assert.Equal(0, readiness.CallCount);
         Assert.True(fallback.WasCalled);
         Assert.Equal(SpeechAudioEnhancementBackend.Ffmpeg, result.Backend);
+        Assert.Null(result.FallbackReason);
     }
 
     [Fact]
@@ -216,6 +217,49 @@ public sealed class NvidiaAfxSpeechAudioEnhancementServiceTests
         Assert.Equal(0, readiness.CallCount);
         Assert.True(fallback.WasCalled);
         Assert.Equal(SpeechAudioEnhancementBackend.Ffmpeg, result.Backend);
+        Assert.Equal(NvidiaAfxIntegration.StubReason, result.FallbackReason);
+    }
+
+    [Fact]
+    public async Task EnhanceAsync_PopulatesFallbackReason_OnlyWhenAfxWasRequested()
+    {
+        var fallback = new FakeSpeechAudioEnhancementService();
+        var notReady = new FakeReadinessService(
+            new NvidiaAfxRuntimeReadiness(false, "Not installed", null, "Missing Studio Voice runtime"));
+        var sut = new NvidiaAfxSpeechAudioEnhancementService(notReady, fallback);
+
+        SpeechAudioEnhancementResult disabled = await sut.EnhanceAsync(
+            new SpeechAudioEnhancementRequest(
+                "source.wav",
+                "dest.wav",
+                new SpeechAudioEnhancementOptions(false, NvidiaAfxProfile.StudioVoice, 1.0f)),
+            CancellationToken.None);
+        Assert.Null(disabled.FallbackReason);
+
+        SpeechAudioEnhancementResult requested = await sut.EnhanceAsync(
+            new SpeechAudioEnhancementRequest(
+                "source.wav",
+                "dest.wav",
+                new SpeechAudioEnhancementOptions(true, NvidiaAfxProfile.StudioVoice, 1.0f)),
+            CancellationToken.None);
+        Assert.Equal("Missing Studio Voice runtime", requested.FallbackReason);
+    }
+
+    [Theory]
+    [InlineData(44100, new[] { 16000, 48000 }, 48000)]
+    [InlineData(22050, new[] { 16000, 48000 }, 48000)]
+    [InlineData(96000, new[] { 16000, 48000 }, 48000)]
+    [InlineData(48000, new[] { 16000, 48000 }, 48000)]
+    [InlineData(16000, new[] { 16000, 48000 }, 16000)]
+    [InlineData(8000, new[] { 16000, 48000 }, 16000)]
+    [InlineData(16000, new[] { 8000 }, 8000)]
+    public void SelectTargetSampleRate_PreservesBandwidthWithoutUnnecessaryDownsampling(
+        int sourceRate,
+        int[] supportedRates,
+        int expectedRate)
+    {
+        int selected = NvidiaAfxWorkerProtocol.SelectTargetSampleRate(sourceRate, supportedRates);
+        Assert.Equal(expectedRate, selected);
     }
 
     private sealed class CapturingLogger : IApplicationLogger

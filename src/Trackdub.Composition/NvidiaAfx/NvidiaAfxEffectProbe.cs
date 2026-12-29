@@ -46,6 +46,23 @@ public sealed class NvidiaAfxSessionEffectProbe : INvidiaAfxEffectProbe
 
         try
         {
+            if (NvidiaAfxWorkerClient.ShouldUseOutOfProcessWorker())
+            {
+                NvidiaAfxWorkerResponse workerResponse = NvidiaAfxWorkerClient.ExecuteSync(
+                    new NvidiaAfxWorkerRequest(
+                        NvidiaAfxWorkerCommands.Probe,
+                        runtimeRoot,
+                        profile.Profile,
+                        architectureBucket,
+                        SampleRate: inputSampleRate));
+                return workerResponse.Succeeded
+                    ? new NvidiaAfxEffectProbeResult(true, null, workerResponse.OutputSampleRate)
+                    : new NvidiaAfxEffectProbeResult(
+                        false,
+                        $"AFX native probe failed for profile '{profile.Selector}': {workerResponse.FailureReason ?? "Worker probe failed."}",
+                        null);
+            }
+
             using NvidiaAfxSession session = NvidiaAfxSession.Create(
                 profile,
                 runtimeRoot,

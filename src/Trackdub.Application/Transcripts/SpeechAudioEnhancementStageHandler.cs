@@ -66,6 +66,9 @@ public sealed class SpeechAudioEnhancementStageHandler(
 
             await mediaAssetRepository.SaveArtifactAsync(artifact, cancellationToken).ConfigureAwait(false);
 
+            await TryWriteAfxFallbackDegradationAsync(request, stageRun, options, result, cancellationToken)
+                .ConfigureAwait(false);
+
             stageRun = ApplyRuntimeInfo(stageRun, options, result);
             stageRun = await StageRunHelper
                 .CompleteAsync(stageRunStore, stageRun, null, cancellationToken, null)
@@ -217,7 +220,53 @@ public sealed class SpeechAudioEnhancementStageHandler(
                 SpeechAudioEnhancementBackend.DeepFilterNet => "unknown",
                 _ => "ffmpeg"
             };
-        return stageRun.WithRuntimeInfo(requestedProviderLabel, selectedProviderLabel);
+        return stageRun.WithRuntimeInfo(
+            requestedProviderLabel,
+            selectedProviderLabel,
+            fallbackReason: result.FallbackReason);
+    }
+
+    private async Task TryWriteAfxFallbackDegradationAsync(
+        SpeechAudioEnhancementStageRequest request,
+        StageRunRecord stageRun,
+        SpeechAudioEnhancementOptions options,
+        SpeechAudioEnhancementResult result,
+        CancellationToken cancellationToken)
+    {
+        if (degradationWriter is null
+            || !options.EnableNvidiaAfx
+            || result.Backend == SpeechAudioEnhancementBackend.NvidiaAfx
+            || string.IsNullOrWhiteSpace(result.FallbackReason))
+        {
+            return;
+        }
+
+        string fallbackLabel = result.Backend switch
+        {
+            SpeechAudioEnhancementBackend.DeepFilterNet => "DeepFilterNet speech enhancement",
+            _ => result.Backend.ToString(),
+        };
+
+        try
+        {
+            await degradationWriter.WriteAsync(
+                new PipelineDegradationRecord(
+                    StageNames.SpeechEnhancement,
+                    "NVIDIA_AFX_FALLBACK",
+                    $"NVIDIA AFX ({options.NvidiaAfxProfile}) fell back to {fallbackLabel}: {result.FallbackReason}",
+                    Detail: result.FallbackReason,
+                    SelectedFallback: fallbackLabel,
+                    RecommendedAction: "Verify NVIDIA AFX runtime readiness and license acceptance in Settings.",
+                    DateTimeOffset.UtcNow,
+                    stageRun.Id),
+                request.ProjectId,
+                request.MediaAsset.Id,
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception degradationEx) when (degradationEx is not OperationCanceledException)
+        {
+            logger?.LogWarning("Failed to write degradation record for NVIDIA AFX fallback.", degradationEx);
+        }
     }
 
     private static ProjectArtifact CreateArtifact(
