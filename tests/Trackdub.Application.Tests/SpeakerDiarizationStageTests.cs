@@ -218,6 +218,83 @@ public sealed class SpeakerDiarizationStageTests
                 diarizationStageHandler: null!));
     }
 
+    [Theory]
+    [InlineData("renumbered", true, true)]
+    [InlineData("drift", false, true)]
+    [InlineData("split", false, true)]
+    [InlineData("merge", false, false)]
+    [InlineData("overlap", false, true)]
+    [InlineData("intersection", false, false)]
+    [InlineData("unassigned", false, true)]
+    [InlineData("foreign-media", false, false)]
+    [InlineData("unknown", false, true)]
+    [InlineData("changed-source", false, false)]
+    [InlineData("uncovered", true, true)]
+    public async Task RerunDiarizationAsync_reuses_only_uncontested_speaker_timelines(
+        string scenario, bool retainFirst, bool retainSecond)
+    {
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        Guid priorRun = Guid.NewGuid();
+        ProjectSpeaker first = state.Speakers.Single().Rename("Michael");
+        ProjectSpeaker second = ProjectSpeaker.Create(projectId, "Jo", DateTimeOffset.UtcNow);
+        double end = scenario == "intersection" ? 5.1 : 5;
+        SpeakerTurn[] previous =
+        [
+            SpeakerTurn.Create(projectId, first.Id, 0, end, stageRunId: priorRun),
+            SpeakerTurn.Create(projectId, second.Id, 5, 8, stageRunId: priorRun),
+            SpeakerTurn.Create(projectId, first.Id, 8, 12, stageRunId: priorRun)
+        ];
+        ProjectArtifact evidence = state.ProjectState.Artifacts.Single() with
+        {
+            Id = Guid.NewGuid(),
+            MediaAssetId = scenario == "foreign-media" ? Guid.NewGuid() : mediaAssetId,
+            Kind = ArtifactKind.DiarizationResult,
+            StageRunId = priorRun
+        };
+        TranscriptSegment segment = state.TranscriptSegments.Single() with
+        {
+            StartSeconds = scenario == "uncovered" ? 13 : 0,
+            EndSeconds = scenario == "uncovered" ? 14 : 5,
+            SpeakerId = scenario == "unassigned" ? null : second.Id,
+            SpeakerAssignmentOrigin = scenario == "unassigned"
+                ? SpeakerAssignmentOrigin.Manual : SpeakerAssignmentOrigin.Automatic
+        };
+        state = state with
+        {
+            ProjectState = state.ProjectState with
+            {
+                Artifacts = [.. state.ProjectState.Artifacts, evidence],
+                SourceStatus = scenario == "changed-source" ? SourceMediaStatus.Changed : SourceMediaStatus.Available
+            },
+            Speakers = [first, second],
+            SpeakerTurns = previous,
+            TranscriptSegments = [segment]
+        };
+        speakerRepository.Seed(state.Speakers, previous);
+        string? key = scenario == "unknown" ? null : "spk_1";
+        diarizationEngine.OverrideTurns =
+        [
+            new(key, 0, scenario == "drift" ? 4.9 : end, HasOverlap: scenario == "overlap"),
+            new(scenario == "merge" ? key : "spk_0", 5, 8),
+            new(scenario == "split" ? "spk_2" : key, 8, 12)
+        ];
+
+        await BuildSpeakerAssignmentService().RerunDiarizationAsync(
+            state, new RerunDiarizationRequest(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(retainFirst, speakerRepository.Turns[0].SpeakerId == first.Id);
+        Assert.Equal(retainSecond, speakerRepository.Turns[1].SpeakerId == second.Id);
+        Assert.Equal(retainFirst, speakerRepository.Turns[2].SpeakerId == first.Id);
+        Assert.All(speakerRepository.Turns, turn => Assert.NotEqual(priorRun, turn.StageRunId));
+        Assert.Single(speakerRepository.Speakers, speaker => speaker.Id == first.Id);
+        Assert.Single(speakerRepository.Speakers, speaker => speaker.Id == second.Id);
+        var token = TestContext.Current.CancellationToken;
+        var revision = await transcriptRepository.GetCurrentRevisionAsync(projectId, token);
+        var updated = Assert.Single(await transcriptRepository.GetSegmentsAsync(revision!.Id, token));
+        Assert.Equal(scenario is "unassigned" or "uncovered" ? segment.SpeakerId : speakerRepository.Turns[0].SpeakerId,
+            updated.SpeakerId);
+    }
+
     [Fact]
     public async Task RerunDiarizationAsync_writes_diarization_artifact_and_reassigns_speakers()
     {

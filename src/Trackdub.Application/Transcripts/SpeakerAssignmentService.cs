@@ -240,7 +240,7 @@ public sealed class SpeakerAssignmentService(
                 segments,
                 cancellationToken)
             .ConfigureAwait(false);
-        DiarizationResult? diarizationResult = await CreateDiarizationAsync(
+        DiarizationResult? diarizationResult = await CreateDiarizationCoreAsync(
             projectId,
             mediaAsset.Id,
             speechAudioPath,
@@ -250,6 +250,7 @@ public sealed class SpeakerAssignmentService(
             request.PreferredExecutionProvider,
             request.RequirePreferredExecutionProvider,
             request.PreferredModelVariantAlias,
+            diarizationAudio.MediaAssetId == mediaAsset.Id ? currentState : null,
             cancellationToken).ConfigureAwait(false);
         if (diarizationResult is null)
         {
@@ -266,7 +267,9 @@ public sealed class SpeakerAssignmentService(
             .ToArray();
         Dictionary<int, Guid> speakerIdsBySegmentIndex = AssignTranscriptSegmentsToSpeakers(
             recognizedSegments,
-            diarizationResult.Speakers,
+            // On a rerun an uncovered segment has no evidence for the oldest speaker's voice.
+            // Omit the initial-transcription fallback so its existing assignment survives.
+            speakers: [],
             diarizationResult.Turns);
 
         TranscriptSegment[] revisedSegments = segments
@@ -327,7 +330,7 @@ public sealed class SpeakerAssignmentService(
         };
     }
 
-    public async Task<DiarizationResult?> CreateDiarizationAsync(
+    public Task<DiarizationResult?> CreateDiarizationAsync(
         Guid projectId,
         Guid mediaAssetId,
         string normalizedAudioPath,
@@ -337,7 +340,23 @@ public sealed class SpeakerAssignmentService(
         ExecutionProviderKind? preferredExecutionProvider = null,
         bool requirePreferredExecutionProvider = false,
         string? preferredModelVariantAlias = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CreateDiarizationCoreAsync(projectId, mediaAssetId, normalizedAudioPath, durationSeconds,
+            regions, preferredModelAlias, preferredExecutionProvider, requirePreferredExecutionProvider,
+            preferredModelVariantAlias, null, cancellationToken);
+
+    private async Task<DiarizationResult?> CreateDiarizationCoreAsync(
+        Guid projectId,
+        Guid mediaAssetId,
+        string normalizedAudioPath,
+        double durationSeconds,
+        IReadOnlyList<SpeechRegion> regions,
+        string? preferredModelAlias,
+        ExecutionProviderKind? preferredExecutionProvider,
+        bool requirePreferredExecutionProvider,
+        string? preferredModelVariantAlias,
+        TranscriptProjectState? previous,
+        CancellationToken cancellationToken)
     {
         StageRunRecord stageRun = await StageRunHelper
             .StartAsync(stageRunStore, projectId, StageNames.Diarization, cancellationToken)
@@ -365,9 +384,11 @@ public sealed class SpeakerAssignmentService(
             }
 
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            HashSet<string> reservedSpeakerNames = (await speakerRepository
+            IReadOnlyList<ProjectSpeaker> activeSpeakers = await speakerRepository
                 .ListSpeakersAsync(projectId, cancellationToken)
-                .ConfigureAwait(false))
+                .ConfigureAwait(false);
+            var matches = SpeakerTimelineReconciler.Match(previous, activeSpeakers, diarizedTurns);
+            HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var speakerData = diarizedTurns
@@ -375,6 +396,11 @@ public sealed class SpeakerAssignmentService(
                 .GroupBy(turn => turn.NormalizedSpeakerKey, StringComparer.OrdinalIgnoreCase)
                 .Select((group, index) =>
                 {
+                    if (matches.TryGetValue(group.Key, out ProjectSpeaker? existing))
+                    {
+                        return new { SpeakerKey = group.Key, Speaker = existing, SpeakerId = existing.Id };
+                    }
+
                     string displayName = BuildNextDiarizedSpeakerDisplayName(reservedSpeakerNames);
                     reservedSpeakerNames.Add(displayName);
                     ProjectSpeaker speaker = ProjectSpeaker.Create(projectId, displayName, now.AddMilliseconds(index));

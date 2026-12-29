@@ -161,14 +161,10 @@ public sealed class FakeSpeakerRepository : ISpeakerRepository
         IReadOnlyList<SpeakerTurn> newTurns,
         CancellationToken cancellationToken)
     {
-        bool preserveExistingSpeakers = speakers.Any(s => s.ProjectId == projectId);
-        if (!preserveExistingSpeakers)
-        {
-            speakers.RemoveAll(s => s.ProjectId == projectId);
-        }
-
         turns.RemoveAll(t => t.ProjectId == projectId);
-        speakers.AddRange(newSpeakers);
+        // Mirror SQLite INSERT OR IGNORE when a rerun retains a speaker.
+        HashSet<Guid> existing = speakers.Select(s => s.Id).ToHashSet();
+        speakers.AddRange(newSpeakers.Where(s => existing.Add(s.Id)));
         turns.AddRange(newTurns);
         return Task.CompletedTask;
     }
