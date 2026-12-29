@@ -28,11 +28,12 @@ public sealed class PinnedSourceFaceCandidateDetector(
         string path = FaceAnalysisModelPaths.RequirePinnedCompanion(registry,
             FaceAnalysisModelPaths.DetectorModelId, FaceAnalysisModelPaths.DetectorFileName,
             FaceAnalysisModelPaths.ResolveDetector(resolver));
-        if (!registry.TryResolve(FaceAnalysisModelPaths.DetectorModelId, out var resolved) || resolved is null)
+        if (!registry.TryResolve(FaceAnalysisModelPaths.DetectorModelId, out var resolved) || resolved is null ||
+            !resolved.Entry.DownloadFileHashes.TryGetValue(FaceAnalysisModelPaths.DetectorFileName, out string? detectorHash))
         {
             throw new InvalidOperationException("Pinned face detector manifest entry is unavailable.");
         }
-        string version = $"{FaceAnalysisModelPaths.DetectorEngineFamily}:{resolved.Entry.DownloadFileHashes[FaceAnalysisModelPaths.DetectorFileName]}:weighted-nms-v1";
+        string version = $"{FaceAnalysisModelPaths.DetectorEngineFamily}:{detectorHash}:weighted-nms-v1";
         var detector = new BlazeFaceOnnxFaceDetector(extractor, () => path, null);
         var result = ImmutableArray.CreateBuilder<VisualFaceFrame>();
         long? previousPts = null;
@@ -52,7 +53,7 @@ public sealed class PinnedSourceFaceCandidateDetector(
             }
 
             // Use the strict core method, not the preview API that converts a failed inference into no candidates.
-            var candidates = await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken).ConfigureAwait(false);
+            var candidates = await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken, strictOutput: true).ConfigureAwait(false);
             result.Add(new(frame.Pts, Normalize(frame, candidates)));
             previousPts = frame.Pts;
         }
