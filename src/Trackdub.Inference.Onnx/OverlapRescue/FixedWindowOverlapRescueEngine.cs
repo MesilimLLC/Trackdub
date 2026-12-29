@@ -207,7 +207,17 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         };
         if (video is not null)
         {
-            inputs.Add(NamedOnnxValue.CreateFromTensor("mouth", new DenseTensor<float>(video, [1, 75, 112, 112])));
+            if (video.Length == 0 || video.Length % OverlapMouthFrames.FrameValues != 0)
+            {
+                throw new ArgumentException(
+                    $"Mouth video tensor length {video.Length} must be a positive multiple of {OverlapMouthFrames.FrameValues}.",
+                    nameof(video));
+            }
+
+            int frameCount = video.Length / OverlapMouthFrames.FrameValues;
+            inputs.Add(NamedOnnxValue.CreateFromTensor(
+                "mouth",
+                new DenseTensor<float>(video, [1, frameCount, OverlapMouthFrames.ModelSize, OverlapMouthFrames.ModelSize])));
         }
 
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =

@@ -54,8 +54,11 @@ public sealed record OverlapRescueRequest(
             throw new ArgumentException("Overlap rescue requires between two and sixteen candidate slots.", nameof(Sources));
         }
 
-        if (!string.Equals(sources[0].OutputPath, SourceCandidate0OutputPath, StringComparison.Ordinal) ||
-            !string.Equals(sources[1].OutputPath, SourceCandidate1OutputPath, StringComparison.Ordinal))
+        StringComparison pathComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (!string.Equals(sources[0].OutputPath, SourceCandidate0OutputPath, pathComparison) ||
+            !string.Equals(sources[1].OutputPath, SourceCandidate1OutputPath, pathComparison))
         {
             throw new ArgumentException("First two output paths must match the legacy request paths.", nameof(Sources));
         }
