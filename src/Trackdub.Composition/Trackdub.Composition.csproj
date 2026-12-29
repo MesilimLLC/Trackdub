@@ -183,6 +183,34 @@
     </ItemGroup>
   </Target>
 
+  <!-- Isolated Windows AFX worker: runs NVAudioEffects.dll (CUDA 12 / TensorRT 10 / OpenSSL 3)
+       outside the main process so nvinfer_10.dll never collides with Trackdub's CUDA 13 / TensorRT runtime. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
+    <ProjectReference Include="..\Trackdub.AfxWorker\Trackdub.AfxWorker.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      OutputItemType="_AfxWorkerTargetPath" />
+  </ItemGroup>
+
+  <Target Name="AddAfxWorkerToOutputItems"
+          BeforeTargets="GetCopyToOutputDirectoryItems"
+          DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0' And '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_AfxWorkerOutputDir>@(_AfxWorkerTargetPath->'%(RootDir)%(Directory)')</_AfxWorkerOutputDir>
+    </PropertyGroup>
+    <Error Condition="'$(_AfxWorkerOutputDir)' == '' Or !Exists('$(_AfxWorkerOutputDir)Trackdub.AfxWorker.exe')"
+           Text="Trackdub.AfxWorker.exe was not built at '$(_AfxWorkerOutputDir)'." />
+    <ItemGroup>
+      <_AfxWorkerFiles Include="$(_AfxWorkerOutputDir)**\*" />
+      <ContentWithTargetPath Include="@(_AfxWorkerFiles)"
+                             TargetPath="afx-worker\%(RecursiveDir)%(Filename)%(Extension)"
+                             CopyToOutputDirectory="PreserveNewest"
+                             CopyToPublishDirectory="PreserveNewest"
+                             Visible="false" />
+    </ItemGroup>
+  </Target>
+
   <!-- Copy OnnxRuntime.Gpu native Linux assets to output (mirrors DirectML pattern for Windows).
        Keyed on the target, not the build host, so a portable or linux-x64 artifact gets the CUDA
        natives whichever OS built it; the package only ships linux-x64 GPU natives. -->

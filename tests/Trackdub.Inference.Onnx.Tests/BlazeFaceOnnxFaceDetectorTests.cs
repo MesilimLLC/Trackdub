@@ -102,6 +102,18 @@ public sealed class BlazeFaceOnnxFaceDetectorTests
     }
 
     [Fact]
+    public void StrictCandidateDecodingDistinguishesInvalidModelOutputFromNoFaces()
+    {
+        (float[] regressors, float[] logits) = EmptyOutput();
+        Assert.Empty(Detector.DecodeCandidates(regressors, logits, strictOutput: true));
+        logits[0] = 3f;
+        Assert.Empty(Detector.DecodeCandidates(regressors, logits));
+        Assert.Throws<InvalidDataException>(() => Detector.DecodeCandidates(regressors, logits, strictOutput: true));
+        logits[0] = float.NaN;
+        Assert.Throws<InvalidDataException>(() => Detector.DecodeCandidates(regressors, logits, strictOutput: true));
+    }
+
+    [Fact]
     public void DecodePrimaryFace_rejects_an_unexpected_output_size() =>
         Assert.Throws<InvalidOperationException>(() => Detector.DecodePrimaryFace(new float[16], new float[1]));
 
