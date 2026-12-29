@@ -50,7 +50,7 @@ public static class SpeakerVisualAssociationProposer
         VisualInterval media = new(map.Source.OriginPts, map.Source.OriginPts + map.Source.DurationPts);
         var tracks = map.Tracks.ToDictionary(t => t.Id);
         var shots = map.Shots.ToDictionary(s => s.Id);
-        static bool IsSha(string? value) => value is { Length:64 } && value.All(char.IsAsciiHexDigit);
+        static bool IsSha(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
         foreach (var item in audio)
         {
             if (item.SpeakerId == Guid.Empty || !media.Contains(item.Range) || !IsSha(item.EvidenceSha256))
@@ -112,7 +112,7 @@ public static class SpeakerVisualAssociationProposer
         foreach (var track in map.Tracks)
         {
             var candidates = support.Where(kv => kv.Key.Track == track.Id).Select(kv =>
-                (Speaker:kv.Key.Speaker, Support:kv.Value, Duration:kv.Value.Sum(s => s.Range.End - s.Range.Start)))
+                (Speaker: kv.Key.Speaker, Support: kv.Value, Duration: kv.Value.Sum(s => s.Range.End - s.Range.Start)))
                 .OrderByDescending(item => item.Duration).ToArray();
             if (candidates.Length == 0)
             {
