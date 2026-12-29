@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.LipSynthesis;
@@ -16,16 +17,16 @@ public sealed class PinnedTrackedMouthCropProvider(
     private const int Rate = 25;
     private const int MaxFrames = 2500;
 
-    public async Task<TrackedMouthCropBatch> ExtractAsync(VisualMap map, Guid trackId, VisualInterval range,
+    public Task<TrackedMouthCropBatch> ExtractAsync(VisualMap map, Guid trackId, VisualInterval range,
         IAsyncEnumerable<SourceRgbaFrame> frames, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(map);
         ArgumentNullException.ThrowIfNull(frames);
         map.Validate();
+        var track = RequireTrack(map, trackId);
+        var shot = map.Shots.Single(s => s.Id == track.ShotId);
         var source = map.Source;
-        var track = map.Tracks.SingleOrDefault(t => t.Id == trackId)
-            ?? throw new ArgumentException("Unknown visual track.", nameof(trackId));
-        if (!map.Shots.Single(s => s.Id == track.ShotId).Range.Contains(range))
+        if (!shot.Range.Contains(range))
         {
             throw new ArgumentException("Mouth crop span must be inside one track shot.");
         }
@@ -37,11 +38,46 @@ public sealed class PinnedTrackedMouthCropProvider(
         }
         long step = source.TimeBaseDenominator / divisor;
         long length = range.End - range.Start;
-        if (step <= 0 || ((Int128)range.Start - source.OriginPts) % step != 0 || length % step != 0 || length / step > MaxFrames)
+        if (step <= 0 ||
+            ((Int128)range.Start - source.OriginPts) % step != 0 || length % step != 0 || length / step > MaxFrames)
         {
             throw new NotSupportedException("Mouth crop span is not on the bounded exact source grid.");
         }
+        var cells = ImmutableArray.CreateBuilder<VisualMappedFrame>(checked((int)(length / step)));
+        for (long pts = range.Start; pts < range.End; pts = checked(pts + step))
+        {
+            cells.Add(new(new(pts, checked(pts + step)), pts));
+        }
+        return ExtractCoreAsync(map, trackId, cells.MoveToImmutable(), null, frames, cancellationToken);
+    }
 
+    public Task<TrackedMouthCropBatch> ExtractMappedAsync(VisualMap map, Guid trackId, VisualFrameGridPlan plan,
+        IAsyncEnumerable<SourceRgbaFrame> frames, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(frames);
+        map.Validate();
+        var track = RequireTrack(map, trackId);
+        plan.Validate(map.Source, map.Shots.Single(s => s.Id == track.ShotId));
+        if (map.Source.Rotation != 0 || map.Source.SarNumerator != map.Source.SarDenominator ||
+            plan.FrameRate != Rate || plan.Cells.Length > MaxFrames)
+        {
+            throw new NotSupportedException("Mapped mouth crops require a bounded, square-pixel, unrotated 25 fps target grid.");
+        }
+        return ExtractCoreAsync(map, trackId, plan.Cells, plan, frames, cancellationToken);
+    }
+
+    private static VisualTrack RequireTrack(VisualMap map, Guid trackId) =>
+        map.Tracks.SingleOrDefault(t => t.Id == trackId)
+            ?? throw new ArgumentException("Unknown visual track.", nameof(trackId));
+
+    private async Task<TrackedMouthCropBatch> ExtractCoreAsync(VisualMap map, Guid trackId,
+        ImmutableArray<VisualMappedFrame> cells, VisualFrameGridPlan? plan,
+        IAsyncEnumerable<SourceRgbaFrame> frames, CancellationToken cancellationToken)
+    {
+        var source = map.Source;
+        var track = RequireTrack(map, trackId);
         cancellationToken.ThrowIfCancellationRequested();
         string model = FaceAnalysisModelPaths.RequirePinnedCompanion(registry,
             FaceAnalysisModelPaths.LandmarkModelId, FaceAnalysisModelPaths.LandmarkFileName,
@@ -57,29 +93,30 @@ public sealed class PinnedTrackedMouthCropProvider(
         var others = map.Tracks.Where(t => t.Id != trackId && t.ShotId == track.ShotId)
             .SelectMany(t => t.Observations).ToLookup(o => o.Pts);
         var result = ImmutableArray.CreateBuilder<TrackedMouthCrop>();
-        long expectedPts = range.Start;
-        await foreach (var frame in frames.WithCancellation(cancellationToken).ConfigureAwait(false))
+        await foreach (var (mapping, frame) in ReadMappedFramesAsync(cells, frames, cancellationToken).ConfigureAwait(false))
         {
-            if (frame.Pts != expectedPts || frame.Pts >= range.End || frame.Width != source.Width ||
-                frame.Height != source.Height || frame.Pixels is null)
+            VisualInterval cell = mapping.TargetRange;
+            if (frame is null)
             {
-                throw new InvalidDataException("Mouth crop source frames are missing, shifted or geometrically incompatible.");
+                result.Add(new(cell, TrackedMouthCropStatus.MissingSourceFrame, null));
+                continue;
+            }
+            if (frame.Width != source.Width || frame.Height != source.Height || frame.Pixels is null)
+            {
+                throw new InvalidDataException("Mouth crop source frames are geometrically incompatible.");
             }
             var pixels = new TurnFrame(frame.Pixels, frame.Width, frame.Height);
             if (!pixels.HasValidPixels || (long)frame.Width * frame.Height > 16_777_216)
             {
                 throw new InvalidDataException("Invalid decoded mouth crop pixels.");
             }
-            VisualInterval cell = new(expectedPts, checked(expectedPts + step));
             if (!observations.TryGetValue(frame.Pts, out var face) || face.Confidence < .5)
             {
-                result.Add(new(cell, TrackedMouthCropStatus.MissingObservation, null));
+                result.Add(new(cell, TrackedMouthCropStatus.MissingObservation, null, frame.Pts));
             }
             else
             {
                 var region = ToPixels(face, frame.Width, frame.Height);
-                // Use the existing strict landmark graph on the already decoded frame and selected
-                // track bounds. This is never a new primary-face lookup.
                 FaceLandmarkResult mesh;
                 try
                 {
@@ -87,22 +124,42 @@ public sealed class PinnedTrackedMouthCropProvider(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    System.Diagnostics.Trace.TraceWarning($"Mouth crop landmark detection failed at PTS {cell.Start}: {ex.Message}");
-                    result.Add(new(cell, TrackedMouthCropStatus.UnusableLandmarks, null));
-                    expectedPts = cell.End;
+                    System.Diagnostics.Trace.TraceWarning($"Mouth crop landmark detection failed at PTS {frame.Pts}: {ex.Message}");
+                    result.Add(new(cell, TrackedMouthCropStatus.UnusableLandmarks, null, frame.Pts));
                     continue;
                 }
 
-                result.Add(Crop(pixels, cell, region, mesh, others[frame.Pts]
-                    .Select(o => ToPixels(o, frame.Width, frame.Height)).ToArray()));
+                var crop = Crop(pixels, cell, region, mesh, others[frame.Pts]
+                    .Select(o => ToPixels(o, frame.Width, frame.Height)).ToArray());
+                result.Add(crop with { SourceObservationPts = frame.Pts });
             }
-            expectedPts = cell.End;
         }
-        if (expectedPts != range.End)
+        return new(source, trackId, version, Recipe, result.ToImmutable(), plan);
+    }
+
+    internal static async IAsyncEnumerable<(VisualMappedFrame Mapping, SourceRgbaFrame? Frame)> ReadMappedFramesAsync(
+        ImmutableArray<VisualMappedFrame> cells, IAsyncEnumerable<SourceRgbaFrame> frames,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await using var decoded = frames.GetAsyncEnumerator(cancellationToken);
+        foreach (var cell in cells)
         {
-            throw new InvalidDataException("Incomplete decoded mouth crop source grid.");
+            cancellationToken.ThrowIfCancellationRequested();
+            if (cell.SourcePts is null)
+            {
+                yield return (cell, null);
+                continue;
+            }
+            if (!await decoded.MoveNextAsync().ConfigureAwait(false) || decoded.Current.Pts != cell.SourcePts.Value)
+            {
+                throw new InvalidDataException("Mouth crop source frames are missing, shifted or not the planned original PTS.");
+            }
+            yield return (cell, decoded.Current);
         }
-        return new(source, trackId, version, Recipe, result.ToImmutable());
+        if (await decoded.MoveNextAsync().ConfigureAwait(false))
+        {
+            throw new InvalidDataException("Unexpected extra decoded mouth crop frame.");
+        }
     }
 
     private static FaceRegion ToPixels(VisualObservation o, int width, int height) =>
