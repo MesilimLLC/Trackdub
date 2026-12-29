@@ -263,6 +263,58 @@ public sealed class StartTtsStageHandlerLifecycleTests
         Assert.Empty(logger.Warnings);
     }
 
+    [Theory]
+    [InlineData(ExecutionProviderKind.Cpu, false)]
+    [InlineData(ExecutionProviderKind.Cuda, true)]
+    public async Task HandleAsync_ChangingProviderDoesNotReusePriorTake(ExecutionProviderKind provider, bool requireProvider)
+    {
+        var repo = new FakeTtsTakeRepository();
+        StartTtsStageRequest first = CreateRequest() with { PreferredExecutionProvider = ExecutionProviderKind.Cuda };
+        using (var handler = CreateHandler(new FakeProjectStageRunStore(), ttsTakeRepository: repo))
+            await handler.HandleAsync(first, TestContext.Current.CancellationToken);
+        TtsTake prior = Assert.Single(repo.All);
+
+        var engine = new FakeTtsEngine();
+        using var retry = CreateHandler(new FakeProjectStageRunStore(), engine, ttsTakeRepository: repo);
+        StartTtsStageResult result = await retry.HandleAsync(first with
+        {
+            PreferredExecutionProvider = provider,
+            RequirePreferredExecutionProvider = requireProvider
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRunStatus.Completed, result.StageRun.Status);
+        TtsTake replacement = Assert.Single(result.Takes);
+        Assert.NotEqual(prior.Id, replacement.Id);
+        Assert.NotEqual(prior.InputFingerprint, replacement.InputFingerprint);
+        Assert.NotNull(engine.LastOptions);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ReturningToCachedProviderSelectsOriginalTakeForExport()
+    {
+        var repo = new FakeTtsTakeRepository();
+        StartTtsStageRequest cuda = CreateRequest() with { PreferredExecutionProvider = ExecutionProviderKind.Cuda };
+        using var handler = CreateHandler(new FakeProjectStageRunStore(), ttsTakeRepository: repo);
+        TtsTake original = Assert.Single((await handler.HandleAsync(cuda, TestContext.Current.CancellationToken)).Takes);
+        TtsTake cpu = Assert.Single((await handler.HandleAsync(cuda with
+        {
+            PreferredExecutionProvider = ExecutionProviderKind.Cpu
+        }, TestContext.Current.CancellationToken)).Takes);
+        Assert.Equal(cpu.Id, Assert.Single(ExportManifestBuilder.Build(cuda.ProjectId, cuda.TranslatedSegments, repo.All).Segments).TtsTakeId);
+
+        var engine = new FakeTtsEngine();
+        using var retry = CreateHandler(new FakeProjectStageRunStore(), engine, ttsTakeRepository: repo);
+        TtsTake reused = Assert.Single((await retry.HandleAsync(cuda, TestContext.Current.CancellationToken)).Takes);
+
+        Assert.Null(engine.LastOptions);
+        Assert.Equal(original.Id, reused.Id);
+        Assert.Equal(original.CreatedAtUtc, reused.CreatedAtUtc);
+        Assert.Equal(original.ArtifactId, reused.ArtifactId);
+        Assert.Equal(2, repo.All.Count);
+        Assert.Equal(cpu, repo.All.Single(take => take.Id == cpu.Id));
+        Assert.Equal(original.Id, Assert.Single(ExportManifestBuilder.Build(cuda.ProjectId, cuda.TranslatedSegments, repo.All).Segments).TtsTakeId);
+    }
+
     [Fact]
     public async Task HandleAsync_ReusesLegacyUnsuffixedFingerprintTake()
     {
@@ -575,6 +627,9 @@ public sealed class StartTtsStageHandlerLifecycleTests
             Guid voiceAssignmentId,
             CancellationToken cancellationToken) =>
             Inner.MarkByVoiceAssignmentStaleAsync(projectId, voiceAssignmentId, cancellationToken);
+
+        public Task<TtsTake?> SelectCachedTakeAsync(Guid takeId, CancellationToken cancellationToken) =>
+            Inner.SelectCachedTakeAsync(takeId, cancellationToken);
 
         public async Task SaveAsync(TtsTake take, CancellationToken cancellationToken)
         {

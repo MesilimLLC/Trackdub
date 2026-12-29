@@ -88,7 +88,7 @@ public static class ExportManifestBuilder
 
     // When the caller supplies the mixer's selection (MixPlan speech clips that actually rendered
     // a take), that selection is authoritative: segments without an entry rendered as silence and
-    // record no take. Legacy callers without a selection fall back to the newest usable take
+    // record no take. Legacy callers without a selection fall back to the most recently selected usable take
     // (Completed and not stale) per segment.
     private static Dictionary<int, TtsTake> ResolveTakesBySegmentIndex(ExportManifestBuildRequest request)
     {
@@ -115,7 +115,7 @@ public static class ExportManifestBuilder
             .GroupBy(static take => take.SegmentIndex)
             .ToDictionary(
                 static group => group.Key,
-                static group => group.OrderByDescending(static take => take.CreatedAtUtc).First());
+                static group => group.OrderByDescending(static take => take.SelectionTimeUtc).First());
     }
 
     public static ExportManifest Build(ExportManifestBuildRequest request)
