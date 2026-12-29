@@ -236,7 +236,10 @@ public sealed class OverlapRescueStageHandlerTests
             OverlapRegion region = new(1d, 3d)
             {
                 RequestedSourceCount = 4,
-                Targets = speakerIds.Select((id, index) => new OverlapRescueTarget(id, VisualTrackId: visualIds[index])).ToArray()
+                Targets = speakerIds.Select((id, index) => new OverlapRescueTarget(id, VisualTrackId: visualIds[index])
+                {
+                    EnrollmentAudioSha256 = new string((char)('a' + index), 64)
+                }).ToArray()
             };
             OverlapRescueStageResult result = await handler.HandleAsync(
                 new OverlapRescueStageRequest(mediaAsset.ProjectId, mediaAsset, sourceArtifact, [region], []),
@@ -250,6 +253,7 @@ public sealed class OverlapRescueStageHandlerTests
             Assert.Equal("Offscreen", resolved.Candidates[0].SkipReason);
             Assert.Equal(speakerIds[3], resolved.Candidates[3].TargetSpeakerId);
             Assert.Equal(visualIds[3], resolved.Candidates[3].TargetVisualTrackId);
+            Assert.Equal(new string('d', 64), resolved.Candidates[3].EnrollmentAudioSha256);
             Assert.Contains($"target_speaker_id={speakerIds[3]:D}", resolved.Candidates[3].Artifact!.Provenance, StringComparison.Ordinal);
             Assert.False(artifactStore.Exists(ProjectArtifactPaths.GetOverlapSourceCandidateRelativePath(result.StageRun.Id, 0, 0)));
         }
