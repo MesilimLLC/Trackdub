@@ -67,6 +67,18 @@ public sealed class BlazeFaceOnnxFaceDetectorTests
     }
 
     [Fact]
+    public void Single_face_mode_rejects_a_second_confident_disjoint_face_but_accepts_overlap()
+    {
+        (float[] regressors, float[] logits) = EmptyOutput();
+        PutFace(regressors, logits, row: 10, column: 10, logit: 3f, size: 40f);
+        PutFace(regressors, logits, row: 10, column: 11, logit: 3f, size: 40f);
+        Assert.NotNull(Detector.DecodePrimaryFace(regressors, logits, requireSingleFace: true));
+
+        PutFace(regressors, logits, row: 40, column: 40, logit: 1f, size: 30f);
+        Assert.Null(Detector.DecodePrimaryFace(regressors, logits, requireSingleFace: true));
+        Assert.NotNull(Detector.DecodePrimaryFace(regressors, logits));
+    }
+    [Fact]
     public void DecodePrimaryFace_returns_null_without_a_confident_anchor()
     {
         (float[] regressors, float[] logits) = EmptyOutput();

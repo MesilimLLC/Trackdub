@@ -2,7 +2,7 @@ namespace Trackdub.Inference.Onnx.LipSynthesis;
 
 /// <summary>
 /// Pure managed input preparation for a genuine temporal LatentSync graph. Internal arrays
-/// are frame-major (F,C,H,W); the graph consumes (2,13,F,H,W) and (2*F,10,384).
+/// are frame-major (F,C,H,W); the graph consumes (2,13,F,H,W) and (2*F,50,384).
 /// The first guidance branch has zero audio conditioning, not zero image conditioning.
 /// This is not a release qualification of any exported model.
 /// </summary>

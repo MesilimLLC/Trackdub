@@ -74,7 +74,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
     }
 
     /// <summary>Analyze an already-decoded frame without launching FFmpeg again.</summary>
-    internal async Task<FaceDetectionResult> DetectFrameAsync(TurnFrame frame, CancellationToken cancellationToken)
+    internal async Task<FaceDetectionResult> DetectFrameAsync(TurnFrame frame, CancellationToken cancellationToken, bool requireSingleFace = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string? modelPath = modelPathProvider();
@@ -82,7 +82,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
             return NoFace;
         try
         {
-            return await DetectFrameCoreAsync(frame, modelPath, cancellationToken).ConfigureAwait(false);
+            return await DetectFrameCoreAsync(frame, modelPath, cancellationToken, requireSingleFace).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -90,7 +90,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         }
     }
 
-    private async Task<FaceDetectionResult> DetectFrameCoreAsync(TurnFrame frame, string modelPath, CancellationToken cancellationToken)
+    private async Task<FaceDetectionResult> DetectFrameCoreAsync(TurnFrame frame, string modelPath, CancellationToken cancellationToken, bool requireSingleFace = false)
     {
         if (!frame.HasValidPixels)
             return NoFace;
@@ -104,7 +104,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
 
         Detection? best = DecodePrimaryFace(
             outputs[0].AsEnumerable<float>().ToArray(),
-            outputs[1].AsEnumerable<float>().ToArray());
+            outputs[1].AsEnumerable<float>().ToArray(), requireSingleFace);
         return best is null ? NoFace : ToSourceFrame(best.Value, Letterbox.For(frame.Width, frame.Height));
     }
 
@@ -132,7 +132,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
     /// Decodes the one-anchor-per-cell grid and blends the detections that overlap the best one,
     /// weighted by score (MediaPipe's WEIGHTED non-max suppression). Coordinates are in input pixels.
     /// </summary>
-    internal static Detection? DecodePrimaryFace(ReadOnlySpan<float> regressors, ReadOnlySpan<float> logits)
+    internal static Detection? DecodePrimaryFace(ReadOnlySpan<float> regressors, ReadOnlySpan<float> logits, bool requireSingleFace = false)
     {
         if (logits.Length != AnchorCount || regressors.Length != AnchorCount * ValuesPerAnchor)
         {
@@ -167,6 +167,11 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         {
             return null;
         }
+
+        // Lip repair must not guess the speaker from a primary-face score. Reject
+        // any separate confident detection rather than silently tracking the wrong face.
+        if (requireSingleFace && candidates.Any(d => Iou(top, d) <= NmsIouThreshold))
+            return null;
 
         float total = 0f, cx = 0f, cy = 0f, w = 0f, h = 0f, lx = 0f, ly = 0f, rx = 0f, ry = 0f;
         foreach (Detection d in candidates.Where(d => Iou(top, d) > NmsIouThreshold))

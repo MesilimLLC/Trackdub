@@ -119,6 +119,73 @@ and the complete bundle then passed the static audit.
 - No full temporal clip, end-to-end provider placement, visual lip repair/identity or
   end-to-end timing result has been qualified.
 
+## Private tracked-clip pilot
+
+A visually inspected frontal single-speaker development excerpt was decoded to
+16 RGBA frames at 1280x720 and 25 fps (0.64 s) with its original speech. No
+held-out media or private material is included in Git. The opt-in
+`LatentSyncTrackedClipDevTests` exercise the actual managed face detector,
+landmarker, affine preparation, Whisper, VAE encoding/decoding and compositor,
+using a separate native CUDA denoising process to keep the CPU helpers out of
+the CUDA memory budget.
+
+- 16/16 detections and visible mouth masks passed. Minimum face confidence
+  approximately 0.95; minimum adjacent box IoU approximately 0.93. Pose
+  remained frontal; the aligned face and masked crop were visually inspected.
+- CPU tracking 1.15 s; Whisper including initialization 1.53 s; 32 VAE
+  encodes including initialization 56.96 s.
+- Corrected 16-frame mixed FP16 graph, real face/audio conditioning: 20 steps,
+  12.51 s CUDA session setup, 6.28 s denoising, finite output (RMS 0.879),
+  63,920 profiled CUDA node events, whole-adapter peak 6,902 MiB within the
+  eight-GiB CUDA arena cap. No CPU node events in the profiled U-Net.
+- CPU decode and inverse compositing 67.29 s. Every frame contained changed
+  mouth-area pixels (approximately 26,568 to 30,724 pixels per frame);
+  **zero violations** among the conservatively protected pixels and zero
+  changes to source alpha. A 16-frame H.264/AAC export decoded cleanly,
+  with both streams exactly 0.64 s. Three sampled frames showed plausible
+  mouth movement and preserved upper-face/background pixels; the synthesized
+  region is somewhat soft. This is not an objective lip-sync or identity score.
+- The CPU VAE was the bottleneck. A separate matched-input/seed FP32 CUDA
+  encode/decode probe completed 32 encodes in 1.23 s and 16 decodes in 0.68 s
+  (setup 0.79 s and 0.25 s); encoder reference/masked latent MAE 0.000677 /
+  0.000476, max decoded composited channel difference 1 of 255. Sampled
+  whole-adapter peak 1,808 MiB; no CPU node events in either VAE profile.
+- Integrated native CUDA encode, 20-step temporal denoise, and decode using
+  independently disposed session lifetimes: 1.12 + 5.35 + 0.65 s = 7.13 s
+  processing (including CPU crop/paste), plus 12.38 s session setup. Whole-adapter
+  sampled peak 6,902 MiB (four-GiB VAE and eight-GiB U-Net arena limits).
+  Profiles contained 6,240 / 63,920 / 4,080 CUDA node events respectively.
+  The integrated denoised latent MAE versus the CPU-helper pilot was 0.000673;
+  largest RGB channel difference after paste was 1 of 255. A separate
+  raw-pixel verifier found zero protected-pixel and alpha violations;
+  the resulting H.264/AAC clip decoded cleanly. This supports staged native
+  GPU helpers rather than keeping four simultaneous GPU sessions, but it is
+  still a single short fixture, not upstream FP32 parity or app qualification.
+
+The new single-face detection mode rejects disjoint confident detections;
+the temporal continuity guard rejects invalid landmarks, discontinuous boxes,
+out-of-envelope pose and a mouth outside the mask. These are conservative
+gates, not active-speaker recognition or robust occlusion detection; the
+release gate stays closed for that reason and for packaging/quality review.
+Strict single-face preparation was rerun; all four prepared tensor files and
+the transform file were SHA-256-identical to the first pilot.
+
+To reproduce the split pilot, use authorized development input, model bundle
+and companion MediaPipe models only. Set `TRACKDUB_LATENTSYNC_DEV_PHASE=prepare`,
+`TRACKDUB_LATENTSYNC_DEV_CLIP` (16 1280x720 RGBA frames in
+`source-rgba.bin`, full original mono 16 kHz `speech-16k.wav`, 256x256
+byte `keep-mask.bin`), `TRACKDUB_LATENTSYNC_DEV_PREPARED` (new output),
+`TRACKDUB_LATENTSYNC_DEV_BUNDLE`, `TRACKDUB_LATENTSYNC_DEV_DETECTOR` and
+`TRACKDUB_LATENTSYNC_DEV_LANDMARKS` to local paths. Run the opt-in
+`Prepare_private_single_face_clip` test on one TFM. The external CUDA
+development probe consumes the four prepared FP32 arrays and writes
+`denoised.bin` as frame-major [16,4,32,32]. Set
+`TRACKDUB_LATENTSYNC_DEV_PHASE=compose`,
+`TRACKDUB_LATENTSYNC_DEV_DENOISED` and
+`TRACKDUB_LATENTSYNC_DEV_COMPOSED` (new output); run
+`Compose_private_single_face_clip` on one TFM. The generated
+`repaired-rgba.bin` and JSON observations are local evidence only. No
+runtime gates or model governance records are altered by either test.
 ## Gates before making it selectable in Trackdub Desktop
 
 1. Obtain finite, nonzero outputs from the corrected graph on the target native
