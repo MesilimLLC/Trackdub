@@ -29,6 +29,7 @@ public sealed class OverlapRescueCandidateTranscriptionService(
 
         foreach (OverlapRescueRegionResult region in rescueResult.Regions)
         {
+            var transcripts = new List<ProjectArtifact>();
             foreach (OverlapRescueCandidateArtifact candidate in region.Candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -54,20 +55,23 @@ public sealed class OverlapRescueCandidateTranscriptionService(
                         modelPreferences?.GetPreferredModelVariantAlias(RuntimeStage.Asr)),
                     cancellationToken).ConfigureAwait(false);
 
-                RecognizedTranscriptSegment? recognized = asrResult.Segments.Count > 0 ? asrResult.Segments[0] : null;
+                var segments = ToSourceTime(asrResult.Segments, region.StartSeconds);
                 var payload = new OverlapRescueCandidateTranscriptPayload(
                     region.RegionIndex,
                     candidateIndex,
                     region.StartSeconds,
                     region.EndSeconds,
-                    recognized?.Text ?? string.Empty,
+                    string.Join(" ", segments.Select(segment => segment.Text)),
                     RequiresReview: true,
                     Source: $"overlap-rescue-candidate-{candidateIndex}",
                     AsrStageRunId: asrResult.StageRun.Id,
                     ParentOverlapRescueStageRunId: rescueResult.StageRun.Id,
                     TargetSpeakerId: candidate.TargetSpeakerId,
                     TargetVisualTrackId: candidate.TargetVisualTrackId,
-                    EnrollmentAudioSha256: candidate.EnrollmentAudioSha256);
+                    EnrollmentAudioSha256: candidate.EnrollmentAudioSha256,
+                    SourceSegments: segments,
+                    CandidateAudioSha256: candidateArtifact.Sha256,
+                    TranscriptRevisionId: state.CurrentTranscriptRevision?.Id);
 
                 string relativePath = ProjectArtifactPaths.GetOverlapRescueCandidateTranscriptRelativePath(
                     rescueResult.StageRun.Id,
@@ -80,7 +84,7 @@ public sealed class OverlapRescueCandidateTranscriptionService(
                     handle.TemporaryPath,
                     JsonSerializer.Serialize(payload, OverlapRescueJson.Options),
                     cancellationToken).ConfigureAwait(false);
-                await artifactStore.CommitAsync(handle, cancellationToken).ConfigureAwait(false);
+                await OverlapArtifactPromotion.CreateAsync(artifactStore, handle, fileFingerprintService, cancellationToken).ConfigureAwait(false);
 
                 FileFingerprint fingerprint = await fileFingerprintService
                     .ComputeAsync(artifactStore.GetPath(relativePath), cancellationToken)
@@ -101,10 +105,25 @@ public sealed class OverlapRescueCandidateTranscriptionService(
                     rescueResult.StageRun.Id,
                     $"source=overlap-rescue-candidate-{candidateIndex};requires_review=true;region_index={region.RegionIndex}");
 
-                await mediaAssetRepository.SaveArtifactAsync(artifact, cancellationToken).ConfigureAwait(false);
+                transcripts.Add(artifact);
+            }
+
+            if (transcripts.Count > 0)
+            {
+                await mediaAssetRepository.SaveArtifactsAtomicallyAsync(transcripts, cancellationToken).ConfigureAwait(false);
             }
         }
     }
+
+    internal static RecognizedTranscriptSegment[] ToSourceTime(
+        IReadOnlyList<RecognizedTranscriptSegment> segments, double offset) =>
+        segments.OrderBy(segment => segment.StartSeconds).Select(segment => segment with
+        {
+            StartSeconds = offset + segment.StartSeconds,
+            EndSeconds = offset + segment.EndSeconds,
+            Words = segment.Words.Select(word => new RecognizedTranscriptWord(
+                word.WordIndex, offset + word.StartSeconds, offset + word.EndSeconds, word.Text, word.Confidence)).ToArray()
+        }).ToArray();
 }
 
 internal sealed record OverlapRescueCandidateTranscriptPayload(
@@ -119,4 +138,7 @@ internal sealed record OverlapRescueCandidateTranscriptPayload(
     Guid ParentOverlapRescueStageRunId,
     Guid? TargetSpeakerId,
     Guid? TargetVisualTrackId,
-    string? EnrollmentAudioSha256);
+    string? EnrollmentAudioSha256,
+    IReadOnlyList<RecognizedTranscriptSegment> SourceSegments,
+    string CandidateAudioSha256,
+    Guid? TranscriptRevisionId);
