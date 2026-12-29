@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,14 +50,28 @@ class SeparateWindowTests(unittest.TestCase):
         sep.torch = torch
         sep.device = torch.device("cpu")
         sep.processor = mock.Mock(audio_hop_length=1920)
-        stems = [torch.full((output_length,), float(i)) for i in range(1, 5)]
+        target = torch.full((output_length,), 1.0)
+        residual = torch.full((output_length,), 2.0)
         sep.model = mock.Mock()
-        sep.model.separate.return_value = SimpleNamespace(target=stems[:2], residual=stems[2:])
+        sep.model.separate.return_value = SimpleNamespace(target=[target], residual=[residual])
         return sep
 
-    def test_crops_codec_padding_from_targets_and_residuals(self):
+    def test_averages_all_channels_and_runs_one_mono_model_stream(self):
+        sep = self.separator(48480)
+        left = torch.full((48480,), 0.5)
+        right = torch.full((48480,), -0.25)
+        stems = sep.separate_window(torch.stack([left, right]))
+        audios = sep.processor.call_args.kwargs["audios"]
+        self.assertEqual(len(audios), 1)
+        self.assertEqual(audios[0].shape, (1, 48480))
+        torch.testing.assert_close(audios[0][0], torch.full((48480,), 0.125))
+        self.assertEqual(sep.processor.call_args.kwargs["descriptions"], [sam.PROMPT])
+        expected = torch.stack([torch.full((48480,), 1.0), torch.full((48480,), 2.0)])
+        torch.testing.assert_close(stems, expected)
+
+    def test_crops_codec_padding_from_target_and_residual(self):
         stems = self.separator(49920).separate_window(torch.zeros(2, 48480))
-        expected = torch.arange(1, 5, dtype=torch.float32)[:, None].expand(4, 48480)
+        expected = torch.tensor([1.0, 2.0])[:, None].expand(2, 48480)
         torch.testing.assert_close(stems, expected)
 
     def test_rejects_truncated_or_unexpectedly_padded_output(self):
@@ -65,17 +80,41 @@ class SeparateWindowTests(unittest.TestCase):
                 with self.assertRaises(sam.rc.RunnerError):
                     self.separator(length).separate_window(torch.zeros(2, 48480))
 
+    def test_rejects_one_output_per_input_channel_instead_of_one_mono_stream(self):
+        sep = self.separator(48480)
+        sep.model.separate.return_value = SimpleNamespace(
+            target=[torch.zeros(48480), torch.zeros(48480)],
+            residual=[torch.zeros(48480), torch.zeros(48480)])
+        with self.assertRaisesRegex(sam.rc.RunnerError, "one mono"):
+            sep.separate_window(torch.zeros(2, 48480))
+
 
 @unittest.skipIf(torch is None, "needs torch")
 class EstimateTests(unittest.TestCase):
-    """The model is replaced by a fake that returns half of each channel, so the plumbing is tested without weights."""
+    """The model is replaced by a fake that returns half the mean stream, so plumbing is tested without weights."""
 
     def separator(self):
         sep = sam.Separator.__new__(sam.Separator)
         sep.torch = torch
         sep.bed = "residual"
-        sep.separate_window = lambda chunk: torch.cat([0.5 * chunk, 0.25 * chunk])  # targets, then residuals
+        sep.separate_window = lambda chunk: torch.cat([0.5 * chunk, 0.25 * chunk])  # target, then residual
         return sep
+
+    def test_model_windows_are_one_mean_channel_stream(self):
+        import torchaudio
+
+        t = torch.arange(sam.rc.SEPARATOR_SR * 3) / sam.rc.SEPARATOR_SR
+        mix = torch.stack([0.1 * torch.sin(2 * torch.pi * 440 * t),
+                           0.2 * torch.sin(2 * torch.pi * 660 * t)])
+        calls = []
+        sep = self.separator()
+        inner = sep.separate_window
+        sep.separate_window = lambda chunk: calls.append(chunk.clone()) or inner(chunk)
+        sep.estimate(mix)
+        expected = torchaudio.functional.resample(mix, sam.rc.SEPARATOR_SR, sam.NATIVE_SR).mean(0, keepdim=True)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].shape[0], 1)
+        torch.testing.assert_close(calls[0], expected)
 
     def test_native_bed_is_the_model_residual(self):
         t = torch.arange(sam.rc.SEPARATOR_SR * 3) / sam.rc.SEPARATOR_SR
@@ -83,27 +122,30 @@ class EstimateTests(unittest.TestCase):
         sep = self.separator()
         sep.bed = "native"
         dialogue, bed = sep.estimate(mix)
-        torch.testing.assert_close(bed, 0.25 * mix, atol=2e-3, rtol=0)
-        torch.testing.assert_close(dialogue, 0.5 * mix, atol=2e-3, rtol=0)
+        expected_dialogue = 0.5 * mix.mean(0, keepdim=True).repeat(2, 1)
+        expected_bed = 0.25 * mix.mean(0, keepdim=True).repeat(2, 1)
+        torch.testing.assert_close(bed, expected_bed, atol=2e-3, rtol=0)
+        torch.testing.assert_close(dialogue, expected_dialogue, atol=2e-3, rtol=0)
 
-    def test_bed_is_the_mixture_minus_the_target_and_lengths_match(self):
+    def test_custom_bed_is_the_mixture_minus_the_mono_target_and_lengths_match(self):
         # A tone well inside the band, so the 44.1 -> 48 -> 44.1 kHz round trip is close to exact.
         t = torch.arange(sam.rc.SEPARATOR_SR * 3) / sam.rc.SEPARATOR_SR
         mix = 0.1 * torch.stack([torch.sin(2 * torch.pi * 440 * t), torch.sin(2 * torch.pi * 660 * t)])
         dialogue, bed = self.separator().estimate(mix)
         self.assertEqual(dialogue.shape, mix.shape)
         torch.testing.assert_close(dialogue + bed, mix)
-        torch.testing.assert_close(dialogue, 0.5 * mix, atol=2e-3, rtol=0)
+        expected_dialogue = 0.5 * mix.mean(0, keepdim=True).repeat(2, 1)
+        torch.testing.assert_close(dialogue, expected_dialogue, atol=2e-3, rtol=0)
 
     def test_long_input_is_windowed(self):
         sep = self.separator()
         calls = []
         inner = sep.separate_window
-        sep.separate_window = lambda chunk: calls.append(chunk.shape[1]) or inner(chunk)
+        sep.separate_window = lambda chunk: calls.append(chunk.shape) or inner(chunk)
         with mock.patch.object(sam, "WINDOW_SECONDS", 1.0), mock.patch.object(sam, "OVERLAP_SECONDS", 0.25):
             sep.estimate(0.1 * torch.randn(2, int(sam.rc.SEPARATOR_SR * 3.5)))
         self.assertGreater(len(calls), 3)
-        self.assertTrue(all(c == sam.NATIVE_SR for c in calls))
+        self.assertTrue(all(c == (1, sam.NATIVE_SR) for c in calls))
 
 
 class XformersTests(unittest.TestCase):
@@ -133,6 +175,18 @@ class ProfileTests(unittest.TestCase):
     def test_cpu_provider_is_refused(self):
         with self.assertRaises(sam.rc.RunnerError):
             sam.Separator(Path("unused"), "cpu")
+
+    def test_native_and_custom_residual_profiles_are_distinguished(self):
+        with tempfile.TemporaryDirectory() as directory:
+            checkpoint = Path(directory) / "checkpoint.pt"
+            checkpoint.write_bytes(b"test")
+            native = sam.metadata(Path(directory), "sam-audio-small-native", "test")
+            custom = sam.metadata(Path(directory), "sam-audio-small-residual", "test")
+        self.assertEqual(native["residual_semantics"], "native-residual")
+        self.assertEqual(native["input_channel_mixing"], "mean-all-channels")
+        self.assertEqual(native["model_streams"], "1")
+        self.assertEqual(custom["residual_semantics"], "custom-mix-minus-target")
+        self.assertIn("not product", custom["bed"])
 
 
 if __name__ == "__main__":
