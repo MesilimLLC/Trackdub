@@ -1,3 +1,5 @@
+using Trackdub.Domain.Transcript;
+
 namespace Trackdub.Application.Transcripts;
 
 /// <summary>Serialize the short publication step across workspaces in this process.
@@ -16,6 +18,10 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
         held = gate;
     }
 
+    internal static (Guid Id, Guid? SpeakerId, SpeakerAssignmentOrigin Origin)[] AssignmentSnapshot(
+        IReadOnlyList<TranscriptSegment> segments) => segments.OrderBy(s => s.Id)
+            .Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin)).ToArray();
+
     internal static async Task EnsureCurrentAsync(
         ITranscriptRepository repository, TranscriptProjectState state, CancellationToken cancellationToken)
     {
@@ -30,8 +36,8 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
             // Merges can rewrite speaker assignments in the same revision. Comparing only the
             // revision ID would let a stale edit restore an archived speaker and its old origin.
             var persisted = await repository.GetSegmentsAsync(latest.Id, cancellationToken).ConfigureAwait(false);
-            if (!persisted.OrderBy(s => s.Id).Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin))
-                .SequenceEqual(state.TranscriptSegments.OrderBy(s => s.Id).Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin))))
+            var expected = state.PersistedSpeakerAssignments ?? AssignmentSnapshot(state.TranscriptSegments);
+            if (!AssignmentSnapshot(persisted).SequenceEqual(expected))
             {
                 throw new InvalidOperationException("Transcript speaker assignments changed. Reload before saving.");
             }
