@@ -108,6 +108,10 @@ Treat these as request-changes items, not suggestions.
       evidence when applicable.
 - [ ] Cross-platform impact is considered. Do not assume Windows unless the
       boundary is explicitly Windows-only.
+- [ ] macOS UMA detection gates Metal `hasUnifiedMemory` on Apple Silicon host
+      architecture using `RuntimeInformation.OSArchitecture`, not
+      `ProcessArchitecture`; detects Apple Silicon independently of reported
+      VRAM; and preserves dedicated VRAM for Intel integrated GPUs.
 
 ### 6. Models, dependencies, and licensing
 
