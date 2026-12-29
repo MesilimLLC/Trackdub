@@ -264,6 +264,28 @@ public sealed class StartTtsStageHandlerLifecycleTests
     }
 
     [Fact]
+    public async Task HandleAsync_ChangingProviderDoesNotReusePriorTake()
+    {
+        var repo = new FakeTtsTakeRepository();
+        StartTtsStageRequest first = CreateRequest() with { PreferredExecutionProvider = ExecutionProviderKind.Cuda };
+        using (var handler = CreateHandler(new FakeProjectStageRunStore(), ttsTakeRepository: repo))
+            await handler.HandleAsync(first, TestContext.Current.CancellationToken);
+        TtsTake prior = Assert.Single(repo.All);
+
+        var engine = new FakeTtsEngine();
+        using var retry = CreateHandler(new FakeProjectStageRunStore(), engine, ttsTakeRepository: repo);
+        StartTtsStageResult result = await retry.HandleAsync(first with
+        {
+            PreferredExecutionProvider = ExecutionProviderKind.Cpu,
+            RequirePreferredExecutionProvider = true
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRunStatus.Completed, result.StageRun.Status);
+        Assert.NotEqual(prior.Id, Assert.Single(result.Takes).Id);
+        Assert.NotNull(engine.LastOptions);
+    }
+
+    [Fact]
     public async Task HandleAsync_ReusesLegacyUnsuffixedFingerprintTake()
     {
         StartTtsStageRequest request = CreateRequest();

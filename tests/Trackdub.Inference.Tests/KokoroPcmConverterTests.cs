@@ -8,17 +8,15 @@ public sealed class KokoroPcmConverterTests
     // ── Header structure ──────────────────────────────────────────────────────
 
     [Fact]
-    public void EncodePcm16Wav_EmptySamples_Returns44ByteHeader()
+    public void EncodePcm16Wav_EmptySamples_RejectsMissingSpeech()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
-
-        Assert.Equal(44, wav.Length);
+        Assert.Throws<InvalidOperationException>(() => KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000));
     }
 
     [Fact]
     public void EncodePcm16Wav_WritesRiffFourcc()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         Assert.Equal((byte)'R', wav[0]);
         Assert.Equal((byte)'I', wav[1]);
@@ -29,7 +27,7 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_WritesWaveFourcc()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         Assert.Equal((byte)'W', wav[8]);
         Assert.Equal((byte)'A', wav[9]);
@@ -40,7 +38,7 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_WritesFmtChunkMarker()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         Assert.Equal((byte)'f', wav[12]);
         Assert.Equal((byte)'m', wav[13]);
@@ -51,7 +49,7 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_FmtChunkSize_Is16()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         int fmtChunkSize = BinaryPrimitives.ReadInt32LittleEndian(wav.AsSpan(16));
         Assert.Equal(16, fmtChunkSize);
@@ -60,7 +58,7 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_AudioFormat_IsPcm()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         ushort audioFormat = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(20));
         Assert.Equal(1, audioFormat); // PCM = 1
@@ -69,7 +67,7 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_ChannelCount_IsMono()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         ushort channels = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(22));
         Assert.Equal(1, channels);
@@ -81,7 +79,7 @@ public sealed class KokoroPcmConverterTests
     [InlineData(44_100)]
     public void EncodePcm16Wav_SampleRate_IsWrittenCorrectly(int sampleRate)
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate);
 
         int writtenSampleRate = BinaryPrimitives.ReadInt32LittleEndian(wav.AsSpan(24));
         Assert.Equal(sampleRate, writtenSampleRate);
@@ -91,7 +89,7 @@ public sealed class KokoroPcmConverterTests
     public void EncodePcm16Wav_ByteRate_IsSampleRateTimesTwoForMono16Bit()
     {
         const int sampleRate = 24_000;
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate);
 
         int byteRate = BinaryPrimitives.ReadInt32LittleEndian(wav.AsSpan(28));
         Assert.Equal(sampleRate * 2, byteRate);
@@ -100,7 +98,7 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_BitsPerSample_Is16()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         ushort bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(wav.AsSpan(34));
         Assert.Equal(16, bitsPerSample);
@@ -109,7 +107,7 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_WritesDataChunkMarker()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         Assert.Equal((byte)'d', wav[36]);
         Assert.Equal((byte)'a', wav[37]);
@@ -124,6 +122,7 @@ public sealed class KokoroPcmConverterTests
     {
         int sampleCount = 100;
         float[] samples = new float[sampleCount];
+        samples[0] = 0.1f;
 
         byte[] wav = KokoroPcmConverter.EncodePcm16Wav(samples, sampleRate: 24_000);
 
@@ -135,6 +134,7 @@ public sealed class KokoroPcmConverterTests
     {
         int sampleCount = 50;
         float[] samples = new float[sampleCount];
+        samples[0] = 0.1f;
 
         byte[] wav = KokoroPcmConverter.EncodePcm16Wav(samples, sampleRate: 24_000);
 
@@ -147,6 +147,7 @@ public sealed class KokoroPcmConverterTests
     {
         int sampleCount = 10;
         float[] samples = new float[sampleCount];
+        samples[0] = 0.1f;
 
         byte[] wav = KokoroPcmConverter.EncodePcm16Wav(samples, sampleRate: 24_000);
 
@@ -156,15 +157,15 @@ public sealed class KokoroPcmConverterTests
 
     // ── PCM sample encoding ───────────────────────────────────────────────────
 
-    [Fact]
-    public void EncodePcm16Wav_SilentSamples_AreAllZero()
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.000001f)]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    public void EncodePcm16Wav_InvalidSpeech_Throws(float sample)
     {
-        float[] samples = new float[4]; // all 0.0f
-
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav(samples, sampleRate: 24_000);
-
-        Span<byte> data = wav.AsSpan(44);
-        Assert.All(data.ToArray(), b => Assert.Equal(0, b));
+        Assert.Throws<InvalidOperationException>(() =>
+            KokoroPcmConverter.EncodePcm16Wav([sample, sample], sampleRate: 24_000));
     }
 
     [Fact]

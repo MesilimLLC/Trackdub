@@ -29,10 +29,24 @@ internal static class KokoroPcmConverter
         BinaryPrimitives.WriteInt32LittleEndian(s[40..], dataBytes);
 
         Span<byte> data = s[HeaderBytes..];
+        bool hasNonzeroPcm = false;
         for (int i = 0; i < samples.Length; i++)
         {
+            if (!float.IsFinite(samples[i]))
+            {
+                throw new InvalidOperationException("Kokoro returned non-finite speech samples.");
+            }
+
             short pcm = (short)Math.Clamp(samples[i] * 32767f, short.MinValue, short.MaxValue);
+            hasNonzeroPcm |= pcm != 0;
             BinaryPrimitives.WriteInt16LittleEndian(data[(i * 2)..], pcm);
+        }
+
+        // A valid WAV header and positive duration do not prove synthesized speech exists.
+        // Reject empty and PCM-quantized silent output before it can be committed as a take.
+        if (!hasNonzeroPcm)
+        {
+            throw new InvalidOperationException("Kokoro returned empty or silent speech audio.");
         }
 
         return wav;

@@ -108,7 +108,7 @@ public sealed class KokoroHelperComponentTests : IDisposable
     [Fact]
     public void KokoroPcmConverter_EncodePcm16Wav_HasCorrectRiffHeader()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
+        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([0.1f], sampleRate: 24_000);
 
         Assert.Equal((byte)'R', wav[0]);
         Assert.Equal((byte)'I', wav[1]);
@@ -132,17 +132,16 @@ public sealed class KokoroHelperComponentTests : IDisposable
     }
 
     [Fact]
-    public void KokoroPcmConverter_EncodePcm16Wav_EmptySamples_Returns44ByteHeader()
+    public void KokoroPcmConverter_EncodePcm16Wav_EmptySamples_RejectsMissingSpeech()
     {
-        byte[] wav = KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000);
-
-        Assert.Equal(44, wav.Length);
+        Assert.Throws<InvalidOperationException>(() => KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000));
     }
 
     [Fact]
     public void KokoroPcmConverter_EncodePcm16Wav_LengthMatchesSampleCount()
     {
         float[] samples = new float[100];
+        samples[0] = 0.1f;
         byte[] wav = KokoroPcmConverter.EncodePcm16Wav(samples, sampleRate: 24_000);
 
         Assert.Equal(44 + (100 * sizeof(short)), wav.Length);

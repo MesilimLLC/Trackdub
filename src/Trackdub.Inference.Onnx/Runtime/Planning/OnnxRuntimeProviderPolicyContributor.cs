@@ -11,6 +11,7 @@ namespace Trackdub.Inference.Onnx.Runtime.Planning;
 public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolicyContributor
 {
     public const string OnnxBackendId = "onnx";
+    private const string KokoroCudaRule = "Kokoro Blackwell Windows CUDA requires the verified FP32 default export; FP16 returned silent speech on RTX 5070.";
     private const string PhiGpuRule = "Phi GenAI takes Windows CUDA only with its gpu-int4 export";
 
     public static OnnxRuntimeProviderPolicyContributor Instance { get; } = new();
@@ -88,6 +89,7 @@ public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolic
         BundledModelManifestEntry entry,
         ExecutionProviderKind provider,
         HardwareProfile hardwareProfile) =>
+        RequiresKokoroFp32Export(entry, provider, hardwareProfile) ? "default" :
         RequiresPhiGpuExport(entry, provider, hardwareProfile) ? "gpu-int4" : null;
 
     public RuntimePlanFallback? DescribeProviderExportSkip(
@@ -97,6 +99,20 @@ public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolic
         string? requestedVariantAlias,
         RuntimePlanFallback? cacheFailure)
     {
+        if (RequiresKokoroFp32Export(entry, provider, hardwareProfile))
+        {
+            string? requestedKokoroVariant = requestedVariantAlias?.Trim();
+            if (!string.IsNullOrEmpty(requestedKokoroVariant) &&
+                !requestedKokoroVariant.Equals("default", StringComparison.OrdinalIgnoreCase))
+            {
+                return new RuntimePlanFallback(RuntimePlanFallbackCode.NoCompatibleVariant,
+                    $"{KokoroCudaRule} Variant '{requestedKokoroVariant}' was requested.");
+            }
+
+            return cacheFailure is null ? null : new RuntimePlanFallback(cacheFailure.Code,
+                $"{KokoroCudaRule} {cacheFailure.Detail}");
+        }
+
         if (!RequiresPhiGpuExport(entry, provider, hardwareProfile))
         {
             return null;
@@ -210,6 +226,17 @@ public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolic
                 : [ExecutionProviderKind.Cpu],
             _ => []
         };
+
+    private static bool RequiresKokoroFp32Export(
+        BundledModelManifestEntry entry,
+        ExecutionProviderKind provider,
+        HardwareProfile hardwareProfile) =>
+        provider == ExecutionProviderKind.Cuda &&
+        hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+        (hardwareProfile.NvidiaGpuArchitecture == NvidiaGpuArchitectureBucket.Blackwell ||
+         NvidiaGpuArchitectureClassifier.ClassifyFromGpuDescription(hardwareProfile.GpuDescription) == NvidiaGpuArchitectureBucket.Blackwell) &&
+        entry.ModelId.Equals("onnx-community/Kokoro-82M-v1.0-ONNX", StringComparison.OrdinalIgnoreCase) &&
+        entry.EngineFamily.Equals("kokoro", StringComparison.OrdinalIgnoreCase);
 
     private static bool RequiresPhiGpuExport(
         BundledModelManifestEntry entry,
