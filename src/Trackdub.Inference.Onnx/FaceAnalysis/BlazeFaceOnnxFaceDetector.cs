@@ -114,7 +114,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
     }
 
     internal async Task<IReadOnlyList<FaceDetectionResult>> DetectCandidatesCoreAsync(
-        TurnFrame frame, string modelPath, CancellationToken cancellationToken)
+        TurnFrame frame, string modelPath, CancellationToken cancellationToken, bool strictOutput = false)
     {
         if (!frame.HasValidPixels)
             return [];
@@ -127,7 +127,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         ColdStartCapture.MarkInferenceCompleted("blazeface:detect");
 
         var distinct = DecodeCandidates(outputs[0].AsEnumerable<float>().ToArray(),
-            outputs[1].AsEnumerable<float>().ToArray());
+            outputs[1].AsEnumerable<float>().ToArray(), strictOutput);
         Letterbox box = Letterbox.For(frame.Width, frame.Height);
         return distinct.Select(d => ToSourceFrame(d, box)).ToArray();
     }
@@ -162,7 +162,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         return faces.Count == 0 || (requireSingleFace && faces.Count != 1) ? null : faces[0];
     }
 
-    internal static IReadOnlyList<Detection> DecodeCandidates(ReadOnlySpan<float> regressors, ReadOnlySpan<float> logits)
+    internal static IReadOnlyList<Detection> DecodeCandidates(ReadOnlySpan<float> regressors, ReadOnlySpan<float> logits, bool strictOutput = false)
     {
         if (logits.Length != AnchorCount || regressors.Length != AnchorCount * ValuesPerAnchor)
         {
@@ -173,6 +173,10 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         var candidates = new List<Detection>();
         for (int i = 0; i < AnchorCount; i++)
         {
+            if (strictOutput && !float.IsFinite(logits[i]))
+            {
+                throw new InvalidDataException("Face detector returned a non-finite classification logit.");
+            }
             float score = Sigmoid(logits[i]);
             if (!(score >= ScoreThreshold))
             {
@@ -191,7 +195,13 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
                 !float.IsFinite(detection.LeftEyeX) || !float.IsFinite(detection.LeftEyeY) ||
                 !float.IsFinite(detection.RightEyeX) || !float.IsFinite(detection.RightEyeY) ||
                 detection.Width <= 0 || detection.Height <= 0)
+            {
+                if (strictOutput)
+                {
+                    throw new InvalidDataException("Face detector returned an invalid confident candidate.");
+                }
                 return [];
+            }
             candidates.Add(detection);
         }
 
