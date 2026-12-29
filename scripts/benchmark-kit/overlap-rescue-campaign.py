@@ -80,7 +80,7 @@ def prepare(spec: Path, output: Path) -> None:
             mixture = targets.sum(axis=0)
             gain = min(1.0, 0.95 / max(float(np.max(np.abs(mixture))), 1e-8))
             targets *= gain
-            wavfile.write(fixture / "mixture.wav", SR, targets.sum(axis=0))
+            wavfile.write(fixture / "mixture.wav", SR, mixture * gain)
             for n, idx in enumerate(indices):
                 wavfile.write(fixture / f"ref-{n}.wav", SR, targets[n])
                 wavfile.write(fixture / f"enroll-{n}.wav", SR, enrolls[idx])
@@ -186,10 +186,11 @@ def run(args: argparse.Namespace) -> None:
             stems = infer(mix, enroll)
             elapsed = time.perf_counter() - t
             metrics = score(stems, refs, mix, targeted)
-            target = args.output / entry["id"]
-            target.mkdir()
-            for i, stem in enumerate(stems):
-                wavfile.write(target / f"out-{i}.wav", SR, stem.astype(np.float32))
+            if metrics.get("status") == "Measured":
+                target = args.output / entry["id"]
+                target.mkdir()
+                for i, stem in enumerate(stems):
+                    wavfile.write(target / f"out-{i}.wav", SR, stem.astype(np.float32))
             result = {"fixture": entry["id"], "sourceCount": count, "elapsedSeconds": elapsed,
                       "rtf": elapsed / (len(mix) / SR), **metrics}
         except Exception as exc:
