@@ -80,7 +80,19 @@ public sealed class PinnedTrackedMouthCropProvider(
                 var region = ToPixels(face, frame.Width, frame.Height);
                 // Use the existing strict landmark graph on the already decoded frame and selected
                 // track bounds. This is never a new primary-face lookup.
-                var mesh = await landmarks.DetectFrameCoreAsync(pixels, region, 0, model, cancellationToken).ConfigureAwait(false);
+                FaceLandmarkResult mesh;
+                try
+                {
+                    mesh = await landmarks.DetectFrameCoreAsync(pixels, region, 0, model, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    System.Diagnostics.Trace.TraceWarning($"Mouth crop landmark detection failed at PTS {cell.Start}: {ex.Message}");
+                    result.Add(new(cell, TrackedMouthCropStatus.UnusableLandmarks, null));
+                    expectedPts = cell.End;
+                    continue;
+                }
+
                 result.Add(Crop(pixels, cell, region, mesh, others[frame.Pts]
                     .Select(o => ToPixels(o, frame.Width, frame.Height)).ToArray()));
             }
