@@ -1,3 +1,5 @@
+using Trackdub.Contracts;
+using Trackdub.Contracts.Transcripts;
 using System.Security.Cryptography;
 using Trackdub.Domain.VisualTracking;
 using Trackdub.Infrastructure.FileSystem;
@@ -50,6 +52,36 @@ public sealed class VisualConditioningArtifactStoreTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.PublishAsync(artifact,
             new MemoryStream([1,2,3]), cancelled.Token));
         Assert.False(files.Exists(artifact.RelativePath));
+    }
+
+    [Fact]
+    public async Task FailedCollisionProbePreservesOriginalCommitError()
+    {
+        var failure = new IOException("Commit failed");
+        var files = new FailingCommitStore(new FileSystemArtifactStore(root), failure);
+        var store = new VisualConditioningArtifactStore(files);
+        byte[] bytes = [1, 2, 3];
+        await using var input = new MemoryStream(bytes);
+        var error = await Assert.ThrowsAsync<IOException>(() => store.PublishAsync(Reference(bytes), input, Token));
+        Assert.Same(failure, error);
+    }
+
+    private sealed class FailingCommitStore(IArtifactStore inner, IOException failure) : IArtifactStore
+    {
+        private int checks;
+        public Task EnsureLayoutAsync(CancellationToken cancellationToken) => inner.EnsureLayoutAsync(cancellationToken);
+        public ArtifactWriteHandle CreateWriteHandle(string relativePath) => inner.CreateWriteHandle(relativePath);
+        public Task CommitAsync(ArtifactWriteHandle handle, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task CommitNewAsync(ArtifactWriteHandle handle, ArtifactPromotionReceipt receipt, CancellationToken cancellationToken) =>
+            Task.FromException(failure);
+        public Task WriteJsonAsync<T>(string relativePath, T value, CancellationToken cancellationToken) =>
+            inner.WriteJsonAsync(relativePath, value, cancellationToken);
+        public Task<T?> ReadJsonAsync<T>(string relativePath, CancellationToken cancellationToken) =>
+            inner.ReadJsonAsync<T>(relativePath, cancellationToken);
+        public string GetPath(string relativePath) => inner.GetPath(relativePath);
+        public bool Exists(string relativePath) => Interlocked.Increment(ref checks) == 1
+            ? false : throw new UnauthorizedAccessException("Collision probe failed");
     }
 
     public void Dispose()

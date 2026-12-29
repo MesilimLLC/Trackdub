@@ -49,7 +49,7 @@ public sealed class VisualConditioningArtifactStore(IArtifactStore store) : IVis
                 await store.CommitNewAsync(handle, new ArtifactPromotionReceipt(Guid.NewGuid(), handle, artifact.Sha256),
                     cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException) when (store.Exists(artifact.RelativePath))
+            catch (IOException) when (ExistingArtifactPresent(artifact.RelativePath))
             {
                 // Another writer may have won the content-addressed commit. Verify, never replace.
             }
@@ -79,6 +79,15 @@ public sealed class VisualConditioningArtifactStore(IArtifactStore store) : IVis
             await stream.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+    }
+
+    private bool ExistingArtifactPresent(string relativePath)
+    {
+        // A failed collision probe is not evidence of a successful commit.
+        // Preserve the original commit exception instead of replacing its context.
+        try { return store.Exists(relativePath); }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 
     private static void ValidateIdentity(VisualConditioningArtifact artifact)

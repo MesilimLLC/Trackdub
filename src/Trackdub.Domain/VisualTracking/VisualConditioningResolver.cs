@@ -35,14 +35,15 @@ public static class VisualConditioningResolver
         VisualConditioningSelection Reject(VisualConditioningSelectionStatus status, Guid? trackId = null) =>
             new(revision.Id, speakerId, trackId, range, status, []);
 
+        expectedSource.Validate();
+        if (speakerId == Guid.Empty || !new VisualInterval(expectedSource.OriginPts,
+                expectedSource.OriginPts + expectedSource.DurationPts).Contains(range))
+        {
+            throw new ArgumentException("Target speaker and source interval must be valid.");
+        }
         if (map.Source != expectedSource)
         {
             return Reject(VisualConditioningSelectionStatus.SourceMismatch);
-        }
-        if (speakerId == Guid.Empty || !new VisualInterval(map.Source.OriginPts,
-                map.Source.OriginPts + map.Source.DurationPts).Contains(range))
-        {
-            throw new ArgumentException("Target speaker and source interval must be valid.");
         }
         if (kind is not (VisualConditioningKind.MouthFrames or VisualConditioningKind.SegmentationMasks))
         {

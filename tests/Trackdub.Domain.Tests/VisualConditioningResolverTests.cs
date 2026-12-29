@@ -40,6 +40,10 @@ public sealed class VisualConditioningResolverTests
         Assert.Single(Resolve(map, new(45000, 90000)).Artifacts);
         Assert.Equal(VisualConditioningSelectionStatus.SourceMismatch,
             Resolve(map, expected: source with { Sha256 = new string('d',64) }).Status);
+        Assert.Throws<ArgumentException>(() => VisualConditioningResolver.SelectVisual(
+            new(Guid.NewGuid(), null, DateTimeOffset.UtcNow, map),
+            source with { Sha256 = new string('d', 64) }, Guid.Empty, new(0, 90000), VisualConditioningKind.MouthFrames));
+        Assert.Throws<ArgumentException>(() => Resolve(map, expected: source with { TimeBaseNumerator = 0 }));
         Assert.Equal(VisualConditioningSelectionStatus.MissingBinding,
             Resolve(map with { Bindings = [map.Bindings[0] with { Status = BindingStatus.Proposed }] }).Status);
         Assert.Equal(VisualConditioningSelectionStatus.MissingActivity,
