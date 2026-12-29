@@ -44,14 +44,14 @@ fetching remote code. Check each repository and its dependencies/weight notices 
 running. Example:
 
 ```text
-python scripts/benchmark-kit/overlap-rescue-campaign.py prepare --spec private-sources.json --output private-fixtures
-python scripts/benchmark-kit/overlap-rescue-campaign.py run --model sepformer --fixtures private-fixtures --weights sepformer.onnx --output baseline
-python scripts/benchmark-kit/overlap-rescue-campaign.py run --model voxlock-int8 --fixtures private-fixtures --weights voxlock-weights --voxlock-source voxlock-source --output voxlock-run
-python scripts/benchmark-kit/prepare-overlap-video-controls.py --fixture-dir private-fixtures --source-videos private-videos.json --face-model face_landmarker.task --output private-video
-python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model libri3 --fixtures private-fixtures --weights libri3-weights --device cuda --output libri3-run
-python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model falcon --fixtures private-fixtures --weights falcon-weights --source Falcon --video-dir private-video --device cuda --output falcon-run
-python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model mossformer --fixtures private-fixtures --weights mossformer-weights --source ClearerVoice-Studio --video-dir private-video --device cuda --output mossformer-run
-python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model trelis --fixtures private-fixtures --weights trelis-weights --source trelis-space --device cuda --output trelis-run
+python scripts/benchmark-kit/overlap-rescue-campaign.py prepare --spec ../trackdub-overlap-private/private-sources.json --output ../trackdub-overlap-private/fixtures
+python scripts/benchmark-kit/overlap-rescue-campaign.py run --model sepformer --fixtures ../trackdub-overlap-private/fixtures --weights ../trackdub-overlap-private/sepformer.onnx --output ../trackdub-overlap-private/baseline
+python scripts/benchmark-kit/overlap-rescue-campaign.py run --model voxlock-int8 --fixtures ../trackdub-overlap-private/fixtures --weights ../trackdub-overlap-private/voxlock-weights --voxlock-source ../trackdub-overlap-private/voxlock-source --output ../trackdub-overlap-private/voxlock-run
+python scripts/benchmark-kit/prepare-overlap-video-controls.py --fixture-dir ../trackdub-overlap-private/fixtures --source-videos ../trackdub-overlap-private/private-videos.json --face-model ../trackdub-overlap-private/face_landmarker.task --output ../trackdub-overlap-private/video
+python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model libri3 --fixtures ../trackdub-overlap-private/fixtures --weights ../trackdub-overlap-private/libri3-weights --device cuda --output ../trackdub-overlap-private/libri3-run
+python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model falcon --fixtures ../trackdub-overlap-private/fixtures --weights ../trackdub-overlap-private/falcon-weights --source ../trackdub-overlap-private/Falcon --video-dir ../trackdub-overlap-private/video --device cuda --output ../trackdub-overlap-private/falcon-run
+python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model mossformer --fixtures ../trackdub-overlap-private/fixtures --weights ../trackdub-overlap-private/mossformer-weights --source ../trackdub-overlap-private/ClearerVoice-Studio --video-dir ../trackdub-overlap-private/video --device cuda --output ../trackdub-overlap-private/mossformer-run
+python scripts/benchmark-kit/overlap-rescue-torch-reference.py --model trelis --fixtures ../trackdub-overlap-private/fixtures --weights ../trackdub-overlap-private/trelis-weights --source ../trackdub-overlap-private/trelis-space --device cuda --output ../trackdub-overlap-private/trelis-run
 python scripts/benchmark-kit/tests/test_overlap_rescue_campaign.py
 ```
 
