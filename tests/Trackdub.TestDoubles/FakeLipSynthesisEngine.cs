@@ -12,6 +12,8 @@ public sealed class FakeLipSynthesisEngine : ILipSynthesisEngine
 {
     public bool Available { get; set; } = true;
     public bool Experimental { get; set; }
+    public bool SupportsManualTarget { get; set; }
+    public bool SupportsApprovedFaceAnchor(string? preferredModelAlias) => SupportsManualTarget;
     public bool ThrowOnSynthesize { get; set; }
     public LipSynthesisEngineStatus StatusToReturn { get; set; } = LipSynthesisEngineStatus.Synthesized;
     public string? SkipReasonToReturn { get; set; }

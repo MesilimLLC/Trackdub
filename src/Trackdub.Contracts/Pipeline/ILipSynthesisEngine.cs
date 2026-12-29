@@ -16,6 +16,9 @@ public interface ILipSynthesisEngine
     /// <summary>True when this engine is an experimental-lane provider (UI must label it).</summary>
     bool IsExperimental { get; }
 
+    /// <summary>Whether the engine enforces an explicit frame-bound target.</summary>
+    bool SupportsApprovedFaceAnchor(string? preferredModelAlias) => false;
+
     string ProviderId { get; }
     string ModelId { get; }
 
@@ -39,7 +42,17 @@ public sealed record LipSynthesisRequest(
     LipSynthesisOptions Options,
     string? PreferredModelAlias = null,
     string? PreferredExecutionProvider = null,
-    bool RequirePreferredExecutionProvider = false);
+    bool RequirePreferredExecutionProvider = false,
+    LipSynthesisFaceAnchor? ApprovedFaceAnchor = null);
+
+/// <summary>
+/// Explicit caller-approved target on the first decoded RGBA frame of this turn.
+/// Coordinates are normalized [0,1], not detector pixel coordinates. The exact
+/// raw-frame SHA-256 binds approval to the selected frame, not merely a timestamp.
+/// This is neither automatic speaker recognition nor permission to modify other faces.
+/// </summary>
+public sealed record LipSynthesisFaceAnchor(double X, double Y, double Width, double Height,
+    string FirstFrameSha256);
 
 public sealed record LipSynthesisOptions(
     double MinFaceConfidence = 0.5,

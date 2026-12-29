@@ -776,6 +776,31 @@ public sealed partial class MixPlanBuilderTests
     }
 
     [Fact]
+    public void Build_uses_reselected_cached_take_instead_of_newer_created_take()
+    {
+        TestProjectContext context = CreateContext();
+        TranscriptSegment segment = TranscriptSegment.Create(context.TranscriptRevisionId, 0, 0d, 1d, "Hello", context.SpeakerId);
+        TranslatedSegment translated = TranslatedSegment.Create(context.TranslationRevisionId, 0, 0d, 1d, "Hola");
+        ProjectArtifact normalized = CreateArtifact(context, ArtifactKind.NormalizedAudio, ProjectArtifactPaths.NormalizedAudioRelativePath, 0);
+        ProjectArtifact cudaArtifact = CreateArtifact(context, ArtifactKind.TtsTake, "artifacts/tts/cuda.wav", 1, durationSeconds: 1d);
+        ProjectArtifact cpuArtifact = CreateArtifact(context, ArtifactKind.TtsTake, "artifacts/tts/cpu.wav", 2, durationSeconds: 1d);
+        string hash = ComputeTtsTextHash(0, translated.Text);
+        DateTimeOffset time = DateTimeOffset.UtcNow;
+        TtsTake cuda = TtsTake.Create(context.ProjectId, context.VoiceAssignmentId, translated.Id, 0, hash)
+            .Complete(cudaArtifact.Id, 48000, 48000, "cuda") with
+        { CreatedAtUtc = time.AddMinutes(-2), LastSelectedAtUtc = time };
+        TtsTake cpu = TtsTake.Create(context.ProjectId, context.VoiceAssignmentId, translated.Id, 0, hash)
+            .Complete(cpuArtifact.Id, 48000, 48000, "cpu") with
+        { CreatedAtUtc = time.AddMinutes(-1) };
+
+        MixPlan plan = new MixPlanBuilder().Build(new MixPlanBuildRequest(context.ProjectId, context.MediaAssetId,
+            [normalized, cudaArtifact, cpuArtifact], [segment], [translated], [cuda, cpu], StageRuns: null));
+
+        Assert.Equal(cuda.Id, Assert.Single(plan.SpeechClips).TakeId);
+        Assert.Equal(cudaArtifact.RelativePath, Assert.Single(plan.SpeechClips).TakeRelativePath);
+    }
+
+    [Fact]
     public void Build_uses_newest_fresh_take_when_absolute_latest_take_is_stale()
     {
         TestProjectContext context = CreateContext();

@@ -115,7 +115,9 @@ def main():
 
         def forward(self, sample):
             distribution = self.model.encode(sample).latent_dist
-            return distribution.mean, distribution.logvar
+            # The export is fixed to one aligned 256px face. Make the graph's
+            # posterior shape explicit rather than leaving Slice dimensions symbolic.
+            return distribution.mean.reshape(1, 4, 32, 32), distribution.logvar.reshape(1, 4, 32, 32)
 
     class VaeDecoder(torch.nn.Module):
         def __init__(self, model):
@@ -178,12 +180,23 @@ def main():
             self.encoder = model.encoder
 
         def forward(self, input_features):
-            return self.encoder(input_features)
+            # LatentSync consumes the convolution/position state plus all four
+            # pre-final-normalization transformer states. The upstream
+            # include_embeddings path converts to NumPy and cannot be traced.
+            # Keep the same intermediate values as tensors, [B,T,5,384].
+            x = torch.nn.functional.gelu(self.encoder.conv1(input_features))
+            x = torch.nn.functional.gelu(self.encoder.conv2(x)).permute(0, 2, 1)
+            x = (x + self.encoder.positional_embedding).to(x.dtype)
+            states = [x]
+            for block in self.encoder.blocks:
+                x = block(x)
+                states.append(x)
+            return torch.stack(states, dim=2)
 
     mel = torch.zeros(1, 80, 3000)
     whisper_path = export_component(
         WhisperAudioEncoder(whisper), args, "whisper_encoder.onnx", "whisper_encoder",
-        (mel,), ["input_features"], ["last_hidden_state"],
+        (mel,), ["input_features"], ["encoder_embeddings"],
     )
 
     import onnx
@@ -192,7 +205,7 @@ def main():
     upstream_config = OmegaConf.load(upstream_config_path)
     scheduler_config = json.loads(upstream_scheduler_path.read_text(encoding="utf-8"))
     model_config = {
-        "schema_version": 1,
+        "schema_version": 2,
         "model_id": "ByteDance/LatentSync-1.5",
         "face_resolution": int(upstream_config.data.resolution),
         "video_frame_rate": int(upstream_config.data.video_fps),
@@ -202,6 +215,10 @@ def main():
         "whisper_mel_bins": 80,
         "whisper_mel_frames": 3000,
         "whisper_feature_rate_hz": 50,
+        "whisper_encoder_states": 5,
+        "whisper_embedding_dim": 384,
+        "whisper_feature_layout": "batch,time,state,hidden",
+        "audio_context_tokens": 50,
         "audio_context_frames_before": int(upstream_config.data.audio_feat_length[0]),
         "audio_context_frames_after": int(upstream_config.data.audio_feat_length[1]),
         "audio_sample_rate_hz": int(upstream_config.data.audio_sample_rate),
@@ -214,6 +231,14 @@ def main():
     config_path.write_text(json.dumps(model_config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     mask_path = args.output / "mask.png"
     shutil.copyfile(args.mask_image, mask_path)
+    # Explicit byte mask consumed by the managed compositor; no PNG decoder at runtime.
+    from PIL import Image
+    with Image.open(mask_path) as mask_image:
+        mask_image = mask_image.convert("L")
+        if mask_image.size != (256, 256):
+            raise ValueError("LatentSync 1.5 must use the pinned native 256x256 mask")
+        keep_mask_path = args.output / "keep-mask.bin"
+        keep_mask_path.write_bytes(mask_image.tobytes())
 
     report = {}
     for path in (encoder_path, decoder_path, whisper_path):
@@ -293,11 +318,13 @@ def main():
             "vae_decoder.onnx",
             "whisper_encoder.onnx",
             "mask.png",
+            "keep-mask.bin",
             "model-config.json",
             "all external-data files referenced by unet.onnx",
         ],
         "model_config_sha256": sha256(config_path),
         "mask_sha256": sha256(mask_path),
+        "keep_mask_sha256": sha256(keep_mask_path),
         "components": report,
         "bundle_status": "local_probe_not_audited_or_publishable",
     }

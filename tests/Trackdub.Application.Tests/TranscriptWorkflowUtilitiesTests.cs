@@ -279,6 +279,21 @@ public sealed class TranscriptWorkflowUtilitiesTests
     }
 
     [Fact]
+    public void ResolveLipSynthesisDriverAudioArtifact_returns_null_when_cached_take_reselected_after_export()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        MediaAsset mediaAsset = CreateMediaAsset();
+        TtsTake take = TtsTake.CreateStock(mediaAsset.ProjectId, Guid.NewGuid())
+            .Complete(Guid.NewGuid(), Guid.NewGuid(), 44_100, 44_100, "fake", "model", "voice", null)
+            with
+        { CreatedAtUtc = now.AddMinutes(-10), LastSelectedAtUtc = now };
+        ProjectArtifact exportAudio = CreateArtifact(mediaAsset, ArtifactKind.ExportAudio, "artifacts/export/audio.wav", now.AddMinutes(-5));
+        TranscriptProjectState state = CreateProjectState(mediaAsset, [exportAudio], [take]);
+
+        Assert.Null(TranscriptWorkflowUtilities.ResolveLipSynthesisDriverAudioArtifact(state));
+    }
+
+    [Fact]
     public void ResolveLipSynthesisDriverAudioArtifact_returns_null_when_export_predates_latest_take()
     {
         DateTimeOffset exportCreated = DateTimeOffset.UtcNow.AddMinutes(-10);

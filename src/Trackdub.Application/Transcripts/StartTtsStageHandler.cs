@@ -535,6 +535,8 @@ public sealed class StartTtsStageHandler(
             sourceSegment.EndSeconds - sourceSegment.StartSeconds,
             options.NormalizedPreferredModelAlias,
             options.NormalizedPreferredModelVariantAlias,
+            options.PreferredExecutionProvider,
+            options.RequirePreferredExecutionProvider,
             timingOptions,
             request.VoiceAssignment.Id);
         TtsTake? cachedTake = await RunSerializedPersistenceAsync(
@@ -582,6 +584,10 @@ public sealed class StartTtsStageHandler(
                     cancellationToken).ConfigureAwait(false);
             }
 
+            cachedTake = await RunSerializedPersistenceAsync(
+                ct => ttsTakeRepository.SelectCachedTakeAsync(cachedTake.Id, ct), cancellationToken)
+                .ConfigureAwait(false)
+                ?? throw new InvalidOperationException("Cached TTS take is no longer reusable.");
             LogTtsTakeProvenance(
                 translatedSegment.SegmentIndex,
                 cachedTake,
@@ -1226,6 +1232,8 @@ public sealed class StartTtsStageHandler(
         double targetDurationSeconds,
         string? modelAlias,
         string? modelVariantAlias,
+        string? preferredExecutionProvider,
+        bool requirePreferredExecutionProvider,
         TtsTimingOptions timingOptions,
         Guid voiceAssignmentId)
     {
@@ -1238,6 +1246,8 @@ public sealed class StartTtsStageHandler(
             targetDurationSeconds.ToString("G17", CultureInfo.InvariantCulture), "\0",
             modelAlias ?? string.Empty, "\0",
             modelVariantAlias ?? string.Empty, "\0",
+            preferredExecutionProvider ?? string.Empty, "\0",
+            requirePreferredExecutionProvider ? "1" : "0", "\0",
             timingOptions.AutoStretchMaxOverrun.ToString("G17", CultureInfo.InvariantCulture), "\0",
             timingOptions.MinimumStretchableDurationSeconds.ToString("G17", CultureInfo.InvariantCulture), "\0",
             timingOptions.EnableRubberbandStretch ? "1" : "0", "\0",

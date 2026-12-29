@@ -17,6 +17,18 @@ public sealed class NvidiaMaxineLipSynthesisEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Engine_rejects_an_approved_face_anchor_before_probing_runtime()
+    {
+        using var engine = new NvidiaMaxineLipSynthesisEngine(() => throw new InvalidOperationException("Must not probe."));
+        var request = new LipSynthesisRequest("unused-video", "unused-audio", Guid.NewGuid(),
+            TimeSpan.Zero, TimeSpan.FromSeconds(1), "speaker", new LipSynthesisOptions(),
+            ApprovedFaceAnchor: new LipSynthesisFaceAnchor(.1, .1, .2, .2, new string('a', 64)));
+        var result = await engine.SynthesizeTurnAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(LipSynthesisEngineStatus.Skipped, result.Status);
+        Assert.Contains("anchor", result.SkipReason);
+    }
+
+    [Fact]
     public void TurnFrameWindow_snaps_turn_edges_to_whole_frames()
     {
         TurnFrameWindow window = TurnFrameWindow.Create(TimeSpan.FromSeconds(1.111706), TimeSpan.FromSeconds(3.8115634), 30);

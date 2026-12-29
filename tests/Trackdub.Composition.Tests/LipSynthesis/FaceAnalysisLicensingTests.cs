@@ -35,10 +35,20 @@ public sealed class FaceAnalysisLicensingTests
         AssertAvailability(provider, detector: true, landmarks: true);
     }
 
+    [Fact]
+    public void Register_exposes_local_explicit_face_target_discovery()
+    {
+        using var cache = new TemporaryModelCache();
+        using var provider = BuildProvider(cache.Path);
+        Assert.IsType<Trackdub.Inference.Onnx.LipSynthesis.LatentSyncFaceTargetDiscovery>(
+            provider.GetRequiredService<ILipSynthesisFaceTargetDiscovery>());
+    }
+
     private static ServiceProvider BuildProvider(string modelCache)
     {
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
         var services = new ServiceCollection();
+        services.AddSingleton(registry!);
         services.AddSingleton(new BenchmarkModelPathResolver(registry, modelCache));
         services.AddSingleton<IVideoFrameExtractor, FfmpegVideoFrameExtractor>();
         LatentSyncLipSynthesisRegistration.Register(services);

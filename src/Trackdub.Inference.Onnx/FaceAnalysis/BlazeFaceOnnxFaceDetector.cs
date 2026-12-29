@@ -65,23 +65,71 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
                 return NoFace;
             }
 
-            using OnnxExecutionSessionFactory.SingleSessionLease lease =
-                await sessionLeaseFactory(modelPath, cancellationToken).ConfigureAwait(false);
-            var input = new DenseTensor<float>(BuildInput(frame), [1, InputSize, InputSize, 3]);
-            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = lease.Session.Run(
-                [NamedOnnxValue.CreateFromTensor(lease.Session.InputMetadata.Keys.First(), input)],
-                [RegressorOutput, ClassifierOutput]);
-            ColdStartCapture.MarkInferenceCompleted("blazeface:detect");
-
-            Detection? best = DecodePrimaryFace(
-                outputs[0].AsEnumerable<float>().ToArray(),
-                outputs[1].AsEnumerable<float>().ToArray());
-            return best is null ? NoFace : ToSourceFrame(best.Value, Letterbox.For(frame.Width, frame.Height));
+            return await DetectFrameCoreAsync(frame, modelPath, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return NoFace;
         }
+    }
+
+    /// <summary>Analyze an already-decoded frame without launching FFmpeg again.</summary>
+    internal async Task<FaceDetectionResult> DetectFrameAsync(TurnFrame frame, CancellationToken cancellationToken, bool requireSingleFace = false)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string? modelPath = modelPathProvider();
+        if (modelPath is null || !frame.HasValidPixels)
+            return NoFace;
+        try
+        {
+            return await DetectFrameCoreAsync(frame, modelPath, cancellationToken, requireSingleFace).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return NoFace;
+        }
+    }
+
+    private async Task<FaceDetectionResult> DetectFrameCoreAsync(TurnFrame frame, string modelPath, CancellationToken cancellationToken, bool requireSingleFace = false)
+    {
+        var faces = await DetectCandidatesCoreAsync(frame, modelPath, cancellationToken).ConfigureAwait(false);
+        return faces.Count == 0 || (requireSingleFace && faces.Count != 1) ? NoFace : faces[0];
+    }
+
+    /// <summary>Distinct weighted-NMS candidates in source pixel coordinates; never selects a speaker.</summary>
+    internal async Task<IReadOnlyList<FaceDetectionResult>> DetectCandidatesAsync(TurnFrame frame, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string? modelPath = modelPathProvider();
+        if (modelPath is null || !frame.HasValidPixels)
+            return [];
+        try
+        {
+            return await DetectCandidatesCoreAsync(frame, modelPath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
+    private async Task<IReadOnlyList<FaceDetectionResult>> DetectCandidatesCoreAsync(
+        TurnFrame frame, string modelPath, CancellationToken cancellationToken)
+    {
+        if (!frame.HasValidPixels)
+            return [];
+        using OnnxExecutionSessionFactory.SingleSessionLease lease =
+            await sessionLeaseFactory(modelPath, cancellationToken).ConfigureAwait(false);
+        var input = new DenseTensor<float>(BuildInput(frame), [1, InputSize, InputSize, 3]);
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = lease.Session.Run(
+            [NamedOnnxValue.CreateFromTensor(lease.Session.InputMetadata.Keys.First(), input)],
+            [RegressorOutput, ClassifierOutput]);
+        ColdStartCapture.MarkInferenceCompleted("blazeface:detect");
+
+        var distinct = DecodeCandidates(outputs[0].AsEnumerable<float>().ToArray(),
+            outputs[1].AsEnumerable<float>().ToArray());
+        Letterbox box = Letterbox.For(frame.Width, frame.Height);
+        return distinct.Select(d => ToSourceFrame(d, box)).ToArray();
     }
 
     internal static float[] BuildInput(TurnFrame frame)
@@ -108,7 +156,13 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
     /// Decodes the one-anchor-per-cell grid and blends the detections that overlap the best one,
     /// weighted by score (MediaPipe's WEIGHTED non-max suppression). Coordinates are in input pixels.
     /// </summary>
-    internal static Detection? DecodePrimaryFace(ReadOnlySpan<float> regressors, ReadOnlySpan<float> logits)
+    internal static Detection? DecodePrimaryFace(ReadOnlySpan<float> regressors, ReadOnlySpan<float> logits, bool requireSingleFace = false)
+    {
+        var faces = DecodeCandidates(regressors, logits);
+        return faces.Count == 0 || (requireSingleFace && faces.Count != 1) ? null : faces[0];
+    }
+
+    internal static IReadOnlyList<Detection> DecodeCandidates(ReadOnlySpan<float> regressors, ReadOnlySpan<float> logits)
     {
         if (logits.Length != AnchorCount || regressors.Length != AnchorCount * ValuesPerAnchor)
         {
@@ -117,7 +171,6 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         }
 
         var candidates = new List<Detection>();
-        Detection? best = null;
         for (int i = 0; i < AnchorCount; i++)
         {
             float score = Sigmoid(logits[i]);
@@ -132,35 +185,41 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
             var detection = new Detection(
                 score, v[0] + anchorX, v[1] + anchorY, v[2], v[3],
                 v[4] + anchorX, v[5] + anchorY, v[6] + anchorX, v[7] + anchorY);
+            // Invalid confident candidates cannot establish a reliable face count.
+            if (!float.IsFinite(detection.CenterX) || !float.IsFinite(detection.CenterY) ||
+                !float.IsFinite(detection.Width) || !float.IsFinite(detection.Height) ||
+                !float.IsFinite(detection.LeftEyeX) || !float.IsFinite(detection.LeftEyeY) ||
+                !float.IsFinite(detection.RightEyeX) || !float.IsFinite(detection.RightEyeY) ||
+                detection.Width <= 0 || detection.Height <= 0)
+                return [];
             candidates.Add(detection);
-            if (best is null || score > best.Value.Score)
+        }
+
+        var remaining = candidates.OrderByDescending(d => d.Score).ToList();
+        var distinct = new List<Detection>();
+        while (remaining.Count != 0)
+        {
+            Detection top = remaining[0];
+            remaining.RemoveAt(0);
+            var cluster = remaining.Where(d => Iou(top, d) > NmsIouThreshold).Prepend(top).ToArray();
+            remaining.RemoveAll(d => Iou(top, d) > NmsIouThreshold);
+            float total = 0f, cx = 0f, cy = 0f, w = 0f, h = 0f, lx = 0f, ly = 0f, rx = 0f, ry = 0f;
+            foreach (Detection d in cluster)
             {
-                best = detection;
+                total += d.Score;
+                cx += d.Score * d.CenterX;
+                cy += d.Score * d.CenterY;
+                w += d.Score * d.Width;
+                h += d.Score * d.Height;
+                lx += d.Score * d.LeftEyeX;
+                ly += d.Score * d.LeftEyeY;
+                rx += d.Score * d.RightEyeX;
+                ry += d.Score * d.RightEyeY;
             }
+            distinct.Add(new Detection(top.Score, cx / total, cy / total, w / total, h / total,
+                lx / total, ly / total, rx / total, ry / total));
         }
-
-        if (best is not { } top)
-        {
-            return null;
-        }
-
-        float total = 0f, cx = 0f, cy = 0f, w = 0f, h = 0f, lx = 0f, ly = 0f, rx = 0f, ry = 0f;
-        foreach (Detection d in candidates.Where(d => Iou(top, d) > NmsIouThreshold))
-        {
-            total += d.Score;
-            cx += d.Score * d.CenterX;
-            cy += d.Score * d.CenterY;
-            w += d.Score * d.Width;
-            h += d.Score * d.Height;
-            lx += d.Score * d.LeftEyeX;
-            ly += d.Score * d.LeftEyeY;
-            rx += d.Score * d.RightEyeX;
-            ry += d.Score * d.RightEyeY;
-        }
-
-        return total <= 0f
-            ? null
-            : new Detection(top.Score, cx / total, cy / total, w / total, h / total, lx / total, ly / total, rx / total, ry / total);
+        return distinct;
     }
 
     internal static FaceDetectionResult ToSourceFrame(Detection d, Letterbox box) => new(

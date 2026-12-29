@@ -17,6 +17,8 @@ public sealed class NvidiaGpuArchitectureClassifierTests
     [InlineData("NVIDIA A40", NvidiaGpuArchitectureBucket.Ampere)]
     [InlineData("NVIDIA L40S", NvidiaGpuArchitectureBucket.Ada)]
     [InlineData("NVIDIA RTX 4000 Ada Generation", NvidiaGpuArchitectureBucket.Ada)]
+    [InlineData("NVIDIA RTX 5000 Ada Generation", NvidiaGpuArchitectureBucket.Ada)]
+    [InlineData("NVIDIA Quadro RTX 5000", NvidiaGpuArchitectureBucket.Turing)]
     public void ClassifyFromName_MapsConsumerGpuNames(string gpuName, NvidiaGpuArchitectureBucket expected) =>
         Assert.Equal(expected, NvidiaGpuArchitectureClassifier.ClassifyFromName(gpuName));
 
