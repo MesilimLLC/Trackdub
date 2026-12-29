@@ -584,6 +584,10 @@ public sealed class StartTtsStageHandler(
                     cancellationToken).ConfigureAwait(false);
             }
 
+            cachedTake = await RunSerializedPersistenceAsync(
+                ct => ttsTakeRepository.SelectCachedTakeAsync(cachedTake.Id, ct), cancellationToken)
+                .ConfigureAwait(false)
+                ?? throw new InvalidOperationException("Cached TTS take is no longer reusable.");
             LogTtsTakeProvenance(
                 translatedSegment.SegmentIndex,
                 cachedTake,

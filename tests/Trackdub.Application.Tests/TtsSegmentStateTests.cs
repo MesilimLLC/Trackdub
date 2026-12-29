@@ -54,6 +54,25 @@ public sealed class TtsSegmentStateTests
     // ─────────────────────────────────────────────────────────────────────────
 
     [Fact]
+    public void BuildTtsSegmentStates_ReselectedCachedTakeIsCurrent()
+    {
+        TtsOrchestrationService svc = BuildService();
+        Guid revisionId = Guid.NewGuid();
+        TranscriptSegment source = MakeSourceSegment(revisionId, 0, 0d, 2d);
+        TranslatedSegment translated = MakeTranslatedSegment(revisionId, 0, "Hello");
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        string hash = TtsTextHash.Compute(0, translated.Text);
+        TtsTake cuda = TtsTake.Create(projectId, voiceAssignmentId, translated.Id, 0, hash)
+            .Complete(Guid.NewGuid(), 48000, 48000, "cuda") with
+        { CreatedAtUtc = now.AddMinutes(-2), LastSelectedAtUtc = now };
+        TtsTake cpu = TtsTake.Create(projectId, voiceAssignmentId, translated.Id, 0, hash)
+            .Complete(Guid.NewGuid(), 48000, 48000, "cpu") with
+        { CreatedAtUtc = now.AddMinutes(-1) };
+
+        Assert.Equal(cuda.Id, Assert.Single(svc.BuildTtsSegmentStates([source], [translated], [cuda, cpu], [], [])).TakeId);
+    }
+
+    [Fact]
     public void BuildTtsSegmentStates_TakeHashMatchesCurrentText_NotStale()
     {
         TtsOrchestrationService svc = BuildService();

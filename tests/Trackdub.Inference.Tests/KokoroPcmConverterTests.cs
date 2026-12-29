@@ -10,7 +10,8 @@ public sealed class KokoroPcmConverterTests
     [Fact]
     public void EncodePcm16Wav_EmptySamples_RejectsMissingSpeech()
     {
-        Assert.Throws<InvalidOperationException>(() => KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000));
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => KokoroPcmConverter.EncodePcm16Wav([], sampleRate: 24_000));
+        Assert.Equal("Kokoro returned no speech samples.", error.Message);
     }
 
     [Fact]

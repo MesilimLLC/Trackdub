@@ -233,8 +233,9 @@ public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolic
         HardwareProfile hardwareProfile) =>
         provider == ExecutionProviderKind.Cuda &&
         hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
-        (hardwareProfile.NvidiaGpuArchitecture == NvidiaGpuArchitectureBucket.Blackwell ||
-         NvidiaGpuArchitectureClassifier.ClassifyFromGpuDescription(hardwareProfile.GpuDescription) == NvidiaGpuArchitectureBucket.Blackwell) &&
+        (hardwareProfile.NvidiaGpuArchitecture == NvidiaGpuArchitectureBucket.Unknown
+            ? NvidiaGpuArchitectureClassifier.ClassifyFromGpuDescription(hardwareProfile.GpuDescription)
+            : hardwareProfile.NvidiaGpuArchitecture) == NvidiaGpuArchitectureBucket.Blackwell &&
         entry.ModelId.Equals("onnx-community/Kokoro-82M-v1.0-ONNX", StringComparison.OrdinalIgnoreCase) &&
         entry.EngineFamily.Equals("kokoro", StringComparison.OrdinalIgnoreCase);
 

@@ -1100,6 +1100,23 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
     {
         public List<TtsTake> Takes { get; } = [];
 
+        public Task<TtsTake?> SelectCachedTakeAsync(Guid takeId, CancellationToken cancellationToken)
+        {
+            TtsTake? take = Takes.FirstOrDefault(t => t.Id == takeId && !t.IsStale && t.Status == TtsTakeStatus.Completed);
+            if (take is not null)
+            {
+                DateTimeOffset latest = Takes.Where(t => t.ProjectId == take.ProjectId && t.SegmentIndex == take.SegmentIndex && t.Id != take.Id)
+                    .Select(t => t.SelectionTimeUtc).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+                if (latest >= take.SelectionTimeUtc)
+                {
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    take = take with { LastSelectedAtUtc = now > latest ? now : latest.AddTicks(1) };
+                    Takes[Takes.FindIndex(t => t.Id == takeId)] = take;
+                }
+            }
+            return Task.FromResult(take);
+        }
+
         public Task<TtsTake?> GetAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(Takes.FirstOrDefault(take => take.Id == id));
 

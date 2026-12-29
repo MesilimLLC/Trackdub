@@ -545,6 +545,9 @@ public sealed class RuntimePolicyContributionTests
         var windows = new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "NVIDIA RTX 5070", TotalRamMb: 65536);
         var linux = windows with { OperatingSystem = "linux" };
         var ada = windows with { GpuDescription = "NVIDIA RTX 4090" };
+        var workstationAda = windows with { GpuDescription = "NVIDIA RTX 5000 Ada Generation" };
+        var explicitAda = windows with { NvidiaGpuArchitecture = NvidiaGpuArchitectureBucket.Ada };
+        var quadro = windows with { GpuDescription = "NVIDIA Quadro RTX 5000" };
         BundledModelManifestEntry entry = CreateManifestEntry(
             modelId: "onnx-community/Kokoro-82M-v1.0-ONNX", task: "tts", engineFamily: "kokoro",
             rootDirectory: "C:/models/kokoro", entryPath: "C:/models/kokoro/model.onnx",
@@ -554,6 +557,10 @@ public sealed class RuntimePolicyContributionTests
         Assert.Null(registry.GetRequiredVariantAliasForProvider(entry, ExecutionProviderKind.Cpu, windows));
         Assert.Null(registry.GetRequiredVariantAliasForProvider(entry, ExecutionProviderKind.Cuda, linux));
         Assert.Null(registry.GetRequiredVariantAliasForProvider(entry, ExecutionProviderKind.Cuda, ada));
+        Assert.Null(registry.GetRequiredVariantAliasForProvider(entry, ExecutionProviderKind.Cuda, workstationAda));
+        Assert.Null(registry.GetRequiredVariantAliasForProvider(entry, ExecutionProviderKind.Cuda, explicitAda));
+        Assert.Null(registry.GetRequiredVariantAliasForProvider(entry, ExecutionProviderKind.Cuda, quadro));
+        Assert.Null(registry.DescribeProviderExportSkip(entry, ExecutionProviderKind.Cuda, windows, null, null));
         RuntimePlanFallback? refusal = registry.DescribeProviderExportSkip(entry, ExecutionProviderKind.Cuda, windows, "fp16", null);
         Assert.NotNull(refusal);
         Assert.Equal(RuntimePlanFallbackCode.NoCompatibleVariant, refusal.Code);
