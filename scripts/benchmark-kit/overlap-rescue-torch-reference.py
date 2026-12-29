@@ -138,10 +138,14 @@ def load_trelis(args):
     vae = vae_mod.AudioVAE(vae_cfg)
     vae.load_state_dict(load_file(str(args.weights / "audiovae.safetensors")), strict=True)
     vae.eval().to(args.device)
-    fe = SeamlessM4TFeatureExtractor.from_pretrained(args.weights / "encoder-preprocessor", local_files_only=True)
+    # Local directories only (no Hugging Face Hub download); verify they exist before loading.
+    encoder_path = args.weights / "encoder-preprocessor"
     diar_path = args.weights / "diarizer"
-    diar_proc = AutoProcessor.from_pretrained(diar_path, local_files_only=True)
-    diar_model = AutoModelForAudioFrameClassification.from_pretrained(diar_path, local_files_only=True).eval().to(args.device)
+    if not encoder_path.is_dir() or not diar_path.is_dir():
+        raise FileNotFoundError("Required local Trelis preprocessor/diarizer directories missing")
+    fe = SeamlessM4TFeatureExtractor.from_pretrained(encoder_path, local_files_only=True)  # nosec B615
+    diar_proc = AutoProcessor.from_pretrained(diar_path, local_files_only=True)  # nosec B615
+    diar_model = AutoModelForAudioFrameClassification.from_pretrained(diar_path, local_files_only=True).eval().to(args.device)  # nosec B615
 
     @torch.inference_mode()
     def infer(mixture, entry):
