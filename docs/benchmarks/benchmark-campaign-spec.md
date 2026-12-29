@@ -6,19 +6,19 @@ This specification defines the methodology for building Trackdub's evidence-back
 
 Discover models, variants, and stages dynamically from [`src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`](../../src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json). Never hardcode model counts.
 
-> **Implemented vs planned:** `asr` (`asr-bench`) and the 12 non-ASR stages (`stage-bench`) have portable stage runners. Deterministic local quality scoring via `quality-corpus score` is validated for **`asr`**, **`vad`**, **`diarization`** (250 ms collar primary + zero-collar and overlap-only diagnostics), **`forced-alignment`**, and **`translation`** (chrF 0–100); stages without a validated scorer implementation remain `Unscored` (never `NotApplicable`, which is reserved for genuinely inapplicable fixtures/stages).
+> **Implemented vs planned:** `asr` (`asr-bench`) and the 12 non-ASR stages (`stage-bench`) have portable stage runners. Deterministic local quality scoring via `quality-corpus score` is validated for **`asr`**, **`vad`**, **`diarization`** (250 ms collar primary + zero-collar and overlap-only diagnostics), **`forced-alignment`**, and **`translation`** (best-of-N chrF 0–100, independent bilingual human semantic quality, and critical-error checks). Translation evalsets distinguish `gold-transcript` translation-only scoring from `asr-output` pipeline scoring. Gold reference translations require at least two distinct bilingual reviewers. The separate `tools/separation-eval` reference-stem toolkit measures SI-SDR, speech preservation, residual interference/leakage, and STOI/ESTOI on controlled synthetic fixtures; it does not promote natural clips or generated references to gold. Stages without a validated scorer implementation remain `Unscored` (never `NotApplicable`, which is reserved for genuinely inapplicable fixtures/stages).
 
 Every `task` stage in the manifest uses stage-specific quality metrics. Record a metric **only** when a valid adjudicated `gold` reference and evaluator exist; missing metrics serialize as `null`, never `0`. Draft or unreviewed annotations remain `Unscored` and never qualify a model. `CatalogMatrixGenerator` tracks `QualityStatus` (`Unscored`, `Provisional`, `Pass`, `Fail`, `NotApplicable`) separately from runtime/performance `QualificationStatus` (`Untested`, `SmokeOnly`, `Preliminary`, `Qualified`, `Disqualified`).
 
 | Stage (`task`) | Example families | Quality metrics |
 | --- | --- | --- |
 | `asr` | Whisper (ONNX/GenAI), Parakeet, Qwen | WER, CER, word/segment timestamp error |
-| `separation` | SAM-Audio, Spleeter | SI-SDR, speech preservation (with reference stems) |
+| `separation` | SAM-Audio, Spleeter | SI-SDR improvement, speech preservation, residual interference/leakage, STOI/ESTOI (known isolated stems only) |
 | `speech-enhancement` | Enhancement models | PESQ, STOI, DNSMOS, or SNR delta |
 | `vad` | VAD models | Precision, recall, F1, boundary error |
 | `diarization` | Sortformer | DER, speaker attribution accuracy |
 | `overlap-rescue` | Overlap-separation models | SI-SDR, separated-speaker WER (verified overlapping speech only) |
-| `translation` | MADLAD, Phi, Qwen | COMET, chrF |
+| `translation` | MADLAD, Phi, Qwen | Best-of-N chrF, bilingual human semantic quality, critical-error checks; COMET when configured |
 | `text-refinement` | Refinement models | Edit distance, preservation, domain score (when reference exists) |
 | `tts` | Kokoro, CosyVoice, Chatterbox, Qwen | Intelligibility (ASR round-trip WER), speaker similarity, naturalness (UTMOS/MOS) |
 | `forced-alignment` | Aligner models | Phoneme/word timestamp error |
@@ -83,6 +83,8 @@ Pin original and derived fixtures by SHA-256, recording processing settings, sou
   - Identical transcript segments for `translation` and `text-refinement`.
   - Identical text, reference voice, and timing constraints for `tts`.
   - Identical aligned audio/video clips for `forced-alignment`, `face-detection`, `face-landmarks`, and `lip-synthesis`.
+- **Translation input contracts:** `gold-transcript` evalsets score translation from the pinned reference source transcript alone; `asr-output` evalsets consume a pinned ASR transcript and require the upstream ASR report SHA-256. Report the two modes independently. Multiple valid references are supported by best-of-N chrF, with the selected reference index recorded. Semantic quality is the median independent bilingual human fidelity rating ×20, not COMET; COMET stays `null` until a local checkpoint is configured. Missing entities/critical terms, changed numbers, changed negation, empty output, and copied source are critical errors.
+- **Separation references:** synthetic controls must retain exact isolated dialogue and background stems, measured SNR, fixture/model hashes, actual provider, latency, and memory. Natural clips without isolated stems are subjective/non-reference diagnostics only. Preserve legacy additive controls as smoke anchors, but report them separately from the expanded controlled dev set. `quality-corpus` does not treat SI-SDR/STOI as a substitute for human review or natural-domain qualification.
 
 ### Quality corpus v1 review and split checks
 

@@ -6,6 +6,7 @@ All 14 sanitized, path-free raw JSON reports and the generated compatibility mat
 - [`docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/`](evidence/portable-cpu-2026-12-24/raw/)
 - [`docs/benchmarks/evidence/portable-cpu-2026-12-24/compatibility-matrix.md`](evidence/portable-cpu-2026-12-24/compatibility-matrix.md)
 - Local durable storage: `D:\Trackdub\benchmark-evidence\portable-cpu-2026-12-24\` (initial pre-transcript run archived under `initial-run-20261224\`).
+- r9 translation/separation qualification status: [`r9-quality-evidence.md`](evidence/portable-cpu-2026-12-24/r9-quality-evidence.md).
 
 ## Build & Runtime Environment
 
