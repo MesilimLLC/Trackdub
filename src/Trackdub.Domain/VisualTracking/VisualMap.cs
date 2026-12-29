@@ -144,7 +144,7 @@ public sealed record VisualMap(
             if (binding.AssociationEvidence is { } evidence)
             {
                 static bool ValidHashes(ImmutableArray<string> hashes) => !hashes.IsDefaultOrEmpty &&
-                    hashes.All(h => h is { Length: 64 } && h.All(char.IsAsciiHexDigit));
+                    hashes.All(h => h is { Length: 64 } && h.All(char.IsAsciiHexDigitLower));
                 if (evidence.SupportPts <= 0 || evidence.SupportPts > (Int128)binding.Range.End - binding.Range.Start ||
                     string.IsNullOrWhiteSpace(evidence.PolicyVersion) ||
                     !ValidHashes(evidence.AudioEvidenceSha256) || !ValidHashes(evidence.VisualEvidenceSha256) ||
