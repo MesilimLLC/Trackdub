@@ -196,13 +196,22 @@ public abstract class FixedWindowOverlapRescueEngine(IInferenceWorkerClient? wor
                 OutputPath = Path.GetFullPath(source.OutputPath),
                 Target = source.Target is { } target ? target with
                 {
-                    EnrollmentAudioPath = target.EnrollmentAudioPath is { } enrollment ? Path.GetFullPath(enrollment) : null,
+                    EnrollmentAudioPath = string.IsNullOrWhiteSpace(target.EnrollmentAudioPath)
+                        ? null
+                        : Path.GetFullPath(target.EnrollmentAudioPath),
                     MouthFrames = target.MouthFrames?.Select(frame => frame with
                     {
-                        PixelsPath = Path.GetFullPath(frame.PixelsPath)
+                        PixelsPath = string.IsNullOrWhiteSpace(frame.PixelsPath)
+                            ? frame.PixelsPath
+                            : Path.GetFullPath(frame.PixelsPath)
                     }).ToArray(),
                     MaskedVideo = target.MaskedVideo is { } video ? new StemSeparationVideoPrompt(
-                        video.Frames.Select(frame => frame with { PixelsPath = Path.GetFullPath(frame.PixelsPath) }).ToArray()) : null
+                        video.Frames.Select(frame => frame with
+                        {
+                            PixelsPath = string.IsNullOrWhiteSpace(frame.PixelsPath)
+                                ? frame.PixelsPath
+                                : Path.GetFullPath(frame.PixelsPath)
+                        }).ToArray()) : null
                 } : null
             }).ToArray()
         };
