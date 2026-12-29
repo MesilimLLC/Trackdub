@@ -10,7 +10,7 @@ The portable benchmark kit runs Trackdub's actual inference implementations (`Tr
 | `asr-bench` | Runs an isolated single-stage ASR benchmark on a SHA-256-pinned PCM WAV fixture (no FFmpeg required), with strict actual-provider verification and optional verified model acquisition (`--acquire`). Supports `--save-transcript <path>` (writes plain text separately without polluting JSON reports), `--accept-trt-rtx-license` (enables TensorRT-RTX planning), and `--allow-native-cuda-windows` (benchmark-only opt-in for native Windows CUDA/TensorRT discovery without changing product defaults). |
 | `stage-bench` | Runs isolated non-ASR stages (`translation`, `separation`, `tts`, `vad`, `diarization`, `text-refinement`, `speech-enhancement`, `overlap-rescue`, `forced-alignment`, `face-detection`, `face-landmarks`, `lip-synthesis`). |
 | `catalog-matrix` | Loads `bundled-models.manifest.json` and joins raw JSON reports, including report-only models such as OS-managed Apple assets, into one canonical `compatibility-matrix.json` and `compatibility-matrix.md` with separate `QualificationStatus` and `QualityStatus` dimensions. |
-| `quality-corpus` | Initializes versioned rubrics (`init-rubric`), validates immutable evalset/rubric/annotation manifests and leakage-free source-group splits (`validate`), and scores validated stages (`asr`, `vad`, `diarization`, `forced-alignment`, `translation`) deterministically against adjudicated gold references and frozen baselines (`score`). |
+| `quality-corpus` | Initializes versioned rubrics (`init-rubric`), validates immutable evalset/rubric/annotation manifests and leakage-free source-group splits (`validate`), and scores validated stages (`asr`, `vad`, `diarization`, `forced-alignment`, `translation`) deterministically against adjudicated gold references and frozen baselines (`score`). Translation supports multiple valid references, `gold-transcript`/`asr-output` input contracts, and independent bilingual semantic/critical-error evidence. |
 
 ## Benchmark Profiles
 
@@ -19,6 +19,10 @@ The portable benchmark kit runs Trackdub's actual inference implementations (`Tr
 - `full`: 1 cold run + 10+ warm runs. Computes `p50Ms` and `p95Ms` alongside full memory and quality evidence.
 
 All missing/unavailable metrics serialize explicitly as `null` — never `0`. Failed, OOM, unsupported, and unintended-fallback runs are preserved as raw JSON evidence.
+
+## Separation Reference-Stem Evaluation
+
+`tools/separation-eval` prepares 44.1 kHz inputs for the shipped Spleeter route, runs the real separator, and scores the stems in the clip's reference domain. It verifies reconstruction, bed leakage/damage, dialogue SI-SDR, and model hashes. For controlled fixtures with known isolated stems, the private r9 post-processor additionally reports SI-SDR improvement over the mixture, speech-preservation error/correlation, residual interference, and STOI/ESTOI deltas. Natural clips without isolated stems are never assigned reference SI-SDR or STOI scores; use subjective listening/non-reference diagnostics for those clips.
 
 ## Building Standalone Kits
 

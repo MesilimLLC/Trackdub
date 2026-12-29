@@ -293,6 +293,10 @@ public sealed record PortableQualityEvidence
     public double? TimestampMedianErrorMs { get; init; }
     public double? TimestampCoverage { get; init; }
     public double? ChrF { get; init; }
+
+    /// <summary>Generated text for translation runs; enables downstream corpus scoring.</summary>
+    public string? OutputText { get; init; }
+
     public int? SegmentCount { get; init; }
     public bool? HasTimestamps { get; init; }
     public int? TranscriptLengthChars { get; init; }

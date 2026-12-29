@@ -427,6 +427,25 @@ public sealed class QualityCorpusTests
             DurationMs = 10_000,
             VadRegions = [new QualityTimeRegion(1000, 4000), new QualityTimeRegion(6000, 8000)],
             ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+            TranslationReviews =
+            [
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-b",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+            ],
         };
 
         QualityScoreReport vadExact = QualityStageScorer.Score(
@@ -732,5 +751,331 @@ public sealed class QualityCorpusTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+    [Fact]
+    public void ScoreTranslation_UsesBestAlternative_AndRequiresBilingualSemanticReview()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with
+        {
+            TargetLanguages = ["es"],
+            TranslationInputMode = "gold-transcript",
+        };
+        var evalSet = harness.EvalSet with { Entries = [entry] };
+        string source = "The train leaves at noon in 2026.";
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Language = "en",
+            ReferenceTranscript = source,
+            ReferenceTranslations = new Dictionary<string, string>
+            {
+                ["es"] = "El tren sale al mediodía en 2026.",
+            },
+            ReferenceTranslationAlternatives = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["es"] = ["El tren parte al mediodía en 2026."],
+            },
+            TranslationCriticalTerms = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["es"] = ["2026"],
+            },
+            TranslationReviews =
+            [
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-b",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+            ],
+        };
+        var baseline = new QualityBaselineManifest
+        {
+            BaselineId = "translation-base",
+            Stage = "translation",
+            ModelId = "opus-mt-en-es",
+            ModelRevision = "r1",
+            Variant = "default",
+            Provider = "cpu",
+            EvalSetSha256 = harness.EvalSha,
+            RubricSha256 = harness.RubricSha,
+            NormalizerVersion = harness.Rubric.NormalizerVersion,
+            Evaluator = new QualityEvaluatorIdentity { Id = "eval", Version = "1", ConfigSha256 = FakeShaA },
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            Fixtures =
+            [
+                new QualityBaselineFixtureMetrics
+                {
+                    FixtureId = entry.FixtureId,
+                    StageInputSha256 = entry.StageInputSha256,
+                    AnnotationSha256 = FakeShaC,
+                    Metrics = new QualityStageMetrics { ChrF = 90.0 },
+                },
+            ],
+        };
+        var candidate = new QualityCandidateOutput
+        {
+            TargetLanguage = "es",
+            TranslationInputMode = "gold-transcript",
+            InputTranscript = source,
+            Translation = "El tren parte al mediodía en 2026.",
+            HumanReviews =
+            [
+                new QualityHumanReviewRecord
+                {
+                    ReviewerId = "bilingual-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    IsBilingual = true,
+                    SemanticFidelity = 5,
+                },
+                new QualityHumanReviewRecord
+                {
+                    ReviewerId = "bilingual-b",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    IsBilingual = true,
+                    SemanticFidelity = 4,
+                },
+            ],
+        };
+
+        QualityScoreReport report = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, candidate, baseline);
+
+        Assert.Equal(QualityGateStatuses.Pass, report.QualityStatus);
+        Assert.Equal(100.0, report.Metrics.ChrF);
+        Assert.Equal(2, report.Metrics.ReferenceTranslationCount);
+        Assert.Equal(1, report.Metrics.SelectedReferenceIndex);
+        Assert.Equal(90.0, report.Metrics.SemanticQuality);
+        Assert.Equal(2, report.Metrics.SemanticReviewCount);
+        Assert.Empty(report.CriticalErrors);
+
+        var notBilingual = candidate with
+        {
+            HumanReviews =
+            [
+                new QualityHumanReviewRecord
+                {
+                    ReviewerId = "monolingual-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    IsBilingual = false,
+                    SemanticFidelity = 5,
+                },
+            ],
+        };
+        QualityScoreReport unreviewed = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, notBilingual, baseline);
+        Assert.Equal(QualityGateStatuses.Provisional, unreviewed.QualityStatus);
+        Assert.Contains(unreviewed.MissingReasons, r => r.Contains("Independent bilingual semantic review", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ScoreTranslation_CriticalErrors_CoverNumbersNegationAndEntities()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with
+        {
+            TargetLanguages = ["es"],
+            TranslationInputMode = "gold-transcript",
+        };
+        var evalSet = harness.EvalSet with { Entries = [entry] };
+        string source = "The train does not leave at noon in 2026.";
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Language = "en",
+            ReferenceTranscript = source,
+            ReferenceTranslations = new Dictionary<string, string>
+            {
+                ["es"] = "El tren no sale al mediodía en 2026.",
+            },
+            TranslationCriticalTerms = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["es"] = ["2026"],
+            },
+            TranslationReviews =
+            [
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-b",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+            ],
+        };
+        var candidate = new QualityCandidateOutput
+        {
+            TargetLanguage = "es",
+            TranslationInputMode = "gold-transcript",
+            InputTranscript = source,
+            Translation = "El tren sale a medianoche en 2025.",
+        };
+
+        QualityScoreReport report = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, candidate);
+
+        Assert.Equal(QualityGateStatuses.Fail, report.QualityStatus);
+        Assert.Contains(report.CriticalErrors, e => e.Contains("Critical term/entity", StringComparison.Ordinal));
+        Assert.Contains(report.CriticalErrors, e => e.Contains("Negation polarity", StringComparison.Ordinal));
+        Assert.Contains(report.CriticalErrors, e => e.Contains("Numeric content", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateAnnotation_GoldTranslationRequiresTwoBilingualReviewers()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with { TargetLanguages = ["es"] };
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+        };
+
+        QualityValidationResult missing = QualityCorpusValidator.ValidateAnnotationAgainstEntry(entry, annotation);
+        Assert.False(missing.IsValid);
+        Assert.Contains(missing.Errors, e => e.Contains("independent bilingual review", StringComparison.Ordinal));
+
+        var duplicateReviewer = annotation with
+        {
+            TranslationReviews =
+            [
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+                new QualityTranslationReview
+                {
+                    ReviewerId = "REVIEWER-A",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+            ],
+        };
+        Assert.False(QualityCorpusValidator.ValidateAnnotationAgainstEntry(entry, duplicateReviewer).IsValid);
+
+        var reviewed = annotation with
+        {
+            TranslationReviews =
+            [
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-b",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Reviewed,
+                },
+            ],
+        };
+        Assert.True(QualityCorpusValidator.ValidateAnnotationAgainstEntry(entry, reviewed).IsValid);
+    }
+
+    [Fact]
+    public void ScoreTranslation_RejectsWrongInputModeOrTranscript()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with
+        {
+            TargetLanguages = ["es"],
+            TranslationInputMode = "gold-transcript",
+        };
+        var evalSet = harness.EvalSet with { Entries = [entry] };
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Language = "en",
+            ReferenceTranscript = "The train leaves at noon.",
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+            TranslationReviews =
+            [
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-a",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+                new QualityTranslationReview
+                {
+                    ReviewerId = "reviewer-b",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    TargetLanguage = "es",
+                    IsBilingual = true,
+                    ReviewStatus = QualityAnnotationStatuses.Gold,
+                },
+            ],
+        };
+        var candidate = new QualityCandidateOutput
+        {
+            TargetLanguage = "es",
+            TranslationInputMode = "gold-transcript",
+            InputTranscript = "A different transcript.",
+            Translation = "El tren sale al mediodía.",
+        };
+
+        QualityScoreReport report = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, candidate);
+
+        Assert.Equal(QualityGateStatuses.Unscored, report.QualityStatus);
+        Assert.Contains(report.MissingReasons, r => r.Contains("pinned gold/reference source transcript", StringComparison.Ordinal));
     }
 }

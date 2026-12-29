@@ -98,6 +98,16 @@ public sealed record QualityEvalSetEntry
     public string? Difficulty { get; init; }
     public required string Split { get; init; }
     public IReadOnlyList<string> ApplicableStages { get; init; } = [];
+
+    /// <summary>Target locales for translation entries (for example <c>["en"]</c>).</summary>
+    public IReadOnlyList<string> TargetLanguages { get; init; } = [];
+
+    /// <summary>
+    /// Translation input contract: <c>gold-transcript</c> for translation-only scoring or
+    /// <c>asr-output</c> for the ASR-to-translation pipeline. Null for non-translation entries.
+    /// </summary>
+    public string? TranslationInputMode { get; init; }
+
     public required string AnnotationRevision { get; init; }
     public string? AnnotationSha256 { get; init; }
     public required string AnnotationStatus { get; init; }
@@ -136,6 +146,10 @@ public sealed record QualityRubric
     public double AlignmentBoundaryToleranceMs { get; init; } = 50.0;
     public double AlignmentMinCoverage { get; init; } = 0.90;
     public double TranslationMinChrFDeltaVsBaseline { get; init; } = -2.0;
+
+    /// <summary>When true, Pass requires independent bilingual semantic reviews.</summary>
+    public bool TranslationRequireSemanticReview { get; init; } = true;
+
     public double VadMaxF1DropVsBaseline { get; init; } = 0.02;
     public int MinHumanReviewersForProduction { get; init; } = 2;
     public double MinHumanMedianRating { get; init; } = 4.0;
@@ -148,6 +162,24 @@ public sealed record QualityRubric
         CalibratedOnDev = false,
         Notes = "Initial proposed pilot engineering thresholds; calibrate on dev before opening holdout.",
     };
+}
+
+/// <summary>
+/// Independent bilingual review of a draft/gold reference translation.
+/// A translation reference is not gold-eligible until at least two distinct
+/// bilingual reviewers have reviewed that target locale.
+/// </summary>
+public sealed record QualityTranslationReview
+{
+    public required string ReviewerId { get; init; }
+    public required DateTimeOffset ReviewedAtUtc { get; init; }
+    public required string TargetLanguage { get; init; }
+    public bool IsBilingual { get; init; }
+    public string ReviewStatus { get; init; } = QualityAnnotationStatuses.Reviewed;
+    public int? SemanticFidelity { get; init; }
+    public int? Naturalness { get; init; }
+    public bool CriticalError { get; init; }
+    public string? Notes { get; init; }
 }
 
 /// <summary>Half-open time interval [StartMs, EndMs) in source-relative integer milliseconds.</summary>
@@ -174,6 +206,9 @@ public sealed record QualityHumanReviewRecord
 {
     public required string ReviewerId { get; init; }
     public required DateTimeOffset ReviewedAtUtc { get; init; }
+
+    /// <summary>Whether this reviewer is bilingual for the source/target pair.</summary>
+    public bool IsBilingual { get; init; }
     public int? SemanticFidelity { get; init; }
     public int? Intelligibility { get; init; }
     public int? Naturalness { get; init; }
@@ -200,7 +235,27 @@ public sealed record QualityAnnotationReference
     public int SampleRateHz { get; init; } = 16000;
     public long? DurationMs { get; init; }
     public string? ReferenceTranscript { get; init; }
+
+    /// <summary>Primary reference translation per target locale (BCP-47 key).</summary>
     public IReadOnlyDictionary<string, string> ReferenceTranslations { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// Additional equally valid reference translations per target locale.
+    /// chrF is computed against every reference and the maximum is retained.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> ReferenceTranslationAlternatives { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>
+    /// Locale-specific terms that must survive translation (names, numbers, licence names,
+    /// uncertainty markers). Presence is checked case-insensitively.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TranslationCriticalTerms { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>Independent bilingual review records for the reference translations.</summary>
+    public IReadOnlyList<QualityTranslationReview> TranslationReviews { get; init; } = [];
+
     public IReadOnlyList<QualityWordTiming> Words { get; init; } = [];
     public IReadOnlyList<QualityTimeRegion> VadRegions { get; init; } = [];
     public IReadOnlyList<QualityTimeRegion> ScoredRegions { get; init; } = [];
@@ -264,10 +319,16 @@ public sealed record QualityStageMetrics
     public int? ReferenceSpeakerCount { get; init; }
     public int? HypothesisSpeakerCount { get; init; }
 
-    // Translation (0-100 scale per SacreBLEU / rubric)
+    // Translation (chrF/COMET 0-100; SemanticQuality is median human semantic fidelity x20)
     public double? ChrF { get; init; }
     public double? Comet { get; init; }
+    public double? SemanticQuality { get; init; }
+    public int? SemanticReviewCount { get; init; }
     public int? ReferenceCharacterCount { get; init; }
+    public int? ReferenceTranslationCount { get; init; }
+    public int? SelectedReferenceIndex { get; init; }
+    public string? TranslationInputMode { get; init; }
+    public string? InputTranscriptSha256 { get; init; }
 
     // Excluded span accounting
     public long ExcludedDurationMs { get; init; }
