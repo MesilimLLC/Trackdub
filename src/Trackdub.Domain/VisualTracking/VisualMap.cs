@@ -53,7 +53,14 @@ public sealed record VisualTrack(Guid Id, Guid ShotId, string Kind, string Provi
 
 public enum BindingStatus { Proposed, Confirmed, Rejected, Stale }
 public enum ActivityStatus { Visible, OffScreen, Uncertain, Overlap }
-public sealed record SpeakerVisualBinding(Guid SpeakerId, Guid TrackId, VisualInterval Range, BindingStatus Status);
+public sealed record SpeakerVisualBinding(Guid SpeakerId, Guid TrackId, VisualInterval Range, BindingStatus Status)
+{
+    public VisualAssociationProvenance? AssociationEvidence { get; init; }
+}
+
+public sealed record VisualAssociationProvenance(long SupportPts, string PolicyVersion,
+    ImmutableArray<string> AudioEvidenceSha256, ImmutableArray<string> VisualEvidenceSha256,
+    ImmutableArray<string> VisualProducerVersions);
 public sealed record ActiveSpeakerSpan(Guid? SpeakerId, Guid? TrackId, VisualInterval Range, ActivityStatus Status);
 
 /// <summary>Identity and speaking evidence only. A binding never authorizes synthesis.</summary>
@@ -133,6 +140,18 @@ public sealed record VisualMap(
                 !WithinTrack(binding.TrackId, binding.Range))
             {
                 throw new ArgumentException("Invalid speaker binding or cross-shot interval.");
+            }
+            if (binding.AssociationEvidence is { } evidence)
+            {
+                static bool ValidHashes(ImmutableArray<string> hashes) => !hashes.IsDefaultOrEmpty &&
+                    hashes.All(h => h is { Length: 64 } && h.All(char.IsAsciiHexDigit));
+                if (evidence.SupportPts <= 0 || evidence.SupportPts > (Int128)binding.Range.End - binding.Range.Start ||
+                    string.IsNullOrWhiteSpace(evidence.PolicyVersion) ||
+                    !ValidHashes(evidence.AudioEvidenceSha256) || !ValidHashes(evidence.VisualEvidenceSha256) ||
+                    evidence.VisualProducerVersions.IsDefaultOrEmpty || evidence.VisualProducerVersions.Any(string.IsNullOrWhiteSpace))
+                {
+                    throw new ArgumentException("Invalid speaker association provenance.");
+                }
             }
         }
 
