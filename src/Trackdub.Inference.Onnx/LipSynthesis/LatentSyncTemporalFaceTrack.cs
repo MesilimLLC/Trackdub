@@ -16,15 +16,23 @@ internal sealed class LatentSyncTemporalFaceTrack
     private FaceRegion? prior;
 
     internal readonly record struct Observation(Matrix3x2 Transform, double IntersectionOverUnion,
-        double Yaw, double Pitch, double Roll, Vector2 AlignedMouth);
+        double Yaw, double Pitch, double Roll, Vector2 AlignedMouth, FaceRegion Region);
 
     internal bool TryAccept(FaceDetectionResult face, FaceLandmarkResult mesh, int resolution,
-        ReadOnlySpan<float> keepMask, out Observation observation, out string reason)
+        ReadOnlySpan<float> keepMask, out Observation observation, out string reason, LipSynthesisOptions? options = null)
     {
         observation = default;
         reason = "Face detection or landmarks unavailable.";
+        options ??= new LipSynthesisOptions();
+        if (!double.IsFinite(options.MinFaceConfidence) || options.MinFaceConfidence is < 0 or > 1 ||
+            !double.IsFinite(options.MaxYawDegrees) || options.MaxYawDegrees < 0 ||
+            !double.IsFinite(options.MaxPitchDegrees) || options.MaxPitchDegrees < 0)
+        {
+            reason = "Invalid face quality limits.";
+            return false;
+        }
         if (!face.FaceFound || face.PrimaryFace is not { } region ||
-            !double.IsFinite(face.Confidence) || face.Confidence < 0.7 ||
+            !double.IsFinite(face.Confidence) || face.Confidence < Math.Max(0.7, options.MinFaceConfidence) ||
             !double.IsFinite(face.EyeLineRollDegrees) || !ValidRegion(region) ||
             !mesh.LandmarksFound || !mesh.IsStable || mesh.MouthOccluded ||
             mesh.LandmarkPoints is not { Count: MediaPipeFaceLandmarkProvider.LandmarkCount } points ||
@@ -43,7 +51,8 @@ internal sealed class LatentSyncTemporalFaceTrack
 
         double yaw = Slope(points, depths, FaceMeshTopology.FaceSideLeft, FaceMeshTopology.FaceSideRight);
         double pitch = Slope(points, depths, FaceMeshTopology.Chin, FaceMeshTopology.ForeheadTop);
-        if (Math.Abs(yaw) > 20 || Math.Abs(pitch) > 25 || Math.Abs(face.EyeLineRollDegrees) > 20)
+        if (Math.Abs(yaw) > Math.Min(20, options.MaxYawDegrees) ||
+            Math.Abs(pitch) > Math.Min(25, options.MaxPitchDegrees) || Math.Abs(face.EyeLineRollDegrees) > 20)
         {
             reason = "Face pose outside the provisional repair envelope.";
             return false;
@@ -75,12 +84,12 @@ internal sealed class LatentSyncTemporalFaceTrack
         }
 
         prior = region;
-        observation = new Observation(transform, overlap, yaw, pitch, face.EyeLineRollDegrees, mouth);
+        observation = new Observation(transform, overlap, yaw, pitch, face.EyeLineRollDegrees, mouth, region);
         reason = string.Empty;
         return true;
     }
 
-    private static bool ValidRegion(FaceRegion r) =>
+    internal static bool ValidRegion(FaceRegion r) =>
         double.IsFinite(r.X) && double.IsFinite(r.Y) && double.IsFinite(r.Width) && double.IsFinite(r.Height)
         && r.Width > 0 && r.Height > 0;
 
@@ -91,7 +100,7 @@ internal sealed class LatentSyncTemporalFaceTrack
         Math.Atan2(depths[b] - depths[a], Math.Sqrt(Math.Pow(points[b].X - points[a].X, 2) +
             Math.Pow(points[b].Y - points[a].Y, 2))) * 180 / Math.PI;
 
-    private static double IntersectionOverUnion(FaceRegion a, FaceRegion b)
+    internal static double IntersectionOverUnion(FaceRegion a, FaceRegion b)
     {
         double intersection = Math.Max(0, Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X)) *
             Math.Max(0, Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y));

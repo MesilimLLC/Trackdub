@@ -12,6 +12,11 @@ namespace Trackdub.Inference.Onnx.LipSynthesis;
 internal static class LatentSyncTemporalTurnRunner
 {
     internal const int FrameRate = 25;
+
+    // Decoder metadata may undergo floating-point serialization. Once validated,
+    // all audio/frame arithmetic and assembly use the canonical integer 25 fps.
+    internal static bool IsFixedFrameRate(double rate) =>
+        double.IsFinite(rate) && Math.Abs(rate - FrameRate) <= 1e-6;
     internal const int MaxFrames = 1500; // bounded working set; longer turns must be partitioned deliberately
     internal const int Steps = 20;
 

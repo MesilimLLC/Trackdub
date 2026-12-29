@@ -34,6 +34,27 @@ public sealed class LatentSyncTemporalFaceTrackTests
         Assert.False(track.TryAccept(Face() with { Confidence = double.NaN }, mesh, 256, mask, out _, out _));
     }
 
+    [Fact]
+    public void Honors_stricter_caller_limits_but_never_relaxes_default_envelope()
+    {
+        var track = new LatentSyncTemporalFaceTrack();
+        float[] mask = new float[256 * 256];
+        var mesh = Mesh();
+        Assert.False(track.TryAccept(Face(), mesh, 256, mask, out _, out _, new LipSynthesisOptions(.99)));
+        Assert.False(track.TryAccept(Face() with { Confidence = .69 }, mesh, 256, mask, out _, out _, new LipSynthesisOptions(.1)));
+        Assert.False(track.TryAccept(Face(), mesh, 256, mask, out _, out _, new LipSynthesisOptions(double.NaN)));
+    }
+
+    [Theory]
+    [InlineData(25d, true)]
+    [InlineData(25.0000001, true)]
+    [InlineData(24.99999, false)]
+    [InlineData(24d, false)]
+    [InlineData(double.NaN, false)]
+    [InlineData(double.PositiveInfinity, false)]
+    public void Frame_rate_accepts_only_finite_canonical_metadata(double rate, bool accepted) =>
+        Assert.Equal(accepted, LatentSyncTemporalTurnRunner.IsFixedFrameRate(rate));
+
     private static FaceDetectionResult Face(double x = 0) => new(true, 0.95, new FaceRegion(x, 0, 100, 100));
 
     private static FaceLandmarkResult Mesh()

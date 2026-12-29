@@ -96,7 +96,7 @@ internal static class LatentSyncWorkerHost
                     _ => throw new ArgumentOutOfRangeException(nameof(phase))
                 };
                 return LatentSyncNativeCudaSessions.Open(path, phase, deviceIndex: 0);
-            }, request.StagedFramesDirectory, audioStartFrame: 0, seed: 2026, cancellationToken).ConfigureAwait(false);
+            }, request.StagedFramesDirectory, audioStartFrame: 0, seed: 2026, cancellationToken, request.ApprovedFaceAnchor, request.Options).ConfigureAwait(false);
 
         if (!run.Completed)
             return new WorkerLatentSyncResult(false, 0, run.SkipReason, null, null);

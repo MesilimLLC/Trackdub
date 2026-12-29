@@ -291,3 +291,34 @@ It never calls the production worker RPC or changes the rollout gate.
 
 Existing app behavior is intentionally unchanged: Maxine may run if separately
 available, while LatentSync remains unavailable and preserves original footage.
+
+### Manual targets on crowded development footage
+
+The caller may supply an explicit normalized target region and SHA-256 of the
+first decoded RGBA frame, bound to that specific speaker turn. The workflow
+and dedicated worker carry the anchor; an engine unable to honor it skips,
+rather than choosing the primary face. The anchored path requires a unique
+weighted-NMS candidate with sufficient overlap and confidence, per-frame
+continuity, scene/pose/landmark checks, and no detected alternate-face
+intersection with any potentially changed mask pixel. The default single-face
+guard is unchanged. A manually selected box is not automatic speaker
+attribution, a general occlusion detector, or proof against every identity
+swap. UI selection and qualification are still required.
+
+On a real crowded cross-language development shot, a 65-frame span was refused
+at the first frame; a second 65-frame span was refused after 18 accepted
+frames. Neither published partial output. A separately defined 16-frame
+(0.64 s) sub-window in the second span succeeded using the actual staged CUDA
+runner and tone-matched English dubbed speech only. The run checked 686,895
+pixel instances across detected non-target face boxes (overlapping checks can
+count a pixel more than once): zero changed. Source alpha and all fully
+protected mask pixels were unchanged, and the 16-frame H.264/AAC output
+decoded with matching 0.64 s stream durations. Peak sampled whole-adapter
+memory was 6,930 MiB. The three CUDA stages took 1.16 / 5.42 / 0.70 s after
+session setup. A short, noncanonical SyncNet diagnostic (11 windows, valid
+overlap +/-4 frames) against dubbed English speech reported source zero-offset
+distance 15.02 and repaired 7.81; best offset moved from +3 frames to zero.
+This is evidence for the short separately selected repair, not for the
+failed longer turn, general speaker tracking, or production readiness. Use
+the developer harness's optional `-Anchor 'x,y,width,height'` in first-frame
+pixels after inspecting the target; it records the frame hash and candidates.

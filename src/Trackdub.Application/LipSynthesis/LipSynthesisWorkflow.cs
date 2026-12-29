@@ -2,6 +2,7 @@ using Trackdub.Application.Artifacts;
 using Trackdub.Application.Mixing;
 using Trackdub.Application.Transcripts;
 using Trackdub.Domain.Artifacts;
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain.Mixing;
 
 namespace Trackdub.Application.LipSynthesis;
@@ -10,7 +11,8 @@ namespace Trackdub.Application.LipSynthesis;
 public sealed record LipSynthesisRunRequest(
     bool IsLicenseApproved = true,
     bool AllowExperimentalExecution = false,
-    string? PreferredModelAlias = null);
+    string? PreferredModelAlias = null,
+    IReadOnlyDictionary<Guid, LipSynthesisFaceAnchor>? ApprovedFaceAnchors = null);
 
 /// <summary>
 /// Orchestrates the M23 video lip-synthesis stage over the current project state. Builds per-speaker
@@ -103,7 +105,8 @@ public sealed class LipSynthesisWorkflow(
                     SegmentId: t.Id,
                     Start: TimeSpan.FromSeconds(t.StartSeconds),
                     End: TimeSpan.FromSeconds(t.EndSeconds),
-                    SpeakerId: t.SpeakerId.ToString("D")))
+                    SpeakerId: t.SpeakerId.ToString("D"),
+                    ApprovedFaceAnchor: request.ApprovedFaceAnchors?.GetValueOrDefault(t.Id)))
                 .ToList();
 
             var stageRequest = new LipSynthesisStageRequest(

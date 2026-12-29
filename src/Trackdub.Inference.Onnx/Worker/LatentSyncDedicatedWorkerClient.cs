@@ -22,13 +22,14 @@ public sealed class LatentSyncDedicatedWorkerClient : IDisposable
     }
 
     public async Task<WorkerLatentSyncResult> RepairAsync(FrameExtractionResult frames, string audioPath,
-        string stagedFramesDirectory, StageRuntimePlan plan, CancellationToken cancellationToken)
+        string stagedFramesDirectory, StageRuntimePlan plan, CancellationToken cancellationToken,
+        LipSynthesisFaceAnchor? approvedFaceAnchor = null, LipSynthesisOptions? options = null)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await using var client = new InferenceWorkerClient(executablePath, latentsyncOnly: true);
-            return await client.RepairLatentSyncAsync(frames, audioPath, stagedFramesDirectory, plan, cancellationToken)
+            return await client.RepairLatentSyncAsync(frames, audioPath, stagedFramesDirectory, plan, cancellationToken, approvedFaceAnchor, options)
                 .ConfigureAwait(false);
         }
         finally

@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Landmarks,
     [Parameter(Mandatory)][string]$Output,
     [int]$ShiftFrames = 0,
+    [string]$Anchor = "none",
     [int]$MaxAdapterMiB = 11200
 )
 $ErrorActionPreference = 'Stop'
@@ -54,7 +55,7 @@ dotnet build $projectPath -c Release -m:1 -warnaserror
 if ($LASTEXITCODE -ne 0) { throw 'Pilot build failed.' }
 $dll = Join-Path $build 'bin\Release\net11.0-windows10.0.19041.0\Trackdub.InferenceWorker.dll'
 $paths = @($dll, $bundlePath, $clipPath, $run, $detectorPath, $landmarkPath)
-$arguments = @($paths | ForEach-Object { '"' + $_ + '"' }) + [string]$ShiftFrames
+$arguments = @($paths | ForEach-Object { '"' + $_ + '"' }) + @([string]$ShiftFrames, $Anchor)
 $launch = @{
     FilePath = (Get-Command dotnet.exe).Source
     ArgumentList = $arguments

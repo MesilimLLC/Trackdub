@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Worker;
@@ -20,6 +21,8 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
     : ILipSynthesisEngine, IStageRuntimeExecutionReporter
 {
     public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
+
+    public bool SupportsApprovedFaceAnchor(string? preferredModelAlias) => true;
 
     public bool IsAvailable
     {
@@ -106,14 +109,14 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
                 sourceFrames, LatentSyncTemporalTurnRunner.FrameRate, cancellationToken).ConfigureAwait(false);
             double duration = (request.TurnEnd - request.TurnStart).TotalSeconds;
             if (frames.FrameCount is < 1 or > LatentSyncTemporalTurnRunner.MaxFrames ||
-                frames.FrameRate != LatentSyncTemporalTurnRunner.FrameRate ||
-                Math.Abs(frames.FrameCount / frames.FrameRate - duration) > 1d / frames.FrameRate + 1e-6)
+                !LatentSyncTemporalTurnRunner.IsFixedFrameRate(frames.FrameRate) ||
+                Math.Abs((double)frames.FrameCount / LatentSyncTemporalTurnRunner.FrameRate - duration) > 1d / LatentSyncTemporalTurnRunner.FrameRate + 1e-6)
                 return Skipped(request, "The decoded turn cannot preserve requested timing at 25 fps.");
             await audioExtractor.ExtractSegmentAsync(request.DubbedAudioPath, request.TurnStart,
                 request.TurnEnd, audio, cancellationToken).ConfigureAwait(false);
 
             WorkerLatentSyncResult result = await worker.RepairAsync(frames, audio, stagedFrames,
-                plan, cancellationToken).ConfigureAwait(false);
+                plan, cancellationToken, request.ApprovedFaceAnchor, request.Options).ConfigureAwait(false);
             if (!result.Completed)
                 return Skipped(request, result.SkipReason ?? "The face track was not safe to repair.");
             if (result.Frames != frames.FrameCount || result.ExecutionSummary?.SelectedProvider != "cuda" ||
@@ -123,7 +126,7 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
             LastExecutionSummary = result.ExecutionSummary;
 
             await frameAssembler.AssembleFramesAsync(stagedFrames, assembled, frames.FrameWidth,
-                frames.FrameHeight, frames.FrameRate, cancellationToken).ConfigureAwait(false);
+                frames.FrameHeight, LatentSyncTemporalTurnRunner.FrameRate, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (!File.Exists(assembled) || new FileInfo(assembled).Length == 0)
                 return Failed(request, "The repaired clip was not assembled.");
@@ -143,7 +146,16 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
         finally
         {
             // RepairAsync waits until native execution has stopped even on cancellation.
-            try { Directory.Delete(temp, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            try
+            {
+                Directory.Delete(temp, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Avoid logging user media paths; the type and code identify cleanup faults.
+                Trace.TraceWarning("LatentSync private staging cleanup failed: {0} (0x{1:X8}).",
+                    ex.GetType().Name, ex.HResult);
+            }
         }
     }
 

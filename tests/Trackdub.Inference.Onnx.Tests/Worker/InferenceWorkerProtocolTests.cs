@@ -128,7 +128,8 @@ public sealed class InferenceWorkerProtocolTests
             RequirePreferredExecutionProvider = true,
         };
         var frames = new FrameExtractionResult("source", 1280, 720, 65, 25);
-        var request = new WorkerLatentSyncRequest(frames, "audio.wav", "staged", WorkerPlan.From(plan));
+        var anchor = new LipSynthesisFaceAnchor(0.25, 0.1, 0.2, 0.3, new string('a', 64));
+        var request = new WorkerLatentSyncRequest(frames, "audio.wav", "staged", WorkerPlan.From(plan), anchor, new LipSynthesisOptions(.9, 10, 15));
         using var stream = new MemoryStream();
         var ct = TestContext.Current.CancellationToken;
         await InferenceWorkerProtocol.WriteAsync(stream, new WorkerMessage(13,
@@ -137,6 +138,8 @@ public sealed class InferenceWorkerProtocolTests
         var read = await InferenceWorkerProtocol.ReadAsync(stream, ct);
         var actual = InferenceWorkerProtocol.FromPayload<WorkerLatentSyncRequest>(read!.Payload);
         Assert.Equal(frames, actual.Frames);
+        Assert.Equal(anchor, actual.ApprovedFaceAnchor);
+        Assert.Equal(request.Options, actual.Options);
         Assert.Equal(RuntimeModelIntegrityStatus.Verified, actual.Plan.ToStageRuntimePlan().ModelIntegrityStatus);
         Assert.Equal(plan.ModelRevisionHash, actual.Plan.ModelRevisionHash);
         using var shared = new InferenceWorkerClient("unused-worker.exe");

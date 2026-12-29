@@ -79,6 +79,19 @@ public sealed class BlazeFaceOnnxFaceDetectorTests
         Assert.NotNull(Detector.DecodePrimaryFace(regressors, logits));
     }
     [Fact]
+    public void DecodeCandidates_retains_distinct_faces_in_score_order()
+    {
+        var (regressors, logits) = EmptyOutput();
+        PutFace(regressors, logits, 10, 10, 3f, 40f);
+        PutFace(regressors, logits, 10, 11, 3f, 40f);
+        PutFace(regressors, logits, 40, 40, 1f, 30f);
+        var faces = Detector.DecodeCandidates(regressors, logits);
+        Assert.Equal(2, faces.Count);
+        Assert.Equal(44f, faces[0].CenterX, 3);
+        Assert.Equal(162f, faces[1].CenterX, 3);
+    }
+
+    [Fact]
     public void DecodePrimaryFace_returns_null_without_a_confident_anchor()
     {
         (float[] regressors, float[] logits) = EmptyOutput();

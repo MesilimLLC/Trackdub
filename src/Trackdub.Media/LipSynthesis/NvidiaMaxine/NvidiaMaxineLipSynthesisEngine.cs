@@ -189,6 +189,9 @@ public sealed class NvidiaMaxineLipSynthesisEngine : ILipSynthesisEngine, IDispo
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.ApprovedFaceAnchor is not null)
+            return Skipped(request, "Maxine cannot honor an approved face anchor.");
 
         NvidiaMaxineLipSyncOptions options = optionsProvider();
         string? unavailable = GetUnavailableReason(options);

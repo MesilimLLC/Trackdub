@@ -16,7 +16,7 @@ namespace Trackdub.Inference.Onnx.Worker;
 /// </summary>
 public static class InferenceWorkerProtocol
 {
-    public const int Version = 6;
+    public const int Version = 7;
     public const int MaxMessageBytes = 256 * 1024 * 1024;
 
     public const string Hello = "hello";
@@ -361,7 +361,8 @@ public sealed record WorkerWarmResult(
 /// <summary>Paths are application-owned scratch assets. Worker validates the model plan,
 /// tracks the complete turn, and writes repaired raw frames into new staging only.</summary>
 public sealed record WorkerLatentSyncRequest(FrameExtractionResult Frames, string AudioPath,
-    string StagedFramesDirectory, WorkerPlan Plan);
+    string StagedFramesDirectory, WorkerPlan Plan, LipSynthesisFaceAnchor? ApprovedFaceAnchor = null,
+    LipSynthesisOptions? Options = null);
 
 public sealed record WorkerLatentSyncResult(bool Completed, int Frames, string? SkipReason,
     string? Detail, StageRuntimeExecutionSummary? ExecutionSummary);

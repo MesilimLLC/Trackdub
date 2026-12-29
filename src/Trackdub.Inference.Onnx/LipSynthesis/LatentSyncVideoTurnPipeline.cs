@@ -22,13 +22,14 @@ internal static class LatentSyncVideoTurnPipeline
         FrameExtractionResult frames, float[] audio, float[] keepMask, int resolution, int fixedFrames,
         BlazeFaceOnnxFaceDetector detector, MediaPipeFaceLandmarkProvider landmarker,
         Func<InferenceSession> openWhisper, Func<LatentSyncTemporalTurnRunner.Phase, InferenceSession> openPhase,
-        string stagedFramesDirectory, int audioStartFrame, int seed, CancellationToken cancellationToken)
+        string stagedFramesDirectory, int audioStartFrame, int seed, CancellationToken cancellationToken,
+        LipSynthesisFaceAnchor? approvedFaceAnchor = null, LipSynthesisOptions? options = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (frames.FrameCount is < 1 or > LatentSyncTemporalTurnRunner.MaxFrames ||
             frames.FrameWidth <= 0 || frames.FrameHeight <= 0 ||
             (long)frames.FrameWidth * frames.FrameHeight > int.MaxValue / 4 ||
-            frames.FrameRate != LatentSyncTemporalTurnRunner.FrameRate || audioStartFrame < 0)
+            !LatentSyncTemporalTurnRunner.IsFixedFrameRate(frames.FrameRate) || audioStartFrame < 0)
             throw new InvalidDataException("LatentSync requires a bounded, fixed 25 fps input.");
         if (resolution is not (256 or 512) || fixedFrames is < 1 or > 16 ||
             keepMask.Length != resolution * resolution ||
@@ -51,6 +52,7 @@ internal static class LatentSyncVideoTurnPipeline
             throw new InvalidDataException("LatentSync input frames are missing, oversized or noncontiguous.");
 
         var tracker = new LatentSyncTemporalFaceTrack();
+        var approvedTrack = new LatentSyncApprovedFaceTrack();
         var observations = new List<LatentSyncTemporalFaceTrack.Observation>(frames.FrameCount);
         var sw = Stopwatch.StartNew();
         foreach (string path in source)
@@ -58,11 +60,27 @@ internal static class LatentSyncVideoTurnPipeline
             cancellationToken.ThrowIfCancellationRequested();
             byte[] rgba = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
             var frame = new TurnFrame(rgba, frames.FrameWidth, frames.FrameHeight);
-            var face = await detector.DetectFrameAsync(frame, cancellationToken, requireSingleFace: true)
-                .ConfigureAwait(false);
+            IReadOnlyList<FaceDetectionResult> candidates = [];
+            FaceDetectionResult face;
+            if (approvedFaceAnchor is null)
+            {
+                face = await detector.DetectFrameAsync(frame, cancellationToken, requireSingleFace: true)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                candidates = await detector.DetectCandidatesAsync(frame, cancellationToken).ConfigureAwait(false);
+                if (!approvedTrack.TrySelect(frame, candidates, approvedFaceAnchor, out face, out string selectionReason))
+                    return new Result($"Frame {observations.Count + 1}: {selectionReason}", frames.FrameCount,
+                        sw.Elapsed.TotalSeconds, 0, null, observations);
+            }
             var mesh = await landmarker.DetectFrameAsync(frame, face, cancellationToken).ConfigureAwait(false);
-            if (!tracker.TryAccept(face, mesh, resolution, keepMask, out var observation, out string reason))
+            if (!tracker.TryAccept(face, mesh, resolution, keepMask, out var observation, out string reason, options))
                 return new Result($"Frame {observations.Count + 1}: {reason}", frames.FrameCount,
+                    sw.Elapsed.TotalSeconds, 0, null, observations);
+            if (approvedFaceAnchor is not null &&
+                !LatentSyncApprovedFaceTrack.OtherFacesProtected(candidates, face, observation.Transform, resolution, keepMask))
+                return new Result($"Frame {observations.Count + 1}: Another face intersects the repair mask.", frames.FrameCount,
                     sw.Elapsed.TotalSeconds, 0, null, observations);
             observations.Add(observation);
         }

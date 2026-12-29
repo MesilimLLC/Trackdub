@@ -393,14 +393,15 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     /// Cancellation waits for the worker to stop (or retires it) before the caller
     /// may clean staged frames.</summary>
     public async Task<WorkerLatentSyncResult> RepairLatentSyncAsync(FrameExtractionResult frames,
-        string audioPath, string stagedFramesDirectory, StageRuntimePlan plan, CancellationToken cancellationToken)
+        string audioPath, string stagedFramesDirectory, StageRuntimePlan plan, CancellationToken cancellationToken,
+        LipSynthesisFaceAnchor? approvedFaceAnchor = null, LipSynthesisOptions? options = null)
     {
         if (!latentsyncOnly)
             throw new InvalidOperationException("LatentSync requires a dedicated inference worker.");
         WorkerMessage response = await SendAsync(InferenceWorkerProtocol.LatentSyncRepair,
             InferenceWorkerProtocol.ToPayload(new WorkerLatentSyncRequest(
                 frames with { FramesDirectory = Path.GetFullPath(frames.FramesDirectory) },
-                Path.GetFullPath(audioPath), Path.GetFullPath(stagedFramesDirectory), WorkerPlan.From(plan))),
+                Path.GetFullPath(audioPath), Path.GetFullPath(stagedFramesDirectory), WorkerPlan.From(plan), approvedFaceAnchor, options)),
             cancellationToken, new SendOptions(null, SeparationCancelGrace)).ConfigureAwait(false);
         return InferenceWorkerProtocol.FromPayload<WorkerLatentSyncResult>(response.Payload);
     }
