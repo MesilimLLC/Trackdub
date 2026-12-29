@@ -217,7 +217,6 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         {
             string name = video is not null ? "target" : $"source_{i}";
             result[i] = outputs.Single(output => output.Name == name).AsTensor<float>().ToArray();
-
         }
 
         return result;

@@ -115,9 +115,9 @@ internal static class FixedWindowOverlapStitcher
             rightEnergy += (double)right[i] * right[i];
         }
 
-        double leftCentered = leftEnergy - sumLeft * sumLeft / left.Length;
-        double rightCentered = rightEnergy - sumRight * sumRight / left.Length;
+        double leftCentered = leftEnergy - (sumLeft * sumLeft / left.Length);
+        double rightCentered = rightEnergy - (sumRight * sumRight / left.Length);
         double denominator = Math.Sqrt(Math.Max(0d, leftCentered * rightCentered));
-        return denominator > 1e-12 ? (float)((dot - sumLeft * sumRight / left.Length) / denominator) : 0f;
+        return denominator > 1e-12 ? (float)((dot - (sumLeft * sumRight / left.Length)) / denominator) : 0f;
     }
 }
