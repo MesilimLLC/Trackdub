@@ -126,9 +126,18 @@ public sealed class VisualConditioningFrameStager(
     private static void Cleanup(string directory)
     {
         // Only a randomly named directory created by this stage is passed here.
-        try { Directory.Delete(directory, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        try
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (IOException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Failed to delete staged visual conditioning directory '{directory}': {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Access denied deleting staged visual conditioning directory '{directory}': {ex.Message}");
+        }
     }
 
     private sealed class Lease(string directory, Guid revisionId, Guid trackId, VisualConditioningKind kind,
