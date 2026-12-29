@@ -106,6 +106,9 @@ public sealed class LatentSyncFaceTargetDiscoveryTests
         Assert.Throws<InvalidOperationException>(() => selection.Resolve(source, [turn with { EndSeconds = 3.01 }]));
         Assert.Throws<InvalidOperationException>(() => selection.Resolve(source, [turn with { SpeakerId = Guid.NewGuid() }]));
         Assert.Throws<InvalidOperationException>(() => (selection with { Turns = [approved, approved] }).Resolve(source, [turn]));
+        Assert.Throws<InvalidOperationException>(() => selection.Resolve(source, [turn with { HasOverlap = true }]));
+        var overlapping = SpeakerTurn.Create(project, Guid.NewGuid(), 2, 4);
+        Assert.Throws<InvalidOperationException>(() => selection.Resolve(source, [turn, overlapping]));
     }
 
     private sealed class FirstFrame : IFixedRateFirstFrameExtractor

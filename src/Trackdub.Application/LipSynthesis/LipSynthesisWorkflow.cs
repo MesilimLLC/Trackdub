@@ -72,6 +72,9 @@ public sealed class LipSynthesisWorkflow(
                 anchors = new Dictionary<Guid, LipSynthesisFaceAnchor>(anchors);
                 if (anchors.Keys.Any(id => currentState.SpeakerTurns.All(t => t.Id != id)))
                     throw new InvalidOperationException("The selected speaker turn changed. Select repair faces again.");
+                if (currentState.SpeakerTurns.Any(t => anchors.ContainsKey(t.Id) &&
+                        !LipSynthesisFaceSelection.CanApproveTurn(t, currentState.SpeakerTurns)))
+                    throw new InvalidOperationException("The selected turn overlaps another speaker or has invalid timing. Repair requires an isolated speech turn.");
             }
 
             // Mirror LipSync: record an honest skipped stage run when dubbing prerequisites are missing.
@@ -110,7 +113,9 @@ public sealed class LipSynthesisWorkflow(
                 currentState,
                 mediaAsset.DurationSeconds,
                 cancellationToken).ConfigureAwait(false);
-            dubbedAudioPath = speechOnly ?? dubbedAudioPath;
+            // Explicit targeting must never drive a selected speaker from a mixed export.
+            // Keep historical fallback for unanchored providers; fail closed for manual repair.
+            dubbedAudioPath = anchors is null ? speechOnly ?? dubbedAudioPath : speechOnly ?? string.Empty;
 
             // Process by diarization speaker turn (not the whole file at once).
             var turns = currentState.SpeakerTurns

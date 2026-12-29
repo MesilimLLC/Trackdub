@@ -34,6 +34,13 @@ public sealed record LipSynthesisApprovedTurn(Guid TurnId, Guid SpeakerId, doubl
 public sealed record LipSynthesisFaceSelection(Guid MediaAssetId, string SourceFingerprintSha256,
     IReadOnlyList<LipSynthesisApprovedTurn> Turns)
 {
+    /// <summary>A shared speech driver cannot safely identify which overlapping speaker to animate.</summary>
+    public static bool CanApproveTurn(SpeakerTurn turn, IReadOnlyList<SpeakerTurn> currentTurns) =>
+        !turn.HasOverlap && double.IsFinite(turn.StartSeconds) && double.IsFinite(turn.EndSeconds) &&
+        turn.StartSeconds >= 0 && turn.EndSeconds > turn.StartSeconds &&
+        !currentTurns.Any(other => other.Id != turn.Id && other.SpeakerId != turn.SpeakerId &&
+            other.StartSeconds < turn.EndSeconds && turn.StartSeconds < other.EndSeconds);
+
     public IReadOnlyDictionary<Guid, LipSynthesisFaceAnchor> Resolve(MediaAsset source,
         IReadOnlyList<SpeakerTurn> currentTurns)
     {
@@ -51,6 +58,8 @@ public sealed record LipSynthesisFaceSelection(Guid MediaAssetId, string SourceF
                 !turn.StartSeconds.Equals(approval.StartSeconds) || !turn.EndSeconds.Equals(approval.EndSeconds) ||
                 !anchors.TryAdd(approval.TurnId, approval.Anchor))
                 throw new InvalidOperationException("The selected speaker turn changed. Select repair faces again.");
+            if (!CanApproveTurn(turn, currentTurns))
+                throw new InvalidOperationException("The selected turn overlaps another speaker or has invalid timing. Repair requires an isolated speech turn.");
         }
         return anchors;
     }
