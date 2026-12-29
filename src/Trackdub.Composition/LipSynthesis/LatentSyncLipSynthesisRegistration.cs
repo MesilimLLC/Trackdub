@@ -129,6 +129,7 @@ internal static class LatentSyncLipSynthesisRegistration
 
         // InsightFace weights are for non-commercial research only, so nothing here may load them,
         // even from a cache an earlier version filled.
+        services.TryAddSingleton<Trackdub.Contracts.VisualTracking.ISourceFaceCandidateDetector, PinnedSourceFaceCandidateDetector>();
         services.TryAddSingleton<IFaceDetector>(sp =>
             new BlazeFaceOnnxFaceDetector(
                 sp.GetRequiredService<BenchmarkModelPathResolver>(),
