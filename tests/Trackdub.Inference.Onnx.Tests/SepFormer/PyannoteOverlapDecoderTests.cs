@@ -53,6 +53,9 @@ public sealed class PyannoteOverlapDecoderTests
         float[] invalid = Class(4);
         invalid[0] = float.NaN;
         Assert.Throws<InvalidOperationException>(() => PyannoteOverlapDecoder.OverlapPosterior(invalid));
+        float[] positive = Class(4);
+        positive[4] = .005f;
+        Assert.Throws<InvalidOperationException>(() => PyannoteOverlapDecoder.OverlapPosterior(positive));
         Assert.Throws<ArgumentException>(() => PyannoteOverlapDecoder.DecodeWindow(Class(4), 2, 0, 10, 10, .5f));
     }
 

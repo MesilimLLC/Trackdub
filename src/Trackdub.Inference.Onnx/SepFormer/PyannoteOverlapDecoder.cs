@@ -19,7 +19,7 @@ internal static class PyannoteOverlapDecoder
         for (int index = 0; index < ClassCount; index++)
         {
             float value = logProbabilities[index];
-            if (float.IsNaN(value) || value > NormalizationTolerance)
+            if (float.IsNaN(value) || value > 0f)
             {
                 throw new InvalidOperationException("Expected normalized pyannote log probabilities.");
             }
