@@ -63,8 +63,11 @@ public sealed class ShotFaceTracker(ILipSynthesisFaceTargetDiscovery discovery, 
         }
 
         var tracks = paths.Where(t => t.Points.Count >= 3).ToArray();
-        map = map with { Tracks = [.. tracks.Select(t => new VisualTrack(t.Id, shot.Id, "face",
-            "face-discovery/iou-v1", [.. t.Points]))] };
+        map = map with
+        {
+            Tracks = [.. tracks.Select(t => new VisualTrack(t.Id, shot.Id, "face",
+            "face-discovery/iou-v1", [.. t.Points]))]
+        };
         foreach (var track in tracks.Where(t => t.MotionCount >= 2))
         {
             var span = new VisualInterval(track.Points[0].Pts, track.End);
