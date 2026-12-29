@@ -1,3 +1,4 @@
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.LipSynthesis;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -10,6 +11,23 @@ public sealed class LatentSyncOnnxLipSynthesisEngineTests
     public void Repair_pipeline_remains_unavailable_until_temporal_and_face_validation()
     {
         Assert.False(LatentSyncOnnxLipSynthesisEngine.HasValidatedRepairPipeline());
+    }
+
+    [Fact]
+    public async Task Unvalidated_graph_returns_skipped_before_planning_or_opening_any_file()
+    {
+        // Deliberately unavailable dependencies: the release gate must run before
+        // runtime planning or any model/session/media work.
+        var engine = new LatentSyncOnnxLipSynthesisEngine(null!, null!, null!, null!, null!, null!);
+        var request = new LipSynthesisRequest("missing-video.mp4", "missing-audio.wav", Guid.NewGuid(),
+            TimeSpan.Zero, TimeSpan.FromSeconds(1), null, new LipSynthesisOptions(),
+            PreferredModelAlias: "latentsync", PreferredExecutionProvider: "cuda");
+        LipSynthesisResult result = await engine.SynthesizeTurnAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(LipSynthesisEngineStatus.Skipped, result.Status);
+        Assert.Null(result.PatchedClipPath);
+        Assert.Contains("temporal", result.SkipReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("not-run", engine.LastExecutionSummary?.SelectedProvider);
     }
 
     [Fact]

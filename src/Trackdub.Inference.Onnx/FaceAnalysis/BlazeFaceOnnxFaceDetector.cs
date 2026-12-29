@@ -65,23 +65,47 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
                 return NoFace;
             }
 
-            using OnnxExecutionSessionFactory.SingleSessionLease lease =
-                await sessionLeaseFactory(modelPath, cancellationToken).ConfigureAwait(false);
-            var input = new DenseTensor<float>(BuildInput(frame), [1, InputSize, InputSize, 3]);
-            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = lease.Session.Run(
-                [NamedOnnxValue.CreateFromTensor(lease.Session.InputMetadata.Keys.First(), input)],
-                [RegressorOutput, ClassifierOutput]);
-            ColdStartCapture.MarkInferenceCompleted("blazeface:detect");
-
-            Detection? best = DecodePrimaryFace(
-                outputs[0].AsEnumerable<float>().ToArray(),
-                outputs[1].AsEnumerable<float>().ToArray());
-            return best is null ? NoFace : ToSourceFrame(best.Value, Letterbox.For(frame.Width, frame.Height));
+            return await DetectFrameCoreAsync(frame, modelPath, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return NoFace;
         }
+    }
+
+    /// <summary>Analyze an already-decoded frame without launching FFmpeg again.</summary>
+    internal async Task<FaceDetectionResult> DetectFrameAsync(TurnFrame frame, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string? modelPath = modelPathProvider();
+        if (modelPath is null || !frame.HasValidPixels)
+            return NoFace;
+        try
+        {
+            return await DetectFrameCoreAsync(frame, modelPath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return NoFace;
+        }
+    }
+
+    private async Task<FaceDetectionResult> DetectFrameCoreAsync(TurnFrame frame, string modelPath, CancellationToken cancellationToken)
+    {
+        if (!frame.HasValidPixels)
+            return NoFace;
+        using OnnxExecutionSessionFactory.SingleSessionLease lease =
+            await sessionLeaseFactory(modelPath, cancellationToken).ConfigureAwait(false);
+        var input = new DenseTensor<float>(BuildInput(frame), [1, InputSize, InputSize, 3]);
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = lease.Session.Run(
+            [NamedOnnxValue.CreateFromTensor(lease.Session.InputMetadata.Keys.First(), input)],
+            [RegressorOutput, ClassifierOutput]);
+        ColdStartCapture.MarkInferenceCompleted("blazeface:detect");
+
+        Detection? best = DecodePrimaryFace(
+            outputs[0].AsEnumerable<float>().ToArray(),
+            outputs[1].AsEnumerable<float>().ToArray());
+        return best is null ? NoFace : ToSourceFrame(best.Value, Letterbox.For(frame.Width, frame.Height));
     }
 
     internal static float[] BuildInput(TurnFrame frame)

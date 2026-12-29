@@ -68,6 +68,22 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // A legacy four-channel single-frame graph is not a temporal masked repair
+        // pipeline. Do not plan, download, allocate sessions, or read media before
+        // the versioned graph plus compositor have passed real clip validation.
+        if (!HasValidatedRepairPipeline())
+        {
+            const string reason = "LatentSync repair is unavailable: the ONNX temporal pipeline and face compositor have not passed validation.";
+            LastExecutionSummary = new StageRuntimeExecutionSummary(
+                RequestedProvider: request.PreferredExecutionProvider ?? "auto",
+                SelectedProvider: "not-run",
+                ModelId: LatentSyncModelPaths.ModelId,
+                ModelAlias: request.PreferredModelAlias ?? LatentSyncModelPaths.ManifestAlias,
+                ModelVariant: null,
+                BootstrapDetail: reason);
+            return Skipped(request, reason);
+        }
+
         StageRuntimePlan plan = await runtimePlanner.PlanAsync(
             new StageRuntimePlanningRequest(
                 RuntimeStage.LipSynthesis,
@@ -102,13 +118,6 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
         string modelRoot = PlannedRuntimeModelResolver.ResolveModelRootPath(plan, modelPathResolver);
         if (!LatentSyncModelPaths.AreLatentSyncFilesPresent(modelRoot))
             return Skipped(request, "LatentSync model files are not present.");
-
-        // The existing renderer is a single-frame, full-frame scaffold. It does
-        // not provide the temporal conditioning or tracked face compositor used
-        // by the released model. Preserve the source video until those pieces
-        // pass the clip-level acceptance tests.
-        if (!HasValidatedRepairPipeline())
-            return Skipped(request, "LatentSync repair is unavailable: the ONNX temporal pipeline and face compositor have not passed validation.");
 
         ExecutionProviderKind provider = plan.ExecutionProvider ?? ExecutionProviderKind.Cpu;
 

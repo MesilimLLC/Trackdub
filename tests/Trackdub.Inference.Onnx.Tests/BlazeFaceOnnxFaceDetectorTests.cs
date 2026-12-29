@@ -96,6 +96,22 @@ public sealed class BlazeFaceOnnxFaceDetectorTests
     }
 
     [Fact]
+    public async Task DetectFrameAsync_reuses_decoded_frames_without_seeking_or_reopening_sessions()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 2);
+        using var model = new FaceAnalysisTestModel();
+        var frames = new FakeFrameExtractor();
+        int createCount = 0;
+        var detector = new Detector(frames, () => model.Path, model.PooledLease(pool, "blazeface-frame-test", () => createCount++));
+        TurnFrame frame = SolidFrame(4, 4, 1, 2, 3);
+        Assert.False((await detector.DetectFrameAsync(frame, TestContext.Current.CancellationToken)).FaceFound);
+        Assert.False((await detector.DetectFrameAsync(frame, TestContext.Current.CancellationToken)).FaceFound);
+        Assert.Equal(0, frames.CallCount);
+        Assert.Equal(1, createCount);
+        Assert.False((await detector.DetectFrameAsync(new TurnFrame([], 4, 4), TestContext.Current.CancellationToken)).FaceFound);
+    }
+
+    [Fact]
     public async Task DetectPrimaryFaceAsync_propagates_session_lease_cancellation()
     {
         using var cancellation = new CancellationTokenSource();
