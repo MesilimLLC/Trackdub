@@ -259,6 +259,7 @@ public static partial class CompositionRoot
                 sp.GetService<IApplicationLogger>()));
         services.TryAddScoped<StemSeparationStageHandler>();
         services.TryAddScoped<OverlapRegionDetector>();
+        services.TryAddScoped<EnrolledOverlapRescue>();
         services.TryAddScoped<OverlapRescueStageHandler>();
         services.TryAddScoped<OverlapRescueCandidateTranscriptionService>();
         services.TryAddScoped<OverlapRescueWorkflow>();
