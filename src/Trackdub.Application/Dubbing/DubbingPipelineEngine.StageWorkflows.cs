@@ -585,7 +585,8 @@ public sealed partial class DubbingPipelineEngine
             new LipSynthesisRunRequest(
                 IsLicenseApproved: isLicenseApproved,
                 AllowExperimentalExecution: allowExperimentalExecution,
-                PreferredModelAlias: context.RuntimeSelections.LipSynthesisModelAlias),
+                PreferredModelAlias: context.RuntimeSelections.LipSynthesisModelAlias,
+                FaceSelection: context.Options.ApprovedLipSynthesisFaces),
             cancellationToken).ConfigureAwait(false);
         return BuildStageWorkflowResultFromStageRun(lipSynthesisState, StageNames.LipSynthesis, lipSynthesisStartedUtc);
     }

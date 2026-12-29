@@ -70,6 +70,9 @@ internal static class LipSynthesisIntegrationSupport
 
     internal static string? TryGetSkipReason()
     {
+        if (!LatentSyncOnnxLipSynthesisEngine.IsReleaseQualified)
+            return "The legacy single-frame bundle is not a validated temporal repair runtime.";
+
         string? latentSyncRoot = TryResolveLatentSyncModelRoot();
         if (latentSyncRoot is null)
         {

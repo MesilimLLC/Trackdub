@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using Trackdub.Inference.Onnx.Worker;
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Domain;
+using Trackdub.Inference.Runtime.Planning;
 using Xunit;
 
 namespace Trackdub.Inference.Onnx.Tests.Worker;
@@ -112,6 +115,37 @@ public sealed class InferenceWorkerProtocolTests
             async () => await InferenceWorkerProtocol.ReadAsync(stream, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task LatentSync_request_preserves_plan_integrity_and_dedicated_worker_requirement()
+    {
+        var plan = new StageRuntimePlan
+        {
+            Stage = RuntimeStage.LipSynthesis,
+            Status = StageRuntimePlanStatus.Ready,
+            ExecutionProvider = ExecutionProviderKind.Cuda,
+            ModelIntegrityStatus = RuntimeModelIntegrityStatus.Verified,
+            ModelRevisionHash = new string('a', 64),
+            RequirePreferredExecutionProvider = true,
+        };
+        var frames = new FrameExtractionResult("source", 1280, 720, 65, 25);
+        var anchor = new LipSynthesisFaceAnchor(0.25, 0.1, 0.2, 0.3, new string('a', 64));
+        var request = new WorkerLatentSyncRequest(frames, "audio.wav", "staged", WorkerPlan.From(plan), anchor, new LipSynthesisOptions(.9, 10, 15));
+        using var stream = new MemoryStream();
+        var ct = TestContext.Current.CancellationToken;
+        await InferenceWorkerProtocol.WriteAsync(stream, new WorkerMessage(13,
+            InferenceWorkerProtocol.LatentSyncRepair, InferenceWorkerProtocol.ToPayload(request)), ct);
+        stream.Position = 0;
+        var read = await InferenceWorkerProtocol.ReadAsync(stream, ct);
+        var actual = InferenceWorkerProtocol.FromPayload<WorkerLatentSyncRequest>(read!.Payload);
+        Assert.Equal(frames, actual.Frames);
+        Assert.Equal(anchor, actual.ApprovedFaceAnchor);
+        Assert.Equal(request.Options, actual.Options);
+        Assert.Equal(RuntimeModelIntegrityStatus.Verified, actual.Plan.ToStageRuntimePlan().ModelIntegrityStatus);
+        Assert.Equal(plan.ModelRevisionHash, actual.Plan.ModelRevisionHash);
+        using var shared = new InferenceWorkerClient("unused-worker.exe");
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            shared.RepairLatentSyncAsync(frames, "audio.wav", "staged", plan, ct));
+    }
     private static async Task<MemoryStream> CreateRawJsonFrameAsync(WorkerMessage message)
     {
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(message, InferenceWorkerProtocol.JsonOptions);

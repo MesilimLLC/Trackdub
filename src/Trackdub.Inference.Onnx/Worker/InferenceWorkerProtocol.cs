@@ -16,7 +16,7 @@ namespace Trackdub.Inference.Onnx.Worker;
 /// </summary>
 public static class InferenceWorkerProtocol
 {
-    public const int Version = 5;
+    public const int Version = 7;
     public const int MaxMessageBytes = 256 * 1024 * 1024;
 
     public const string Hello = "hello";
@@ -27,6 +27,7 @@ public static class InferenceWorkerProtocol
     public const string SeparationSmoke = "separation.smoke";
     public const string SpeechAnalysis = "speech-analysis.run";
     public const string SpeechAnalysisSmoke = "speech-analysis.smoke";
+    public const string LatentSyncRepair = "latentsync.repair";
 
     /// <summary>Worker to application, zero or more times before the <see cref="Result"/> with the same id.</summary>
     public const string Progress = "progress";
@@ -242,7 +243,8 @@ public sealed record WorkerPlan(
     uint? HardwareDeviceId = null,
     string? HardwareBindingKey = null,
     long? AdapterLuid = null,
-    bool HasExplicitProviderPreference = false)
+    bool HasExplicitProviderPreference = false,
+    RuntimeModelIntegrityStatus ModelIntegrityStatus = RuntimeModelIntegrityStatus.Unknown)
 {
     public static WorkerPlan From(StageRuntimePlan plan) =>
         new(
@@ -263,7 +265,8 @@ public sealed record WorkerPlan(
             plan.HardwareDeviceId,
             plan.HardwareBindingKey,
             plan.AdapterLuid,
-            plan.HasExplicitProviderPreference);
+            plan.HasExplicitProviderPreference,
+            plan.ModelIntegrityStatus);
 
     public StageRuntimePlan ToStageRuntimePlan() =>
         new()
@@ -287,6 +290,7 @@ public sealed record WorkerPlan(
             HardwareBindingKey = HardwareBindingKey,
             AdapterLuid = AdapterLuid,
             HasExplicitProviderPreference = HasExplicitProviderPreference,
+            ModelIntegrityStatus = ModelIntegrityStatus,
         };
 }
 
@@ -353,3 +357,12 @@ public sealed record WorkerWarmResult(
     string? ModelId,
     string Provider,
     string? Detail = null);
+
+/// <summary>Paths are application-owned scratch assets. Worker validates the model plan,
+/// tracks the complete turn, and writes repaired raw frames into new staging only.</summary>
+public sealed record WorkerLatentSyncRequest(FrameExtractionResult Frames, string AudioPath,
+    string StagedFramesDirectory, WorkerPlan Plan, LipSynthesisFaceAnchor? ApprovedFaceAnchor = null,
+    LipSynthesisOptions? Options = null);
+
+public sealed record WorkerLatentSyncResult(bool Completed, int Frames, string? SkipReason,
+    string? Detail, StageRuntimeExecutionSummary? ExecutionSummary);

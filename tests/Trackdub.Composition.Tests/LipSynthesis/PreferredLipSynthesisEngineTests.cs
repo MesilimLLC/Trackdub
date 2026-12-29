@@ -77,6 +77,20 @@ public sealed class PreferredLipSynthesisEngineTests
         Assert.Equal(0, latentSync.CallCount);
     }
 
+    [Fact]
+    public async Task Never_discards_a_manual_target_when_selected_engine_cannot_honor_it()
+    {
+        var router = new PreferredLipSynthesisEngine([maxine, latentSync]);
+        var result = await router.SynthesizeTurnAsync(
+            new LipSynthesisRequest("video.mp4", "dub.wav", Guid.NewGuid(), TimeSpan.Zero, TimeSpan.FromSeconds(1),
+                "speaker", new LipSynthesisOptions(), ApprovedFaceAnchor:
+                new LipSynthesisFaceAnchor(.1, .1, .2, .2, new string('a', 64))),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(LipSynthesisEngineStatus.Skipped, result.Status);
+        Assert.Equal(0, maxine.CallCount);
+        Assert.Equal(0, latentSync.CallCount);
+    }
+
     private sealed class StubEngine(string providerId) : ILipSynthesisEngine
     {
         public bool Available { get; set; } = true;

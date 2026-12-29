@@ -7,6 +7,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.FaceAnalysis;
 using Trackdub.Inference.Onnx.LipSynthesis;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Media.Extraction;
@@ -100,6 +101,7 @@ internal static class LatentSyncLipSynthesisRegistration
             sp => sp.GetRequiredService<FfmpegVideoFrameExtractor>());
 
         services.TryAddSingleton<IAudioSegmentExtractor, FfmpegAudioSegmentExtractor>();
+        services.TryAddSingleton<LatentSyncDedicatedWorkerClient>();
 
         services.TryAddSingleton(sp =>
             new LatentSyncOnnxLipSynthesisEngine(
@@ -108,7 +110,8 @@ internal static class LatentSyncLipSynthesisRegistration
                 sp.GetRequiredService<IVideoFrameExtractor>(),
                 sp.GetRequiredService<IVideoFrameAssembler>(),
                 sp.GetRequiredService<IAudioSegmentExtractor>(),
-                sp.GetRequiredService<BundledModelManifestRegistry>()));
+                sp.GetRequiredService<BundledModelManifestRegistry>(),
+                sp.GetRequiredService<LatentSyncDedicatedWorkerClient>()));
         services.TryAddSingleton(sp =>
         {
             IStudioSettingsService? settingsService = sp.GetService<IStudioSettingsService>();
@@ -130,6 +133,10 @@ internal static class LatentSyncLipSynthesisRegistration
             new BlazeFaceOnnxFaceDetector(
                 sp.GetRequiredService<BenchmarkModelPathResolver>(),
                 sp.GetRequiredService<IVideoFrameExtractor>()));
+        services.TryAddSingleton<ILipSynthesisFaceTargetDiscovery>(sp =>
+            new LatentSyncFaceTargetDiscovery(sp.GetRequiredService<IVideoFrameExtractor>(),
+                sp.GetRequiredService<BenchmarkModelPathResolver>(),
+                sp.GetRequiredService<BundledModelManifestRegistry>()));
         services.TryAddSingleton<IFaceLandmarkProvider>(sp =>
             new MediaPipeFaceLandmarkProvider(
                 sp.GetRequiredService<IFaceDetector>(),
