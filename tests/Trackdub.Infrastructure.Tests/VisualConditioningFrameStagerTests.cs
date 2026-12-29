@@ -75,6 +75,16 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
     }
 
     [Fact]
+    public async Task RejectsNonIntegralSourceClockBeforeStaging()
+    {
+        var test = await MakeAsync(VisualConditioningKind.MouthFrames, new byte[96 * 96], 4,
+            VisualConditioningFrameStager.MouthRecipe);
+        var source = test.Request.Source with { TimeBaseDenominator = 101 };
+        test.Maps.Revision = test.Maps.Revision with { Map = test.Maps.Revision.Map with { Source = source } };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => test.Stager.StageAsync(test.Request with { Source = source }, Token));
+    }
+
+    [Fact]
     public async Task ProducesExistingSamTvPromptAndRejectsUseAfterDisposal()
     {
         var test = await MakeAsync(VisualConditioningKind.SegmentationMasks, new byte[3 * 336 * 336 * 4],

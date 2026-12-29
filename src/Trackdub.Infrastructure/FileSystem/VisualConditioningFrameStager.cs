@@ -37,10 +37,14 @@ public sealed class VisualConditioningFrameStager(
             _ => throw new NotSupportedException("Not a visual frame-conditioning kind.")
         };
         long divisor = (long)source.TimeBaseNumerator * profile.Rate;
+        if (divisor <= 0 || source.TimeBaseDenominator % divisor != 0)
+        {
+            throw new InvalidOperationException("Conditioning requires an exact source-aligned frame grid and region origin.");
+        }
         long step = source.TimeBaseDenominator / divisor;
         long duration = request.Range.End - request.Range.Start;
         if (request.RegionAudioOriginPts != request.Range.Start ||
-            step <= 0 || source.TimeBaseDenominator % divisor != 0 ||
+            step <= 0 ||
             ((Int128)request.Range.Start - source.OriginPts) % step != 0 || duration % step != 0)
         {
             throw new InvalidOperationException("Conditioning requires an exact source-aligned frame grid and region origin.");
