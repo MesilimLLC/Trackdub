@@ -110,7 +110,7 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
             double duration = (request.TurnEnd - request.TurnStart).TotalSeconds;
             if (frames.FrameCount is < 1 or > LatentSyncTemporalTurnRunner.MaxFrames ||
                 !LatentSyncTemporalTurnRunner.IsFixedFrameRate(frames.FrameRate) ||
-                Math.Abs((double)frames.FrameCount / LatentSyncTemporalTurnRunner.FrameRate - duration) > 1d / LatentSyncTemporalTurnRunner.FrameRate + 1e-6)
+                Math.Abs(((double)frames.FrameCount / LatentSyncTemporalTurnRunner.FrameRate) - duration) > (1d / LatentSyncTemporalTurnRunner.FrameRate) + 1e-6)
                 return Skipped(request, "The decoded turn cannot preserve requested timing at 25 fps.");
             await audioExtractor.ExtractSegmentAsync(request.DubbedAudioPath, request.TurnStart,
                 request.TurnEnd, audio, cancellationToken).ConfigureAwait(false);

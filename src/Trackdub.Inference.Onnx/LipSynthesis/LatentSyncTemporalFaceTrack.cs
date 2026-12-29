@@ -77,7 +77,7 @@ internal sealed class LatentSyncTemporalFaceTrack
         Vector2 mouth = Vector2.Transform(Anchor(points, [13, 14, 61, 291]), transform);
         if (!float.IsFinite(mouth.X) || !float.IsFinite(mouth.Y) ||
             mouth.X < 0 || mouth.X > resolution - 1 || mouth.Y < 0 || mouth.Y > resolution - 1 ||
-            keepMask[(int)mouth.Y * resolution + (int)mouth.X] is not (>= 0f and < 0.1f))
+            keepMask[((int)mouth.Y * resolution) + (int)mouth.X] is not (>= 0f and < 0.1f))
         {
             reason = "Mouth outside the model synthesis mask.";
             return false;
@@ -104,6 +104,6 @@ internal sealed class LatentSyncTemporalFaceTrack
     {
         double intersection = Math.Max(0, Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X)) *
             Math.Max(0, Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y));
-        return intersection / (a.Width * a.Height + b.Width * b.Height - intersection);
+        return intersection / ((a.Width * a.Height) + (b.Width * b.Height) - intersection);
     }
 }

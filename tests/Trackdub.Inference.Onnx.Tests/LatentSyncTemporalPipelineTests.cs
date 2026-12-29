@@ -80,7 +80,7 @@ public sealed class LatentSyncTemporalPipelineTests
     public void Scheduler_matches_leading_twenty_step_profile_from_upstream()
     {
         var scheduler = new DdimScheduler(20);
-        Assert.Equal(Enumerable.Range(0, 20).Reverse().Select(i => i * 50 + 1), scheduler.Timesteps);
+        Assert.Equal(Enumerable.Range(0, 20).Reverse().Select(i => (i * 50) + 1), scheduler.Timesteps);
         Assert.Throws<ArgumentOutOfRangeException>(() => new DdimScheduler(0));
     }
 
@@ -182,7 +182,7 @@ public sealed class LatentSyncTemporalPipelineTests
         for (int y = 0; y < 4; y++)
             for (int x = 0; x < 4; x++)
             {
-                int offset = (y * 4 + x) * 4;
+                int offset = ((y * 4) + x) * 4;
                 Assert.Equal((byte)77, output[offset + 3]);
                 if (x == 2 && y == 2)
                     Assert.Equal(new byte[] { 255, 255, 255 }, output[offset..(offset + 3)]);

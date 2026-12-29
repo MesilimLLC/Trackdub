@@ -123,8 +123,8 @@ internal sealed class LatentSyncApprovedFaceTrack
         {
             if (candidate.PrimaryFace is not { } box || !LatentSyncTemporalFaceTrack.ValidRegion(box))
                 return false;
-            float l = (float)(box.X - box.Width * 0.1), r = (float)(box.X + box.Width * 1.1);
-            float t = (float)(box.Y - box.Height * 0.1), b = (float)(box.Y + box.Height * 1.1);
+            float l = (float)(box.X - (box.Width * 0.1)), r = (float)(box.X + (box.Width * 1.1));
+            float t = (float)(box.Y - (box.Height * 0.1)), b = (float)(box.Y + (box.Height * 1.1));
             Vector2[] corners = [Vector2.Transform(new(l, t), sourceToAligned),
                 Vector2.Transform(new(r, t), sourceToAligned), Vector2.Transform(new(l, b), sourceToAligned),
                 Vector2.Transform(new(r, b), sourceToAligned)];
@@ -138,7 +138,7 @@ internal sealed class LatentSyncApprovedFaceTrack
             int x1 = (int)MathF.Min(resolution - 1, MathF.Ceiling(maxX)), y1 = (int)MathF.Min(resolution - 1, MathF.Ceiling(maxY));
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++)
-                    if (mask[y * resolution + x] < 1f)
+                    if (mask[(y * resolution) + x] < 1f)
                         return false;
         }
         return true;
@@ -151,7 +151,7 @@ internal sealed class LatentSyncApprovedFaceTrack
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
                 frame.SampleRgb((x + 0.5f) * frame.Width / size, (y + 0.5f) * frame.Height / size,
-                    sample.AsSpan((y * size + x) * 3, 3));
+                    sample.AsSpan(((y * size) + x) * 3, 3));
         return sample;
     }
 

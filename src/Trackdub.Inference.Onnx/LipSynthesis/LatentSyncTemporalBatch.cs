@@ -34,15 +34,15 @@ internal static class LatentSyncTemporalBatch
             int sourceFrame = Math.Min(frame, actualFrames - 1);
             for (int channel = 0; channel < LatentChannels; channel++)
             {
-                noisy.Slice((frame * LatentChannels + channel) * pixels, pixels)
-                    .CopyTo(packed.AsSpan((channel * fixedFrames + frame) * pixels, pixels));
-                maskedLatents.Slice((sourceFrame * LatentChannels + channel) * pixels, pixels)
-                    .CopyTo(packed.AsSpan(((channel + 5) * fixedFrames + frame) * pixels, pixels));
-                referenceLatents.Slice((sourceFrame * LatentChannels + channel) * pixels, pixels)
-                    .CopyTo(packed.AsSpan(((channel + 9) * fixedFrames + frame) * pixels, pixels));
+                noisy.Slice(((frame * LatentChannels) + channel) * pixels, pixels)
+                    .CopyTo(packed.AsSpan(((channel * fixedFrames) + frame) * pixels, pixels));
+                maskedLatents.Slice(((sourceFrame * LatentChannels) + channel) * pixels, pixels)
+                    .CopyTo(packed.AsSpan((((channel + 5) * fixedFrames) + frame) * pixels, pixels));
+                referenceLatents.Slice(((sourceFrame * LatentChannels) + channel) * pixels, pixels)
+                    .CopyTo(packed.AsSpan((((channel + 9) * fixedFrames) + frame) * pixels, pixels));
             }
             keepMask.Slice(sourceFrame * pixels, pixels)
-                .CopyTo(packed.AsSpan((4 * fixedFrames + frame) * pixels, pixels));
+                .CopyTo(packed.AsSpan(((4 * fixedFrames) + frame) * pixels, pixels));
         }
         packed.AsSpan(0, branchValues).CopyTo(packed.AsSpan(branchValues));
         return packed;
@@ -58,7 +58,7 @@ internal static class LatentSyncTemporalBatch
         {
             int sourceFrame = Math.Min(frame, actualFrames - 1);
             audio.Slice(sourceFrame * valuesPerFrame, valuesPerFrame)
-                .CopyTo(packed.AsSpan(branchValues + frame * valuesPerFrame, valuesPerFrame));
+                .CopyTo(packed.AsSpan(branchValues + (frame * valuesPerFrame), valuesPerFrame));
         }
         return packed;
     }
@@ -75,10 +75,10 @@ internal static class LatentSyncTemporalBatch
             for (int channel = 0; channel < LatentChannels; channel++)
                 for (int pixel = 0; pixel < pixels; pixel++)
                 {
-                    int graphIndex = (channel * fixedFrames + frame) * pixels + pixel;
+                    int graphIndex = (((channel * fixedFrames) + frame) * pixels) + pixel;
                     float unconditional = predicted[graphIndex];
-                    guided[(frame * LatentChannels + channel) * pixels + pixel] =
-                        unconditional + guidanceScale * (predicted[branchValues + graphIndex] - unconditional);
+                    guided[(((frame * LatentChannels) + channel) * pixels) + pixel] =
+                        unconditional + (guidanceScale * (predicted[branchValues + graphIndex] - unconditional));
                 }
         ValidateFinite(guided, branchValues, nameof(guided));
         return guided;

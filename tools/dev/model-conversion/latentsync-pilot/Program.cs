@@ -79,12 +79,12 @@ for(int i=0;i<source.Length;i++){
         .Select(d => d.PrimaryFace!).ToArray();
     int otherFacePixels=0,otherFaceChanges=0;
     for(int y=0;y<height;y++)for(int x=0;x<width;x++){
-        int o=(y*width+x)*4;
+        int o=((y*width)+x)*4;
         Vector2 a=Vector2.Transform(new(x,y),result.Observations[i].Transform);
         bool outside=a.X<0||a.Y<0||a.X>res-1||a.Y>res-1;
         if(!outside){
             int ax=(int)a.X,ay=(int)a.Y,ar=Math.Min(ax+1,res-1),ab=Math.Min(ay+1,res-1);
-            outside=keep[ay*res+ax]>=1f&&keep[ay*res+ar]>=1f&&keep[ab*res+ax]>=1f&&keep[ab*res+ar]>=1f;
+            outside=keep[(ay*res)+ax]>=1f&&keep[(ay*res)+ar]>=1f&&keep[(ab*res)+ax]>=1f&&keep[(ab*res)+ar]>=1f;
         }
         bool diff=!repaired.AsSpan(o,3).SequenceEqual(raw.AsSpan(o,3));
         if(outside){protectedPixels++;if(diff)violations++;}
@@ -93,11 +93,11 @@ for(int i=0;i<source.Length;i++){
     }
     foreach (var b in otherFaces)
     {
-        int x0=Math.Max(0,(int)Math.Floor(b.X-b.Width*.1)),x1=Math.Min(width-1,(int)Math.Ceiling(b.X+b.Width*1.1));
-        int y0=Math.Max(0,(int)Math.Floor(b.Y-b.Height*.1)),y1=Math.Min(height-1,(int)Math.Ceiling(b.Y+b.Height*1.1));
+        int x0=Math.Max(0,(int)Math.Floor(b.X-(b.Width*.1))),x1=Math.Min(width-1,(int)Math.Ceiling(b.X+(b.Width*1.1)));
+        int y0=Math.Max(0,(int)Math.Floor(b.Y-(b.Height*.1))),y1=Math.Min(height-1,(int)Math.Ceiling(b.Y+(b.Height*1.1)));
         for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)
         {
-            int o=(y*width+x)*4;
+            int o=((y*width)+x)*4;
             otherFacePixels++;
             if(!repaired.AsSpan(o,4).SequenceEqual(raw.AsSpan(o,4)))otherFaceChanges++;
         }

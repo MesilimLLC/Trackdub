@@ -60,12 +60,12 @@ internal static class LatentSyncFaceComposite
                 float alpha = 1f - Sample(keepMask, resolution, aligned.X, aligned.Y);
                 if (alpha <= 0f)
                     continue;
-                int offset = (y * sourceWidth + x) * 4;
+                int offset = ((y * sourceWidth) + x) * 4;
                 for (int channel = 0; channel < 3; channel++)
                 {
                     float value = Sample(decodedFace.Slice(channel * pixels, pixels), resolution, aligned.X, aligned.Y);
                     float rgb = Math.Clamp((value + 1f) * 127.5f, 0f, 255f);
-                    sourceRgba[offset + channel] = (byte)MathF.Round(sourceRgba[offset + channel] * (1f - alpha) + rgb * alpha);
+                    sourceRgba[offset + channel] = (byte)MathF.Round((sourceRgba[offset + channel] * (1f - alpha)) + (rgb * alpha));
                 }
             }
     }
@@ -78,8 +78,8 @@ internal static class LatentSyncFaceComposite
         int y1 = Math.Min(y0 + 1, resolution - 1);
         float dx = x - x0;
         float dy = y - y0;
-        float row0 = plane[y0 * resolution + x0] * (1f - dx) + plane[y0 * resolution + x1] * dx;
-        float row1 = plane[y1 * resolution + x0] * (1f - dx) + plane[y1 * resolution + x1] * dx;
-        return row0 * (1f - dy) + row1 * dy;
+        float row0 = (plane[(y0 * resolution) + x0] * (1f - dx)) + (plane[(y0 * resolution) + x1] * dx);
+        float row1 = (plane[(y1 * resolution) + x0] * (1f - dx)) + (plane[(y1 * resolution) + x1] * dx);
+        return (row0 * (1f - dy)) + (row1 * dy);
     }
 }

@@ -17,8 +17,7 @@ internal static class LatentSyncNativeCudaSessions
     internal static InferenceSession Open(string graphPath, LatentSyncTemporalTurnRunner.Phase phase,
         int deviceIndex, string? profilePrefix = null)
     {
-        if (deviceIndex < 0)
-            throw new ArgumentOutOfRangeException(nameof(deviceIndex));
+        ArgumentOutOfRangeException.ThrowIfNegative(deviceIndex);
         if (!OrtEnv.Instance().GetAvailableProviders().Contains("CUDAExecutionProvider", StringComparer.Ordinal))
             throw new InvalidOperationException("The native CUDA execution provider is not available.");
         using var options = new SessionOptions

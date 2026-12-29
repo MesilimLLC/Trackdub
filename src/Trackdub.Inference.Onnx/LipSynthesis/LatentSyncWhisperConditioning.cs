@@ -38,7 +38,7 @@ internal static class LatentSyncWhisperConditioning
         {
             if (!float.IsFinite(mean[i]) || !float.IsFinite(logVariance[i]) || !float.IsFinite(noise[i]))
                 throw new InvalidDataException("VAE posterior contains non-finite values.");
-            sample[i] = (mean[i] + MathF.Exp(Math.Clamp(logVariance[i], -30f, 20f) * 0.5f) * noise[i]) * 0.18215f;
+            sample[i] = (mean[i] + (MathF.Exp(Math.Clamp(logVariance[i], -30f, 20f) * 0.5f) * noise[i])) * 0.18215f;
             if (!float.IsFinite(sample[i]))
                 throw new InvalidDataException("VAE posterior produced non-finite latents.");
         }

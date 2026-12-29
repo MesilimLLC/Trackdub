@@ -21,7 +21,6 @@ internal static class LatentSyncTensorPreprocessor
     internal const int WhisperWindowSamples = WhisperSampleRateHz * 30;
     internal const int WhisperFeatureHopSamples = 320;
 
-
     /// <summary>
     /// Converts raw RGBA bytes (any size) to a normalized float CHW tensor [1, 3, 512, 512] in [-1, 1].
     /// Performs nearest-neighbour resize on the way in.

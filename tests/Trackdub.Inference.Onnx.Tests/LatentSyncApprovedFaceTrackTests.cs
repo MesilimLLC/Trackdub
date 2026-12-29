@@ -46,7 +46,7 @@ public sealed class LatentSyncApprovedFaceTrackTests
     {
         var target = Face(40);
         float[] mask = Enumerable.Repeat(1f, 256 * 256).ToArray();
-        mask[40 * 256 + 115] = .99f;
+        mask[(40 * 256) + 115] = .99f;
         Assert.False(LatentSyncApprovedFaceTrack.OtherFacesProtected([target, Face(100)], target,
             Matrix3x2.Identity, 256, mask));
         Assert.True(LatentSyncApprovedFaceTrack.OtherFacesProtected([target, Face(180)], target,

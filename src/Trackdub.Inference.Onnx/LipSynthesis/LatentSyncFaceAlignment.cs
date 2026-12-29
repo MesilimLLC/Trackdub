@@ -25,7 +25,7 @@ internal static class LatentSyncFaceAlignment
             Vector2 a = source[i] - sourceCenter;
             Vector2 b = target[i] - targetCenter;
             dot += Vector2.Dot(a, b);
-            cross += a.X * b.Y - a.Y * b.X;
+            cross += (a.X * b.Y) - (a.Y * b.X);
             squared += a.LengthSquared();
         }
         if (squared < 1e-6f || !float.IsFinite(squared))
@@ -64,11 +64,11 @@ internal static class LatentSyncFaceAlignment
                 Vector2 source = Vector2.Transform(new Vector2(x, y), alignedToSource);
                 if (!float.IsFinite(source.X) || !float.IsFinite(source.Y))
                     throw new InvalidDataException("Face crop transform produced non-finite coordinates.");
-                int pixel = y * resolution + x;
+                int pixel = (y * resolution) + x;
                 for (int channel = 0; channel < 3; channel++)
                 {
-                    float value = SampleColor(rgba, sourceWidth, sourceHeight, source, channel) / 127.5f - 1f;
-                    int offset = channel * pixels + pixel;
+                    float value = (SampleColor(rgba, sourceWidth, sourceHeight, source, channel) / 127.5f) - 1f;
+                    int offset = (channel * pixels) + pixel;
                     reference[offset] = value;
                     masked[offset] = value * keepMask[pixel];
                 }
@@ -77,7 +77,7 @@ internal static class LatentSyncFaceAlignment
         var latentMask = new float[checked(latentResolution * latentResolution)];
         for (int y = 0; y < latentResolution; y++)
             for (int x = 0; x < latentResolution; x++)
-                latentMask[y * latentResolution + x] = keepMask[(y * resolution / latentResolution) * resolution
+                latentMask[(y * latentResolution) + x] = keepMask[((y * resolution / latentResolution) * resolution)
                     + (x * resolution / latentResolution)];
         return (reference, masked, latentMask);
     }
@@ -90,13 +90,13 @@ internal static class LatentSyncFaceAlignment
         int y0 = (int)MathF.Floor(source.Y);
         float fx = source.X - x0;
         float fy = source.Y - y0;
-        float top = Read(rgba, width, height, x0, y0, channel) * (1f - fx)
-                  + Read(rgba, width, height, x0 + 1, y0, channel) * fx;
-        float bottom = Read(rgba, width, height, x0, y0 + 1, channel) * (1f - fx)
-                     + Read(rgba, width, height, x0 + 1, y0 + 1, channel) * fx;
-        return top * (1f - fy) + bottom * fy;
+        float top = (Read(rgba, width, height, x0, y0, channel) * (1f - fx))
+                  + (Read(rgba, width, height, x0 + 1, y0, channel) * fx);
+        float bottom = (Read(rgba, width, height, x0, y0 + 1, channel) * (1f - fx))
+                     + (Read(rgba, width, height, x0 + 1, y0 + 1, channel) * fx);
+        return (top * (1f - fy)) + (bottom * fy);
     }
 
     private static float Read(ReadOnlySpan<byte> rgba, int width, int height, int x, int y, int channel) =>
-        x < 0 || y < 0 || x >= width || y >= height ? 127f : rgba[(y * width + x) * 4 + channel];
+        x < 0 || y < 0 || x >= width || y >= height ? 127f : rgba[(((y * width) + x) * 4) + channel];
 }

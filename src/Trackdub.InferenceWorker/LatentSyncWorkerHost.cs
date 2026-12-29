@@ -52,7 +52,7 @@ internal static class LatentSyncWorkerHost
             d.SupportedProviders.Contains(ExecutionProviderKind.Cuda)).ToArray();
         if (cudaDevices.Length != 1 || plan.AdapterLuid is not { } luid ||
             cudaDevices[0].AdapterLuid != luid || cudaDevices[0].DedicatedVramMb < 10240 ||
-            Environment.GetEnvironmentVariable("CUDA_VISIBLE_DEVICES") is { Length: > 0 } visible && visible != "0")
+            (Environment.GetEnvironmentVariable("CUDA_VISIBLE_DEVICES") is { Length: > 0 } visible && visible != "0"))
             throw new InvalidOperationException("The qualified CUDA repair device cannot be bound unambiguously.");
 
         void RequireHeadroom(long minimumMb)
