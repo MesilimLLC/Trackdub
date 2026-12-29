@@ -11,6 +11,7 @@
     <Project Path="src/Trackdub.Benchmarks/Trackdub.Benchmarks.csproj" />
     <Project Path="src/Trackdub.Benchmarks.Micro/Trackdub.Benchmarks.Micro.csproj" />
     <Project Path="src/Trackdub.Benchmarks.DevHost/Trackdub.Benchmarks.DevHost.csproj" />
+    <Project Path="src/Trackdub.AfxWorker/Trackdub.AfxWorker.csproj" />
     <Project Path="src/Trackdub.InferenceWorker/Trackdub.InferenceWorker.csproj" />
     <Project Path="src/Trackdub.Cli/Trackdub.Cli.csproj" />
     <Project Path="src/Trackdub.Composition/Trackdub.Composition.csproj" />

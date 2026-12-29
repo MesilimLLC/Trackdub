@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Isolated Windows worker for NVIDIA Maxine AFX (Studio Voice / Denoiser / Dereverb).
+    Never references ONNX Runtime, Windows ML, or Trackdub's CUDA 13 / TensorRT 10 runtime so
+    AFX's bundled CUDA 12 / TensorRT 10 (nvinfer_10.dll) and OpenSSL 3 libraries cannot collide
+    with GPU inference in the main Trackdub process. Staged under afx-worker/ by Composition.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trackdub.Contracts\Trackdub.Contracts.csproj" />
+    <ProjectReference Include="..\Trackdub.Infrastructure\Trackdub.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Trackdub.Inference.Onnx\Audio\IAudioSamples.cs" Link="Audio\IAudioSamples.cs" />
+    <Compile Include="..\Trackdub.Inference.Onnx\Audio\MemoryMappedWaveAudioReader.cs" Link="Audio\MemoryMappedWaveAudioReader.cs" />
+    <Compile Include="..\Trackdub.Inference.Onnx\Audio\WaveAudioReader.cs" Link="Audio\WaveAudioReader.cs" />
+    <Compile Include="..\Trackdub.Inference.Onnx\Audio\WaveAudioWriter.cs" Link="Audio\WaveAudioWriter.cs" />
+    <Compile Include="..\Trackdub.Inference.Onnx\Audio\AudioResampler.cs" Link="Audio\AudioResampler.cs" />
+    <Compile Include="..\Trackdub.Inference.Onnx\Audio\StreamingMonoPcm16WaveWriter.cs" Link="Audio\StreamingMonoPcm16WaveWriter.cs" />
+    <Compile Include="..\Trackdub.Composition\NvidiaAfx\NvidiaAfxNative.cs" Link="NvidiaAfx\NvidiaAfxNative.cs" />
+    <Compile Include="..\Trackdub.Composition\NvidiaAfx\NvidiaAfxProfileCatalog.cs" Link="NvidiaAfx\NvidiaAfxProfileCatalog.cs" />
+    <Compile Include="..\Trackdub.Composition\NvidiaAfx\NvidiaAfxSession.cs" Link="NvidiaAfx\NvidiaAfxSession.cs" />
+    <Compile Include="..\Trackdub.Composition\NvidiaAfx\NvidiaAfxWorkerProtocol.cs" Link="NvidiaAfx\NvidiaAfxWorkerProtocol.cs" />
+  </ItemGroup>
+
+</Project>
