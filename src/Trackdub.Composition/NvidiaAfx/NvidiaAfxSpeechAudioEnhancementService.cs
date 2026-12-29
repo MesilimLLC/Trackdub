@@ -64,73 +64,73 @@ public sealed class NvidiaAfxSpeechAudioEnhancementService(
                 cancellationToken).ConfigureAwait(false);
         }
 
-        if (NvidiaAfxWorkerClient.ShouldUseOutOfProcessWorker())
-        {
-            try
-            {
-                NvidiaAfxWorkerResponse workerResponse = await NvidiaAfxWorkerClient
-                    .ExecuteAsync(
-                        new NvidiaAfxWorkerRequest(
-                            NvidiaAfxWorkerCommands.Enhance,
-                            readiness.RuntimeRoot!,
-                            options.NvidiaAfxProfile,
-                            readiness.ArchitectureBucket,
-                            SourceAudioPath: request.SourceAudioPath,
-                            DestinationPath: request.DestinationPath,
-                            IntensityRatio: options.NvidiaAfxIntensityRatio,
-                            FarEndReferenceAudioPath: options.FarEndReferenceAudioPath),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                if (workerResponse.Succeeded)
-                {
-                    return new SpeechAudioEnhancementResult(
-                        request.DestinationPath,
-                        DurationSeconds: workerResponse.DurationSeconds,
-                        SampleRate: workerResponse.OutputSampleRate,
-                        ChannelCount: workerResponse.ChannelCount > 0 ? workerResponse.ChannelCount : 1,
-                        SampleFrames: workerResponse.SampleFrames,
-                        Backend: SpeechAudioEnhancementBackend.NvidiaAfx,
-                        BackendProfile: workerResponse.BackendProfile ?? definition.Selector);
-                }
-
-                string workerFailure = workerResponse.FailureReason ?? "AFX worker failed.";
-                logger?.LogWarning(
-                    $"NVIDIA AFX worker enhancement failed for profile '{definition.Selector}': {workerFailure}; falling back to DeepFilterNet.",
-                    new InvalidOperationException(workerFailure));
-                return await FallbackAsync(
-                    request,
-                    $"NVIDIA AFX worker failed for profile '{definition.Selector}': {workerFailure}",
-                    cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex) when (ex is InvalidOperationException
-                or IOException
-                or UnauthorizedAccessException
-                or System.ComponentModel.Win32Exception
-                or TimeoutException
-                or NotSupportedException
-                or System.Text.Json.JsonException
-                or ArgumentException)
-            {
-                logger?.LogWarning(
-                    $"NVIDIA AFX worker invocation failed for profile '{definition.Selector}'; falling back to DeepFilterNet.",
-                    ex);
-                return await FallbackAsync(
-                    request,
-                    $"NVIDIA AFX worker failed for profile '{definition.Selector}': {ex.Message}",
-                    cancellationToken).ConfigureAwait(false);
-            }
-        }
-
         string fullDestinationPath = Path.GetFullPath(request.DestinationPath);
         // One partial file per attempt, so concurrent calls for the same destination never write or
         // delete each other's file.
         string partialPath = $"{fullDestinationPath}.{Guid.NewGuid():N}.partial";
         try
         {
+            if (NvidiaAfxWorkerClient.ShouldUseOutOfProcessWorker())
+            {
+                try
+                {
+                    NvidiaAfxWorkerResponse workerResponse = await NvidiaAfxWorkerClient
+                        .ExecuteAsync(
+                            new NvidiaAfxWorkerRequest(
+                                NvidiaAfxWorkerCommands.Enhance,
+                                readiness.RuntimeRoot!,
+                                options.NvidiaAfxProfile,
+                                readiness.ArchitectureBucket,
+                                SourceAudioPath: request.SourceAudioPath,
+                                DestinationPath: partialPath,
+                                IntensityRatio: options.NvidiaAfxIntensityRatio,
+                                FarEndReferenceAudioPath: options.FarEndReferenceAudioPath),
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                    if (workerResponse.Succeeded)
+                    {
+                        File.Move(partialPath, fullDestinationPath, overwrite: true);
+                        return new SpeechAudioEnhancementResult(
+                            request.DestinationPath,
+                            DurationSeconds: workerResponse.DurationSeconds,
+                            SampleRate: workerResponse.OutputSampleRate,
+                            ChannelCount: workerResponse.ChannelCount > 0 ? workerResponse.ChannelCount : 1,
+                            SampleFrames: workerResponse.SampleFrames,
+                            Backend: SpeechAudioEnhancementBackend.NvidiaAfx,
+                            BackendProfile: workerResponse.BackendProfile ?? definition.Selector);
+                    }
+
+                    string workerFailure = workerResponse.FailureReason ?? "AFX worker failed.";
+                    logger?.LogWarning(
+                        $"NVIDIA AFX worker enhancement failed for profile '{definition.Selector}': {workerFailure}; falling back to DeepFilterNet.",
+                        new InvalidOperationException(workerFailure));
+                    return await FallbackAsync(
+                        request,
+                        $"NVIDIA AFX worker failed for profile '{definition.Selector}': {workerFailure}",
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException
+                    or IOException
+                    or UnauthorizedAccessException
+                    or System.ComponentModel.Win32Exception
+                    or TimeoutException
+                    or NotSupportedException
+                    or System.Text.Json.JsonException
+                    or ArgumentException)
+                {
+                    logger?.LogWarning(
+                        $"NVIDIA AFX worker invocation failed for profile '{definition.Selector}'; falling back to DeepFilterNet.",
+                        ex);
+                    return await FallbackAsync(
+                        request,
+                        $"NVIDIA AFX worker failed for profile '{definition.Selector}': {ex.Message}",
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
             using IAudioSamples source = await WaveAudioReader
                 .ReadMonoPcm16Async(request.SourceAudioPath, cancellationToken)
                 .ConfigureAwait(false);

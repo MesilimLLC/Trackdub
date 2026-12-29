@@ -99,76 +99,63 @@ static async Task<NvidiaAfxWorkerResponse> RunEnhanceAsync(NvidiaAfxWorkerReques
 
     NvidiaAfxProfileDefinition definition = NvidiaAfxProfileCatalog.GetDefinition(request.Profile);
     string fullDestinationPath = Path.GetFullPath(request.DestinationPath);
-    string partialPath = $"{fullDestinationPath}.{Guid.NewGuid():N}.partial";
 
-    try
+    using IAudioSamples source = await WaveAudioReader
+        .ReadMonoPcm16Async(request.SourceAudioPath, CancellationToken.None)
+        .ConfigureAwait(false);
+
+    int targetSampleRate = NvidiaAfxWorkerProtocol.SelectTargetSampleRate(
+        source.SampleRate,
+        definition.SupportedSampleRates);
+
+    using IAudioSamples? nearResampled = source.SampleRate == targetSampleRate
+        ? null
+        : AudioResampler.CreateResampledStream(source, targetSampleRate);
+    IAudioSamples nearEnd = nearResampled ?? source;
+
+    using IAudioSamples? farEndSource = definition.RequiresFarEndReference
+        ? await WaveAudioReader
+            .ReadMonoPcm16Async(request.FarEndReferenceAudioPath!, CancellationToken.None)
+            .ConfigureAwait(false)
+        : null;
+    using IAudioSamples? farResampled = farEndSource is null || farEndSource.SampleRate == targetSampleRate
+        ? null
+        : AudioResampler.CreateResampledStream(farEndSource, targetSampleRate);
+    IAudioSamples? farEnd = farResampled ?? farEndSource;
+
+    using NvidiaAfxSession session = NvidiaAfxSession.Create(
+        definition,
+        request.RuntimeRoot,
+        targetSampleRate,
+        request.IntensityRatio,
+        request.ArchitectureBucket);
+
+    int outputSampleRate = session.OutputSampleRate > 0
+        ? session.OutputSampleRate
+        : definition.ResolveOutputSampleRate(targetSampleRate);
+
+    Directory.CreateDirectory(Path.GetDirectoryName(fullDestinationPath)!);
+    long sampleFrames;
+    await using (var destination = new FileStream(
+        fullDestinationPath, FileMode.Create, FileAccess.Write, FileShare.None,
+        bufferSize: 8192, FileOptions.Asynchronous | FileOptions.SequentialScan))
     {
-        using IAudioSamples source = await WaveAudioReader
-            .ReadMonoPcm16Async(request.SourceAudioPath, CancellationToken.None)
+        var writer = await StreamingMonoPcm16WaveWriter.CreateAsync(
+            destination,
+            session.GetOutputSampleCount(nearEnd.SampleFrameCount),
+            outputSampleRate,
+            CancellationToken.None).ConfigureAwait(false);
+        sampleFrames = await session
+            .ProcessStreamAsync(nearEnd, farEnd, writer.WriteAsync, CancellationToken.None)
             .ConfigureAwait(false);
-
-        int targetSampleRate = NvidiaAfxWorkerProtocol.SelectTargetSampleRate(
-            source.SampleRate,
-            definition.SupportedSampleRates);
-
-        using IAudioSamples? nearResampled = source.SampleRate == targetSampleRate
-            ? null
-            : AudioResampler.CreateResampledStream(source, targetSampleRate);
-        IAudioSamples nearEnd = nearResampled ?? source;
-
-        using IAudioSamples? farEndSource = definition.RequiresFarEndReference
-            ? await WaveAudioReader
-                .ReadMonoPcm16Async(request.FarEndReferenceAudioPath!, CancellationToken.None)
-                .ConfigureAwait(false)
-            : null;
-        using IAudioSamples? farResampled = farEndSource is null || farEndSource.SampleRate == targetSampleRate
-            ? null
-            : AudioResampler.CreateResampledStream(farEndSource, targetSampleRate);
-        IAudioSamples? farEnd = farResampled ?? farEndSource;
-
-        using NvidiaAfxSession session = NvidiaAfxSession.Create(
-            definition,
-            request.RuntimeRoot,
-            targetSampleRate,
-            request.IntensityRatio,
-            request.ArchitectureBucket);
-
-        int outputSampleRate = session.OutputSampleRate > 0
-            ? session.OutputSampleRate
-            : definition.ResolveOutputSampleRate(targetSampleRate);
-
-        Directory.CreateDirectory(Path.GetDirectoryName(fullDestinationPath)!);
-        long sampleFrames;
-        await using (var destination = new FileStream(
-            partialPath, FileMode.Create, FileAccess.Write, FileShare.None,
-            bufferSize: 8192, FileOptions.Asynchronous | FileOptions.SequentialScan))
-        {
-            var writer = await StreamingMonoPcm16WaveWriter.CreateAsync(
-                destination,
-                session.GetOutputSampleCount(nearEnd.SampleFrameCount),
-                outputSampleRate,
-                CancellationToken.None).ConfigureAwait(false);
-            sampleFrames = await session
-                .ProcessStreamAsync(nearEnd, farEnd, writer.WriteAsync, CancellationToken.None)
-                .ConfigureAwait(false);
-            await writer.CompleteAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-
-        File.Move(partialPath, fullDestinationPath, overwrite: true);
-
-        return new NvidiaAfxWorkerResponse(
-            Succeeded: true,
-            OutputSampleRate: outputSampleRate,
-            DurationSeconds: (double)sampleFrames / outputSampleRate,
-            ChannelCount: 1,
-            SampleFrames: sampleFrames,
-            BackendProfile: definition.Selector);
+        await writer.CompleteAsync(CancellationToken.None).ConfigureAwait(false);
     }
-    finally
-    {
-        if (File.Exists(partialPath))
-        {
-            File.Delete(partialPath);
-        }
-    }
+
+    return new NvidiaAfxWorkerResponse(
+        Succeeded: true,
+        OutputSampleRate: outputSampleRate,
+        DurationSeconds: (double)sampleFrames / outputSampleRate,
+        ChannelCount: 1,
+        SampleFrames: sampleFrames,
+        BackendProfile: definition.Selector);
 }

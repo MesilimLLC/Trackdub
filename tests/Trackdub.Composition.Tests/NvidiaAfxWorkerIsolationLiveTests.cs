@@ -25,12 +25,13 @@ public sealed class NvidiaAfxWorkerIsolationLiveTests
         Assert.NotNull(workerExe);
         Assert.True(NvidiaAfxWorkerClient.ShouldUseOutOfProcessWorker());
 
+        string architectureBucket = new NvidiaAfxArchitectureDetector().DetectArchitectureBucket();
         NvidiaAfxWorkerResponse probe = await NvidiaAfxWorkerClient.ExecuteAsync(
             new NvidiaAfxWorkerRequest(
                 NvidiaAfxWorkerCommands.Probe,
                 runtimeRoot,
                 NvidiaAfxProfile.StudioVoice,
-                ArchitectureBucket: "blackwell",
+                ArchitectureBucket: architectureBucket,
                 SampleRate: 48000),
             CancellationToken.None);
         Assert.True(probe.Succeeded, probe.FailureReason);
@@ -49,7 +50,7 @@ public sealed class NvidiaAfxWorkerIsolationLiveTests
                     NvidiaAfxWorkerCommands.Enhance,
                     runtimeRoot,
                     NvidiaAfxProfile.StudioVoice,
-                    ArchitectureBucket: "blackwell",
+                    ArchitectureBucket: architectureBucket,
                     SourceAudioPath: sourcePath,
                     DestinationPath: destPath,
                     IntensityRatio: 1.0f),
