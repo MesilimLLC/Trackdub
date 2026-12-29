@@ -102,8 +102,8 @@ public static class SpeakerVisualAssociationProposer
                 list = [];
                 support.Add(key, list);
             }
-            list.Add(new(interval, a.Select(item => item.EvidenceSha256).ToImmutableArray(),
-                v.Select(item => item.EvidenceSha256).ToImmutableArray(),
+            list.Add(new(interval, a.Select(item => item.EvidenceSha256.ToLowerInvariant()).ToImmutableArray(),
+                v.Select(item => item.EvidenceSha256.ToLowerInvariant()).ToImmutableArray(),
                 v.Select(item => item.ProducerVersion).ToImmutableArray()));
         }
 
@@ -145,8 +145,8 @@ public static class SpeakerVisualAssociationProposer
                         // A prior decision or pending proposal owns this span. Keep it intact.
                         continue;
                     }
-                    var audioHashes = group.SelectMany(s => s.AudioHashes).Distinct(StringComparer.OrdinalIgnoreCase).ToImmutableArray();
-                    var visualHashes = group.SelectMany(s => s.VisualHashes).Distinct(StringComparer.OrdinalIgnoreCase).ToImmutableArray();
+                    var audioHashes = group.SelectMany(s => s.AudioHashes).Distinct(StringComparer.Ordinal).ToImmutableArray();
+                    var visualHashes = group.SelectMany(s => s.VisualHashes).Distinct(StringComparer.Ordinal).ToImmutableArray();
                     var versions = group.SelectMany(s => s.VisualVersions).Distinct(StringComparer.Ordinal).ToImmutableArray();
                     var binding = new SpeakerVisualBinding(top.Speaker, track.Id, range, BindingStatus.Proposed)
                     {

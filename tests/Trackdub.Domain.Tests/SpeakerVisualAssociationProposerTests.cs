@@ -41,6 +41,25 @@ public sealed class SpeakerVisualAssociationProposerTests
     }
 
     [Fact]
+    public void NormalizesAndDeduplicatesMixedCaseEvidenceHashes()
+    {
+        var map=Map();
+        var result=SpeakerVisualAssociationProposer.Propose(map,source,
+            [Audio(speaker1,0,30),Audio(speaker1,0,30) with { EvidenceSha256=hash.ToUpperInvariant() }],
+            [Visual(a,0,30) with { EvidenceSha256=hash.ToUpperInvariant() }],10,.8,.8);
+        var proposal=Assert.Single(result.Proposals);
+        Assert.Equal(hash,Assert.Single(proposal.AudioEvidenceSha256));
+        Assert.Equal(hash,Assert.Single(proposal.VisualEvidenceSha256));
+        Assert.Throws<ArgumentException>(()=>(map with
+        {
+            Bindings=[proposal.Binding with
+            {
+                AssociationEvidence=proposal.Binding.AssociationEvidence! with { AudioEvidenceSha256=[hash.ToUpperInvariant()] }
+            }]
+        }).Validate());
+    }
+
+    [Fact]
     public void VisibleFacesAloneAndOverlapCannotEstablishIdentity()
     {
         var map=Map();
