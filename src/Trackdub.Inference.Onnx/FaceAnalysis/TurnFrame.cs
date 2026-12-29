@@ -2,9 +2,11 @@ using Trackdub.Contracts.Pipeline;
 
 namespace Trackdub.Inference.Onnx.FaceAnalysis;
 
-/// <summary>One RGBA frame sampled from the middle of a speaker turn.</summary>
+/// <summary>One decoded RGBA source frame.</summary>
 internal sealed record TurnFrame(byte[] Rgba, int Width, int Height)
 {
+    internal bool HasValidPixels => Width > 0 && Height > 0 && (long)Width * Height <= int.MaxValue / 4 && Rgba.Length == Width * Height * 4;
+
     private static readonly TimeSpan SampleWindow = TimeSpan.FromSeconds(0.5);
 
     /// <summary>Extracts the midpoint frame, or returns null when the turn yields no usable frame.</summary>

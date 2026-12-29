@@ -39,6 +39,7 @@ public enum LipSynthesisSegmentStatus
     SkippedLicenseGate = 15,
     SkippedRuntimeUnavailable = 16,
     SkippedExperimentalGate = 17,
+    SkippedTargetNotSelected = 18,
     Failed = 20
 }
 

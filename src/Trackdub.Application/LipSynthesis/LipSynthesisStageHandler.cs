@@ -19,7 +19,8 @@ public sealed record LipSynthesisTurn(
     Guid SegmentId,
     TimeSpan Start,
     TimeSpan End,
-    string? SpeakerId);
+    string? SpeakerId,
+    LipSynthesisFaceAnchor? ApprovedFaceAnchor = null);
 
 public sealed record LipSynthesisStageRequest(
     Guid ProjectId,
@@ -40,7 +41,8 @@ public sealed record LipSynthesisStageRequest(
     /// </summary>
     bool AllowExperimentalExecution = false,
     string? PreferredModelAlias = null,
-    LipSynthesisOptions? Options = null);
+    LipSynthesisOptions? Options = null,
+    bool RequireApprovedFaceAnchor = false);
 
 public sealed record LipSynthesisStageResult(
     StageRunRecord StageRun,
@@ -198,43 +200,60 @@ public sealed class LipSynthesisStageHandler(
         LipSynthesisStageRequest request,
         CancellationToken cancellationToken)
     {
-        var analysisRequest = new FaceAnalysisRequest(request.SourceVideoPath, turn.Start, turn.End, turn.SpeakerId);
+        if (request.RequireApprovedFaceAnchor && turn.ApprovedFaceAnchor is null)
+            return Skip(turn, LipSynthesisSegmentStatus.SkippedTargetNotSelected,
+                "No face selected for this turn; the original video is preserved.", null);
+        double? faceConfidence = null;
+        if (turn.ApprovedFaceAnchor is not null)
+        {
+            // The midpoint primary face may be a different speaker. Delegate to a
+            // target-aware engine only: it must check every frame and honor the
+            // same (or stricter) pose/confidence/occlusion limits.
+            if (!lipSynthesisEngine.SupportsApprovedFaceAnchor(request.PreferredModelAlias))
+                return Skip(turn, LipSynthesisSegmentStatus.SkippedRuntimeUnavailable,
+                    "Selected engine cannot honor the approved face anchor.", null);
+        }
+        else
+        {
+            var analysisRequest = new FaceAnalysisRequest(request.SourceVideoPath, turn.Start, turn.End, turn.SpeakerId);
 
-        FaceDetectionResult detection = await faceDetector
-            .DetectPrimaryFaceAsync(analysisRequest, cancellationToken).ConfigureAwait(false);
+            FaceDetectionResult detection = await faceDetector
+                .DetectPrimaryFaceAsync(analysisRequest, cancellationToken).ConfigureAwait(false);
 
-        if (!detection.FaceFound || detection.PrimaryFace is null)
-            return Skip(turn, LipSynthesisSegmentStatus.SkippedNoFace, "No usable face detected in the turn.", null);
+            if (!detection.FaceFound || detection.PrimaryFace is null)
+                return Skip(turn, LipSynthesisSegmentStatus.SkippedNoFace, "No usable face detected in the turn.", null);
 
-        if (detection.Confidence < options.MinFaceConfidence)
-            return Skip(turn, LipSynthesisSegmentStatus.SkippedLowConfidence,
-                $"Face confidence {detection.Confidence:F2} below threshold {options.MinFaceConfidence:F2}.",
-                detection.Confidence);
+            if (detection.Confidence < options.MinFaceConfidence)
+                return Skip(turn, LipSynthesisSegmentStatus.SkippedLowConfidence,
+                    $"Face confidence {detection.Confidence:F2} below threshold {options.MinFaceConfidence:F2}.",
+                    detection.Confidence);
 
-        FacePoseEstimate pose = await facePoseEstimator
-            .EstimatePoseAsync(analysisRequest, cancellationToken).ConfigureAwait(false);
+            FacePoseEstimate pose = await facePoseEstimator
+                .EstimatePoseAsync(analysisRequest, cancellationToken).ConfigureAwait(false);
 
-        if (!pose.PoseKnown)
-            return Skip(turn, LipSynthesisSegmentStatus.SkippedUnstableCrop,
-                "Head pose could not be estimated for the turn.", detection.Confidence);
+            if (!pose.PoseKnown)
+                return Skip(turn, LipSynthesisSegmentStatus.SkippedUnstableCrop,
+                    "Head pose could not be estimated for the turn.", detection.Confidence);
 
-        if (Math.Abs(pose.YawDegrees) > options.MaxYawDegrees || Math.Abs(pose.PitchDegrees) > options.MaxPitchDegrees)
-            return Skip(turn, LipSynthesisSegmentStatus.SkippedNonFrontal,
-                $"Head pose (yaw {pose.YawDegrees:F0}°, pitch {pose.PitchDegrees:F0}°) exceeds frontal limits.",
-                detection.Confidence);
+            if (Math.Abs(pose.YawDegrees) > options.MaxYawDegrees || Math.Abs(pose.PitchDegrees) > options.MaxPitchDegrees)
+                return Skip(turn, LipSynthesisSegmentStatus.SkippedNonFrontal,
+                    $"Head pose (yaw {pose.YawDegrees:F0}°, pitch {pose.PitchDegrees:F0}°) exceeds frontal limits.",
+                    detection.Confidence);
 
-        FaceLandmarkResult landmarks = await faceLandmarkProvider
-            .DetectLandmarksAsync(analysisRequest, cancellationToken).ConfigureAwait(false);
+            FaceLandmarkResult landmarks = await faceLandmarkProvider
+                .DetectLandmarksAsync(analysisRequest, cancellationToken).ConfigureAwait(false);
 
-        if (!landmarks.LandmarksFound || !landmarks.IsStable)
-            return Skip(turn, LipSynthesisSegmentStatus.SkippedUnstableCrop,
-                "Facial landmarks missing or unstable across the turn.", detection.Confidence);
+            if (!landmarks.LandmarksFound || !landmarks.IsStable)
+                return Skip(turn, LipSynthesisSegmentStatus.SkippedUnstableCrop,
+                    "Facial landmarks missing or unstable across the turn.", detection.Confidence);
 
-        if (landmarks.MouthOccluded)
-            return Skip(turn, LipSynthesisSegmentStatus.SkippedOccluded,
-                "Mouth region is occluded in the turn.", detection.Confidence);
+            if (landmarks.MouthOccluded)
+                return Skip(turn, LipSynthesisSegmentStatus.SkippedOccluded,
+                    "Mouth region is occluded in the turn.", detection.Confidence);
+            faceConfidence = detection.Confidence;
+        }
 
-        // All quality guards passed — attempt synthesis.
+        // Coarse guards passed, or the target-aware engine will enforce per-frame guards.
         LipSynthesisResult result = await lipSynthesisEngine
             .SynthesizeTurnAsync(
                 new LipSynthesisRequest(
@@ -245,20 +264,21 @@ public sealed class LipSynthesisStageHandler(
                     TurnEnd: turn.End,
                     SpeakerId: turn.SpeakerId,
                     Options: options,
-                    PreferredModelAlias: request.PreferredModelAlias),
+                    PreferredModelAlias: request.PreferredModelAlias,
+                    ApprovedFaceAnchor: turn.ApprovedFaceAnchor),
                 cancellationToken)
             .ConfigureAwait(false);
 
         if (result.Status == LipSynthesisEngineStatus.Failed)
             return new LipSynthesisSegment(turn.SegmentId, LipSynthesisSegmentStatus.Failed, turn.SpeakerId,
-                turn.Start, turn.End, detection.Confidence, null, null,
+                turn.Start, turn.End, faceConfidence, null, null,
                 result.FailureReason ?? "Synthesis engine returned Failed.",
                 result.ProviderId, result.ModelId, lipSynthesisEngine.IsExperimental, DateTimeOffset.UtcNow);
 
         if (result.Status == LipSynthesisEngineStatus.Skipped || result.PatchedClipPath is null)
             // Engine declined synthesis on quality grounds the coarse guards did not catch; preserve frames.
             return new LipSynthesisSegment(turn.SegmentId, LipSynthesisSegmentStatus.SkippedLowConfidence, turn.SpeakerId,
-                turn.Start, turn.End, detection.Confidence, null,
+                turn.Start, turn.End, faceConfidence, null,
                 result.SkipReason ?? "Synthesis engine skipped the turn.", null,
                 result.ProviderId, result.ModelId, lipSynthesisEngine.IsExperimental, DateTimeOffset.UtcNow);
 
@@ -275,7 +295,7 @@ public sealed class LipSynthesisStageHandler(
             .ConfigureAwait(false);
 
         return new LipSynthesisSegment(turn.SegmentId, LipSynthesisSegmentStatus.Synthesized, turn.SpeakerId,
-            turn.Start, turn.End, detection.Confidence, relativeOutputPath, null, null,
+            turn.Start, turn.End, faceConfidence, relativeOutputPath, null, null,
             result.ProviderId, result.ModelId, lipSynthesisEngine.IsExperimental, DateTimeOffset.UtcNow);
     }
 
