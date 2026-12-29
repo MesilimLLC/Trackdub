@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB0WZHG37A4X1D6MVB9W2VG0",
+  "session_id": "01a2c1b7-0b04-7cb2-a8ce-f2c5292faa7b",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-29T12:39:12.0948262Z",
+  "branch": "feat/multi-source-overlap-rescue",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "docs/benchmarks/native-multi-source-overlap-rescue.md",
+    "scripts/export-overlap-rescue-candidates.py",
+    "src/Trackdub.Composition/CompositionRoot.Inference.cs",
+    "src/Trackdub.Inference.Onnx/OverlapRescue/FixedWindowOverlapRescueEngine.cs",
+    "src/Trackdub.Inference.Onnx/OverlapRescue/FixedWindowOverlapStitcher.cs",
+    "src/Trackdub.Inference.Onnx/OverlapRescue/OverlapMouthFrames.cs",
+    "tests/Trackdub.Inference.Tests/SepFormer/MultiSourceOverlapRescueTests.cs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "72e3100b6cc9",
+  "checkpoint_transcript_start": 432,
+  "transcript_lines_at_start": 432,
+  "compact_transcript_start": 83,
+  "session_token_usage": {
+    "input_tokens": 126020,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 4678499,
+    "output_tokens": 32359,
+    "api_call_count": 57
+  },
+  "redaction": {
+    "replacements": 77,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 14,
+      "credentialed_uri": 0,
+      "entropy": 63,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
