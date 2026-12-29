@@ -19,8 +19,9 @@ Inference → Contracts, Domain
 Inference.Apple → Inference, Contracts, Domain
 Inference.Onnx → Inference, Contracts, Domain
 Inference.OpenVino → Inference, Contracts, Domain
+AfxWorker → Contracts, Infrastructure
 InferenceWorker → Inference.Onnx
-Composition → Application, Inference, Inference.Apple, Inference.OpenVino, Inference.Onnx, InferenceWorker, Infrastructure, Licensing, Media, Media.Playback
+Composition → AfxWorker, Application, Inference, Inference.Apple, Inference.OpenVino, Inference.Onnx, InferenceWorker, Infrastructure, Licensing, Media, Media.Playback
 Sdk → Application, Composition, Licensing
 Cli → Sdk
 Cloud → Contracts
