@@ -183,7 +183,7 @@ def main():
     p.add_argument("--limit", type=int)
     args = p.parse_args()
     if args.model in {"falcon", "mossformer"} and (not args.source or not args.video_dir):
-        p.error("Falcon needs source checkout and verified video controls")
+        p.error(f"{args.model} needs --source checkout and verified --video-dir controls")
     if args.model == "trelis" and not args.source:
         p.error("Trelis needs pinned reference source")
     if args.device == "cuda":
@@ -205,14 +205,14 @@ def main():
     init = time.perf_counter() - start
     rows, seen = [], set()
     for entry in manifest["fixtures"]:
-        count = entry["sourceCount"]
-        if count not in supported:
-            rows.append({"fixture": entry["id"], "sourceCount": count, "status": "UnsupportedCount"})
-            continue
         key = tuple(sorted(entry["sourceIndexes"]))
         if key in seen:
             continue
         seen.add(key)
+        count = entry["sourceCount"]
+        if count not in supported:
+            rows.append({"fixture": entry["id"], "sourceCount": count, "status": "UnsupportedCount"})
+            continue
         if args.limit is not None and sum(r["status"] != "UnsupportedCount" for r in rows) >= args.limit:
             break
         folder = args.fixtures / entry["id"]
@@ -230,6 +230,7 @@ def main():
             if args.device == "cuda":
                 torch.cuda.synchronize()
             duration = time.perf_counter() - t
+            target_rows = None
             if targeted and any(stem is None for stem in estimates):
                 target_rows = []
                 for n, stem in enumerate(estimates):
@@ -243,10 +244,15 @@ def main():
             else:
                 stats = common.score(estimates, refs, mix, targeted)
             dest = args.output / entry["id"]
-            dest.mkdir()
-            for n, samples in enumerate(estimates):
-                if samples is not None:
+            if stats["status"] == "Measured":
+                dest.mkdir()
+                for n, samples in enumerate(estimates):
                     wavfile.write(dest / f"out-{n}.wav", common.SR, samples.astype(np.float32))
+            elif stats["status"] == "PartialCoverage" and stats["measuredTargets"] > 0 and target_rows is not None:
+                dest.mkdir()
+                for n, samples in enumerate(estimates):
+                    if samples is not None and target_rows[n]["status"] == "Measured":
+                        wavfile.write(dest / f"out-{n}.wav", common.SR, samples.astype(np.float32))
             row = {"fixture": entry["id"], "sourceCount": count, "elapsedSeconds": duration,
                    "rtf": duration / (len(mix) / common.SR), **stats}
             if args.device == "cuda":
