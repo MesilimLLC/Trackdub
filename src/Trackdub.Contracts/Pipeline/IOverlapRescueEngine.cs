@@ -45,7 +45,8 @@ public sealed record OverlapRescueRequest(
 {
     public const int MaximumSourceCount = 16;
 
-    /// <summary>Null preserves the existing two-source, blind separation request.</summary>
+    /// <summary>Null preserves the legacy two-source blind request. A single explicit target
+    /// requires an empty second legacy output path, not a dummy candidate.</summary>
     public IReadOnlyList<OverlapRescueSourceRequest>? Sources { get; init; }
 
     public IReadOnlyList<OverlapRescueSourceRequest> GetSources()
@@ -53,18 +54,21 @@ public sealed record OverlapRescueRequest(
         OverlapRescueSourceRequest[] sources = Sources?.ToArray() ??
             [new(0, SourceCandidate0OutputPath), new(1, SourceCandidate1OutputPath)];
 
-        if (sources.Length is < 2 or > MaximumSourceCount)
+        if (sources.Length is < 1 or > MaximumSourceCount ||
+            (sources.Length == 1 && sources[0].Target is null))
         {
-            throw new ArgumentException("Overlap rescue requires between two and sixteen candidate slots.", nameof(Sources));
+            throw new ArgumentException("Overlap rescue requires two to sixteen blind slots, or one to sixteen explicit targets.", nameof(Sources));
         }
 
         StringComparison pathComparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         if (!string.Equals(sources[0].OutputPath, SourceCandidate0OutputPath, pathComparison) ||
-            !string.Equals(sources[1].OutputPath, SourceCandidate1OutputPath, pathComparison))
+            (sources.Length == 1
+                ? !string.IsNullOrEmpty(SourceCandidate1OutputPath)
+                : !string.Equals(sources[1].OutputPath, SourceCandidate1OutputPath, pathComparison)))
         {
-            throw new ArgumentException("First two output paths must match the legacy request paths.", nameof(Sources));
+            throw new ArgumentException("Legacy output paths must match the requested slots; a single target has no second output.", nameof(Sources));
         }
 
         var paths = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
