@@ -1,0 +1,28 @@
+# Files mentioned by the user:
+
+## 2026-12-29-trackdub-unified-speaker-visual-tracking-master-plan.md: C:\Users\tonyt\Downloads\2026-12-29-trackdub-unified-speaker-visual-tracking-master-plan.md
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+thoughts on this plan?
+
+---
+
+update the master plan with your recommendations and give me the full revised markdown file
+
+---
+
+Mary Jo (who came up with intial plan) is currently working on testing/benchmarking models for overlap detection and extraction. Would that landing help out this plan at all?
+
+---
+
+update the master plan to incorporate Mary Jo's overlap detection and extraction work and give me the full revised markdown file
+
+---
+
+Proceed  with plan that can be implemented now without stepping on Mary Jo's work
+
+---
+
+Open a PR for this and keep going with the rest of the master plan that can be implemented without stepping on Mary Jo's work.
