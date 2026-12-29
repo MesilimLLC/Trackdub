@@ -9,7 +9,7 @@
 // OSD (osd.onnx) — pyannote/segmentation-3.0:
 //   input  "waveform"     : [1, time]         float32
 //   output "segmentation" : [1, frames, 7]    float32  (pyannote/segmentation-3.0)
-//     class indices: 0=non-speech, 1=spk1, 2=spk2, 3=overlap (others unused)
+//     normalized log probabilities: 0=silence, 1..3=single speaker, 4..6=two-speaker pairs.
 //   At SR=16000, 10s window frame count is measured at runtime (~589 frames in export).
 //   OsdSamplesPerFrame = SR * OsdWindowSeconds / OsdFrameCount — must be measured at runtime.
 
@@ -29,7 +29,6 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
     internal const int SepChunkSamples = 16000 * 4;    // 4-second SepFormer chunks
     private const int OverlapSamples = 16000 / 2;      // 0.5-second crossfade overlap
     private const float OsdOverlapThreshold = 0.5f;
-    private const int OsdOverlapClassIndex = 3;         // class 3 = overlapping speech
     private const string SepModelFileName = "sepformer.onnx";
     private const string OsdModelFileName = "osd.onnx";
 
@@ -152,52 +151,15 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
                 [NamedOnnxValue.CreateFromTensor("waveform", inputTensor)],
                 cancellationToken: cancellationToken);
 
-            // segmentation: [1, frames, num_classes]
-            Tensor<float> segTensor = outputs.First().AsTensor<float>();
-            float[] segData = segTensor.ToArray();
-            int numFrames = segTensor.Dimensions[1];
-            int numClasses = segTensor.Dimensions[2];
-
-            // Map frames to sample offsets within this window
-            // samplesPerFrame = OsdWindowSamples / numFrames (approximate)
-            float samplesPerFrame = (float)OsdWindowSamples / numFrames;
-
-            bool inOverlap = false;
-            int overlapStart = 0;
-
-            for (int f = 0; f < numFrames; f++)
+            Tensor<float> segTensor = outputs.Single(output => output.Name == "segmentation").AsTensor<float>();
+            if (segTensor.Dimensions.Length != 3 || segTensor.Dimensions[0] != 1 ||
+                segTensor.Dimensions[2] != PyannoteOverlapDecoder.ClassCount)
             {
-                // batch=0; offset = f * numClasses + classIdx (first term of [1,F,C] flat index)
-                float overlapProb = numClasses > OsdOverlapClassIndex
-                    ? segData[(f * numClasses) + OsdOverlapClassIndex]
-                    : 0f;
-
-                int frameSampleStart = windowStart + (int)(f * samplesPerFrame);
-                int frameSampleEnd = windowStart + (int)((f + 1) * samplesPerFrame);
-                frameSampleEnd = Math.Min(frameSampleEnd, totalSamples);
-
-                if (overlapProb >= OsdOverlapThreshold)
-                {
-                    if (!inOverlap)
-                    {
-                        overlapStart = frameSampleStart;
-                        inOverlap = true;
-                    }
-                }
-                else
-                {
-                    if (inOverlap)
-                    {
-                        overlapRegions.Add((overlapStart, frameSampleEnd));
-                        inOverlap = false;
-                    }
-                }
+                throw new InvalidOperationException("Unexpected pyannote segmentation shape; refusing to gate separation on an unknown graph.");
             }
 
-            if (inOverlap)
-            {
-                overlapRegions.Add((overlapStart, windowEnd));
-            }
+            overlapRegions.AddRange(PyannoteOverlapDecoder.DecodeWindow(segTensor.ToArray(), segTensor.Dimensions[1],
+                windowStart, OsdWindowSamples, windowLen, OsdOverlapThreshold));
 
             windowStart += OsdWindowSamples;
         }
