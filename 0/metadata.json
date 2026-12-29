@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB21Y5GJ9CB8YMT3HR0RD99D",
+  "session_id": "85aa9a57-98ec-4e40-943d-f2e23de0911c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-29T23:25:03.0767108Z",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Infrastructure/FileSystem/VisualConditioningFrameStager.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-hydrogen-medium",
+  "turn_id": "9fd1b0123bb5",
+  "checkpoint_transcript_start": 229,
+  "transcript_lines_at_start": 229,
+  "token_usage": {
+    "input_tokens": 25351,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 2064816,
+    "output_tokens": 2253,
+    "api_call_count": 10
+  },
+  "session_token_usage": {
+    "input_tokens": 476338,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 12037258,
+    "output_tokens": 48313,
+    "api_call_count": 90
+  },
+  "redaction": {
+    "replacements": 6,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 6,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
