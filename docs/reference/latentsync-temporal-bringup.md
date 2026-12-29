@@ -322,3 +322,78 @@ This is evidence for the short separately selected repair, not for the
 failed longer turn, general speaker tracking, or production readiness. Use
 the developer harness's optional `-Anchor 'x,y,width,height'` in first-frame
 pixels after inspecting the target; it records the frame hash and candidates.
+
+### Frame-bound selection for desktop or SDK
+
+`ILipSynthesisFaceTargetDiscovery` is registered in composition and accessible
+from the scoped SDK session services. It obtains exactly one first-frame RGBA
+image using the same FFmpeg seek, 25 fps filter, pixel format, and full
+requested turn window as synthesis, but caps output to one frame. It validates
+the installed detector against its approved manifest SHA-256, returns an
+in-memory source preview and normalized candidate boxes, and attaches a
+selectable anchor only when a candidate meets the same first-frame
+confidence, ambiguity, and bounds checks as repair. Low-confidence or
+partially cropped faces are shown without an anchor. Callers must present
+this preview to a user and apply only the explicitly selected candidate's
+anchor to the corresponding turn through
+`LipSynthesisRunRequest.ApprovedFaceAnchors`. The service does not select
+a speaker, enable synthesis, or call a cloud service. The exact first-frame
+hash is checked again during repair.
+
+A private real FFmpeg probe read the actual 1920x1080 source: first-frame
+discovery and independent full-window 25 fps extraction returned identical
+RGBA SHA-256 for both 38- and 37-frame windows. Five faces were detected;
+four were selectable, one below the confidence gate. An independently
+inspected, explicitly selected center face from that preview was passed
+unchanged to the native staged development runner. The 38-frame full-size
+window failed the pose guard at its last frame and produced no patch.
+A separately defined 37-frame window passed through the same strict guards
+and the actual staged CUDA runner (16+16+5), preserving every checked
+non-target face pixel and source alpha. The corresponding resized 38-frame
+private development window also passed, but this is not evidence that the
+larger intended speaker turn can be safely patched. Do not relax the pose
+or continuity guards or silently publish partial turns.
+
+The private diagnostic harness accepts an explicitly selected anchor JSON
+via `-ApprovedAnchorFile` with `-FrameWidth` and `-FrameHeight` (default
+1280x720), or a developer pixel rectangle via `-Anchor`, not both. The
+hash-bound anchor is validated against the actual decoded first frame before
+any repair. It remains a developer-only harness, not a production bypass.
+
+A separate per-frame crop diagnostic showed that a previously rejected
+transition was actual visible motion: full-frame detection and a higher
+relative-resolution ROI agreed (IoU .95) but both failed adjacent continuity
+(.626/.64). Merely increasing detector crop resolution is not a reliable
+fix. The original strict guard remains. A longer independently selected
+38-frame window at 1280x720 passed (16+16+6); 2,068,611 detected other-face
+pixel checks and all protected pixels/alpha remained unchanged. The 37-frame
+native-size window extended that to 4,456,758 other-face pixel checks,
+zero changes. Peak sampled whole-adapter memory was 6,930 MiB for each.
+Provisional native-size SyncNet (32 valid windows, +/-10 frames) against
+tone-matched English dubbed speech: zero-offset distance 14.64 to 7.63,
+best offset +2 frames to zero. These are narrow tests on selected development
+windows, not quality qualification across whole turns or automatic
+speaker-to-face attribution.
+
+Two additional natural, single-speaker development controls (source speech
+driving the original language, not a translated dub) passed 65 frames
+each at native 1920x1080 landscape and 720x1288 portrait. Both produced
+16+16+16+16+1 groups, all strict CUDA phases, 2.60 s fully decoded streams,
+and no changes to protected pixels or source alpha. Peak whole-adapter
+memory 6,930/6,939 MiB. Provisional 60-window SyncNet zero-offset distance
+improved 13.98 to 5.62 (best offset -2 to 0 frames) and 9.82 to 7.37
+(-1 to 0 frames). The closer portrait visibly softens mouth/teeth details;
+the 256-pixel repair profile is not a substitute for higher-resolution
+quality qualification. The crowd test remains manually targeted;
+unanchored multiple-face repair remains prohibited.
+
+The exact eight-file, 2.574 GB private qualification bundle is described
+in [the development candidate descriptor](latentsync-1-5-qualification-candidate.json).
+The resolver must see both the qualified graph filename and individually
+pinned external U-Net data, mask and config, and every other required
+artifact before running. Presence of the external data on disk without
+its manifest declaration is rejected. This descriptor is not a deployed
+catalog entry, does not assert commercial approval, and has no download
+URL. Publisher metadata identifies OpenRAIL++ for 1.5 but the pinned model
+tree does not include an exact standalone license text. Resolve the
+specific terms and notice/use restrictions before distribution.

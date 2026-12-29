@@ -22,6 +22,14 @@ public interface IFixedRateVideoFrameExtractor : IVideoFrameExtractor
         string videoPath, double startSeconds, double endSeconds, string outputDirectory,
         int frameRate, CancellationToken cancellationToken);
 }
+/// <summary>Bounded first-frame decoding using the same seek and rate filter as turn extraction.</summary>
+public interface IFixedRateFirstFrameExtractor : IFixedRateVideoFrameExtractor
+{
+    Task<FrameExtractionResult> ExtractFirstFrameAtRateAsync(
+        string videoPath, double startSeconds, double endSeconds, string outputDirectory,
+        int frameRate, CancellationToken cancellationToken);
+}
+
 public interface IVideoFrameAssembler
 {
     /// <summary>

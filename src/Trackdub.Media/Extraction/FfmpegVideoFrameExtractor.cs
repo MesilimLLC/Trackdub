@@ -4,7 +4,7 @@ using Trackdub.Media.Process;
 
 namespace Trackdub.Media.Extraction;
 
-public sealed class FfmpegVideoFrameExtractor : IFixedRateVideoFrameExtractor, IVideoFrameAssembler
+public sealed class FfmpegVideoFrameExtractor : IFixedRateFirstFrameExtractor, IVideoFrameAssembler
 {
     private readonly IProcessRunner _processRunner;
     private readonly FfmpegToolResolver _toolResolver;
@@ -33,9 +33,18 @@ public sealed class FfmpegVideoFrameExtractor : IFixedRateVideoFrameExtractor, I
         return ExtractCoreAsync(videoPath, startSeconds, endSeconds, outputDirectory, frameRate, cancellationToken);
     }
 
+    public Task<FrameExtractionResult> ExtractFirstFrameAtRateAsync(
+        string videoPath, double startSeconds, double endSeconds, string outputDirectory,
+        int frameRate, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameRate);
+        return ExtractCoreAsync(videoPath, startSeconds, endSeconds, outputDirectory, frameRate,
+            cancellationToken, firstFrameOnly: true);
+    }
+
     private async Task<FrameExtractionResult> ExtractCoreAsync(
         string videoPath, double startSeconds, double endSeconds, string outputDirectory,
-        int? fixedRate, CancellationToken cancellationToken)
+        int? fixedRate, CancellationToken cancellationToken, bool firstFrameOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(videoPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
@@ -64,6 +73,8 @@ public sealed class FfmpegVideoFrameExtractor : IFixedRateVideoFrameExtractor, I
             args.AddRange(["-vf", $"fps={rate.ToString(CultureInfo.InvariantCulture)}", "-fps_mode", "passthrough"]);
         else
             args.AddRange(["-fps_mode", "passthrough"]);
+        if (firstFrameOnly)
+            args.AddRange(["-frames:v", "1"]);
         args.AddRange([
             "-f", "image2",
             "-c:v", "rawvideo",

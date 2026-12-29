@@ -39,8 +39,7 @@ public sealed class LatentSyncTemporalBundleTests
         Directory.CreateDirectory(root);
         try
         {
-            string[] files = ["unet_fp16.onnx", "unet.weights", "vae_encoder.onnx", "vae_decoder.onnx",
-                "whisper_encoder.onnx", "keep-mask.bin", "model-config.json"];
+            string[] files = LatentSyncTemporalBundle.RequiredFiles.ToArray();
             foreach (string file in files)
                 File.WriteAllText(Path.Join(root, file), $"test only: {file}");
             File.WriteAllBytes(Path.Join(root, "keep-mask.bin"), new byte[256 * 256]);
@@ -77,10 +76,20 @@ public sealed class LatentSyncTemporalBundleTests
             };
             Assert.Equal(plan.ModelEntryPath, LatentSyncTemporalBundle.Resolve(plan, registry,
                 TestContext.Current.CancellationToken).Unet);
-            File.WriteAllText(Path.Join(root, "unet.weights"), "different");
+            // Presence on disk alone cannot qualify an unlisted native external-data sidecar.
+            Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var incompleteRegistry, out error), error);
+            string[] incomplete = files.Where(f => f != "unet_fp16.data").ToArray();
+            incompleteRegistry!.AddCatalogEntries([entry with
+            {
+                DownloadFiles = incomplete,
+                Variants = [entry.Variants[0] with { DownloadFiles = incomplete }]
+            }]);
+            Assert.Throws<InvalidDataException>(() => LatentSyncTemporalBundle.Resolve(plan, incompleteRegistry,
+                TestContext.Current.CancellationToken));
+            File.WriteAllText(Path.Join(root, "unet_fp16.data"), "different");
             var failure = Assert.Throws<InvalidDataException>(() => LatentSyncTemporalBundle.Resolve(plan,
                 registry, TestContext.Current.CancellationToken));
-            Assert.Contains("unet.weights", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("unet_fp16.data", failure.Message, StringComparison.Ordinal);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

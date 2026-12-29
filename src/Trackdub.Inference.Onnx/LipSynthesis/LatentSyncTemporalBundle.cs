@@ -15,6 +15,11 @@ internal sealed record LatentSyncTemporalBundle(string Unet, string Encoder, str
     internal const string Variant = "temporal16-cuda-fp16";
     internal const int Resolution = 256;
     internal const int FixedFrames = 16;
+    internal static IReadOnlyList<string> RequiredFiles { get; } = Array.AsReadOnly(new[]
+    {
+        "unet_fp16.onnx", "unet_fp16.data", "vae_encoder.onnx", "vae_decoder.onnx",
+        "whisper_encoder.onnx", "keep-mask.bin", "mask.png", "model-config.json"
+    });
 
     internal static LatentSyncTemporalBundle Resolve(StageRuntimePlan plan, BundledModelManifestRegistry registry,
         CancellationToken cancellationToken)
@@ -40,11 +45,14 @@ internal sealed record LatentSyncTemporalBundle(string Unet, string Encoder, str
         string entryPath = (Path.IsPathRooted(resolved.EntryPath)
             ? Path.GetRelativePath(entry.RootDirectory, resolved.EntryPath)
             : resolved.EntryPath).Replace((char)92, '/');
-        string[] required = [entryPath, "vae_encoder.onnx", "vae_decoder.onnx", "whisper_encoder.onnx",
-            "keep-mask.bin", "model-config.json"];
         var files = variant.DownloadFiles.Concat(entry.DownloadFiles)
             .Select(file => file.Replace((char)92, (char)47)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (required.Any(file => !files.Contains(file, StringComparer.OrdinalIgnoreCase)) ||
+        // The verified graph refers to unet_fp16.data. A sidecar present on disk but
+        // absent from the manifest is not verified, even if the graph itself is.
+        if (!string.Equals(entryPath, "unet_fp16.onnx", StringComparison.Ordinal) ||
+            RequiredFiles.Any(file => !files.Contains(file, StringComparer.Ordinal) ||
+                !entry.DownloadFileHashes.TryGetValue(file, out string? expectedHash) ||
+                expectedHash.Length != 64) ||
             !entry.DownloadFileHashes.TryGetValue(entryPath, out string? graphHash) ||
             !string.Equals(plan.ModelRevisionHash, graphHash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Temporal bundle files and selected graph hash must be pinned in the manifest.");

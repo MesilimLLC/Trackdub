@@ -39,8 +39,8 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
                 BenchmarkModelResolutionResult discovery = modelPathResolver.Discover(LatentSyncTemporalBundle.ModelId);
                 return string.IsNullOrWhiteSpace(discovery.Error) && discovery.Candidates.Any(candidate =>
                     string.Equals(candidate.VariantAlias, LatentSyncTemporalBundle.Variant, StringComparison.OrdinalIgnoreCase) &&
-                    candidate.RootDirectory is { } root && File.Exists(Path.Join(root, "keep-mask.bin")) &&
-                    File.Exists(Path.Join(root, "model-config.json")));
+                    candidate.RootDirectory is { } root && LatentSyncTemporalBundle.RequiredFiles.All(file =>
+                        entry.Entry.DownloadFileHashes.ContainsKey(file) && File.Exists(Path.Join(root, file))));
             }
             catch
             {

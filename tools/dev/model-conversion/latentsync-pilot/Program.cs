@@ -11,7 +11,10 @@ using Trackdub.Inference.Onnx.Runtime;
 
 string bundle=args[0],clip=args[1],output=Path.GetFullPath(args[2]),detectorPath=args[3],landmarksPath=args[4];
 int shift=args.Length>5?int.Parse(args[5]):0;
-const int width=1280,height=720,res=256;
+int width=args.Length>7?int.Parse(args[7],CultureInfo.InvariantCulture):1280;
+int height=args.Length>8?int.Parse(args[8],CultureInfo.InvariantCulture):720;
+const int res=256;
+if(width<=0||height<=0||(long)width*height>16_777_216)throw new ArgumentException("Invalid bounded frame dimensions.");
 Directory.CreateDirectory(output);
 string staging=Path.Combine(output,"staging-frames");
 CancellationToken ct=CancellationToken.None;
@@ -22,7 +25,20 @@ var extractor=new NoExtractor();
 var detector=new BlazeFaceOnnxFaceDetector(extractor,()=>detectorPath,null);
 var landmarks=new MediaPipeFaceLandmarkProvider(detector,extractor,()=>landmarksPath,null);
 LipSynthesisFaceAnchor? anchor = null;
-if (args.Length > 6 && args[6] != "none")
+if (args.Length > 9 && args[9] != "none")
+{
+    if(args[6]!="none")throw new ArgumentException("Choose a manual pixel box or an explicitly selected anchor file, not both.");
+    anchor=JsonSerializer.Deserialize<LipSynthesisFaceAnchor>(File.ReadAllText(args[9]),new JsonSerializerOptions{PropertyNameCaseInsensitive=true})
+        ?? throw new InvalidDataException("Missing selected anchor in file.");
+    var first=new TurnFrame(File.ReadAllBytes(source[0]),width,height);
+    if(!LatentSyncApprovedFaceTrack.TryResolveAnchor(anchor,first,out _))
+        throw new InvalidDataException("Selected anchor does not match the decoded first frame.");
+    var candidates=await detector.DetectCandidatesAsync(first,ct);
+    File.WriteAllText(Path.Join(output,"manual-anchor.json"),JsonSerializer.Serialize(new {anchor,candidates,
+        scope="Explicit developer-selected discovery candidate, not automatic speaker attribution."},
+        new JsonSerializerOptions{WriteIndented=true}));
+}
+else if (args.Length > 6 && args[6] != "none")
 {
     double[] box = args[6].Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
     if (box.Length != 4) throw new ArgumentException("Anchor must be x,y,width,height in first-frame pixels.");

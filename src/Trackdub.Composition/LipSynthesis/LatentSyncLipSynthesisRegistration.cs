@@ -133,6 +133,10 @@ internal static class LatentSyncLipSynthesisRegistration
             new BlazeFaceOnnxFaceDetector(
                 sp.GetRequiredService<BenchmarkModelPathResolver>(),
                 sp.GetRequiredService<IVideoFrameExtractor>()));
+        services.TryAddSingleton<ILipSynthesisFaceTargetDiscovery>(sp =>
+            new LatentSyncFaceTargetDiscovery(sp.GetRequiredService<IVideoFrameExtractor>(),
+                sp.GetRequiredService<BenchmarkModelPathResolver>(),
+                sp.GetRequiredService<BundledModelManifestRegistry>()));
         services.TryAddSingleton<IFaceLandmarkProvider>(sp =>
             new MediaPipeFaceLandmarkProvider(
                 sp.GetRequiredService<IFaceDetector>(),

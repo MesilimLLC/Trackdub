@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using Trackdub.Inference.Runtime.ModelManifest;
+
 namespace Trackdub.Inference.Onnx.FaceAnalysis;
 
 /// <summary>Manifest identities and file names of the face models that gate lip synthesis.</summary>
@@ -16,6 +19,19 @@ internal static class FaceAnalysisModelPaths
 
     public static string? ResolveLandmarks(BenchmarkModelPathResolver resolver) =>
         Resolve(resolver, LandmarkModelId, LandmarkFileName);
+
+    internal static string RequirePinnedCompanion(BundledModelManifestRegistry registry, string modelId,
+        string fileName, string? path)
+    {
+        if (path is null || !registry.TryResolve(modelId, out var resolved) || resolved is null ||
+            !resolved.Entry.CommercialAllowed || !resolved.Entry.CommercialSafeMode ||
+            !resolved.Entry.DownloadFileHashes.TryGetValue(fileName, out string? expected))
+            throw new InvalidOperationException($"The approved MediaPipe companion is unavailable: {modelId}.");
+        using var stream = File.OpenRead(path);
+        if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"The MediaPipe companion SHA-256 does not match its manifest: {modelId}.");
+        return path;
+    }
 
     public static bool IsPresent(Func<string?> modelPathProvider)
     {

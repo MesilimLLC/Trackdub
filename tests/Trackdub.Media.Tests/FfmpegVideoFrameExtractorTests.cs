@@ -55,6 +55,24 @@ public sealed class FfmpegVideoFrameExtractorTests
         Assert.DoesNotContain(runner.Calls, call => call.Arguments.Contains("stream=r_frame_rate"));
     }
     [Fact]
+    public async Task First_frame_decode_uses_same_window_and_rate_but_limits_output_to_one()
+    {
+        var runner = new RecordingProcessRunner();
+        string output = Path.Join(Path.GetTempPath(), "Trackdub.Media.Tests", Guid.NewGuid().ToString("N"));
+        var extractor = new FfmpegVideoFrameExtractor(runner, Environment.ProcessPath, Environment.ProcessPath);
+        var result = await extractor.ExtractFirstFrameAtRateAsync("video.mp4", 1.2, 3.6, output, 25,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, result.FrameCount);
+        Assert.Equal(25d, result.FrameRate);
+        var args = runner.Calls[0].Arguments;
+        AssertOptionValue(args, "-ss", "1.200000");
+        AssertOptionValue(args, "-to", "3.600000");
+        AssertOptionValue(args, "-vf", "fps=25");
+        AssertOptionValue(args, "-frames:v", "1");
+        AssertOptionValue(args, "-pix_fmt", "rgba");
+    }
+
+    [Fact]
     public async Task AssembleFramesAsync_reads_rgba_frame_sequence_with_image2_demuxer()
     {
         var runner = new RecordingProcessRunner();

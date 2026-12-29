@@ -8,6 +8,9 @@ param(
     [Parameter(Mandatory)][string]$Output,
     [int]$ShiftFrames = 0,
     [string]$Anchor = "none",
+    [string]$ApprovedAnchorFile = "none",
+    [int]$FrameWidth = 1280,
+    [int]$FrameHeight = 720,
     [int]$MaxAdapterMiB = 11200
 )
 $ErrorActionPreference = 'Stop'
@@ -55,7 +58,8 @@ dotnet build $projectPath -c Release -m:1 -warnaserror
 if ($LASTEXITCODE -ne 0) { throw 'Pilot build failed.' }
 $dll = Join-Path $build 'bin\Release\net11.0-windows10.0.19041.0\Trackdub.InferenceWorker.dll'
 $paths = @($dll, $bundlePath, $clipPath, $run, $detectorPath, $landmarkPath)
-$arguments = @($paths | ForEach-Object { '"' + $_ + '"' }) + @([string]$ShiftFrames, $Anchor)
+$anchorPath = if ($ApprovedAnchorFile -eq "none") { "none" } else { (Resolve-Path -LiteralPath $ApprovedAnchorFile).Path }
+$arguments = @($paths | ForEach-Object { '"' + $_ + '"' }) + @([string]$ShiftFrames, $Anchor, [string]$FrameWidth, [string]$FrameHeight, ('"' + $anchorPath + '"'))
 $launch = @{
     FilePath = (Get-Command dotnet.exe).Source
     ArgumentList = $arguments
