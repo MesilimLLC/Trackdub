@@ -51,6 +51,11 @@ public sealed record OverlapRescueRequest(
 
     public IReadOnlyList<OverlapRescueSourceRequest> GetSources()
     {
+        if (Sources is null && string.IsNullOrWhiteSpace(SourceCandidate1OutputPath))
+        {
+            throw new ArgumentException("A legacy blind request requires a second output path. A single target requires an explicit Sources list.", nameof(Sources));
+        }
+
         OverlapRescueSourceRequest[] sources = Sources?.ToArray() ??
             [new(0, SourceCandidate0OutputPath), new(1, SourceCandidate1OutputPath)];
 
