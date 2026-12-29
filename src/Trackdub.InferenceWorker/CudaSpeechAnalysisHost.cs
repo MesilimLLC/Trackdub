@@ -38,6 +38,7 @@ internal static class CudaSpeechAnalysisHost
             {
                 Libri3MixOverlapRescueEngine.EngineFamilyName => new Libri3MixOverlapRescueEngine(),
                 AvMossFormerOverlapRescueEngine.EngineFamilyName => new AvMossFormerOverlapRescueEngine(),
+                FalconOverlapRescueEngine.EngineFamilyName => new FalconOverlapRescueEngine(),
                 _ => throw new NotSupportedException("Unknown overlap rescue engine family.")
             };
             var rescue = InferenceWorkerProtocol.FromPayload<OverlapRescueRequest>(request.Request);
