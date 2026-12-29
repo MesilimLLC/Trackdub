@@ -1,3 +1,4 @@
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.LipSynthesis;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -10,6 +11,23 @@ public sealed class LatentSyncOnnxLipSynthesisEngineTests
     public void Repair_pipeline_remains_unavailable_until_temporal_and_face_validation()
     {
         Assert.False(LatentSyncOnnxLipSynthesisEngine.HasValidatedRepairPipeline());
+    }
+
+    [Fact]
+    public async Task Unvalidated_graph_returns_skipped_before_planning_or_opening_any_file()
+    {
+        // Deliberately unavailable dependencies: the release gate must run before
+        // runtime planning or any model/session/media work.
+        var engine = new LatentSyncOnnxLipSynthesisEngine(null!, null!, null!, null!, null!, null!);
+        var request = new LipSynthesisRequest("missing-video.mp4", "missing-audio.wav", Guid.NewGuid(),
+            TimeSpan.Zero, TimeSpan.FromSeconds(1), null, new LipSynthesisOptions(),
+            PreferredModelAlias: "latentsync", PreferredExecutionProvider: "cuda");
+        LipSynthesisResult result = await engine.SynthesizeTurnAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(LipSynthesisEngineStatus.Skipped, result.Status);
+        Assert.Null(result.PatchedClipPath);
+        Assert.Contains("temporal", result.SkipReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("not-run", engine.LastExecutionSummary?.SelectedProvider);
     }
 
     [Fact]
@@ -79,39 +97,11 @@ public sealed class LatentSyncOnnxLipSynthesisEngineTests
             Variants: []);
 
     [Fact]
-    public void SliceWhisperContext_centers_ten_feature_steps_on_frame_time()
+    public void Layered_context_rejects_invalid_feature_shapes_and_frame_rates()
     {
-        const int hiddenDimension = 1;
-        float[] embeddings = Enumerable.Range(0, 1500).Select(index => (float)index).ToArray();
-
-        float[] context = LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-            embeddings, sequenceLength: 1500, hiddenDimension: hiddenDimension, frameIndex: 10, frameRate: 25,
-            framesBefore: 2, framesAfter: 2);
-
-        Assert.Equal(10, context.Length);
-        Assert.Equal(Enumerable.Range(16, 10).Select(index => (float)index), context);
-    }
-
-    [Fact]
-    public void SliceWhisperContext_repeats_edge_features_to_keep_a_full_context()
-    {
-        float[] context = LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-            [10f, 20f, 30f], sequenceLength: 3, hiddenDimension: 1, frameIndex: 0, frameRate: 25,
-            framesBefore: 2, framesAfter: 2);
-
-        Assert.Equal(new[] { 10f, 10f, 10f, 10f, 10f, 20f, 30f, 30f, 30f, 30f }, context);
-    }
-
-    [Fact]
-    public void SliceWhisperContext_rejects_invalid_feature_shapes_and_frame_rates()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-                [1f], sequenceLength: 2, hiddenDimension: 1, frameIndex: 0, frameRate: 25,
-                framesBefore: 2, framesAfter: 2));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-                [1f], sequenceLength: 1, hiddenDimension: 1, frameIndex: 0, frameRate: 0,
-                framesBefore: 2, framesAfter: 2));
+        Assert.Throws<ArgumentException>(() => LatentSyncWhisperConditioning.SliceFrame(
+            [1f], timestamps: 2, frameIndex: 0, fps: 25, hiddenSize: 1));
+        Assert.Throws<ArgumentException>(() => LatentSyncWhisperConditioning.SliceFrame(
+            new float[5], timestamps: 1, frameIndex: 0, fps: 0, hiddenSize: 1));
     }
 }

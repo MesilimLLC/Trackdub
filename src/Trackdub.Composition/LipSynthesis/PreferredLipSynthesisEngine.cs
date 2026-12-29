@@ -25,6 +25,8 @@ internal sealed class PreferredLipSynthesisEngine : ILipSynthesisEngine, IStageR
     }
 
     public bool IsAvailable => Default.IsAvailable;
+    public bool SupportsApprovedFaceAnchor(string? preferredModelAlias) =>
+        Select(preferredModelAlias).SupportsApprovedFaceAnchor(preferredModelAlias);
 
     public bool IsExperimental => Default.IsExperimental;
 
@@ -43,7 +45,12 @@ internal sealed class PreferredLipSynthesisEngine : ILipSynthesisEngine, IStageR
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
         ILipSynthesisEngine engine = Select(request.PreferredModelAlias);
+        lastUsed = null;
+        if (request.ApprovedFaceAnchor is not null && !engine.SupportsApprovedFaceAnchor(request.PreferredModelAlias))
+            return Task.FromResult(new LipSynthesisResult(request.SegmentId, LipSynthesisEngineStatus.Skipped,
+                null, "Selected engine cannot honor the approved face anchor.", null, engine.ProviderId, engine.ModelId));
         lastUsed = engine;
         return engine.SynthesizeTurnAsync(request, cancellationToken);
     }

@@ -117,6 +117,8 @@ centered 10-step contexts at the 50 Hz feature rate. Longer turns are processed
 as consecutive encoder windows instead of being silently truncated. These
 helpers are unit-tested, but they do not enable repair.
 
+See [the subsequent temporal bring-up](latentsync-temporal-bringup.md) for the corrected 50-token layered Whisper export, static audit, managed batch/mask groundwork, and measured CUDA memory blocker. The earlier 10-token probe below is historical, not a candidate shipping contract.
+
 A development-only export probe lives at
 `tools/dev/model-conversion/export-latentsync-1-5.py`. It exports fixed temporal
 shapes and guidance branches, checks the ONNX graph, and hashes the external

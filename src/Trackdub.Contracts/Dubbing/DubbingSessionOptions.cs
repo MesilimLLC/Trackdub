@@ -132,6 +132,10 @@ public sealed record DubbingSessionOptions
 
     public global::Trackdub.Contracts.Pipeline.StemSeparationPrompt? StemSeparationPrompt { get; init; }
 
+    /// <summary>Optional run-scoped manual face approvals. In a targeted repair
+    /// unselected turns must remain unmodified; a stale approval must fail closed.</summary>
+    public global::Trackdub.Contracts.Pipeline.LipSynthesisFaceSelection? ApprovedLipSynthesisFaces { get; init; }
+
     /// <summary>
     /// When true, the Diarization stage produces speaker turns during transcription.
     /// Defaults to true to preserve the historical headless behavior.

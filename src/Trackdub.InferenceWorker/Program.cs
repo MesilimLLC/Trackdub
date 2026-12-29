@@ -14,6 +14,7 @@ using Trackdub.Inference.Runtime.Planning;
 
 // ORT 1.32 inference worker (ADR-0017). Standard output carries protocol messages only; all
 // diagnostics go to standard error, which the application keeps as the crash tail.
+bool latentsyncOnly = args.Contains("--latentsync-only", StringComparer.Ordinal);
 Stream input = Console.OpenStandardInput();
 Stream output = Console.OpenStandardOutput();
 
@@ -46,7 +47,7 @@ if (args.Any(static arg => Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpPr
 }
 
 // Start the probe now so provider bootstrap does not pay its latency on the warm path.
-if (OperatingSystem.IsWindows())
+if (OperatingSystem.IsWindows() && !latentsyncOnly)
 {
     Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpProbeRunner.KickOffInBackground();
 }
@@ -92,11 +93,19 @@ async Task RespondAsync(WorkerMessage message)
     }
 }
 
-async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, CancellationToken cancellationToken) =>
-    request.Kind switch
+async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, CancellationToken cancellationToken)
+{
+    if (latentsyncOnly && request.Kind is not (InferenceWorkerProtocol.Hello or InferenceWorkerProtocol.LatentSyncRepair))
+        throw new NotSupportedException("This worker is dedicated to LatentSync.");
+    if (!latentsyncOnly && request.Kind == InferenceWorkerProtocol.LatentSyncRepair)
+        throw new NotSupportedException("LatentSync requires a dedicated worker.");
+    return request.Kind switch
     {
         InferenceWorkerProtocol.Hello => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(DescribeWorker())),
+        InferenceWorkerProtocol.LatentSyncRepair => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
+            InferenceWorkerProtocol.ToPayload(await LatentSyncWorkerHost.RunAsync(
+                InferenceWorkerProtocol.FromPayload<WorkerLatentSyncRequest>(request.Payload), cancellationToken).ConfigureAwait(false))),
         InferenceWorkerProtocol.TtsSynthesize => await CreateTtsResponseAsync(request, cancellationToken).ConfigureAwait(false),
         InferenceWorkerProtocol.SpeechAnalysis => await CudaSpeechAnalysisHost.RunAsync(request, cancellationToken).ConfigureAwait(false),
         InferenceWorkerProtocol.SpeechAnalysisSmoke => await CudaSpeechAnalysisHost.SmokeAsync(request, cancellationToken).ConfigureAwait(false),
@@ -120,6 +129,7 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
                 cancellationToken).ConfigureAwait(false))),
         _ => throw new NotSupportedException($"Unknown inference worker request '{request.Kind}'."),
     };
+}
 
 async Task<WorkerMessage> CreateTtsResponseAsync(WorkerMessage request, CancellationToken cancellationToken)
 {

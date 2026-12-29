@@ -292,16 +292,16 @@ public sealed class MixPlanBuilder(IArtifactStore? artifactStore = null)
         IArtifactStore? artifactStore,
         IReadOnlyDictionary<Guid, Guid>? selectedCandidateBySegmentId = null)
     {
-        // Build initial takes ordered by newest first, then reorder so the selected candidate is first.
+        // Order by take selection recency, then preserve any explicit candidate choice.
         TtsTake[] takes = takesBySegmentIndex[segment.SegmentIndex]
-            .OrderByDescending(take => take.CreatedAtUtc)
+            .OrderByDescending(take => take.SelectionTimeUtc)
             .ToArray();
 
         if (selectedCandidateBySegmentId is not null &&
             translatedSegmentsByIndex.TryGetValue(segment.SegmentIndex, out TranslatedSegment? translatedSegment) &&
             selectedCandidateBySegmentId.TryGetValue(translatedSegment.Id, out Guid selectedTakeId))
         {
-            takes = [.. takes.OrderByDescending(t => t.Id == selectedTakeId).ThenByDescending(t => t.CreatedAtUtc)];
+            takes = [.. takes.OrderByDescending(t => t.Id == selectedTakeId).ThenByDescending(t => t.SelectionTimeUtc)];
         }
         if (takes.Length == 0)
         {

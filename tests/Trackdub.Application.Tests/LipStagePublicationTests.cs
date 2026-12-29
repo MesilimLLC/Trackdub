@@ -1,6 +1,7 @@
 using NSubstitute;
 using Trackdub.Application.LipSynthesis;
 using Trackdub.Contracts.LipSynthesis;
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.LipSync;
@@ -256,6 +257,60 @@ public sealed class LipStagePublicationTests
         scope.AssertOriginalMediaPreserved();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Approved_target_never_uses_unrelated_midpoint_face_or_unaware_engine(bool supportsTarget)
+    {
+        using var scope = new PublicationScope();
+        var engine = new FakeLipSynthesisEngine
+        {
+            SupportsManualTarget = supportsTarget,
+            StatusToReturn = LipSynthesisEngineStatus.Skipped,
+            SkipReasonToReturn = "Target track rejected."
+        };
+        var detector = Substitute.For<IFaceDetector>();
+        detector.IsAvailable.Returns(true);
+        var req = scope.SynthesisRequest();
+        var anchor = new LipSynthesisFaceAnchor(.1, .1, .2, .2, new string('a', 64));
+        req = req with { SpeakerTurns = [req.SpeakerTurns[0] with { ApprovedFaceAnchor = anchor }] };
+        var result = await scope.SynthesisHandler(new FakeLipSynthesisSegmentRepository(), detector, engine)
+            .HandleAsync(req, TestContext.Current.CancellationToken);
+        await detector.DidNotReceive().DetectPrimaryFaceAsync(Arg.Any<FaceAnalysisRequest>(), Arg.Any<CancellationToken>());
+        Assert.Equal(supportsTarget ? 1 : 0, engine.CallCount);
+        if (supportsTarget)
+            Assert.Equal(anchor, Assert.Single(engine.Requests).ApprovedFaceAnchor);
+        Assert.NotEqual(LipSynthesisSegmentStatus.Synthesized, Assert.Single(result.Segments).Status);
+        scope.AssertOriginalMediaPreserved();
+    }
+
+    [Fact]
+    public async Task Explicit_target_run_never_synthesizes_unselected_turns()
+    {
+        using var scope = new PublicationScope();
+        var detector = Substitute.For<IFaceDetector>();
+        detector.IsAvailable.Returns(true);
+        var engine = new FakeLipSynthesisEngine
+        {
+            SupportsManualTarget = true,
+            StatusToReturn = LipSynthesisEngineStatus.Skipped,
+        };
+        var request = scope.SynthesisRequest(2);
+        var anchor = new LipSynthesisFaceAnchor(.1, .1, .2, .2, new string('a', 64));
+        request = request with
+        {
+            SpeakerTurns = [request.SpeakerTurns[0] with { ApprovedFaceAnchor = anchor }, request.SpeakerTurns[1]],
+            RequireApprovedFaceAnchor = true
+        };
+        var result = await scope.SynthesisHandler(new FakeLipSynthesisSegmentRepository(), detector, engine)
+            .HandleAsync(request, TestContext.Current.CancellationToken);
+        Assert.Single(engine.Requests);
+        Assert.Equal(anchor, engine.Requests[0].ApprovedFaceAnchor);
+        Assert.Equal(LipSynthesisSegmentStatus.SkippedTargetNotSelected, result.Segments[1].Status);
+        await detector.DidNotReceive().DetectPrimaryFaceAsync(Arg.Any<FaceAnalysisRequest>(), Arg.Any<CancellationToken>());
+        scope.AssertOriginalMediaPreserved();
+    }
+
     private sealed class PublicationScope : IDisposable
     {
         private readonly string directory = Path.Join(Path.GetTempPath(), $"lip-publication-{Guid.NewGuid():N}");
@@ -284,8 +339,8 @@ public sealed class LipStagePublicationTests
             new FakePhonemeTimingPlanner(), new FakePhonemeStretchService(), Artifacts, StageRuns, repository,
             mediaAssetRepository: Media, audioClipExtractor: new FakeAudioClipExtractor());
 
-        public LipSynthesisStageHandler SynthesisHandler(ILipSynthesisSegmentRepository repository, IFaceDetector? detector = null) => new(
-            new FakeLipSynthesisEngine { OutputDirectory = Path.Join(directory, "engine") }, detector ?? new FakeFaceDetector(),
+        public LipSynthesisStageHandler SynthesisHandler(ILipSynthesisSegmentRepository repository, IFaceDetector? detector = null, ILipSynthesisEngine? engine = null) => new(
+            engine ?? new FakeLipSynthesisEngine { OutputDirectory = Path.Join(directory, "engine") }, detector ?? new FakeFaceDetector(),
             new FakeFaceLandmarkProvider(), new FakeFacePoseEstimator(), Artifacts, StageRuns, repository, mediaAssetRepository: Media);
 
         public LipSyncStageRequest AlignmentRequest(int count = 1, bool partial = false)

@@ -542,6 +542,7 @@ public sealed partial class PortableStageBenchmarkRunner
         double? qualityChrF = null;
         double? refDuration = wavMeta?.DurationSeconds;
         int errorCount = 0;
+        string? generatedOutputText = null;
 
         IDisposable StartWatchdog() => PortableProcessWatchdog.Start(
             options.EnableProcessWatchdog,
@@ -661,6 +662,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     var coldClock = Stopwatch.StartNew();
                     (StageRuntimeExecutionSummary? summary, string? outputText, double? outDur) =
                         await runAction(runToken).ConfigureAwait(false);
+                    generatedOutputText = outputText;
                     coldClock.Stop();
                     double coldMs = coldClock.Elapsed.TotalMilliseconds;
                     double? effectiveDur = refDuration ?? outDur;
@@ -702,6 +704,7 @@ public sealed partial class PortableStageBenchmarkRunner
                             runToken.ThrowIfCancellationRequested();
                             var clock = Stopwatch.StartNew();
                             (_, outputText, outDur) = await runAction(runToken).ConfigureAwait(false);
+                            generatedOutputText = outputText;
                             clock.Stop();
                             double ms = clock.Elapsed.TotalMilliseconds;
                             double? dur = refDuration ?? outDur;
@@ -919,6 +922,7 @@ public sealed partial class PortableStageBenchmarkRunner
             Quality = new PortableQualityEvidence
             {
                 ChrF = qualityChrF,
+                OutputText = options.Stage == "translation" ? generatedOutputText : null,
             },
         };
 

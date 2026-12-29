@@ -3,7 +3,7 @@ namespace Trackdub.Inference.Onnx.LipSynthesis;
 /// <summary>
 /// Pure-C# DDIM (Denoising Diffusion Implicit Models) scheduler for LatentSync.
 /// Parameters match the LatentSync 1.6 diffusion config: scaled_linear beta schedule,
-/// 1000 training timesteps, default 25 inference steps, eta=0 (deterministic).
+/// 1000 training timesteps, leading spacing with offset 1, default 20 inference steps, eta=0.
 /// </summary>
 internal sealed class DdimScheduler
 {
@@ -17,8 +17,10 @@ internal sealed class DdimScheduler
 
     public int[] Timesteps => _timesteps;
 
-    public DdimScheduler(int numInferenceSteps = 25)
+    public DdimScheduler(int numInferenceSteps = 20)
     {
+        if (numInferenceSteps is < 1 or >= NumTrainTimesteps)
+            throw new ArgumentOutOfRangeException(nameof(numInferenceSteps));
         _numInferenceSteps = numInferenceSteps;
         _alphasCumprod = ComputeAlphasCumprod();
         _timesteps = ComputeTimesteps();
@@ -33,10 +35,13 @@ internal sealed class DdimScheduler
     /// <returns>Denoised latent x_{t-1}.</returns>
     public float[] Step(ReadOnlySpan<float> modelOutput, int timestep, ReadOnlySpan<float> sample)
     {
+        if (timestep is < 0 or >= NumTrainTimesteps || modelOutput.Length != sample.Length)
+            throw new ArgumentException("Invalid DDIM step tensor or timestep.");
         int prevTimestep = timestep - (NumTrainTimesteps / _numInferenceSteps);
 
         float alphasProdT = _alphasCumprod[timestep];
-        float alphasProdTPrev = prevTimestep >= 0 ? _alphasCumprod[prevTimestep] : 1f;
+        // Upstream set_alpha_to_one=false: the final previous alpha is alpha[0].
+        float alphasProdTPrev = prevTimestep >= 0 ? _alphasCumprod[prevTimestep] : _alphasCumprod[0];
         float betaProdT = 1f - alphasProdT;
         float betaProdTPrev = 1f - alphasProdTPrev;
 
@@ -103,11 +108,11 @@ internal sealed class DdimScheduler
     private int[] ComputeTimesteps()
     {
         int stepRatio = NumTrainTimesteps / _numInferenceSteps;
-        // Descending order: [999, 959, ..., 39] for 25 steps
+        // Diffusers leading spacing, steps_offset=1; 20 steps: [951, 901, ..., 1].
         var timesteps = new int[_numInferenceSteps];
         for (int i = 0; i < _numInferenceSteps; i++)
         {
-            timesteps[i] = ((_numInferenceSteps - 1 - i) * stepRatio) + stepRatio - 1;
+            timesteps[i] = ((_numInferenceSteps - 1 - i) * stepRatio) + 1;
         }
 
         return timesteps;

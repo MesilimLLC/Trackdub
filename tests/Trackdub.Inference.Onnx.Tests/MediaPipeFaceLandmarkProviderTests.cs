@@ -97,6 +97,23 @@ public sealed class MediaPipeFaceLandmarkProviderTests
     }
 
     [Fact]
+    public async Task DetectFrameAsync_uses_provided_face_and_pixels_without_extraction()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 2);
+        using var model = new FaceAnalysisTestModel();
+        var frames = new FakeFrameExtractor();
+        int createCount = 0;
+        var provider = new Provider(new StubDetector(), frames, () => model.Path,
+            model.PooledLease(pool, "face-landmarks-frame-test", () => createCount++));
+        var frame = new TurnFrame(new byte[4 * 4 * 4], 4, 4);
+        var face = new FaceDetectionResult(true, 0.9, new FaceRegion(0, 0, 4, 4));
+        Assert.False((await provider.DetectFrameAsync(frame, face, TestContext.Current.CancellationToken)).LandmarksFound);
+        Assert.False((await provider.DetectFrameAsync(frame, face, TestContext.Current.CancellationToken)).LandmarksFound);
+        Assert.Equal(0, frames.CallCount);
+        Assert.Equal(1, createCount);
+    }
+
+    [Fact]
     public async Task DetectLandmarksAsync_propagates_session_lease_cancellation()
     {
         using var cancellation = new CancellationTokenSource();

@@ -377,7 +377,7 @@ public sealed class TtsOrchestrationService(
             .ToDictionary(
                 group => group.Key,
                 group => group
-                    .OrderByDescending(take => take.CreatedAtUtc)
+                    .OrderByDescending(take => take.SelectionTimeUtc)
                     .First());
         Dictionary<Guid, StageRunRecord> stageRunsById = stageRuns
             .ToDictionary(static run => run.Id);

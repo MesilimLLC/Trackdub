@@ -15,6 +15,21 @@ public interface IVideoFrameExtractor
         CancellationToken cancellationToken);
 }
 
+/// <summary>Explicit fixed-rate decoding for temporal models trained at a specified frame rate.</summary>
+public interface IFixedRateVideoFrameExtractor : IVideoFrameExtractor
+{
+    Task<FrameExtractionResult> ExtractTurnFramesAtRateAsync(
+        string videoPath, double startSeconds, double endSeconds, string outputDirectory,
+        int frameRate, CancellationToken cancellationToken);
+}
+/// <summary>Bounded first-frame decoding using the same seek and rate filter as turn extraction.</summary>
+public interface IFixedRateFirstFrameExtractor : IFixedRateVideoFrameExtractor
+{
+    Task<FrameExtractionResult> ExtractFirstFrameAtRateAsync(
+        string videoPath, double startSeconds, double endSeconds, string outputDirectory,
+        int frameRate, CancellationToken cancellationToken);
+}
+
 public interface IVideoFrameAssembler
 {
     /// <summary>

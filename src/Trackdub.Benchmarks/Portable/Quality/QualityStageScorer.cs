@@ -8,6 +8,19 @@ public sealed record QualityCandidateOutput
     public string? Transcript { get; init; }
     public string? Translation { get; init; }
     public string? TargetLanguage { get; init; }
+
+    /// <summary>Transcript actually fed to translation (gold transcript or ASR output).</summary>
+    public string? InputTranscript { get; init; }
+
+    /// <summary>Must match the evalset entry's translationInputMode.</summary>
+    public string? TranslationInputMode { get; init; }
+
+    /// <summary>Optional ASR report hash for ASR-to-translation pipeline candidates.</summary>
+    public string? UpstreamAsrReportSha256 { get; init; }
+
+    /// <summary>Independent bilingual semantic/naturalness reviews of this candidate translation.</summary>
+    public IReadOnlyList<QualityHumanReviewRecord> HumanReviews { get; init; } = [];
+
     public IReadOnlyList<QualityWordTiming> Words { get; init; } = [];
     public IReadOnlyList<QualityTimeRegion> VadRegions { get; init; } = [];
     public IReadOnlyList<DiarizationTurn> SpeakerTurns { get; init; } = [];
@@ -690,15 +703,23 @@ public static class QualityStageScorer
         long excludedMs)
     {
         string? locale = candidate.TargetLanguage;
-        if (string.IsNullOrWhiteSpace(locale) ||
-            !annotation.ReferenceTranslations.TryGetValue(locale, out string? referenceTranslation) ||
-            string.IsNullOrWhiteSpace(referenceTranslation))
+        if (string.IsNullOrWhiteSpace(locale))
         {
             return BuildReport(
                 "translation", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
                 rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
                 new QualityStageMetrics { ExcludedDurationMs = excludedMs },
-                QualityGateStatuses.Unscored, [], [$"No gold reference translation for target language '{locale ?? "(null)"}'."]);
+                QualityGateStatuses.Unscored, [], ["No target language supplied for translation scoring."]);
+        }
+
+        List<string> references = CollectReferenceTranslations(annotation, locale);
+        if (references.Count == 0)
+        {
+            return BuildReport(
+                "translation", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
+                rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
+                new QualityStageMetrics { ExcludedDurationMs = excludedMs },
+                QualityGateStatuses.Unscored, [], [$"No gold reference translation for target language '{locale}'."]);
         }
 
         if (candidate.Translation is null)
@@ -710,17 +731,92 @@ public static class QualityStageScorer
                 QualityGateStatuses.Fail, ["Candidate translation is null."], []);
         }
 
-        // Convert ChrFMetric [0,1] to SacreBLEU / rubric [0,100] scale.
-        double chrF100 = Math.Round(ChrFMetric.Score(referenceTranslation, candidate.Translation) * 100.0, 4);
+        string? inputContractError = ValidateTranslationInputContract(entry, annotation, candidate);
+        if (inputContractError is not null)
+        {
+            return BuildReport(
+                "translation", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
+                rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
+                new QualityStageMetrics { ExcludedDurationMs = excludedMs },
+                QualityGateStatuses.Unscored, [], [inputContractError]);
+        }
+
+        // Multiple valid references: retain the best chrF and its stable zero-based index.
+        int bestReferenceIndex = 0;
+        double bestChrF = -1d;
+        for (int i = 0; i < references.Count; i++)
+        {
+            double score = ChrFMetric.Score(references[i], candidate.Translation);
+            if (score > bestChrF)
+            {
+                bestChrF = score;
+                bestReferenceIndex = i;
+            }
+        }
+
+        string bestReference = references[bestReferenceIndex];
+        double chrF100 = Math.Round(bestChrF * 100.0, 4);
+        var criticalErrors = new List<string>();
+        CheckTranslationCriticalErrors(annotation, candidate, bestReference, locale, criticalErrors);
+
+        QualityHumanReviewRecord[] bilingualReviews = candidate.HumanReviews
+            .Where(static r => r.IsBilingual && !string.IsNullOrWhiteSpace(r.ReviewerId))
+            .ToArray();
+        QualityHumanReviewRecord? invalidRatingReview = bilingualReviews
+            .FirstOrDefault(static r => r.SemanticFidelity is < 1 or > 5);
+        if (invalidRatingReview is not null)
+        {
+            return BuildReport(
+                "translation", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
+                rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
+                new QualityStageMetrics { ExcludedDurationMs = excludedMs },
+                QualityGateStatuses.Unscored, [],
+                [$"Candidate review by '{invalidRatingReview.ReviewerId}' has semanticFidelity outside the 1-5 range."]);
+        }
+
+        foreach (QualityHumanReviewRecord review in bilingualReviews
+                     .GroupBy(static r => r.ReviewerId, StringComparer.OrdinalIgnoreCase)
+                     .Where(static g => g.Any(static r => r.CriticalError))
+                     .Select(static g => g.First(static r => r.CriticalError)))
+        {
+            string detail = string.IsNullOrWhiteSpace(review.MainDefect) ? "unspecified critical error" : review.MainDefect;
+            criticalErrors.Add($"Bilingual reviewer '{review.ReviewerId}' reported a critical error: {detail}.");
+        }
+
+        double[] semanticRatings = bilingualReviews
+            .Where(static r => r.SemanticFidelity.HasValue)
+            .GroupBy(static r => r.ReviewerId, StringComparer.OrdinalIgnoreCase)
+            .Select(static g => g.First().SemanticFidelity!.Value)
+            .Select(static rating => (double)rating)
+            .ToArray();
+        int semanticReviewCount = semanticRatings.Length;
+        double? semanticQuality = semanticReviewCount > 0
+            ? Math.Round(Median(semanticRatings) * 20.0, 4)
+            : null;
+
+        string? inputTranscriptSha256 = string.IsNullOrEmpty(candidate.InputTranscript)
+            ? null
+            : QualityCorpusValidator.ComputeUtf8Sha256(candidate.InputTranscript);
         var metrics = new QualityStageMetrics
         {
             ChrF = chrF100,
             Comet = null,
-            ReferenceCharacterCount = referenceTranslation.Length,
+            SemanticQuality = semanticQuality,
+            SemanticReviewCount = semanticReviewCount,
+            ReferenceCharacterCount = bestReference.Length,
+            ReferenceTranslationCount = references.Count,
+            SelectedReferenceIndex = bestReferenceIndex,
+            TranslationInputMode = entry.TranslationInputMode,
+            InputTranscriptSha256 = inputTranscriptSha256,
+            UpstreamAsrReportSha256 = candidate.UpstreamAsrReportSha256,
             ExcludedDurationMs = excludedMs,
         };
 
-        bool failedGate = false;
+        bool failedGate = criticalErrors.Count > 0;
+        if (semanticQuality.HasValue && semanticQuality.Value < rubric.MinHumanMedianRating * 20.0)
+        {
+            failedGate = true;
+        }
         if (baselineFixture?.Metrics.ChrF is double baseChrF &&
             chrF100 < baseChrF + rubric.TranslationMinChrFDeltaVsBaseline)
         {
@@ -733,11 +829,248 @@ public static class QualityStageScorer
         {
             trReasons.Add("No baseline ChrF supplied; relative translation regression gate could not be evaluated.");
         }
-        string status = ResolveFinalStatus(failedGate, evalSet.IsProvisionalPilot, rubric.CalibratedOnDev, missingRelativeBaseline: trMissingBaseline);
+        bool missingSemanticReview = rubric.TranslationRequireSemanticReview &&
+                                     semanticReviewCount < rubric.MinHumanReviewersForProduction;
+        if (missingSemanticReview)
+        {
+            trReasons.Add(
+                $"Independent bilingual semantic review incomplete: {semanticReviewCount}/{rubric.MinHumanReviewersForProduction} reviewers.");
+        }
+        string status = ResolveFinalStatus(
+            failedGate,
+            evalSet.IsProvisionalPilot,
+            rubric.CalibratedOnDev,
+            missingRelativeBaseline: trMissingBaseline || missingSemanticReview);
         return BuildReport(
             "translation", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
             rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
-            metrics, status, [], trReasons);
+            metrics, status, criticalErrors, trReasons);
+    }
+
+    private static List<string> CollectReferenceTranslations(
+        QualityAnnotationReference annotation,
+        string locale)
+    {
+        var references = new List<string>();
+        if (!annotation.ReferenceTranslations.TryGetValue(locale, out string? primary) ||
+            string.IsNullOrWhiteSpace(primary))
+        {
+            return references;
+        }
+        references.Add(primary);
+        if (annotation.ReferenceTranslationAlternatives.TryGetValue(locale, out IReadOnlyList<string>? alternatives))
+        {
+            foreach (string alternative in alternatives.Where(static a => !string.IsNullOrWhiteSpace(a)))
+            {
+                if (!references.Contains(alternative, StringComparer.Ordinal))
+                {
+                    references.Add(alternative);
+                }
+            }
+        }
+        return references;
+    }
+
+    private static string? ValidateTranslationInputContract(
+        QualityEvalSetEntry entry,
+        QualityAnnotationReference annotation,
+        QualityCandidateOutput candidate)
+    {
+        // Backward compatibility: pre-r9 evalsets did not pin a translation input contract.
+        if (string.IsNullOrWhiteSpace(entry.TranslationInputMode) &&
+            string.IsNullOrWhiteSpace(candidate.TranslationInputMode))
+        {
+            return null;
+        }
+
+        if (!string.Equals(entry.TranslationInputMode, candidate.TranslationInputMode, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Candidate translationInputMode '{candidate.TranslationInputMode ?? "(null)"}' does not match evalset mode '{entry.TranslationInputMode ?? "(null)"}'.";
+        }
+        if (string.IsNullOrWhiteSpace(candidate.InputTranscript))
+        {
+            return "Candidate must record the transcript actually supplied to the translation model.";
+        }
+
+        if (string.Equals(entry.TranslationInputMode, "gold-transcript", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(annotation.ReferenceTranscript))
+            {
+                return "Gold annotation is missing ReferenceTranscript; cannot validate gold-transcript input contract.";
+            }
+            if (!string.Equals(
+                    candidate.InputTranscript.Trim(),
+                    annotation.ReferenceTranscript.Trim(),
+                    StringComparison.Ordinal))
+            {
+                return "Translation-only candidate did not use the pinned gold/reference source transcript.";
+            }
+        }
+        else if (string.Equals(entry.TranslationInputMode, "asr-output", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!QualityCorpusValidator.IsValidSha256(candidate.UpstreamAsrReportSha256))
+            {
+                return "ASR-to-translation candidate must record a valid upstreamAsrReportSha256.";
+            }
+        }
+        else
+        {
+            return $"Unsupported translationInputMode '{entry.TranslationInputMode}'.";
+        }
+
+        return null;
+    }
+
+    private static void CheckTranslationCriticalErrors(
+        QualityAnnotationReference annotation,
+        QualityCandidateOutput candidate,
+        string reference,
+        string locale,
+        List<string> criticalErrors)
+    {
+        string translated = candidate.Translation ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(translated))
+        {
+            criticalErrors.Add("Candidate translation is empty or whitespace.");
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(annotation.ReferenceTranscript) &&
+            !string.Equals(annotation.Language, locale, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(
+                NormalizeTranslationComparison(annotation.ReferenceTranscript),
+                NormalizeTranslationComparison(translated),
+                StringComparison.Ordinal))
+        {
+            criticalErrors.Add("Candidate translation is an untranslated copy of the source transcript.");
+        }
+
+        if (annotation.TranslationCriticalTerms.TryGetValue(locale, out IReadOnlyList<string>? criticalTerms))
+        {
+            foreach (string term in criticalTerms.Where(static term => !string.IsNullOrWhiteSpace(term)))
+            {
+                if (!ContainsCompleteTerm(translated, term))
+                {
+                    criticalErrors.Add($"Critical term/entity not preserved: '{term}'.");
+                }
+            }
+        }
+
+        // Negation polarity is compared within the target locale against the best gold reference.
+        if (ContainsNegation(reference, locale) != ContainsNegation(translated, locale))
+        {
+            criticalErrors.Add("Negation polarity differs from the reference translation.");
+        }
+
+        if (!string.Equals(
+                NormalizeTranslationComparison(reference),
+                NormalizeTranslationComparison(translated),
+                StringComparison.Ordinal))
+        {
+            string[] candidateNumbers = ExtractSortedDigitNumbers(translated);
+            string[] referenceNumbers = ExtractSortedDigitNumbers(reference);
+            bool hasSourceTranscript = !string.IsNullOrWhiteSpace(annotation.ReferenceTranscript);
+            string[] sourceNumbers = hasSourceTranscript
+                ? ExtractSortedDigitNumbers(annotation.ReferenceTranscript!)
+                : [];
+            bool matchesReferenceNumbers = referenceNumbers.SequenceEqual(candidateNumbers, StringComparer.Ordinal);
+            bool matchesSourceNumbers = hasSourceTranscript &&
+                                        sourceNumbers.SequenceEqual(candidateNumbers, StringComparer.Ordinal);
+            if (!matchesReferenceNumbers && !matchesSourceNumbers)
+            {
+                string expectedLabel = hasSourceTranscript ? "source" : "reference";
+                string[] expectedNumbers = hasSourceTranscript ? sourceNumbers : referenceNumbers;
+                criticalErrors.Add(
+                    $"Numeric content differs: {expectedLabel} [{string.Join(", ", expectedNumbers)}], candidate [{string.Join(", ", candidateNumbers)}].");
+            }
+        }
+    }
+
+    private static string NormalizeTranslationComparison(string value) =>
+        string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim();
+
+    private static bool ContainsCompleteTerm(string text, string term)
+    {
+        int index = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        while (index >= 0)
+        {
+            bool leftBoundary = index == 0 || !char.IsLetterOrDigit(text[index - 1]);
+            int end = index + term.Length;
+            bool rightBoundary = end == text.Length || !char.IsLetterOrDigit(text[end]);
+            if (leftBoundary && rightBoundary)
+            {
+                return true;
+            }
+            index = text.IndexOf(term, index + 1, StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+
+    private static string[] ExtractSortedDigitNumbers(string text)
+    {
+        string[] numbers = ExtractDigitNumbers(text);
+        Array.Sort(numbers, StringComparer.Ordinal);
+        return numbers;
+    }
+
+    private static bool ContainsNegation(string text, string locale)
+    {
+        string normalized = text.Replace('\u2019', '\'').Replace('\u2018', '\'');
+        string[] words = locale.StartsWith("es", StringComparison.OrdinalIgnoreCase)
+            ? ["no", "nunca", "jamas", "jamás", "tampoco", "nadie", "nada", "ningun", "ningún", "ninguna", "ni"]
+            : locale.StartsWith("en", StringComparison.OrdinalIgnoreCase)
+                ? ["no", "not", "never", "none", "nobody", "nothing", "neither", "nor", "cannot", "n't"]
+                : [];
+        if (words.Length == 0)
+        {
+            return false;
+        }
+
+        // English contractions carry negation in the "n't" suffix (don't, isn't, won't).
+        if (locale.StartsWith("en", StringComparison.OrdinalIgnoreCase) &&
+            normalized.Contains("n't", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (string word in words)
+        {
+            int index = normalized.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+            while (index >= 0)
+            {
+                bool leftBoundary = index == 0 || !char.IsLetter(normalized[index - 1]);
+                int end = index + word.Length;
+                bool rightBoundary = end == normalized.Length || !char.IsLetter(normalized[end]);
+                if (leftBoundary && rightBoundary)
+                {
+                    return true;
+                }
+                index = normalized.IndexOf(word, index + word.Length, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        return false;
+    }
+
+    private static string[] ExtractDigitNumbers(string text)
+    {
+        var numbers = new List<string>();
+        int index = 0;
+        while (index < text.Length)
+        {
+            if (!char.IsDigit(text[index]))
+            {
+                index++;
+                continue;
+            }
+
+            int start = index;
+            while (index < text.Length && (char.IsDigit(text[index]) || text[index] is '.' or ','))
+            {
+                index++;
+            }
+            numbers.Add(text[start..index].TrimEnd('.', ',').Replace(',', '.'));
+        }
+        return numbers.ToArray();
     }
 
     private static string ResolveFinalStatus(
@@ -763,7 +1096,7 @@ public static class QualityStageScorer
             "vad" => $"stage=vad;maxF1Drop={rubric.VadMaxF1DropVsBaseline:F4}",
             "diarization" => $"stage=diarization;collar={rubric.DiarizationCollarSeconds:F3};overlap={rubric.DiarizationIncludeOverlap}",
             "forced-alignment" => $"stage=forced-alignment;tolMs={rubric.AlignmentBoundaryToleranceMs:F1};minCov={rubric.AlignmentMinCoverage:F3}",
-            "translation" => $"stage=translation;metric=chrf;order=6;beta=2;scale=0-100",
+            "translation" => $"stage=translation;metric=chrf;order=6;beta=2;scale=0-100;refs=primary+alternatives;semantic=human-median-x20;semanticRequired={rubric.TranslationRequireSemanticReview}",
             _ => $"stage={stage};unvalidated",
         };
         string units = stage switch
@@ -772,7 +1105,7 @@ public static class QualityStageScorer
             "vad" => "Precision/Recall/F1 ratio (higher is better); FA/Miss seconds & boundary ms (lower is better)",
             "diarization" => "DER ratio (lower is better); 250ms collar primary + zero-collar/overlap diagnostics",
             "forced-alignment" => "Boundary error ms (lower is better); Coverage & pass rate ratio (higher is better)",
-            "translation" => "chrF 0-100 (higher is better)",
+            "translation" => "chrF 0-100 (higher is better); semantic quality 0-100 from independent bilingual reviews; critical errors fail",
             _ => "unvalidated",
         };
         return new QualityEvaluatorIdentity

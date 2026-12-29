@@ -151,6 +151,23 @@ public static class QualityCorpusValidator
                 warnings.Add($"{prefix} has annotationStatus '{entry.AnnotationStatus}' (not gold; ineligible for objective quality qualification).");
             }
 
+            if (entry.ApplicableStages.Contains("translation", StringComparer.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(entry.TranslationInputMode) &&
+                    entry.TranslationInputMode is not ("gold-transcript" or "asr-output"))
+                {
+                    errors.Add($"{prefix} has invalid translationInputMode '{entry.TranslationInputMode}'.");
+                }
+                if (!string.IsNullOrWhiteSpace(entry.TranslationInputMode) && entry.TargetLanguages.Count == 0)
+                {
+                    errors.Add($"{prefix} translation entry requires at least one target language.");
+                }
+                if (string.IsNullOrWhiteSpace(entry.TranslationInputMode))
+                {
+                    warnings.Add($"{prefix} is a legacy translation entry without an explicit translationInputMode.");
+                }
+            }
+
             if (entry.TransformReceipt is not null)
             {
                 if (!string.Equals(entry.TransformReceipt.ParentSha256, entry.OriginalSha256, StringComparison.OrdinalIgnoreCase))
@@ -263,6 +280,47 @@ public static class QualityCorpusValidator
         if (!QualityAnnotationStatuses.IsGold(annotation.AnnotationStatus))
         {
             warnings.Add($"Annotation status is '{annotation.AnnotationStatus}'; not adjudicated gold.");
+        }
+
+        foreach (string locale in entry.TargetLanguages.Where(locale => !annotation.ReferenceTranslations.ContainsKey(locale)))
+        {
+            if (QualityAnnotationStatuses.IsGold(entry.AnnotationStatus))
+            {
+                errors.Add($"Gold annotation lacks reference translation for target locale '{locale}'.");
+            }
+            else
+            {
+                warnings.Add($"Draft annotation lacks reference translation for target locale '{locale}'.");
+            }
+        }
+
+        if (QualityAnnotationStatuses.IsGold(annotation.AnnotationStatus))
+        {
+            IEnumerable<string> reviewableLocales = annotation.ReferenceTranslations.Keys
+                .Concat(annotation.ReferenceTranslationAlternatives.Keys)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (string locale in reviewableLocales)
+            {
+                int reviewers = annotation.TranslationReviews
+                    .Where(r => r.IsBilingual &&
+                                string.Equals(r.TargetLanguage, locale, StringComparison.OrdinalIgnoreCase) &&
+                                (string.Equals(r.ReviewStatus, QualityAnnotationStatuses.Reviewed, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(r.ReviewStatus, QualityAnnotationStatuses.Gold, StringComparison.OrdinalIgnoreCase)))
+                    .Select(r => r.ReviewerId)
+                    .Where(id => !string.IsNullOrWhiteSpace(id))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Count();
+                if (reviewers < 2)
+                {
+                    errors.Add(
+                        $"Gold reference translation '{locale}' requires independent bilingual review from at least 2 reviewers; found {reviewers}.");
+                }
+            }
+        }
+
+        foreach (QualityTranslationReview review in annotation.TranslationReviews.Where(static r => r.SemanticFidelity is < 1 or > 5 || r.Naturalness is < 1 or > 5))
+        {
+            errors.Add($"Translation review by '{review.ReviewerId}' has ratings outside the 1-5 range.");
         }
 
         foreach (QualityWordTiming word in annotation.Words)

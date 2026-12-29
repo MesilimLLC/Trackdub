@@ -2,6 +2,7 @@ using Trackdub.Application.Artifacts;
 using Trackdub.Application.Mixing;
 using Trackdub.Application.Transcripts;
 using Trackdub.Domain.Artifacts;
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain.Mixing;
 
 namespace Trackdub.Application.LipSynthesis;
@@ -10,7 +11,9 @@ namespace Trackdub.Application.LipSynthesis;
 public sealed record LipSynthesisRunRequest(
     bool IsLicenseApproved = true,
     bool AllowExperimentalExecution = false,
-    string? PreferredModelAlias = null);
+    string? PreferredModelAlias = null,
+    IReadOnlyDictionary<Guid, LipSynthesisFaceAnchor>? ApprovedFaceAnchors = null,
+    LipSynthesisFaceSelection? FaceSelection = null);
 
 /// <summary>
 /// Orchestrates the M23 video lip-synthesis stage over the current project state. Builds per-speaker
@@ -60,6 +63,20 @@ public sealed class LipSynthesisWorkflow(
             if (currentState.ProjectState.MediaAsset is not { } mediaAsset || !mediaAsset.HasVideo)
                 return currentState;
 
+            if (request.ApprovedFaceAnchors is not null && request.FaceSelection is not null)
+                throw new ArgumentException("Choose one face approval input.", nameof(request));
+            IReadOnlyDictionary<Guid, LipSynthesisFaceAnchor>? anchors = request.FaceSelection?.Resolve(
+                mediaAsset, currentState.SpeakerTurns) ?? request.ApprovedFaceAnchors;
+            if (anchors is not null)
+            {
+                anchors = new Dictionary<Guid, LipSynthesisFaceAnchor>(anchors);
+                if (anchors.Keys.Any(id => currentState.SpeakerTurns.All(t => t.Id != id)))
+                    throw new InvalidOperationException("The selected speaker turn changed. Select repair faces again.");
+                if (currentState.SpeakerTurns.Any(t => anchors.ContainsKey(t.Id) &&
+                        !LipSynthesisFaceSelection.CanApproveTurn(t, currentState.SpeakerTurns)))
+                    throw new InvalidOperationException("The selected turn overlaps another speaker or has invalid timing. Repair requires an isolated speech turn.");
+            }
+
             // Mirror LipSync: record an honest skipped stage run when dubbing prerequisites are missing.
             if (!TranscriptWorkflowUtilities.HasGeneratedTtsTakes(currentState))
             {
@@ -72,7 +89,8 @@ public sealed class LipSynthesisWorkflow(
                     IsEnabled: true,
                     IsLicenseApproved: request.IsLicenseApproved,
                     AllowExperimentalExecution: request.AllowExperimentalExecution,
-                    PreferredModelAlias: request.PreferredModelAlias);
+                    PreferredModelAlias: request.PreferredModelAlias,
+                    RequireApprovedFaceAnchor: anchors is not null);
 
                 await lipSynthesisStageHandler
                     .HandleAsync(emptyRequest, cancellationToken).ConfigureAwait(false);
@@ -95,7 +113,9 @@ public sealed class LipSynthesisWorkflow(
                 currentState,
                 mediaAsset.DurationSeconds,
                 cancellationToken).ConfigureAwait(false);
-            dubbedAudioPath = speechOnly ?? dubbedAudioPath;
+            // Explicit targeting must never drive a selected speaker from a mixed export.
+            // Keep historical fallback for unanchored providers; fail closed for manual repair.
+            dubbedAudioPath = anchors is null ? speechOnly ?? dubbedAudioPath : speechOnly ?? string.Empty;
 
             // Process by diarization speaker turn (not the whole file at once).
             var turns = currentState.SpeakerTurns
@@ -103,7 +123,8 @@ public sealed class LipSynthesisWorkflow(
                     SegmentId: t.Id,
                     Start: TimeSpan.FromSeconds(t.StartSeconds),
                     End: TimeSpan.FromSeconds(t.EndSeconds),
-                    SpeakerId: t.SpeakerId.ToString("D")))
+                    SpeakerId: t.SpeakerId.ToString("D"),
+                    ApprovedFaceAnchor: anchors?.GetValueOrDefault(t.Id)))
                 .ToList();
 
             var stageRequest = new LipSynthesisStageRequest(
@@ -115,7 +136,8 @@ public sealed class LipSynthesisWorkflow(
                 IsEnabled: true,
                 IsLicenseApproved: request.IsLicenseApproved,
                 AllowExperimentalExecution: request.AllowExperimentalExecution,
-                PreferredModelAlias: request.PreferredModelAlias);
+                PreferredModelAlias: request.PreferredModelAlias,
+                RequireApprovedFaceAnchor: anchors is not null);
 
             await lipSynthesisStageHandler
                 .HandleAsync(stageRequest, cancellationToken).ConfigureAwait(false);

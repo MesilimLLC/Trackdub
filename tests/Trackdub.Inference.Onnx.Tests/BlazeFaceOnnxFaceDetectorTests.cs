@@ -67,6 +67,31 @@ public sealed class BlazeFaceOnnxFaceDetectorTests
     }
 
     [Fact]
+    public void Single_face_mode_rejects_a_second_confident_disjoint_face_but_accepts_overlap()
+    {
+        (float[] regressors, float[] logits) = EmptyOutput();
+        PutFace(regressors, logits, row: 10, column: 10, logit: 3f, size: 40f);
+        PutFace(regressors, logits, row: 10, column: 11, logit: 3f, size: 40f);
+        Assert.NotNull(Detector.DecodePrimaryFace(regressors, logits, requireSingleFace: true));
+
+        PutFace(regressors, logits, row: 40, column: 40, logit: 1f, size: 30f);
+        Assert.Null(Detector.DecodePrimaryFace(regressors, logits, requireSingleFace: true));
+        Assert.NotNull(Detector.DecodePrimaryFace(regressors, logits));
+    }
+    [Fact]
+    public void DecodeCandidates_retains_distinct_faces_in_score_order()
+    {
+        var (regressors, logits) = EmptyOutput();
+        PutFace(regressors, logits, 10, 10, 3f, 40f);
+        PutFace(regressors, logits, 10, 11, 3f, 40f);
+        PutFace(regressors, logits, 40, 40, 1f, 30f);
+        var faces = Detector.DecodeCandidates(regressors, logits);
+        Assert.Equal(2, faces.Count);
+        Assert.Equal(44f, faces[0].CenterX, 3);
+        Assert.Equal(162f, faces[1].CenterX, 3);
+    }
+
+    [Fact]
     public void DecodePrimaryFace_returns_null_without_a_confident_anchor()
     {
         (float[] regressors, float[] logits) = EmptyOutput();
@@ -93,6 +118,22 @@ public sealed class BlazeFaceOnnxFaceDetectorTests
         Assert.False((await detector.DetectPrimaryFaceAsync(FaceAnalysisTestModel.Request, TestContext.Current.CancellationToken)).FaceFound);
         Assert.False((await detector.DetectPrimaryFaceAsync(FaceAnalysisTestModel.Request, TestContext.Current.CancellationToken)).FaceFound);
         Assert.Equal(1, createCount);
+    }
+
+    [Fact]
+    public async Task DetectFrameAsync_reuses_decoded_frames_without_seeking_or_reopening_sessions()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 2);
+        using var model = new FaceAnalysisTestModel();
+        var frames = new FakeFrameExtractor();
+        int createCount = 0;
+        var detector = new Detector(frames, () => model.Path, model.PooledLease(pool, "blazeface-frame-test", () => createCount++));
+        TurnFrame frame = SolidFrame(4, 4, 1, 2, 3);
+        Assert.False((await detector.DetectFrameAsync(frame, TestContext.Current.CancellationToken)).FaceFound);
+        Assert.False((await detector.DetectFrameAsync(frame, TestContext.Current.CancellationToken)).FaceFound);
+        Assert.Equal(0, frames.CallCount);
+        Assert.Equal(1, createCount);
+        Assert.False((await detector.DetectFrameAsync(new TurnFrame([], 4, 4), TestContext.Current.CancellationToken)).FaceFound);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
-using System.Numerics;
-using MathNet.Numerics.IntegralTransforms;
+using Trackdub.Inference.Onnx.Whisper;
 
 namespace Trackdub.Inference.Onnx.LipSynthesis;
 
@@ -18,15 +17,9 @@ internal static class LatentSyncTensorPreprocessor
     // Whisper mel parameters (must match whisper/audio.py exactly)
     private const int MelBins = 80;
     private const int MelFrames = 3000; // 30 s at 100 fps hop
-    private const int WinLength = 400;  // Whisper n_fft
-    private const int HopLength = 160;
-    private const int FreqBins = (WinLength / 2) + 1; // 201
     internal const int WhisperSampleRateHz = 16_000;
     internal const int WhisperWindowSamples = WhisperSampleRateHz * 30;
     internal const int WhisperFeatureHopSamples = 320;
-
-    private static readonly float[] HannWin = BuildHannWindow(WinLength);
-    private static readonly float[,] MelFilters = BuildWhisperMelFilterbank();
 
     /// <summary>
     /// Converts raw RGBA bytes (any size) to a normalized float CHW tensor [1, 3, 512, 512] in [-1, 1].
@@ -115,16 +108,10 @@ internal static class LatentSyncTensorPreprocessor
                 nameof(pcm16000Hz));
         }
 
-        // Pad to WhisperWindowSamples, then pad right by WinLength so frame loop never reads past end.
-        // With WhisperWindowSamples+WinLength total samples, frame t accesses t*HopLength .. t*HopLength+WinLength-1.
-        // At t=MelFrames-1=2999: 2999*160+399 = 479839 < 480400. Safe.
-        float[] padded = new float[WhisperWindowSamples + WinLength];
-        Array.Copy(pcm16000Hz, padded, pcm16000Hz.Length);
-
-        float[,] power = ComputePowerSpectrum(padded);
-        float[] mel = ApplyMelFilterbank(power);
-        WhisperNormalize(mel);
-        return mel;
+        // Reuse the ASR extractor's centered reflect-padding, periodic Hann and
+        // Slaney-normalized filter bank. The legacy HTK/non-centered implementation
+        // did not match the pretrained Whisper frontend.
+        return new WhisperFeatureExtractor(MelBins).Extract(pcm16000Hz).ToArray();
     }
 
     internal static int GetWhisperFeatureFrameCount(int sampleCount)
@@ -134,129 +121,4 @@ internal static class LatentSyncTensorPreprocessor
     }
 
     public static (int MelBins, int MelFrames) MelShape => (MelBins, MelFrames);
-
-    private static float[,] ComputePowerSpectrum(float[] samples)
-    {
-        var result = new float[FreqBins, MelFrames];
-        var spectrum = new Complex[WinLength];
-
-        for (int t = 0; t < MelFrames; t++)
-        {
-            int offset = t * HopLength;
-            Array.Clear(spectrum);
-            for (int i = 0; i < WinLength; i++)
-            {
-                spectrum[i] = new Complex(samples[offset + i] * HannWin[i], 0.0);
-            }
-
-            Fourier.Forward(spectrum, FourierOptions.Matlab);
-
-            for (int b = 0; b < FreqBins; b++)
-            {
-                double mag = spectrum[b].Magnitude;
-                result[b, t] = (float)(mag * mag);
-            }
-        }
-
-        return result;
-    }
-
-    private static float[] ApplyMelFilterbank(float[,] power)
-    {
-        float[] output = new float[MelBins * MelFrames];
-
-        for (int m = 0; m < MelBins; m++)
-        {
-            for (int t = 0; t < MelFrames; t++)
-            {
-                double sum = 0;
-                for (int b = 0; b < FreqBins; b++)
-                {
-                    sum += MelFilters[m, b] * power[b, t];
-                }
-
-                output[(m * MelFrames) + t] = MathF.Log10((float)Math.Max(sum, 1e-10));
-            }
-        }
-
-        return output;
-    }
-
-    private static void WhisperNormalize(float[] mel)
-    {
-        float maxVal = float.NegativeInfinity;
-        foreach (float v in mel)
-        {
-            if (v > maxVal) maxVal = v;
-        }
-
-        float clampMin = maxVal - 8f;
-        for (int i = 0; i < mel.Length; i++)
-        {
-            mel[i] = (Math.Max(mel[i], clampMin) + 4f) / 4f;
-        }
-    }
-
-    private static float[] BuildHannWindow(int n)
-    {
-        var w = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            w[i] = (float)(0.5 - (0.5 * Math.Cos(2.0 * Math.PI * i / (n - 1))));
-        }
-
-        return w;
-    }
-
-    private static float[,] BuildWhisperMelFilterbank()
-    {
-        const double fmax = 8000.0;
-        const int sampleRate = 16000;
-
-        double melMin = HzToMelHtk(0.0);
-        double melMax = HzToMelHtk(fmax);
-
-        // n_mels+2 evenly spaced mel points → convert to Hz
-        double[] hzPoints = new double[MelBins + 2];
-        for (int i = 0; i < hzPoints.Length; i++)
-        {
-            hzPoints[i] = MelToHzHtk(melMin + ((melMax - melMin) * i / (MelBins + 1)));
-        }
-
-        // FFT bin centre frequencies
-        double[] fftFreqs = new double[FreqBins];
-        for (int b = 0; b < FreqBins; b++)
-        {
-            fftFreqs[b] = b * (sampleRate / (double)WinLength);
-        }
-
-        var filters = new float[MelBins, FreqBins];
-        for (int m = 0; m < MelBins; m++)
-        {
-            double lo = hzPoints[m];
-            double center = hzPoints[m + 1];
-            double hi = hzPoints[m + 2];
-            double bwLeft = center - lo;
-            double bwRight = hi - center;
-
-            for (int b = 0; b < FreqBins; b++)
-            {
-                double f = fftFreqs[b];
-                double w;
-                if (f <= lo || f >= hi)
-                    w = 0;
-                else if (f <= center)
-                    w = bwLeft > 0 ? (f - lo) / bwLeft : 0;
-                else
-                    w = bwRight > 0 ? (hi - f) / bwRight : 0;
-                filters[m, b] = (float)w;
-            }
-        }
-
-        return filters;
-    }
-
-    private static double HzToMelHtk(double hz) => 2595.0 * Math.Log10(1.0 + (hz / 700.0));
-
-    private static double MelToHzHtk(double mel) => 700.0 * (Math.Pow(10.0, mel / 2595.0) - 1.0);
 }
