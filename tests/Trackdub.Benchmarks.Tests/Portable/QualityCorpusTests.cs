@@ -1100,6 +1100,7 @@ public sealed class QualityCorpusTests
             Language = "en",
             ReferenceTranscript = null,
             ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+            TranslationReviews = TwoBilingualReviews("es"),
         };
         var candidate = new QualityCandidateOutput
         {
@@ -1138,6 +1139,7 @@ public sealed class QualityCorpusTests
             Language = "en",
             ReferenceTranscript = "The train leaves at noon.",
             ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+            TranslationReviews = TwoBilingualReviews("es"),
         };
         var candidateWithCritical = new QualityCandidateOutput
         {
@@ -1217,6 +1219,7 @@ public sealed class QualityCorpusTests
             ReferenceTranscript = "Ann arrived.",
             ReferenceTranslations = new Dictionary<string, string> { ["es"] = "Ann llegó." },
             TranslationCriticalTerms = new Dictionary<string, IReadOnlyList<string>> { ["es"] = ["Ann"] },
+            TranslationReviews = TwoBilingualReviews("es"),
         };
         QualityScoreReport termReport = QualityStageScorer.Score(
             "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
@@ -1259,6 +1262,7 @@ public sealed class QualityCorpusTests
             Language = "es",
             ReferenceTranscript = "No está listo.",
             ReferenceTranslations = new Dictionary<string, string> { ["en"] = "It isn't ready." },
+            TranslationReviews = TwoBilingualReviews("en"),
         };
         QualityScoreReport apostropheReport = QualityStageScorer.Score(
             "translation", enEvalSet, harness.EvalSha, enEntry, harness.Rubric, harness.RubricSha,
@@ -1297,4 +1301,24 @@ public sealed class QualityCorpusTests
             annotation, FakeShaC, new QualityCandidateOutput { TargetLanguage = "es", Translation = "Hola." });
         Assert.Equal(QualityGateStatuses.Unscored, report.QualityStatus);
     }
+
+    private static QualityTranslationReview[] TwoBilingualReviews(string locale) =>
+    [
+        new QualityTranslationReview
+        {
+            ReviewerId = "reviewer-a",
+            ReviewedAtUtc = DateTimeOffset.UtcNow,
+            TargetLanguage = locale,
+            IsBilingual = true,
+            ReviewStatus = QualityAnnotationStatuses.Gold,
+        },
+        new QualityTranslationReview
+        {
+            ReviewerId = "reviewer-b",
+            ReviewedAtUtc = DateTimeOffset.UtcNow,
+            TargetLanguage = locale,
+            IsBilingual = true,
+            ReviewStatus = QualityAnnotationStatuses.Gold,
+        },
+    ];
 }
