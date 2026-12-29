@@ -12,7 +12,7 @@ public sealed class PinnedSourceFaceCandidateDetectorTests
     {
         var frame = new SourceRgbaFrame(100, 100, 100, []);
         var result = PinnedSourceFaceCandidateDetector.Normalize(frame,
-            [new(true,.9,new FaceRegion(-10,20,30,30)), new(true,.8,new FaceRegion(60,30,30,30))]);
+            [new(true, .9, new FaceRegion(-10, 20, 30, 30)), new(true, .8, new FaceRegion(60, 30, 30, 30))]);
         Assert.Equal(2, result.Length);
         Assert.Equal(100, result[0].Pts);
         Assert.Equal(0, result[0].X);
@@ -25,6 +25,6 @@ public sealed class PinnedSourceFaceCandidateDetectorTests
     {
         var frame = new SourceRgbaFrame(100, 100, 100, []);
         Assert.Throws<InvalidDataException>(() => PinnedSourceFaceCandidateDetector.Normalize(frame,
-            [new(true,double.NaN,new FaceRegion(0,0,10,10))]));
+            [new(true, double.NaN, new FaceRegion(0, 0, 10, 10))]));
     }
 }
