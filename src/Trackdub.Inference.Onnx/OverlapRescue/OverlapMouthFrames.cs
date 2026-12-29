@@ -125,7 +125,7 @@ internal static class OverlapMouthFrames
         {
             for (int x = 0; x < FalconSize; x++)
             {
-                output[y * FalconSize + x] = (source[(y + margin) * SourceSize + x + margin] / 255f - 0.421f) / 0.165f;
+                output[(y * FalconSize) + x] = ((source[((y + margin) * SourceSize) + x + margin] / 255f) - 0.421f) / 0.165f;
             }
         }
     }
