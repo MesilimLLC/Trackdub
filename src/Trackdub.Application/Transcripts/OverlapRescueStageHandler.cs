@@ -27,7 +27,10 @@ public sealed record OverlapRescueCandidateArtifact(
     ProjectArtifact? Artifact,
     Guid? TargetSpeakerId = null,
     Guid? TargetVisualTrackId = null,
-    string? SkipReason = null);
+    string? SkipReason = null)
+{
+    public string? EnrollmentAudioSha256 { get; init; }
+}
 
 public sealed record OverlapRescueRegionResult(
     int RegionIndex,
@@ -229,9 +232,14 @@ public sealed class OverlapRescueStageHandler(
                 {
                     OverlapRescueSourceRequest source = sourceRequests[outcome.CandidateIndex];
                     OverlapRescueTarget? target = source.Target;
+                    string? enrollmentHash = target?.EnrollmentAudioSha256 is { Length: 64 } hash && hash.All(Uri.IsHexDigit)
+                        ? hash.ToLowerInvariant() : null;
                     if (outcome.Status == OverlapRescueCandidateStatus.Skipped)
                     {
-                        candidates.Add(new(outcome.CandidateIndex, null, target?.SpeakerId, target?.VisualTrackId, outcome.Reason));
+                        candidates.Add(new(outcome.CandidateIndex, null, target?.SpeakerId, target?.VisualTrackId, outcome.Reason)
+                        {
+                            EnrollmentAudioSha256 = enrollmentHash
+                        });
                         continue;
                     }
 
@@ -243,10 +251,18 @@ public sealed class OverlapRescueStageHandler(
 
                     string targetProvenance = target is null ? string.Empty :
                         $";target_speaker_id={target.SpeakerId:D};target_visual_track_id={target.VisualTrackId?.ToString("D") ?? "none"}";
+                    if (enrollmentHash is not null)
+                    {
+                        targetProvenance += $";enrollment_audio_sha256={enrollmentHash}";
+                    }
+
                     ProjectArtifact artifact = CreateArtifact(
                         request, stageRun, ArtifactKind.OverlapSourceCandidate, relativePath, fingerprint, rescueResult,
                         $"{baseProvenance};source_candidate={outcome.CandidateIndex};permutation_warning={rescueResult.PermutationWarning.ToString().ToLowerInvariant()}{targetProvenance}");
-                    candidates.Add(new(outcome.CandidateIndex, artifact, target?.SpeakerId, target?.VisualTrackId));
+                    candidates.Add(new(outcome.CandidateIndex, artifact, target?.SpeakerId, target?.VisualTrackId)
+                    {
+                        EnrollmentAudioSha256 = enrollmentHash
+                    });
                     regionArtifacts.Add(artifact);
                 }
 
@@ -264,7 +280,8 @@ public sealed class OverlapRescueStageHandler(
                         candidate.Artifact is not null,
                         candidate.TargetSpeakerId,
                         candidate.TargetVisualTrackId,
-                        candidate.SkipReason)).ToArray());
+                        candidate.SkipReason,
+                        candidate.EnrollmentAudioSha256)).ToArray());
                 await CommitMetadataAsync(metadataRelativePath, metadataPayload, cancellationToken).ConfigureAwait(false);
                 FileFingerprint metadataFingerprint = await fileFingerprintService
                     .ComputeAsync(artifactStore.GetPath(metadataRelativePath), cancellationToken).ConfigureAwait(false);
@@ -430,7 +447,8 @@ internal sealed record OverlapRescueCandidateMetadata(
     bool Produced,
     Guid? TargetSpeakerId,
     Guid? TargetVisualTrackId,
-    string? SkipReason);
+    string? SkipReason,
+    string? EnrollmentAudioSha256);
 
 internal static class OverlapRescueJson
 {

@@ -18,7 +18,11 @@ public sealed record OverlapRescueTarget(
     string? EnrollmentAudioPath = null,
     Guid? VisualTrackId = null,
     IReadOnlyList<OverlapRescueMouthFrame>? MouthFrames = null,
-    StemSeparationVideoPrompt? MaskedVideo = null);
+    StemSeparationVideoPrompt? MaskedVideo = null)
+{
+    /// <summary>SHA-256 of the independently selected enrollment WAV.</summary>
+    public string? EnrollmentAudioSha256 { get; init; }
+}
 
 /// <summary>A validated grayscale mouth crop (96 x 96 uint8) at a region-relative timestamp.</summary>
 public sealed record OverlapRescueMouthFrame(double TimestampSeconds, string PixelsPath, string Sha256);

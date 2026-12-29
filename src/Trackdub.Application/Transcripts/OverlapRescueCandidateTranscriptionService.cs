@@ -66,7 +66,8 @@ public sealed class OverlapRescueCandidateTranscriptionService(
                     AsrStageRunId: asrResult.StageRun.Id,
                     ParentOverlapRescueStageRunId: rescueResult.StageRun.Id,
                     TargetSpeakerId: candidate.TargetSpeakerId,
-                    TargetVisualTrackId: candidate.TargetVisualTrackId);
+                    TargetVisualTrackId: candidate.TargetVisualTrackId,
+                    EnrollmentAudioSha256: candidate.EnrollmentAudioSha256);
 
                 string relativePath = ProjectArtifactPaths.GetOverlapRescueCandidateTranscriptRelativePath(
                     rescueResult.StageRun.Id,
@@ -117,4 +118,5 @@ internal sealed record OverlapRescueCandidateTranscriptPayload(
     Guid AsrStageRunId,
     Guid ParentOverlapRescueStageRunId,
     Guid? TargetSpeakerId,
-    Guid? TargetVisualTrackId);
+    Guid? TargetVisualTrackId,
+    string? EnrollmentAudioSha256);
