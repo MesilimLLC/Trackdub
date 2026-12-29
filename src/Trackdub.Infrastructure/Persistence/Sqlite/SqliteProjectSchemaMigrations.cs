@@ -46,8 +46,13 @@ internal static class SqliteProjectSchemaMigrations
         new(32, "create-segment-reviews", CreateSegmentReviewsAsync),
         new(33, "create-dataset-export-consents", CreateDatasetExportConsentsAsync),
         new(34, "enforce-segment-review-ownership", EnforceSegmentReviewOwnershipAsync),
-        new(35, "create-visual-map-revisions", CreateVisualMapRevisionsAsync)
+        new(35, "add-tts-take-selection-time", AddTtsTakeSelectionTimeAsync),
+        new(36, "create-visual-map-revisions", CreateVisualMapRevisionsAsync)
     ];
+
+    private static Task AddTtsTakeSelectionTimeAsync(
+        SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken) =>
+        EnsureColumnAsync(connection, transaction, "tts_takes", "last_selected_at_utc", "TEXT NULL", cancellationToken);
 
     private static Task CreateVisualMapRevisionsAsync(
         SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken) =>

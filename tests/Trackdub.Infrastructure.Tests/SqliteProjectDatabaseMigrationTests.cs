@@ -55,7 +55,7 @@ public sealed class SqliteProjectDatabaseMigrationTests
                 await ExecuteNonQueryAsync(connection, """
                     DROP TABLE visual_map_speakers;
                     DROP TABLE visual_map_revisions;
-                    DELETE FROM project_schema_versions WHERE version = 35;
+                    DELETE FROM project_schema_versions WHERE version = 36;
                     INSERT INTO projects VALUES ('legacy', 'Demo', '2026-01-01', '2026-01-01');
                     """);
             }

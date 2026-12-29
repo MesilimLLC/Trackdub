@@ -41,6 +41,6 @@ For an individual proposed link, use `session.ReviewVisualBindingAsync(revisionI
 
 - All ranges are half-open in source presentation timestamps. Sample offsets round down. First frame at or after a timestamp rounds up. The decode recipe identifies any crop or display transform applied before normalizing coordinates.
 - Observations describe sampled frames. A shot or binding interval provides no guarantee of continuous visibility. Neither identity nor speaking activity grants permission to synthesize speech or modify video.
-- Schema migration 35 adds revision metadata and historical speaker references. Keep the project database and `artifacts/visual-map/` together when moving or backing up a project. Older builds that only support schema 34 cannot open upgraded databases.
+- Schema migration 36 adds revision metadata and historical speaker references. Keep the project database and `artifacts/visual-map/` together when moving or backing up a project. Older builds that only support schema 35 cannot open upgraded databases.
 - A dedicated SQLite write transaction checks the expected parent and active speaker ownership. A create-only file promotion precedes commit. An interruption can leave an unreferenced manifest. Only committed rows select readable revisions.
 - This layer stores sparse metadata and loads one manifest on demand. Automatic tracking, dense mask storage, overlap extraction, candidate scoring, approval and repair are separate capabilities. Treat map JSON as private project data.

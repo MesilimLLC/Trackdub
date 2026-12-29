@@ -99,18 +99,18 @@ public static class TranscriptWorkflowUtilities
             return false;
         }
 
-        DateTimeOffset latestCompletedTakeUtc = state.TtsTakes
+        DateTimeOffset latestTakeSelectionUtc = state.TtsTakes
             .Where(static take => take.Status is TtsTakeStatus.Completed && !take.IsStale)
-            .Select(static take => take.CreatedAtUtc)
+            .Select(static take => take.SelectionTimeUtc)
             .DefaultIfEmpty(DateTimeOffset.MinValue)
             .Max();
 
-        if (latestCompletedTakeUtc == DateTimeOffset.MinValue)
+        if (latestTakeSelectionUtc == DateTimeOffset.MinValue)
         {
             return false;
         }
 
-        return exportAudio.CreatedAtUtc >= latestCompletedTakeUtc;
+        return exportAudio.CreatedAtUtc >= latestTakeSelectionUtc;
     }
 
     /// <summary>

@@ -23,6 +23,16 @@ public static class NvidiaGpuArchitectureClassifier
 
     public static NvidiaGpuArchitectureBucket ClassifyFromName(string gpuName)
     {
+        if (gpuName.Contains("Ada", StringComparison.OrdinalIgnoreCase))
+        {
+            return NvidiaGpuArchitectureBucket.Ada;
+        }
+
+        if (gpuName.Contains("Quadro", StringComparison.OrdinalIgnoreCase))
+        {
+            return NvidiaGpuArchitectureBucket.Turing;
+        }
+
         if (gpuName.Contains("RTX 50", StringComparison.OrdinalIgnoreCase) ||
             gpuName.Contains("Blackwell", StringComparison.OrdinalIgnoreCase) ||
             gpuName.Contains("B200", StringComparison.OrdinalIgnoreCase) ||
@@ -32,8 +42,7 @@ public static class NvidiaGpuArchitectureClassifier
         }
 
         if (gpuName.Contains("RTX 40", StringComparison.OrdinalIgnoreCase) ||
-            gpuName.Contains("L40", StringComparison.OrdinalIgnoreCase) ||
-            gpuName.Contains("Ada", StringComparison.OrdinalIgnoreCase))
+            gpuName.Contains("L40", StringComparison.OrdinalIgnoreCase))
         {
             return NvidiaGpuArchitectureBucket.Ada;
         }
@@ -53,8 +62,7 @@ public static class NvidiaGpuArchitectureClassifier
         }
 
         if (gpuName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
-            gpuName.Contains("GeForce", StringComparison.OrdinalIgnoreCase) ||
-            gpuName.Contains("Quadro", StringComparison.OrdinalIgnoreCase))
+            gpuName.Contains("GeForce", StringComparison.OrdinalIgnoreCase))
         {
             return NvidiaGpuArchitectureBucket.Turing;
         }

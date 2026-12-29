@@ -157,6 +157,65 @@ public sealed class SqliteTtsTakeRepository(
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<TtsTake?> SelectCachedTakeAsync(Guid takeId, CancellationToken cancellationToken)
+    {
+        await database.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnectionLease connectionLease = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = connectionLease.Connection;
+        // Reserve the writer before checking the take. A concurrent stale-mark or edit cannot
+        // be overwritten by saving a previously read take snapshot.
+        using SqliteTransaction transaction = connection.BeginTransaction(System.Data.IsolationLevel.Serializable, deferred: false);
+        TtsTake? take;
+        await using (SqliteCommand lookup = connection.CreateCommand())
+        {
+            lookup.Transaction = transaction;
+            lookup.CommandText = SelectByIdSql;
+            lookup.Parameters.AddWithValue("$id", takeId.ToString("D"));
+            await using SqliteDataReader reader = await lookup.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            take = await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadTake(reader) : null;
+        }
+
+        if (take is null || take.IsStale || take.Status is not TtsTakeStatus.Completed)
+        {
+            return null;
+        }
+
+        DateTimeOffset? selectionTimeToPersist = null;
+        await using (SqliteCommand latest = connection.CreateCommand())
+        {
+            latest.Transaction = transaction;
+            latest.CommandText = SelectColumns + " WHERE project_id = $projectId AND segment_index = $segmentIndex" +
+                " AND id <> $id ORDER BY COALESCE(last_selected_at_utc, created_at_utc) DESC LIMIT 1;";
+            latest.Parameters.AddWithValue("$projectId", take.ProjectId.ToString("D"));
+            latest.Parameters.AddWithValue("$segmentIndex", take.SegmentIndex);
+            latest.Parameters.AddWithValue("$id", takeId.ToString("D"));
+            await using SqliteDataReader reader = await latest.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                TtsTake other = ReadTake(reader);
+                if (other.SelectionTimeUtc >= take.SelectionTimeUtc)
+                {
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    selectionTimeToPersist = now > other.SelectionTimeUtc ? now : other.SelectionTimeUtc.AddTicks(1);
+                    take = take with { LastSelectedAtUtc = selectionTimeToPersist };
+                }
+            }
+        }
+
+        if (selectionTimeToPersist is DateTimeOffset selected)
+        {
+            await using SqliteCommand update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE tts_takes SET last_selected_at_utc = $selected WHERE id = $id;";
+            update.Parameters.AddWithValue("$selected", selected.UtcDateTime);
+            update.Parameters.AddWithValue("$id", takeId.ToString("D"));
+            await update.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return take;
+    }
+
     public async Task SaveAsync(TtsTake take, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(take);
@@ -201,7 +260,8 @@ public sealed class SqliteTtsTakeRepository(
                 input_fingerprint,
                 candidate_group_id,
                 candidate_index,
-                candidate_variant)
+                candidate_variant,
+                last_selected_at_utc)
             VALUES (
                 $id,
                 $projectId,
@@ -229,7 +289,8 @@ public sealed class SqliteTtsTakeRepository(
                 $inputFingerprint,
                 $candidateGroupId,
                 $candidateIndex,
-                $candidateVariant)
+                $candidateVariant,
+                $lastSelectedAtUtc)
             ON CONFLICT(id) DO UPDATE SET
                 artifact_id = excluded.artifact_id,
                 stage_run_id = excluded.stage_run_id,
@@ -252,6 +313,8 @@ public sealed class SqliteTtsTakeRepository(
                 candidate_index = excluded.candidate_index,
                 candidate_variant = excluded.candidate_variant;
             """;
+        // Selection changes only through SelectCachedTakeAsync. Metadata upserts must not
+        // overwrite a newer selection with a stale in-memory snapshot.
         if (createOnly)
         {
             command.CommandText = command.CommandText[..command.CommandText.IndexOf("ON CONFLICT", StringComparison.Ordinal)] + ";";
@@ -287,7 +350,8 @@ public sealed class SqliteTtsTakeRepository(
                input_fingerprint,
                candidate_group_id,
                candidate_index,
-               candidate_variant
+               candidate_variant,
+               last_selected_at_utc
         FROM tts_takes
         """;
 
@@ -356,6 +420,7 @@ public sealed class SqliteTtsTakeRepository(
         command.Parameters.AddWithValue("$candidateGroupId", take.CandidateGroupId?.ToString("D") ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$candidateIndex", take.CandidateIndex ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$candidateVariant", (int)take.Variant);
+        command.Parameters.AddWithValue("$lastSelectedAtUtc", take.LastSelectedAtUtc?.UtcDateTime ?? (object)DBNull.Value);
     }
 
     private static TtsTake ReadTake(SqliteDataReader reader)
@@ -387,6 +452,7 @@ public sealed class SqliteTtsTakeRepository(
         int colCandidateGroupId = reader.GetOrdinal("candidate_group_id");
         int colCandidateIndex = reader.GetOrdinal("candidate_index");
         int colCandidateVariant = reader.GetOrdinal("candidate_variant");
+        int colLastSelectedAtUtc = reader.GetOrdinal("last_selected_at_utc");
 
         return new TtsTake(
             Guid.Parse(reader.GetString(colId)),
@@ -415,7 +481,11 @@ public sealed class SqliteTtsTakeRepository(
             reader.IsDBNull(colInputFingerprint) ? null : reader.GetString(colInputFingerprint),
             reader.IsDBNull(colCandidateGroupId) ? null : Guid.Parse(reader.GetString(colCandidateGroupId)),
             reader.IsDBNull(colCandidateIndex) ? null : reader.GetInt32(colCandidateIndex),
-            ReadCandidateVariant(reader, colCandidateVariant));
+            ReadCandidateVariant(reader, colCandidateVariant))
+        {
+            LastSelectedAtUtc = reader.IsDBNull(colLastSelectedAtUtc) ? null :
+                new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(colLastSelectedAtUtc), DateTimeKind.Utc))
+        };
     }
 
     private static TtsCandidateVariant ReadCandidateVariant(SqliteDataReader reader, int ordinal)
