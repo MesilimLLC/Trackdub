@@ -460,6 +460,7 @@ public static partial class CompositionRoot
             new SqliteUserGlossaryDatabase(sp.GetRequiredService<IAppStoragePaths>().UserDataRoot));
         services.TryAddSingleton<IGlobalGlossaryRepository, SqliteGlobalGlossaryRepository>();
         services.TryAddScoped<ISpeakerRepository, SqliteSpeakerRepository>();
+        services.TryAddScoped<Trackdub.Contracts.VisualTracking.IVisualMapRepository, SqliteVisualMapRepository>();
         services.TryAddScoped<IVoiceAssignmentRepository, SqliteVoiceAssignmentRepository>();
         services.TryAddScoped<ITtsTakeRepository, SqliteTtsTakeRepository>();
         services.TryAddScoped<ITtsCandidateGroupRepository, TtsCandidateGroupRepository>();
