@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Application.Dubbing;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
@@ -27,6 +29,9 @@ public sealed class TrackdubSession : IDubbingSession
     /// and other pipeline workflows scoped to this session.
     /// </summary>
     public TranscriptWorkspace Workspace => _inner.Workspace;
+
+    /// <summary>Project-scoped visual evidence, independent of model installation and synthesis authorization.</summary>
+    public IVisualMapRepository VisualMaps => Services.GetRequiredService<IVisualMapRepository>();
 
     /// <inheritdoc />
     public IServiceProvider Services => _inner.Services;

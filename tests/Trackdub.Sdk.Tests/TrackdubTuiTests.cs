@@ -303,6 +303,36 @@ public sealed class TrackdubTuiTests : IDisposable
     }
 
     [Fact]
+    public async Task ProjectInfo_reopens_the_visual_revision_published_by_the_sdk()
+    {
+        var token = TestContext.Current.CancellationToken;
+        string tempDir = CreateTempProjectDir();
+        string projectDir = Path.Join(tempDir, "mapped.trackdub");
+        Directory.CreateDirectory(projectDir);
+        string mediaPath = Path.Join(tempDir, "video.mp4");
+        await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 32], token);
+        using TrackdubSessionFactory factory = CreateFactory();
+        Guid saved;
+        await using (var session = factory.CreateSession(projectDir))
+        {
+            var state = await session.Workspace.CreateMediaSpineAsync(
+                new CreateTranscriptProjectRequest("sample", mediaPath), token);
+            var media = state.ProjectState.MediaAsset!;
+            var source = new Trackdub.Domain.VisualTracking.VisualSourceKey(
+                media.ProjectId, media.Id, media.FingerprintSha256, 1, 1, 24, 0, 24, 64, 64, 0, 1, 1, "display-v1");
+            saved = (await session.VisualMaps.PublishAsync(new(source, [], [], [], []), null, token)).Id;
+        }
+
+        var detail = await ProjectHandler.TryLoadDetailAsync(factory, projectDir, token);
+        Assert.Equal(saved, detail!.VisualMapRevisionId);
+        using var output = new StringWriter();
+        Assert.Equal(0, await ProjectHandler.ShowVisualMapAsync(factory, projectDir, true, output, token));
+        using var json = System.Text.Json.JsonDocument.Parse(output.ToString());
+        Assert.Equal(saved, json.RootElement.GetProperty("revision").GetProperty("id").GetGuid());
+        Assert.Empty(Program.BuildRootCommand().Parse(["visual-map", "show", "--project", projectDir, "--json"]).Errors);
+    }
+
+    [Fact]
     public async Task ProjectHandler_TryLoadDetail_ReturnsArtifactRowsForProject()
     {
         string tempDir = CreateTempProjectDir();
