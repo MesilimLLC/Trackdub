@@ -15,15 +15,23 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     [Fact]
-    public async Task A_stereo_source_gives_mono_speech_and_a_stereo_bed_of_the_same_length()
+    public async Task A_stereo_source_is_downmixed_to_one_official_mono_model_stream()
     {
         FakeSamAudioCppRuntime runtime = new();
-        StemSeparationRequest request = Request(new float[4800], new float[4800]);
+        float[] left = [.. Enumerable.Repeat(1f, 4800)];
+        float[] right = new float[4800];
+        StemSeparationRequest request = Request(left, right);
 
         StemSeparationResult result = await SeparateAsync(runtime, request);
 
+        float[] modelInput = Assert.Single(runtime.Inputs);
+        Assert.Equal(4800, modelInput.Length);
+        Assert.All(modelInput, sample => Assert.Equal(0.5f, sample, 1e-6f));
         Assert.Equal((1, 4800), Shape(request.VocalsOutputPath));
-        Assert.Equal((2, 4800), Shape(request.AmbianceOutputPath));
+        Assert.Equal((1, 4800), Shape(request.AmbianceOutputPath));
+        Assert.Equal(1, result.ChannelCount);
+        Assert.Equal(1, result.ChannelCountOf("vocals"));
+        Assert.Equal(1, result.ChannelCountOf("ambiance"));
         Assert.Equal(48000, result.SampleRate);
         Assert.Equal("vulkan", result.Metadata!["selected_provider"]);
         Assert.Equal("audiocpp", result.Metadata["runner"]);

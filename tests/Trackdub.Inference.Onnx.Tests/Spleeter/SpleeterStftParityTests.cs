@@ -386,4 +386,46 @@ public sealed class SpleeterStftParityTests
                 TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>(() => processor.ForwardBlock(mono, mono, -1, PadTo));
     }
+
+    [Fact]
+    public void OverlapAddMaskedBlock_preserves_a_left_only_signal_without_channel_averaging()
+    {
+        // sherpa-onnx separate_onnx.py reconstructs and writes both channels independently.
+        // Averaging them (or applying a 0.5 channel scale) changes the product stem.
+        int n = Nfft + Hop;
+        var processor = new SpleeterStftProcessor();
+        float[] left = MakeSine(n, 440, 0.5);
+        float[] right = new float[n];
+        using SpleeterStftBlock block = processor.ForwardBlock(left, right, 0, PadTo);
+        int blockElems = 2 * PadTo * MaxFreqs;
+        var vocalsMask = new float[blockElems];
+        var accMask = new float[blockElems];
+        for (int i = 0; i < blockElems; i++)
+        {
+            vocalsMask[i] = 1f;
+            accMask[i] = 0f;
+        }
+
+        var vocals = new float[n];
+        var accompaniment = new float[n];
+        var windowSum = new float[n];
+        processor.OverlapAddMaskedBlock(
+            block, vocalsMask, accMask, vocals, accompaniment, windowSum,
+            TestContext.Current.CancellationToken);
+        SpleeterStftProcessor.NormalizeOverlapAdd(vocals, accompaniment, windowSum);
+
+        int start = Hop * 2;
+        double signalEnergy = 0;
+        double errorEnergy = 0;
+        for (int i = start; i < n; i++)
+        {
+            signalEnergy += (double)left[i] * left[i];
+            double error = left[i] - vocals[i];
+            errorEnergy += error * error;
+        }
+
+        Assert.True(signalEnergy > 0);
+        Assert.True(errorEnergy < 0.01 * signalEnergy,
+            $"Left-channel reconstruction error {errorEnergy} was not negligible against signal energy {signalEnergy}.");
+    }
 }

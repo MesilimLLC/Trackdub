@@ -18,6 +18,8 @@ internal sealed class FakeSamAudioCppRuntime : ISamAudioCppRuntime
 
     public List<SamAudioCppSettings> Runs { get; } = [];
 
+    public List<float[]> Inputs { get; } = [];
+
     public int Disposed { get; private set; }
 
     public Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, bool strictAdmission, CancellationToken cancellationToken)
@@ -37,6 +39,7 @@ internal sealed class FakeSamAudioCppRuntime : ISamAudioCppRuntime
         public SamAudioCppStems Separate(float[] samples, SamAudioCppSettings settings)
         {
             runtime.Runs.Add(settings);
+            runtime.Inputs.Add([.. samples]);
             return runtime.Separate(samples);
         }
 
