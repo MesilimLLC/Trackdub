@@ -296,6 +296,53 @@ public sealed class SpeakerDiarizationStageTests
             updated.SpeakerId);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RerunDiarizationAsync_aborts_before_replacing_turns_when_its_snapshot_is_stale(bool merge)
+    {
+        var state = BuildRerunDiarizationState();
+        var speaker = state.Speakers.Single();
+        var surviving = ProjectSpeaker.Create(projectId, "Other", DateTimeOffset.UtcNow);
+        var old = SpeakerTurn.Create(projectId, speaker.Id, 0, 5);
+        speakerRepository.Seed([speaker, surviving], [old]);
+        if (merge)
+        {
+            speakerRepository.SeedReferences(mergedSpeakerTargets: new Dictionary<Guid, Guid> { [speaker.Id] = surviving.Id });
+        }
+        else
+        {
+            transcriptRepository.Seed(TranscriptRevision.Create(projectId, null, 2, DateTimeOffset.UtcNow), []);
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildSpeakerAssignmentService()
+            .RerunDiarizationAsync(state, new RerunDiarizationRequest(), TestContext.Current.CancellationToken));
+        Assert.Equal(old, Assert.Single(speakerRepository.Turns));
+        Assert.Equal(merge ? 1 : 2, transcriptRepository.Revisions.Count);
+    }
+
+    [Fact]
+    public async Task Merge_requested_during_turn_replacement_waits_for_transcript_publication()
+    {
+        var state = BuildRerunDiarizationState();
+        var service = BuildSpeakerAssignmentService();
+        var token = TestContext.Current.CancellationToken;
+        Task? merge = null;
+        bool pendingAtReplacement = false;
+        speakerRepository.BeforeReplace = () =>
+        {
+            merge = service.MergeSpeakersAsync(state, new MergeSpeakersRequest(
+                state.Speakers.Single().Id, Guid.NewGuid()), token);
+            pendingAtReplacement = !merge.IsCompleted;
+        };
+
+        await service.RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+        Assert.True(pendingAtReplacement);
+        Assert.NotNull(merge);
+        await merge.WaitAsync(token);
+        Assert.Equal(2, transcriptRepository.Revisions.Count);
+    }
+
     [Fact]
     public async Task RerunDiarizationAsync_writes_diarization_artifact_and_reassigns_speakers()
     {

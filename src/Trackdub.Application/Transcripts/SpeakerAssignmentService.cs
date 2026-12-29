@@ -240,6 +240,12 @@ public sealed class SpeakerAssignmentService(
                 segments,
                 cancellationToken)
             .ConfigureAwait(false);
+        if (diarizationAudio.MediaAssetId != mediaAsset.Id)
+        {
+            throw new InvalidOperationException("The diarization audio belongs to a different media asset.");
+        }
+
+        using var commit = new TranscriptCommitGate(projectId);
         DiarizationResult? diarizationResult = await CreateDiarizationCoreAsync(
             projectId,
             mediaAsset.Id,
@@ -250,7 +256,7 @@ public sealed class SpeakerAssignmentService(
             request.PreferredExecutionProvider,
             request.RequirePreferredExecutionProvider,
             request.PreferredModelVariantAlias,
-            diarizationAudio.MediaAssetId == mediaAsset.Id ? currentState : null,
+            (currentState, commit),
             cancellationToken).ConfigureAwait(false);
         if (diarizationResult is null)
         {
@@ -292,7 +298,7 @@ public sealed class SpeakerAssignmentService(
                     : segment.SpeakerAssignmentOrigin))
             .ToArray();
 
-        await segmentEditingService.SaveTranscriptRevisionAsync(
+        await segmentEditingService.SaveUnderCommitGateAsync(
             currentState,
             revisedSegments,
             "rerun-diarization",
@@ -355,7 +361,7 @@ public sealed class SpeakerAssignmentService(
         ExecutionProviderKind? preferredExecutionProvider,
         bool requirePreferredExecutionProvider,
         string? preferredModelVariantAlias,
-        TranscriptProjectState? previous,
+        (TranscriptProjectState State, TranscriptCommitGate Commit)? rerun,
         CancellationToken cancellationToken)
     {
         StageRunRecord stageRun = await StageRunHelper
@@ -383,11 +389,23 @@ public sealed class SpeakerAssignmentService(
                 return null;
             }
 
+            if (rerun is { } replay)
+            {
+                await replay.Commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+                await segmentEditingService.EnsureCurrentAsync(replay.State, cancellationToken).ConfigureAwait(false);
+                var archived = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
+                var priorIds = replay.State.Speakers.Select(s => s.Id).ToHashSet();
+                if (archived.Any(entry => priorIds.Contains(entry.Speaker.Id)))
+                {
+                    throw new InvalidOperationException("Speakers were merged during diarization. Reload before retrying.");
+                }
+            }
+
             DateTimeOffset now = DateTimeOffset.UtcNow;
             IReadOnlyList<ProjectSpeaker> activeSpeakers = await speakerRepository
                 .ListSpeakersAsync(projectId, cancellationToken)
                 .ConfigureAwait(false);
-            var matches = SpeakerTimelineReconciler.Match(previous, activeSpeakers, diarizedTurns);
+            var matches = SpeakerTimelineReconciler.Match(rerun?.State, activeSpeakers, diarizedTurns);
             HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -475,6 +493,11 @@ public sealed class SpeakerAssignmentService(
             await StageRunHelper
                 .FailAsync(stageRunStore, stageRun, diarizationRuntimeReporter, ex.Message, cancellationToken, runtimePlanningPreferences, logger)
                 .ConfigureAwait(false);
+
+            if (rerun is not null && ex is InvalidOperationException)
+            {
+                throw;
+            }
 
             return null;
         }

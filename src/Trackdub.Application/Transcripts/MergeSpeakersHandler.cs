@@ -31,6 +31,8 @@ internal sealed class MergeSpeakersHandler(
             throw new InvalidOperationException("Source and target speaker must be different.");
         }
 
+        using var commit = new TranscriptCommitGate(projectId);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
         await transcriptRepository.ReassignAndMergeSpeakersAsync(
             projectId,
             sourceSpeakerId,
