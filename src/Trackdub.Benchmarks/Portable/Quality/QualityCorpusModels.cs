@@ -329,6 +329,7 @@ public sealed record QualityStageMetrics
     public int? SelectedReferenceIndex { get; init; }
     public string? TranslationInputMode { get; init; }
     public string? InputTranscriptSha256 { get; init; }
+    public string? UpstreamAsrReportSha256 { get; init; }
 
     // Excluded span accounting
     public long ExcludedDurationMs { get; init; }

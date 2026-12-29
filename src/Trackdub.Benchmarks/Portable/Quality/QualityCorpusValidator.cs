@@ -282,24 +282,24 @@ public static class QualityCorpusValidator
             warnings.Add($"Annotation status is '{annotation.AnnotationStatus}'; not adjudicated gold.");
         }
 
-        foreach (string locale in entry.TargetLanguages)
+        foreach (string locale in entry.TargetLanguages.Where(locale => !annotation.ReferenceTranslations.ContainsKey(locale)))
         {
-            if (!annotation.ReferenceTranslations.ContainsKey(locale))
+            if (QualityAnnotationStatuses.IsGold(entry.AnnotationStatus))
             {
-                if (QualityAnnotationStatuses.IsGold(entry.AnnotationStatus))
-                {
-                    errors.Add($"Gold annotation lacks reference translation for target locale '{locale}'.");
-                }
-                else
-                {
-                    warnings.Add($"Draft annotation lacks reference translation for target locale '{locale}'.");
-                }
+                errors.Add($"Gold annotation lacks reference translation for target locale '{locale}'.");
+            }
+            else
+            {
+                warnings.Add($"Draft annotation lacks reference translation for target locale '{locale}'.");
             }
         }
 
         if (QualityAnnotationStatuses.IsGold(annotation.AnnotationStatus))
         {
-            foreach (string locale in annotation.ReferenceTranslations.Keys)
+            IEnumerable<string> reviewableLocales = annotation.ReferenceTranslations.Keys
+                .Concat(annotation.ReferenceTranslationAlternatives.Keys)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (string locale in reviewableLocales)
             {
                 int reviewers = annotation.TranslationReviews
                     .Where(r => r.IsBilingual &&
@@ -318,12 +318,9 @@ public static class QualityCorpusValidator
             }
         }
 
-        foreach (QualityTranslationReview review in annotation.TranslationReviews)
+        foreach (QualityTranslationReview review in annotation.TranslationReviews.Where(static r => r.SemanticFidelity is < 1 or > 5 || r.Naturalness is < 1 or > 5))
         {
-            if (review.SemanticFidelity is < 1 or > 5 || review.Naturalness is < 1 or > 5)
-            {
-                errors.Add($"Translation review by '{review.ReviewerId}' has ratings outside the 1-5 range.");
-            }
+            errors.Add($"Translation review by '{review.ReviewerId}' has ratings outside the 1-5 range.");
         }
 
         foreach (QualityWordTiming word in annotation.Words)

@@ -759,8 +759,32 @@ public static class QualityStageScorer
         var criticalErrors = new List<string>();
         CheckTranslationCriticalErrors(annotation, candidate, bestReference, locale, criticalErrors);
 
-        double[] semanticRatings = candidate.HumanReviews
-            .Where(static r => r.IsBilingual && !string.IsNullOrWhiteSpace(r.ReviewerId) && r.SemanticFidelity.HasValue)
+        QualityHumanReviewRecord[] bilingualReviews = candidate.HumanReviews
+            .Where(static r => r.IsBilingual && !string.IsNullOrWhiteSpace(r.ReviewerId))
+            .ToArray();
+        QualityHumanReviewRecord? invalidRatingReview = bilingualReviews
+            .FirstOrDefault(static r => r.SemanticFidelity is < 1 or > 5);
+        if (invalidRatingReview is not null)
+        {
+            return BuildReport(
+                "translation", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
+                rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
+                new QualityStageMetrics { ExcludedDurationMs = excludedMs },
+                QualityGateStatuses.Unscored, [],
+                [$"Candidate review by '{invalidRatingReview.ReviewerId}' has semanticFidelity outside the 1-5 range."]);
+        }
+
+        foreach (QualityHumanReviewRecord review in bilingualReviews
+                     .GroupBy(static r => r.ReviewerId, StringComparer.OrdinalIgnoreCase)
+                     .Where(static g => g.Any(static r => r.CriticalError))
+                     .Select(static g => g.First(static r => r.CriticalError)))
+        {
+            string detail = string.IsNullOrWhiteSpace(review.MainDefect) ? "unspecified critical error" : review.MainDefect;
+            criticalErrors.Add($"Bilingual reviewer '{review.ReviewerId}' reported a critical error: {detail}.");
+        }
+
+        double[] semanticRatings = bilingualReviews
+            .Where(static r => r.SemanticFidelity.HasValue)
             .GroupBy(static r => r.ReviewerId, StringComparer.OrdinalIgnoreCase)
             .Select(static g => g.First().SemanticFidelity!.Value)
             .Select(static rating => (double)rating)
@@ -784,6 +808,7 @@ public static class QualityStageScorer
             SelectedReferenceIndex = bestReferenceIndex,
             TranslationInputMode = entry.TranslationInputMode,
             InputTranscriptSha256 = inputTranscriptSha256,
+            UpstreamAsrReportSha256 = candidate.UpstreamAsrReportSha256,
             ExcludedDurationMs = excludedMs,
         };
 
@@ -827,17 +852,17 @@ public static class QualityStageScorer
         string locale)
     {
         var references = new List<string>();
-        if (annotation.ReferenceTranslations.TryGetValue(locale, out string? primary) &&
-            !string.IsNullOrWhiteSpace(primary))
+        if (!annotation.ReferenceTranslations.TryGetValue(locale, out string? primary) ||
+            string.IsNullOrWhiteSpace(primary))
         {
-            references.Add(primary);
+            return references;
         }
+        references.Add(primary);
         if (annotation.ReferenceTranslationAlternatives.TryGetValue(locale, out IReadOnlyList<string>? alternatives))
         {
-            foreach (string alternative in alternatives)
+            foreach (string alternative in alternatives.Where(static a => !string.IsNullOrWhiteSpace(a)))
             {
-                if (!string.IsNullOrWhiteSpace(alternative) &&
-                    !references.Contains(alternative, StringComparer.Ordinal))
+                if (!references.Contains(alternative, StringComparer.Ordinal))
                 {
                     references.Add(alternative);
                 }
@@ -869,9 +894,13 @@ public static class QualityStageScorer
 
         if (string.Equals(entry.TranslationInputMode, "gold-transcript", StringComparison.OrdinalIgnoreCase))
         {
+            if (string.IsNullOrWhiteSpace(annotation.ReferenceTranscript))
+            {
+                return "Gold annotation is missing ReferenceTranscript; cannot validate gold-transcript input contract.";
+            }
             if (!string.Equals(
                     candidate.InputTranscript.Trim(),
-                    annotation.ReferenceTranscript?.Trim(),
+                    annotation.ReferenceTranscript.Trim(),
                     StringComparison.Ordinal))
             {
                 return "Translation-only candidate did not use the pinned gold/reference source transcript.";
@@ -918,35 +947,75 @@ public static class QualityStageScorer
 
         if (annotation.TranslationCriticalTerms.TryGetValue(locale, out IReadOnlyList<string>? criticalTerms))
         {
-            foreach (string term in criticalTerms)
+            foreach (string term in criticalTerms.Where(static term => !string.IsNullOrWhiteSpace(term)))
             {
-                if (!string.IsNullOrWhiteSpace(term) &&
-                    !translated.Contains(term, StringComparison.OrdinalIgnoreCase))
+                if (!ContainsCompleteTerm(translated, term))
                 {
                     criticalErrors.Add($"Critical term/entity not preserved: '{term}'.");
                 }
             }
         }
 
+        // Negation polarity is compared within the target locale against the best gold reference.
         if (ContainsNegation(reference, locale) != ContainsNegation(translated, locale))
         {
             criticalErrors.Add("Negation polarity differs from the reference translation.");
         }
 
-        string[] sourceNumbers = ExtractDigitNumbers(annotation.ReferenceTranscript ?? string.Empty);
-        string[] candidateNumbers = ExtractDigitNumbers(translated);
-        if (!sourceNumbers.SequenceEqual(candidateNumbers, StringComparer.Ordinal))
+        if (!string.Equals(
+                NormalizeTranslationComparison(reference),
+                NormalizeTranslationComparison(translated),
+                StringComparison.Ordinal))
         {
-            criticalErrors.Add(
-                $"Numeric content differs: source [{string.Join(", ", sourceNumbers)}], candidate [{string.Join(", ", candidateNumbers)}].");
+            string[] candidateNumbers = ExtractSortedDigitNumbers(translated);
+            string[] referenceNumbers = ExtractSortedDigitNumbers(reference);
+            bool hasSourceTranscript = !string.IsNullOrWhiteSpace(annotation.ReferenceTranscript);
+            string[] sourceNumbers = hasSourceTranscript
+                ? ExtractSortedDigitNumbers(annotation.ReferenceTranscript!)
+                : [];
+            bool matchesReferenceNumbers = referenceNumbers.SequenceEqual(candidateNumbers, StringComparer.Ordinal);
+            bool matchesSourceNumbers = hasSourceTranscript &&
+                                        sourceNumbers.SequenceEqual(candidateNumbers, StringComparer.Ordinal);
+            if (!matchesReferenceNumbers && !matchesSourceNumbers)
+            {
+                string expectedLabel = hasSourceTranscript ? "source" : "reference";
+                string[] expectedNumbers = hasSourceTranscript ? sourceNumbers : referenceNumbers;
+                criticalErrors.Add(
+                    $"Numeric content differs: {expectedLabel} [{string.Join(", ", expectedNumbers)}], candidate [{string.Join(", ", candidateNumbers)}].");
+            }
         }
     }
 
     private static string NormalizeTranslationComparison(string value) =>
         string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim();
 
+    private static bool ContainsCompleteTerm(string text, string term)
+    {
+        int index = text.IndexOf(term, StringComparison.OrdinalIgnoreCase);
+        while (index >= 0)
+        {
+            bool leftBoundary = index == 0 || !char.IsLetterOrDigit(text[index - 1]);
+            int end = index + term.Length;
+            bool rightBoundary = end == text.Length || !char.IsLetterOrDigit(text[end]);
+            if (leftBoundary && rightBoundary)
+            {
+                return true;
+            }
+            index = text.IndexOf(term, index + 1, StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+
+    private static string[] ExtractSortedDigitNumbers(string text)
+    {
+        string[] numbers = ExtractDigitNumbers(text);
+        Array.Sort(numbers, StringComparer.Ordinal);
+        return numbers;
+    }
+
     private static bool ContainsNegation(string text, string locale)
     {
+        string normalized = text.Replace('\u2019', '\'').Replace('\u2018', '\'');
         string[] words = locale.StartsWith("es", StringComparison.OrdinalIgnoreCase)
             ? ["no", "nunca", "jamas", "jamás", "tampoco", "nadie", "nada", "ningun", "ningún", "ninguna", "ni"]
             : locale.StartsWith("en", StringComparison.OrdinalIgnoreCase)
@@ -959,24 +1028,24 @@ public static class QualityStageScorer
 
         // English contractions carry negation in the "n't" suffix (don't, isn't, won't).
         if (locale.StartsWith("en", StringComparison.OrdinalIgnoreCase) &&
-            text.Contains("n't", StringComparison.OrdinalIgnoreCase))
+            normalized.Contains("n't", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
         foreach (string word in words)
         {
-            int index = text.IndexOf(word, StringComparison.OrdinalIgnoreCase);
+            int index = normalized.IndexOf(word, StringComparison.OrdinalIgnoreCase);
             while (index >= 0)
             {
-                bool leftBoundary = index == 0 || !char.IsLetter(text[index - 1]);
+                bool leftBoundary = index == 0 || !char.IsLetter(normalized[index - 1]);
                 int end = index + word.Length;
-                bool rightBoundary = end == text.Length || !char.IsLetter(text[end]);
+                bool rightBoundary = end == normalized.Length || !char.IsLetter(normalized[end]);
                 if (leftBoundary && rightBoundary)
                 {
                     return true;
                 }
-                index = text.IndexOf(word, index + word.Length, StringComparison.OrdinalIgnoreCase);
+                index = normalized.IndexOf(word, index + word.Length, StringComparison.OrdinalIgnoreCase);
             }
         }
         return false;

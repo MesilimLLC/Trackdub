@@ -1078,4 +1078,223 @@ public sealed class QualityCorpusTests
         Assert.Equal(QualityGateStatuses.Unscored, report.QualityStatus);
         Assert.Contains(report.MissingReasons, r => r.Contains("pinned gold/reference source transcript", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void ScoreTranslation_ReportsMissingReferenceTranscriptSeparately()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with
+        {
+            TargetLanguages = ["es"],
+            TranslationInputMode = "gold-transcript",
+        };
+        var evalSet = harness.EvalSet with { Entries = [entry] };
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Language = "en",
+            ReferenceTranscript = null,
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+        };
+        var candidate = new QualityCandidateOutput
+        {
+            TargetLanguage = "es",
+            TranslationInputMode = "gold-transcript",
+            InputTranscript = "The train leaves at noon.",
+            Translation = "El tren sale al mediodía.",
+        };
+
+        QualityScoreReport report = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, candidate);
+
+        Assert.Equal(QualityGateStatuses.Unscored, report.QualityStatus);
+        Assert.Contains(report.MissingReasons, r => r.Contains("missing ReferenceTranscript", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ScoreTranslation_HumanCriticalErrorFails_AndInvalidRatingUnscores_AndPreservesAsrHash()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with
+        {
+            TargetLanguages = ["es"],
+            TranslationInputMode = "asr-output",
+        };
+        var evalSet = harness.EvalSet with { Entries = [entry] };
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Language = "en",
+            ReferenceTranscript = "The train leaves at noon.",
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+        };
+        var candidateWithCritical = new QualityCandidateOutput
+        {
+            TargetLanguage = "es",
+            TranslationInputMode = "asr-output",
+            InputTranscript = "The train leaves at noon.",
+            UpstreamAsrReportSha256 = FakeShaB,
+            Translation = "El tren sale al mediodía.",
+            HumanReviews =
+            [
+                new QualityHumanReviewRecord
+                {
+                    ReviewerId = "rev-1",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    IsBilingual = true,
+                    SemanticFidelity = 5,
+                    CriticalError = true,
+                    MainDefect = "Entity corrupted",
+                },
+                new QualityHumanReviewRecord
+                {
+                    ReviewerId = "rev-2",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    IsBilingual = true,
+                    SemanticFidelity = 5,
+                },
+            ],
+        };
+
+        QualityScoreReport criticalReport = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, candidateWithCritical);
+
+        Assert.Equal(QualityGateStatuses.Fail, criticalReport.QualityStatus);
+        Assert.Equal(FakeShaB, criticalReport.Metrics.UpstreamAsrReportSha256);
+        Assert.Contains(criticalReport.CriticalErrors, e => e.Contains("Entity corrupted", StringComparison.Ordinal));
+
+        var candidateWithInvalidRating = candidateWithCritical with
+        {
+            HumanReviews =
+            [
+                new QualityHumanReviewRecord
+                {
+                    ReviewerId = "rev-1",
+                    ReviewedAtUtc = DateTimeOffset.UtcNow,
+                    IsBilingual = true,
+                    SemanticFidelity = 6,
+                },
+            ],
+        };
+
+        QualityScoreReport invalidRatingReport = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, candidateWithInvalidRating);
+
+        Assert.Equal(QualityGateStatuses.Unscored, invalidRatingReport.QualityStatus);
+        Assert.Contains(invalidRatingReport.MissingReasons, r => r.Contains("1-5 range", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ScoreTranslation_CriticalTermBoundary_NumericEquivalence_AndTypographicApostrophe()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with { TargetLanguages = ["es"] };
+        var evalSet = harness.EvalSet with { Entries = [entry] };
+
+        // Critical term "Ann" must not match "Anna".
+        var termAnnotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Language = "en",
+            ReferenceTranscript = "Ann arrived.",
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "Ann llegó." },
+            TranslationCriticalTerms = new Dictionary<string, IReadOnlyList<string>> { ["es"] = ["Ann"] },
+        };
+        QualityScoreReport termReport = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            termAnnotation, FakeShaC, new QualityCandidateOutput { TargetLanguage = "es", Translation = "Anna llegó." });
+        Assert.Contains(termReport.CriticalErrors, e => e.Contains("Ann", StringComparison.Ordinal));
+
+        // Approved spelled-out numeric translation ("2" -> "dos") must not fail numeric check.
+        var spelledNumberAnnotation = termAnnotation with
+        {
+            ReferenceTranscript = "There are 2 trains.",
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "Hay dos trenes." },
+            TranslationCriticalTerms = new Dictionary<string, IReadOnlyList<string>>(),
+        };
+        QualityScoreReport spelledReport = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            spelledNumberAnnotation, FakeShaC, new QualityCandidateOutput { TargetLanguage = "es", Translation = "Hay dos trenes." });
+        Assert.DoesNotContain(spelledReport.CriticalErrors, e => e.Contains("Numeric", StringComparison.Ordinal));
+
+        // Reordered digits ("2 ... 3" vs "3 ... 2") must pass; corrupted digit ("5") must fail.
+        var reorderedAnnotation = spelledNumberAnnotation with
+        {
+            ReferenceTranscript = "There are 2 trains and 3 buses.",
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "Hay 3 autobuses y 2 trenes." },
+        };
+        QualityScoreReport reorderedReport = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            reorderedAnnotation, FakeShaC, new QualityCandidateOutput { TargetLanguage = "es", Translation = "Hay 2 trenes y 3 autobuses." });
+        Assert.DoesNotContain(reorderedReport.CriticalErrors, e => e.Contains("Numeric", StringComparison.Ordinal));
+
+        QualityScoreReport corruptNumberReport = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            reorderedAnnotation, FakeShaC, new QualityCandidateOutput { TargetLanguage = "es", Translation = "Hay 5 trenes." });
+        Assert.Contains(corruptNumberReport.CriticalErrors, e => e.Contains("Numeric", StringComparison.Ordinal));
+
+        // Typographic apostrophe in English negation must match ASCII apostrophe.
+        var enEntry = harness.Entry with { TargetLanguages = ["en"] };
+        var enEvalSet = harness.EvalSet with { Entries = [enEntry] };
+        var apostropheAnnotation = spelledNumberAnnotation with
+        {
+            Language = "es",
+            ReferenceTranscript = "No está listo.",
+            ReferenceTranslations = new Dictionary<string, string> { ["en"] = "It isn't ready." },
+        };
+        QualityScoreReport apostropheReport = QualityStageScorer.Score(
+            "translation", enEvalSet, harness.EvalSha, enEntry, harness.Rubric, harness.RubricSha,
+            apostropheAnnotation, FakeShaC, new QualityCandidateOutput { TargetLanguage = "en", Translation = "It isn\u2019t ready." });
+        Assert.DoesNotContain(apostropheReport.CriticalErrors, e => e.Contains("Negation", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ValidateAndScore_RejectsAlternativeOnlyLocaleWithoutPrimaryOrReviewers()
+    {
+        var harness = CreateFixtureHarness();
+        var entry = harness.Entry with { TargetLanguages = [] };
+        var evalSet = harness.EvalSet with { Entries = [entry] };
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Language = "en",
+            ReferenceTranscript = "Hello.",
+            ReferenceTranslationAlternatives = new Dictionary<string, IReadOnlyList<string>>
+            {
+                ["es"] = ["Hola."],
+            },
+        };
+
+        QualityValidationResult validation = QualityCorpusValidator.ValidateAnnotationAgainstEntry(entry, annotation);
+        Assert.False(validation.IsValid);
+        Assert.Contains(validation.Errors, e => e.Contains("at least 2 reviewers", StringComparison.Ordinal));
+
+        QualityScoreReport report = QualityStageScorer.Score(
+            "translation", evalSet, harness.EvalSha, entry, harness.Rubric, harness.RubricSha,
+            annotation, FakeShaC, new QualityCandidateOutput { TargetLanguage = "es", Translation = "Hola." });
+        Assert.Equal(QualityGateStatuses.Unscored, report.QualityStatus);
+    }
 }
