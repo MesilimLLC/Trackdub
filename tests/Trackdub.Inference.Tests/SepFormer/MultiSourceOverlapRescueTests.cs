@@ -142,9 +142,10 @@ public sealed class MultiSourceOverlapRescueTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RealVisualModel_RescuesVisibleTargetAndSkipsOffscreenTarget(bool falcon)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RealVisualModel_RescuesVisibleTargetAndSkipsOffscreenTarget(bool falcon, bool single)
     {
         string? model = Environment.GetEnvironmentVariable(falcon ? "TRACKDUB_TEST_FALCON_ONNX" : "TRACKDUB_TEST_AV_MOSSFORMER_ONNX");
         string? fixture = Environment.GetEnvironmentVariable("TRACKDUB_TEST_AV_OVERLAP_AUDIO");
@@ -162,13 +163,16 @@ public sealed class MultiSourceOverlapRescueTests
                 .ToArray();
             string visible = Path.Join(directory, "visible.wav");
             string offscreen = Path.Join(directory, "offscreen.wav");
-            var request = new OverlapRescueRequest(fixture!, visible, offscreen, 0, 4)
+            var target = new OverlapRescueTarget(Guid.NewGuid(), VisualTrackId: Guid.NewGuid(), MouthFrames: frames);
+            var request = new OverlapRescueRequest(fixture!, visible, single ? string.Empty : offscreen, 0, 4)
             {
-                Sources =
-                [
-                    new(0, visible, new OverlapRescueTarget(Guid.NewGuid(), VisualTrackId: Guid.NewGuid(), MouthFrames: frames)),
-                    new(1, offscreen, new OverlapRescueTarget(Guid.NewGuid()))
-                ]
+                Sources = single
+                    ? [new(0, visible, target)]
+                    :
+                    [
+                        new(0, visible, target),
+                        new(1, offscreen, new OverlapRescueTarget(Guid.NewGuid()))
+                    ]
             };
             var plan = new StageRuntimePlan
             {
@@ -184,7 +188,14 @@ public sealed class MultiSourceOverlapRescueTests
             FixedWindowOverlapRescueEngine engine = falcon ? new FalconOverlapRescueEngine(worker) : new AvMossFormerOverlapRescueEngine(worker);
             OverlapRescueResult result = await engine.RescueAsync(request, plan, null, TestContext.Current.CancellationToken);
             Assert.Equal(OverlapRescueCandidateStatus.Completed, result.CandidateOutcomes![0].Status);
-            Assert.Equal(OverlapRescueCandidateStatus.Skipped, result.CandidateOutcomes[1].Status);
+            if (single)
+            {
+                Assert.Single(result.CandidateOutcomes);
+            }
+            else
+            {
+                Assert.Equal(OverlapRescueCandidateStatus.Skipped, result.CandidateOutcomes[1].Status);
+            }
             Assert.True(new FileInfo(visible).Length > 44 && File.ReadAllBytes(visible).Skip(44).Any(static value => value != 0));
             Assert.False(File.Exists(offscreen));
             Assert.Equal(OptInProvider().ToString(), engine.LastExecutionSummary!.SelectedProvider, ignoreCase: true);
@@ -219,6 +230,17 @@ public sealed class MultiSourceOverlapRescueTests
         {
             File.Delete(path);
         }
+    }
+    [Fact]
+    public void SingleTargetWorkerPathsDoNotResolveAbsentSecondPath()
+    {
+        var request = new OverlapRescueRequest("input.wav", "output.wav", string.Empty, 0, 2)
+        {
+            Sources = [new(0, "output.wav", new OverlapRescueTarget(Guid.NewGuid()))]
+        };
+        OverlapRescueRequest worker = FixedWindowOverlapRescueEngine.WithFullPaths(request, request.GetSources());
+        Assert.Empty(worker.SourceCandidate1OutputPath);
+        Assert.Equal(Path.GetFullPath("output.wav"), Assert.Single(worker.GetSources()).OutputPath);
     }
     private static InferenceWorkerClient? CreateOptInWorker() =>
         OptInProvider() == ExecutionProviderKind.Cuda &&

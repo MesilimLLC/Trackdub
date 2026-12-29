@@ -214,7 +214,8 @@ public sealed class OverlapRescueStageHandler(
     {
         OverlapRegion region = request.Regions[regionIndex];
         string regionTempPath = Path.Join(tempDirectory, $"region-{regionIndex}.wav");
-        if (region.RequestedSourceCount is < 2 or > OverlapRescueRequest.MaximumSourceCount ||
+        if (region.RequestedSourceCount is < 1 or > OverlapRescueRequest.MaximumSourceCount ||
+            (region.RequestedSourceCount == 1 && region.Targets is null) ||
             (region.Targets is not null && region.Targets.Count != region.RequestedSourceCount))
         {
             throw new InvalidOperationException("Overlap source count and requested targets are inconsistent.");
@@ -234,7 +235,7 @@ public sealed class OverlapRescueStageHandler(
         var engineRequest = new OverlapRescueRequest(
             regionTempPath,
             sourceRequests[0].OutputPath,
-            sourceRequests[1].OutputPath,
+            sourceRequests.Length > 1 ? sourceRequests[1].OutputPath : string.Empty,
             region.StartSeconds,
             region.EndSeconds,
             request.PreferredModelAlias,
