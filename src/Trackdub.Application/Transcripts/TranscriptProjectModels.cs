@@ -351,4 +351,8 @@ public sealed record TranscriptProjectState(
     ProjectUiSettings? ProjectUiSettings = null,
     IReadOnlyList<TtsCandidateGroup>? TtsCandidateGroups = null,
     IReadOnlyList<LipSyncSegmentState>? LipSyncSegmentStates = null,
-    IReadOnlyList<LipSynthesisSegmentUiState>? LipSynthesisSegmentStates = null);
+    IReadOnlyList<LipSynthesisSegmentUiState>? LipSynthesisSegmentStates = null)
+{
+    /// <summary>Stored revision only. Load and validate evidence before consuming it.</summary>
+    public Guid? VisualMapRevisionId { get; init; }
+}

@@ -43,6 +43,40 @@ public sealed class SqliteProjectDatabaseMigrationTests
     }
 
     [Fact]
+    public async Task Visual_map_migration_keeps_existing_projects_without_a_map()
+    {
+        string root = CreateProjectRoot("LegacyVisualMap");
+        var database = new SqliteProjectDatabase(root);
+        try
+        {
+            await database.InitializeAsync(TestContext.Current.CancellationToken);
+            await using (var connection = await OpenConnectionAsync(database.DatabasePath))
+            {
+                await ExecuteNonQueryAsync(connection, """
+                    DROP TABLE visual_map_speakers;
+                    DROP TABLE visual_map_revisions;
+                    DELETE FROM project_schema_versions WHERE version = 36;
+                    INSERT INTO projects VALUES ('legacy', 'Demo', '2026-01-01', '2026-01-01');
+                    """);
+            }
+
+            await new SqliteProjectDatabase(root).InitializeAsync(TestContext.Current.CancellationToken);
+            await using var check = await OpenConnectionAsync(database.DatabasePath);
+            await using var command = check.CreateCommand();
+            command.CommandText = """
+                SELECT name FROM projects WHERE id = 'legacy'
+                    AND NOT EXISTS (SELECT 1 FROM visual_map_revisions)
+                    AND NOT EXISTS (SELECT 1 FROM visual_map_speakers);
+                """;
+            Assert.Equal("Demo", await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
     public async Task Translation_origin_migration_marks_existing_rows_unknown()
     {
         string projectRoot = CreateProjectRoot("LegacyTranslationOrigin");

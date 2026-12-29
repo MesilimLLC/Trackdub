@@ -46,12 +46,35 @@ internal static class SqliteProjectSchemaMigrations
         new(32, "create-segment-reviews", CreateSegmentReviewsAsync),
         new(33, "create-dataset-export-consents", CreateDatasetExportConsentsAsync),
         new(34, "enforce-segment-review-ownership", EnforceSegmentReviewOwnershipAsync),
-        new(35, "add-tts-take-selection-time", AddTtsTakeSelectionTimeAsync)
+        new(35, "add-tts-take-selection-time", AddTtsTakeSelectionTimeAsync),
+        new(36, "create-visual-map-revisions", CreateVisualMapRevisionsAsync)
     ];
 
     private static Task AddTtsTakeSelectionTimeAsync(
         SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken) =>
         EnsureColumnAsync(connection, transaction, "tts_takes", "last_selected_at_utc", "TEXT NULL", cancellationToken);
+
+    private static Task CreateVisualMapRevisionsAsync(
+        SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken) =>
+        ExecuteNonQueryAsync(connection, transaction, static command => command.CommandText =
+            """
+            CREATE TABLE IF NOT EXISTS visual_map_revisions (
+                sequence INTEGER PRIMARY KEY,
+                id TEXT NOT NULL UNIQUE,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                asset_id TEXT NOT NULL REFERENCES media_assets(id) ON DELETE CASCADE,
+                parent_id TEXT NULL REFERENCES visual_map_revisions(id),
+                sha256 TEXT NOT NULL,
+                schema_version INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ix_visual_map_head ON visual_map_revisions(project_id, asset_id, sequence);
+            CREATE TABLE IF NOT EXISTS visual_map_speakers (
+                revision_id TEXT NOT NULL REFERENCES visual_map_revisions(id) ON DELETE CASCADE,
+                speaker_id TEXT NOT NULL REFERENCES speakers(id),
+                PRIMARY KEY (revision_id, speaker_id)
+            );
+            CREATE INDEX IF NOT EXISTS ix_visual_map_speaker ON visual_map_speakers(speaker_id);
+            """, cancellationToken);
 
     private static Task AddTranslationSegmentOriginAsync(
         SqliteConnection connection, SqliteTransaction transaction, CancellationToken cancellationToken) =>
