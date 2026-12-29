@@ -74,6 +74,94 @@ internal static class ProjectHandler
         return Program.ExitSuccess;
     }
 
+    private static bool TryVisualMapRoot(string path, out string root, out int exitCode)
+    {
+        if (TryResolveFullPath(path, out root))
+        {
+            return ValidateProjectRoot(root, out exitCode);
+        }
+
+        CliErrorReporter.ReportValidationError(ErrorCode.InvalidArgument, "Invalid project path.", "--project");
+        exitCode = Program.ExitArgumentError;
+        return false;
+    }
+
+    internal static async Task<int> ReviewVisualMapAsync(TrackdubSessionFactory factory, string projectPath,
+        Guid revisionId, int binding, string decision, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode))
+        {
+            return exitCode;
+        }
+
+        try
+        {
+            var status = decision switch
+            {
+                "confirm" => Trackdub.Domain.VisualTracking.BindingStatus.Confirmed,
+                "reject" => Trackdub.Domain.VisualTracking.BindingStatus.Rejected,
+                _ => throw new ArgumentException("Unknown decision.", nameof(decision))
+            };
+            await using var session = factory.CreateSession(root);
+            var saved = await session.ReviewVisualBindingAsync(revisionId, binding, status, token).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(new { saved.Id, saved.ParentId, binding, status },
+                CliJsonOptions.Default)).ConfigureAwait(false);
+            return Program.ExitSuccess;
+        }
+        catch (ProjectLockedException ex)
+        {
+            CliErrorReporter.ReportError(ErrorCode.ProjectLocked, CliProjectLock.DescribeProjectLocked(ex));
+            return Program.ExitPipelineFailure;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+            return Program.ExitArgumentError;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.StageFailed, "Could not read or publish the visual map.");
+            return Program.ExitPipelineFailure;
+        }
+    }
+
+    internal static async Task<int> ShowVisualMapAsync(
+        TrackdubSessionFactory factory, string projectPath, bool json, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode))
+        {
+            return exitCode;
+        }
+
+        await using var session = factory.CreateSession(root);
+        var state = await session.Workspace.Project.OpenAsync(token).ConfigureAwait(false);
+        var project = state.ProjectState;
+        Trackdub.Domain.VisualTracking.VisualMapRevision? revision = null;
+        if (project.MediaAsset is { } media && state.VisualMapRevisionId is Guid revisionId)
+        {
+            try
+            {
+                revision = await session.VisualMaps.ReadAsync(project.Project.Id, media.Id, revisionId, token)
+                    .ConfigureAwait(false) ?? throw new InvalidDataException("Missing revision.");
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException)
+            {
+                CliErrorReporter.ReportValidationError(ErrorCode.StageFailed,
+                    "The stored visual map is missing, damaged or incompatible with this project.", "--project");
+                return Program.ExitPipelineFailure;
+            }
+        }
+
+        string summary = revision is null ? "No visual map recorded." :
+            $"Revision {revision.Id:D} — {revision.Map.Tracks.Length} tracks, {revision.Map.Bindings.Length} bindings, {revision.Map.Activity.Length} activity spans.";
+        string result = json
+            ? JsonSerializer.Serialize(new { projectId = project.Project.Id, project.SourceStatus, hasMap = revision is not null, revision },
+                CliJsonOptions.Default)
+            : $"{summary} Source status: {project.SourceStatus}.";
+        await output.WriteLineAsync(result).ConfigureAwait(false);
+        return Program.ExitSuccess;
+    }
+
     public static async Task<int> InfoAsync(
         TrackdubSessionFactory factory,
         string projectPath,
@@ -271,6 +359,7 @@ internal static class ProjectHandler
 
         return new ProjectDetailSnapshot
         {
+            VisualMapRevisionId = state.VisualMapRevisionId,
             ProjectPath = projectPath,
             ProjectId = state.ProjectState.Project.Id.ToString(),
             ProjectName = state.ProjectState.Project.Name,
@@ -301,6 +390,7 @@ internal static class ProjectHandler
 
     internal sealed record ProjectDetailSnapshot
     {
+        public Guid? VisualMapRevisionId { get; init; }
         public string? ProjectPath { get; init; }
         public string? ProjectId { get; init; }
         public string? ProjectName { get; init; }

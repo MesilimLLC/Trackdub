@@ -27,6 +27,45 @@ internal static class ProjectCommand
         return projectCommand;
     }
 
+    internal static Command CreateVisualMapCommand()
+    {
+        var project = new Option<string>("--project") { Required = true, Description = "Existing .trackdub project" };
+        var json = new Option<bool>("--json") { Description = "Include the full stored revision as JSON" };
+        var show = new Command("show", "Inspect the current speaker and visual evidence without running inference")
+        {
+            project,
+            json
+        };
+        show.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.ShowVisualMapAsync(
+                factory, result.GetValue(project)!, result.GetValue(json), Console.Out, token).ConfigureAwait(false);
+        });
+        return new Command("visual-map", "Inspect and review speaker and visual tracking data") { show, CreateReviewCommand() };
+    }
+
+    private static Command CreateReviewCommand()
+    {
+        var project = new Option<string>("--project") { Required = true };
+        var revision = new Option<Guid>("--revision") { Required = true, Description = "Revision ID from show --json" };
+        var binding = new Option<int>("--binding") { Required = true, Description = "Zero-based proposal index in revision.map.bindings" };
+        var decision = new Option<string>("--decision") { Required = true };
+        decision.AcceptOnlyFromAmong("confirm", "reject");
+        var command = new Command("review", "Review one identity link without approving synthesis")
+        {
+            project, revision, binding, decision
+        };
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.ReviewVisualMapAsync(
+                factory, result.GetValue(project)!, result.GetValue(revision), result.GetValue(binding),
+                result.GetValue(decision)!, Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
     private static Command CreateCreateCommand()
     {
         var mediaOption = new Option<string>("--media")

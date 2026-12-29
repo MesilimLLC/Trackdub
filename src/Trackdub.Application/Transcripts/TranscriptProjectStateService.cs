@@ -36,7 +36,8 @@ public sealed class TranscriptProjectStateService(
     ITtsCandidateGroupRepository? candidateGroupRepository = null,
     ILipSyncSegmentRepository? lipSyncSegmentRepository = null,
     ILipSynthesisSegmentRepository? lipSynthesisSegmentRepository = null,
-    IApplicationLogger? logger = null)
+    IApplicationLogger? logger = null,
+    Trackdub.Contracts.VisualTracking.IVisualMapRepository? visualMaps = null)
 {
     private readonly ProjectMediaIngestService projectMediaIngestService = projectMediaIngestService ?? throw new ArgumentNullException(nameof(projectMediaIngestService));
     private readonly ITranscriptRepository transcriptRepository = transcriptRepository ?? throw new ArgumentNullException(nameof(transcriptRepository));
@@ -249,7 +250,12 @@ public sealed class TranscriptProjectStateService(
             openResult.UiSettings,
             candidateGroups,
             lipSyncSegmentStates,
-            lipSynthesisSegmentStates);
+            lipSynthesisSegmentStates)
+        {
+            VisualMapRevisionId = visualMaps is not null && openResult.MediaAsset is { HasVideo: true } video
+                ? await visualMaps.GetCurrentIdAsync(openResult.Project.Id, video.Id, cancellationToken).ConfigureAwait(false)
+                : null
+        };
     }
 
     /// <summary>
