@@ -225,6 +225,7 @@ public sealed class SpeakerDiarizationStageTests
     [InlineData("merge", false, false)]
     [InlineData("overlap", false, true)]
     [InlineData("intersection", false, false)]
+    [InlineData("same-start", false, false)]
     [InlineData("unassigned", false, true)]
     [InlineData("foreign-media", false, false)]
     [InlineData("unknown", false, true)]
@@ -241,7 +242,7 @@ public sealed class SpeakerDiarizationStageTests
         SpeakerTurn[] previous =
         [
             SpeakerTurn.Create(projectId, first.Id, 0, end, stageRunId: priorRun),
-            SpeakerTurn.Create(projectId, second.Id, 5, 8, stageRunId: priorRun),
+            SpeakerTurn.Create(projectId, second.Id, scenario == "same-start" ? 0 : 5, 8, stageRunId: priorRun),
             SpeakerTurn.Create(projectId, first.Id, 8, 12, stageRunId: priorRun)
         ];
         ProjectArtifact evidence = state.ProjectState.Artifacts.Single() with

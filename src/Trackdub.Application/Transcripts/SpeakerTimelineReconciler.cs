@@ -41,7 +41,9 @@ internal static class SpeakerTimelineReconciler
 
         var byFirstStart = prior.GroupBy(t => t.SpeakerId)
             .Where(group => !oldConflicts.Contains(group.Key) && !group.Any(t => t.HasOverlap))
-            .ToDictionary(group => group.First().StartSeconds);
+            .GroupBy(group => group.First().StartSeconds)
+            .Where(bucket => bucket.Count() == 1)
+            .ToDictionary(bucket => bucket.Key, bucket => bucket.Single());
 
         foreach (var group in incoming.GroupBy(t => t.NormalizedSpeakerKey, StringComparer.OrdinalIgnoreCase))
         {
