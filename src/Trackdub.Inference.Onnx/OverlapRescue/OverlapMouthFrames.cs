@@ -38,6 +38,12 @@ internal static class OverlapMouthFrames
                 return false;
             }
 
+            if (string.IsNullOrWhiteSpace(frame.PixelsPath))
+            {
+                reason = "Mouth crop path is missing.";
+                return false;
+            }
+
             try
             {
                 var info = new FileInfo(frame.PixelsPath);
@@ -56,6 +62,11 @@ internal static class OverlapMouthFrames
                 }
 
                 ResizeAndNormalize(bytes, result.AsSpan(i * FrameValues, FrameValues));
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+            {
+                reason = "Mouth crop path is invalid.";
+                return false;
             }
             catch (IOException)
             {
