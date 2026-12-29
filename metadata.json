@@ -1,0 +1,39 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB22JH8PK9TVG4QBYPQN41AC",
+  "strategy": "manual-commit",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tests/Trackdub.Domain.Tests/VisualConditioningResolverTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/VisualConditioningArtifactStoreTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 287075,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 2910007,
+    "output_tokens": 3214,
+    "api_call_count": 13
+  },
+  "redaction": {
+    "replacements": 6,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 6,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
