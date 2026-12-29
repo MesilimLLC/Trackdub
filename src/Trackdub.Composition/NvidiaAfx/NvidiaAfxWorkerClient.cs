@@ -52,8 +52,18 @@ internal static class NvidiaAfxWorkerClient
         NvidiaAfxWorkerRequest request,
         TimeSpan? timeout = null)
     {
-        using var cts = new CancellationTokenSource(timeout ?? DefaultProbeTimeout);
-        return ExecuteAsync(request, cts.Token).GetAwaiter().GetResult();
+        TimeSpan effectiveTimeout = timeout ?? DefaultProbeTimeout;
+        using var cts = new CancellationTokenSource(effectiveTimeout);
+        try
+        {
+            return ExecuteAsync(request, cts.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return new NvidiaAfxWorkerResponse(
+                Succeeded: false,
+                FailureReason: $"NVIDIA AFX worker timed out after {effectiveTimeout.TotalSeconds:0.#}s.");
+        }
     }
 
     public static async Task<NvidiaAfxWorkerResponse> ExecuteAsync(
@@ -65,6 +75,8 @@ internal static class NvidiaAfxWorkerClient
         string workerPath = ResolveWorkerExecutablePath()
             ?? throw new FileNotFoundException(
                 $"NVIDIA AFX worker executable '{WorkerExecutableName}' was not found under '{AppContext.BaseDirectory}'.");
+
+        NvidiaAfxWorkerRequest normalizedRequest = NormalizeRequestPaths(request);
 
         var startInfo = new ProcessStartInfo
         {
@@ -88,10 +100,12 @@ internal static class NvidiaAfxWorkerClient
 
         using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(() => TryKillProcess(process));
 
-        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        // Drain redirected pipes without the caller's token so cancellation racing just after
+        // WaitForExitAsync cannot fault the post-exit read; TryKillProcess closes the pipes on cancel.
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
 
-        string payload = JsonSerializer.Serialize(request, NvidiaAfxWorkerProtocol.JsonOptions);
+        string payload = JsonSerializer.Serialize(normalizedRequest, NvidiaAfxWorkerProtocol.JsonOptions);
         await process.StandardInput.WriteAsync(payload.AsMemory(), cancellationToken).ConfigureAwait(false);
         await process.StandardInput.FlushAsync(cancellationToken).ConfigureAwait(false);
         process.StandardInput.Close();
@@ -137,6 +151,18 @@ internal static class NvidiaAfxWorkerClient
             FailureReason: $"NVIDIA AFX worker exited with code {process.ExitCode} without a response" +
                 (string.IsNullOrEmpty(errorTail) ? "." : $": {errorTail}"));
     }
+
+    internal static NvidiaAfxWorkerRequest NormalizeRequestPaths(NvidiaAfxWorkerRequest request) =>
+        request with
+        {
+            RuntimeRoot = NormalizePath(request.RuntimeRoot) ?? request.RuntimeRoot,
+            SourceAudioPath = NormalizePath(request.SourceAudioPath),
+            DestinationPath = NormalizePath(request.DestinationPath),
+            FarEndReferenceAudioPath = NormalizePath(request.FarEndReferenceAudioPath),
+        };
+
+    private static string? NormalizePath(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? path : Path.GetFullPath(path);
 
     private static string TrimDiagnosticTail(string stderr)
     {

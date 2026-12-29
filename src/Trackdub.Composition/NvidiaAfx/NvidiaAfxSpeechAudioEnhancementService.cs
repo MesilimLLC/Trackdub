@@ -106,7 +106,14 @@ public sealed class NvidiaAfxSpeechAudioEnhancementService(
             {
                 throw;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is InvalidOperationException
+                or IOException
+                or UnauthorizedAccessException
+                or System.ComponentModel.Win32Exception
+                or TimeoutException
+                or NotSupportedException
+                or System.Text.Json.JsonException
+                or ArgumentException)
             {
                 logger?.LogWarning(
                     $"NVIDIA AFX worker invocation failed for profile '{definition.Selector}'; falling back to DeepFilterNet.",

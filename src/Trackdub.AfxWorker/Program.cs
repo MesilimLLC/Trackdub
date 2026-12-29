@@ -14,19 +14,34 @@ try
     NvidiaAfxWorkerRequest? request = JsonSerializer.Deserialize<NvidiaAfxWorkerRequest>(
         raw,
         NvidiaAfxWorkerProtocol.JsonOptions);
-    if (request is null)
-    {
-        response = new NvidiaAfxWorkerResponse(false, "Empty NVIDIA AFX worker request.");
-    }
-    else
-    {
-        response = request.Command switch
+    response = request is null
+        ? new NvidiaAfxWorkerResponse(false, "Empty NVIDIA AFX worker request.")
+        : request.Command switch
         {
             NvidiaAfxWorkerCommands.Probe => RunProbe(request),
             NvidiaAfxWorkerCommands.Enhance => await RunEnhanceAsync(request).ConfigureAwait(false),
             _ => new NvidiaAfxWorkerResponse(false, $"Unknown NVIDIA AFX worker command '{request.Command}'."),
         };
-    }
+}
+catch (JsonException ex)
+{
+    Console.Error.WriteLine($"[afx-worker] invalid request JSON: {ex}");
+    response = new NvidiaAfxWorkerResponse(false, ex.Message);
+}
+catch (NotSupportedException ex)
+{
+    Console.Error.WriteLine($"[afx-worker] unsupported request: {ex}");
+    response = new NvidiaAfxWorkerResponse(false, ex.Message);
+}
+catch (ArgumentException ex)
+{
+    Console.Error.WriteLine($"[afx-worker] invalid argument: {ex}");
+    response = new NvidiaAfxWorkerResponse(false, ex.Message);
+}
+catch (InvalidOperationException ex)
+{
+    Console.Error.WriteLine($"[afx-worker] invalid operation: {ex}");
+    response = new NvidiaAfxWorkerResponse(false, ex.Message);
 }
 catch (Exception ex)
 {
@@ -40,6 +55,13 @@ return response.Succeeded ? 0 : 1;
 
 static NvidiaAfxWorkerResponse RunProbe(NvidiaAfxWorkerRequest request)
 {
+    if (request.SampleRate <= 0)
+    {
+        return new NvidiaAfxWorkerResponse(
+            false,
+            $"Probe requires a positive SampleRate; received {request.SampleRate}.");
+    }
+
     NvidiaAfxProfileDefinition profile = NvidiaAfxProfileCatalog.GetDefinition(request.Profile);
     using NvidiaAfxSession session = NvidiaAfxSession.Create(
         profile,
