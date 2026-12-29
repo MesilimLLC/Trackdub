@@ -6,9 +6,9 @@ namespace Trackdub.Inference.Onnx.OverlapRescue;
 internal static class OverlapMouthFrames
 {
     private const int SourceSize = 96;
-    private const int ModelSize = 112;
+    internal const int ModelSize = 112;
     private const int FramesPerSecond = 25;
-    private const int FrameValues = ModelSize * ModelSize;
+    internal const int FrameValues = ModelSize * ModelSize;
 
     public static bool TryRead(OverlapRescueTarget target, int sampleCount, int sampleRate,
         out float[]? frames, out string reason)
@@ -79,6 +79,11 @@ internal static class OverlapMouthFrames
         int startFrame = startSample * FramesPerSecond / sampleRate;
         int frameCount = windowSamples * FramesPerSecond / sampleRate;
         int available = frames.Length / FrameValues;
+        if (available == 0)
+        {
+            throw new ArgumentException("The frames array must contain at least one frame.", nameof(frames));
+        }
+
         var window = new float[checked(frameCount * FrameValues)];
         for (int i = 0; i < frameCount; i++)
         {
