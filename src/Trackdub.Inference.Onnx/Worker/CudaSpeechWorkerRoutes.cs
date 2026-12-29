@@ -21,6 +21,7 @@ internal static class CudaSpeechWorkerRoutes
         (RuntimeStage.Tts, CosyVoiceTtsEngine.EngineFamilyName),
         (RuntimeStage.OverlapRescue, Libri3MixOverlapRescueEngine.EngineFamilyName),
         (RuntimeStage.OverlapRescue, AvMossFormerOverlapRescueEngine.EngineFamilyName),
+        (RuntimeStage.OverlapRescue, FalconOverlapRescueEngine.EngineFamilyName),
     ];
 
     public static IEnumerable<string> EngineFamilies => Routes.Select(static route => route.EngineFamily);
