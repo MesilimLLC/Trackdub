@@ -452,7 +452,8 @@ public partial class TranscriptProjectServiceTests
         var revision = state.CurrentTranscriptRevision!;
         var raw = state.TranscriptSegments.Select(s => s with
         {
-            SpeakerId = null, SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Unknown
+            SpeakerId = null,
+            SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Unknown
         }).ToArray();
         scope.TranscriptRepository.SegmentsByRevisionId[revision.Id] = raw;
         var reopened = await scope.Service.OpenAsync(token);
