@@ -92,6 +92,27 @@ public sealed class FakeTtsTakeRepository : ITtsTakeRepository
         return Task.CompletedTask;
     }
 
+    public Task<TtsTake?> SelectCachedTakeAsync(Guid takeId, CancellationToken cancellationToken)
+    {
+        int index = takes.FindIndex(t => t.Id == takeId && !t.IsStale && t.Status == TtsTakeStatus.Completed);
+        if (index < 0)
+        {
+            return Task.FromResult<TtsTake?>(null);
+        }
+
+        TtsTake take = takes[index];
+        DateTimeOffset latest = takes.Where(t => t.ProjectId == take.ProjectId && t.SegmentIndex == take.SegmentIndex && t.Id != take.Id)
+            .Select(t => t.SelectionTimeUtc).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        if (latest >= take.SelectionTimeUtc)
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            take = take with { LastSelectedAtUtc = now > latest ? now : latest.AddTicks(1) };
+            takes[index] = take;
+        }
+
+        return Task.FromResult<TtsTake?>(take);
+    }
+
     public Task SaveAsync(TtsTake take, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(take);

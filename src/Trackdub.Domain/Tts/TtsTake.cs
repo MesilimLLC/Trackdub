@@ -29,6 +29,12 @@ public sealed record TtsTake(
     int? CandidateIndex = null,
     TtsCandidateVariant Variant = TtsCandidateVariant.Primary)
 {
+    /// <summary>When an existing completed take was last reselected, without altering its creation provenance.</summary>
+    public DateTimeOffset? LastSelectedAtUtc { get; init; }
+
+    /// <summary>Selection recency; older projects fall back to original creation time.</summary>
+    public DateTimeOffset SelectionTimeUtc => LastSelectedAtUtc ?? CreatedAtUtc;
+
     public static TtsTake Create(
         Guid projectId,
         Guid voiceAssignmentId,

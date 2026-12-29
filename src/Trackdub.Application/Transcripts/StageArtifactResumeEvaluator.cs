@@ -579,7 +579,7 @@ public static class StageArtifactResumeEvaluator
             .ToDictionary(
                 group => group.Key,
                 group => group
-                    .OrderByDescending(take => take.CreatedAtUtc)
+                    .OrderByDescending(take => take.SelectionTimeUtc)
                     .First());
 
         foreach (TranslatedSegment segment in state.TranslatedSegments)
@@ -799,7 +799,7 @@ public static class StageArtifactResumeEvaluator
             .GroupBy(take => take.SegmentIndex)
             .ToDictionary(
                 group => group.Key,
-                group => group.OrderByDescending(take => take.CreatedAtUtc).First());
+                group => group.OrderByDescending(take => take.SelectionTimeUtc).First());
 
         foreach (TranslatedSegment segment in state.TranslatedSegments)
         {

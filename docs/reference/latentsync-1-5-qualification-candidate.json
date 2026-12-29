@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "scope": "development qualification candidate, not an installable or approved catalog entry",
+  "modelId": "ByteDance/LatentSync-1.5",
+  "variant": "temporal16-cuda-fp16",
+  "engineFamily": "latentsync-diffusion",
+  "entryPoint": "unet_fp16.onnx",
+  "expectedDownloadBytes": 2573518828,
+  "sourceModels": [
+    {
+      "role": "denoiser",
+      "source": "https://huggingface.co/ByteDance/LatentSync-1.5/tree/32a20d29aead0498e3e885e90dbbe8027da1b61b",
+      "revision": "32a20d29aead0498e3e885e90dbbe8027da1b61b",
+      "publisherLicenseTag": "openrail++",
+      "licenseTextStatus": "Pinned model tree lists no standalone LICENSE; exact license variant/text and obligations require review."
+    },
+    {
+      "role": "VAE",
+      "source": "https://huggingface.co/stabilityai/sd-vae-ft-mse/tree/31f26fdeee1355a5c34592e401dd41e45d25a493",
+      "revision": "31f26fdeee1355a5c34592e401dd41e45d25a493",
+      "publisherLicenseTag": "mit"
+    },
+    {
+      "role": "Whisper tiny encoder",
+      "source": "https://github.com/openai/whisper",
+      "checkpointSha256": "65147644a518d12f04e32d6f3b26facc3f8dd46e5390956a9424a650c0ce22b9",
+      "publisherLicenseTag": "mit"
+    }
+  ],
+  "upstreamCodeRevision": "a229c3948406bc2cf6eaf4873e662e70c6a04746",
+  "qualification": {
+    "platform": "Windows x64 stock ORT native CUDA on RTX 5070 12 GB",
+    "observedWholeAdapterPeakMiB": 6930,
+    "strictProvider": "cuda",
+    "releaseQualified": false,
+    "automaticSpeakerAssignmentQualified": false,
+    "wholeCrowdedTurnQualified": false
+  },
+  "governance": {
+    "status": "pending_exact_bundle_review",
+    "commercialUseVerified": false,
+    "redistributionApproved": false,
+    "distribution": "not_published",
+    "notes": "Do not add an install URL or enable runtime until exact license obligations, distribution approval, broader qualification and app preview/export are verified."
+  },
+  "files": [
+    {
+      "file": "keep-mask.bin",
+      "bytes": 65536,
+      "sha256": "f8b78274914708ee3b64f800d9c4571b00906863af5df049240c708ee33ef869"
+    },
+    {
+      "file": "mask.png",
+      "bytes": 1871,
+      "sha256": "aa233251b9ff5691a1565a4108f0910ab1e5e7ad79a7bb2b741ab4d92c81053c"
+    },
+    {
+      "file": "model-config.json",
+      "bytes": 972,
+      "sha256": "9b8dfae835471951f92ecebc7708ca7f3d20c925bc6ced98a49fa90e0c1614ba"
+    },
+    {
+      "file": "unet_fp16.data",
+      "bytes": 2200813434,
+      "sha256": "468661c576ec5dc162e462942f58e0ab25e929d3f4ad1841db3d73c4d36625ca"
+    },
+    {
+      "file": "unet_fp16.onnx",
+      "bytes": 4857723,
+      "sha256": "55b361c84d062b5b32d73177f8416b3e1845ab92a8c15002a7130e0e6dc0e464"
+    },
+    {
+      "file": "vae_decoder.onnx",
+      "bytes": 198106437,
+      "sha256": "c583e75c25a6328f1e0a140d43c4b2af2897350e973038e447fc0095e625e25a"
+    },
+    {
+      "file": "vae_encoder.onnx",
+      "bytes": 136784883,
+      "sha256": "9c7d964e9773420c29a1b1ba675dcb45af09d808120128343fbbf67447703ad5"
+    },
+    {
+      "file": "whisper_encoder.onnx",
+      "bytes": 32887972,
+      "sha256": "adeab32172ff7ac224b972d4018aac4761bf35f527377c96f6d77ae4c6e988be"
+    }
+  ]
+}

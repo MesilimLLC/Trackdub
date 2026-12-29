@@ -18,8 +18,9 @@ def main() -> None:
     parser.add_argument("--upstream", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--frames", type=int, default=1)
-    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--frames", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=2)
+    parser.add_argument("--precision", choices=("fp32", "fp16"), default="fp32")
     parser.add_argument("--upstream-revision", required=True)
     parser.add_argument("--weights-revision", required=True)
     args = parser.parse_args()
@@ -52,6 +53,8 @@ def main() -> None:
         )
     del checkpoint
     model.eval()
+    internal_dtype = torch.float16 if args.precision == "fp16" else torch.float32
+    model.to(dtype=internal_dtype)
 
     class SampleOutput(torch.nn.Module):
         def __init__(self, unet):
@@ -60,9 +63,10 @@ def main() -> None:
 
         def forward(self, sample, timestep, encoder_hidden_states):
             return self.unet(
-                sample, timestep, encoder_hidden_states=encoder_hidden_states,
+                sample.to(internal_dtype), timestep,
+                encoder_hidden_states=encoder_hidden_states.to(internal_dtype),
                 return_dict=False
-            )[0]
+            )[0].float()
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     print(f"Exporting {args.frames} frame(s) to {args.output}", flush=True)
@@ -72,7 +76,9 @@ def main() -> None:
             (
                 torch.zeros(args.batch_size, 13, args.frames, 32, 32),
                 torch.ones(args.batch_size, dtype=torch.int64),
-                torch.zeros(args.batch_size * args.frames, 10, 384),
+                # 10 feature timestamps x 5 intermediate Whisper states = 50
+                # audio tokens per video frame in the upstream tiny-encoder lane.
+                torch.zeros(args.batch_size * args.frames, 50, 384),
             ),
             str(args.output),
             input_names=["sample", "timestep", "encoder_hidden_states"],
@@ -151,6 +157,9 @@ def main() -> None:
             "frames": args.frames,
             "batch_size": args.batch_size,
             "guidance_branches": args.batch_size,
+            "audio_context_tokens": 50,
+            "internal_precision": args.precision,
+            "io_precision": "fp32",
         },
         "bundle_status": "local_probe_not_audited_or_publishable",
     }

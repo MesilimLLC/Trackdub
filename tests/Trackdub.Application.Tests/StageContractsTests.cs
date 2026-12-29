@@ -563,6 +563,12 @@ public sealed class StageContractsTests
             await inner.MarkByVoiceAssignmentStaleAsync(projectId, voiceAssignmentId, cancellationToken).ConfigureAwait(false);
         }
 
+        public async Task<TtsTake?> SelectCachedTakeAsync(Guid takeId, CancellationToken cancellationToken)
+        {
+            await probe.EnterAsync(cancellationToken).ConfigureAwait(false);
+            return await inner.SelectCachedTakeAsync(takeId, cancellationToken).ConfigureAwait(false);
+        }
+
         public async Task SaveAsync(TtsTake take, CancellationToken cancellationToken)
         {
             await probe.EnterAsync(cancellationToken).ConfigureAwait(false);

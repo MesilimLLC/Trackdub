@@ -74,24 +74,51 @@ public sealed class MediaPipeFaceLandmarkProvider : IFaceLandmarkProvider
                 return NoLandmarks;
             }
 
-            FaceCrop crop = FaceCrop.Around(region, face.EyeLineRollDegrees);
-            using OnnxExecutionSessionFactory.SingleSessionLease lease =
-                await sessionLeaseFactory(modelPath, cancellationToken).ConfigureAwait(false);
-            var input = new DenseTensor<float>(BuildInput(frame, crop), [1, InputSize, InputSize, 3]);
-            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = lease.Session.Run(
-                [NamedOnnxValue.CreateFromTensor(lease.Session.InputMetadata.Keys.First(), input)],
-                [LandmarksOutput, PresenceOutput]);
-            ColdStartCapture.MarkInferenceCompleted("mediapipe:landmarks");
-
-            return ToResult(
-                outputs[0].AsEnumerable<float>().ToArray(),
-                outputs[1].AsEnumerable<float>().Single(),
-                crop);
+            return await DetectFrameCoreAsync(frame, region, face.EyeLineRollDegrees, modelPath, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return NoLandmarks;
         }
+    }
+
+    /// <summary>Analyze the same decoded frame and detection; avoid a second video seek or face detection.</summary>
+    internal async Task<FaceLandmarkResult> DetectFrameAsync(
+        TurnFrame frame, FaceDetectionResult face, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string? modelPath = modelPathProvider();
+        if (modelPath is null || !frame.HasValidPixels ||
+            !face.FaceFound || face.PrimaryFace is not { Width: > 0, Height: > 0 } region)
+            return NoLandmarks;
+        try
+        {
+            return await DetectFrameCoreAsync(frame, region, face.EyeLineRollDegrees, modelPath, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return NoLandmarks;
+        }
+    }
+
+    private async Task<FaceLandmarkResult> DetectFrameCoreAsync(
+        TurnFrame frame, FaceRegion region, double eyeLineRollDegrees, string modelPath, CancellationToken cancellationToken)
+    {
+        if (!frame.HasValidPixels)
+            return NoLandmarks;
+        FaceCrop crop = FaceCrop.Around(region, eyeLineRollDegrees);
+        using OnnxExecutionSessionFactory.SingleSessionLease lease =
+            await sessionLeaseFactory(modelPath, cancellationToken).ConfigureAwait(false);
+        var input = new DenseTensor<float>(BuildInput(frame, crop), [1, InputSize, InputSize, 3]);
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = lease.Session.Run(
+            [NamedOnnxValue.CreateFromTensor(lease.Session.InputMetadata.Keys.First(), input)],
+            [LandmarksOutput, PresenceOutput]);
+        ColdStartCapture.MarkInferenceCompleted("mediapipe:landmarks");
+
+        return ToResult(
+            outputs[0].AsEnumerable<float>().ToArray(),
+            outputs[1].AsEnumerable<float>().Single(),
+            crop);
     }
 
     internal static float[] BuildInput(TurnFrame frame, FaceCrop crop)
