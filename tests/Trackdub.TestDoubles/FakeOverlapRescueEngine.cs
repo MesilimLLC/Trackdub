@@ -11,6 +11,7 @@ public sealed class FakeOverlapRescueEngine : IOverlapRescueEngine, IStageRuntim
     public bool ThrowOnRescue { get; set; }
 
     public bool PermutationWarning { get; set; }
+    public IReadOnlyList<OverlapRescueCandidateOutcome>? CandidateOutcomes { get; set; }
 
     public double DurationSeconds { get; set; } = 1.0d;
 
@@ -53,10 +54,19 @@ public sealed class FakeOverlapRescueEngine : IOverlapRescueEngine, IStageRuntim
         IProgress<OverlapRescueProgress>? progress,
         CancellationToken cancellationToken)
     {
-        await CopyOrWriteFallbackAsync(request.RegionAudioPath, request.SourceCandidate0OutputPath, cancellationToken)
-            .ConfigureAwait(false);
-        await CopyOrWriteFallbackAsync(request.RegionAudioPath, request.SourceCandidate1OutputPath, cancellationToken)
-            .ConfigureAwait(false);
+        IReadOnlyList<OverlapRescueSourceRequest> sources = request.GetSources();
+        foreach (OverlapRescueSourceRequest source in sources)
+        {
+            if (CandidateOutcomes?.Any(outcome => outcome.CandidateIndex == source.CandidateIndex &&
+                outcome.Status == OverlapRescueCandidateStatus.Skipped) == true)
+            {
+                continue;
+            }
+
+            await CopyOrWriteFallbackAsync(request.RegionAudioPath, source.OutputPath, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         progress?.Report(new OverlapRescueProgress(1, 1, 0, 0d, 0d));
 
         return new OverlapRescueResult(
@@ -68,7 +78,8 @@ public sealed class FakeOverlapRescueEngine : IOverlapRescueEngine, IStageRuntim
             {
                 ["engine_family"] = "sepformer",
                 ["runner"] = "fake-overlap-rescue"
-            });
+            })
+        { CandidateOutcomes = CandidateOutcomes };
     }
 
     private static async Task CopyOrWriteFallbackAsync(

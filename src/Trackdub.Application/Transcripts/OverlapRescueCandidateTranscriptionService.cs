@@ -29,12 +29,15 @@ public sealed class OverlapRescueCandidateTranscriptionService(
 
         foreach (OverlapRescueRegionResult region in rescueResult.Regions)
         {
-            for (int candidateIndex = 0; candidateIndex < 2; candidateIndex++)
+            foreach (OverlapRescueCandidateArtifact candidate in region.Candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ProjectArtifact candidateArtifact = candidateIndex == 0
-                    ? region.SourceCandidate0
-                    : region.SourceCandidate1;
+                if (candidate.Artifact is not { } candidateArtifact)
+                {
+                    continue;
+                }
+
+                int candidateIndex = candidate.CandidateIndex;
 
                 string candidatePath = artifactStore.GetPath(candidateArtifact.RelativePath);
                 SpeechRegion[] regions = [new SpeechRegion(0, 0d, candidateArtifact.DurationSeconds ?? 0d)];
@@ -61,7 +64,9 @@ public sealed class OverlapRescueCandidateTranscriptionService(
                     RequiresReview: true,
                     Source: $"overlap-rescue-candidate-{candidateIndex}",
                     AsrStageRunId: asrResult.StageRun.Id,
-                    ParentOverlapRescueStageRunId: rescueResult.StageRun.Id);
+                    ParentOverlapRescueStageRunId: rescueResult.StageRun.Id,
+                    TargetSpeakerId: candidate.TargetSpeakerId,
+                    TargetVisualTrackId: candidate.TargetVisualTrackId);
 
                 string relativePath = ProjectArtifactPaths.GetOverlapRescueCandidateTranscriptRelativePath(
                     rescueResult.StageRun.Id,
@@ -110,4 +115,6 @@ internal sealed record OverlapRescueCandidateTranscriptPayload(
     bool RequiresReview,
     string Source,
     Guid AsrStageRunId,
-    Guid ParentOverlapRescueStageRunId);
+    Guid ParentOverlapRescueStageRunId,
+    Guid? TargetSpeakerId,
+    Guid? TargetVisualTrackId);
