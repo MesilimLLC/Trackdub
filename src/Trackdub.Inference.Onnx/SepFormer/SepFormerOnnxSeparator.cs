@@ -111,11 +111,12 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
             metadata);
     }
 
-    private static async Task<(List<(int Start, int End)> Regions, string SelectedProvider, string? BootstrapDetail)> DetectOverlapRegionsAsync(
+    internal static async Task<(List<(int Start, int End)> Regions, string SelectedProvider, string? BootstrapDetail)> DetectOverlapRegionsAsync(
         float[] samples,
         string osdPath,
         PooledProviderRequest providerRequest,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        List<ConcurrentSpeechFrame>? evidence = null)
     {
         var overlapRegions = new List<(int Start, int End)>();
         int totalSamples = samples.Length;
@@ -131,7 +132,7 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            int windowEnd = Math.Min(windowStart + OsdWindowSamples, totalSamples);
+            int windowEnd = windowStart + Math.Min(OsdWindowSamples, totalSamples - windowStart);
             int windowLen = windowEnd - windowStart;
 
             // Pad to OsdWindowSamples if needed
@@ -159,12 +160,12 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
             }
 
             overlapRegions.AddRange(PyannoteOverlapDecoder.DecodeWindow(segTensor.ToArray(), segTensor.Dimensions[1],
-                windowStart, OsdWindowSamples, windowLen, OsdOverlapThreshold));
+                windowStart, OsdWindowSamples, windowLen, OsdOverlapThreshold, evidence));
 
-            windowStart += OsdWindowSamples;
+            windowStart = windowEnd;
         }
 
-        return (MergeAdjacentRegions(overlapRegions), selectedProvider, bootstrapDetail);
+        return (evidence is null ? MergeAdjacentRegions(overlapRegions) : overlapRegions, selectedProvider, bootstrapDetail);
     }
 
     private static List<(int Start, int End)> MergeAdjacentRegions(List<(int Start, int End)> regions)
