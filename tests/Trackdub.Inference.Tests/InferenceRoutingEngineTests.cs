@@ -178,6 +178,20 @@ public sealed class InferenceRoutingEngineTests
     }
 
     [Fact]
+    public async Task DiarizationActivityUnavailableIsNotReportedAsSilence()
+    {
+        var planner = new StubRuntimePlanner("sortformer");
+        var selected = new FakeSpeakerDiarizationEngineAdapter("sortformer");
+        var router = new RoutedSpeakerDiarizationEngine(planner, [selected]);
+        var result = await router.DiarizeWithActivityAsync(
+            new SpeakerDiarizationRequest("input.wav", 10, [new SpeechRegion(0, 0, 1)]), CancellationToken.None);
+        Assert.Single(result.Turns);
+        Assert.Null(result.Activity);
+        Assert.Equal(1, selected.CallCount);
+        Assert.Equal(selected.LastExecutionSummary, router.LastExecutionSummary);
+    }
+
+    [Fact]
     public async Task RoutedStemSeparationEngine_SelectsAdapterFromPlannedEngineFamily()
     {
         var planner = new StubRuntimePlanner("generic-separator");

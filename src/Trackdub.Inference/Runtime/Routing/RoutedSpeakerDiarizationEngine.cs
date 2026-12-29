@@ -45,6 +45,17 @@ public sealed class RoutedSpeakerDiarizationEngine(IRuntimePlanner runtimePlanne
         return turns;
     }
 
+    public async Task<DiarizationWithActivity> DiarizeWithActivityAsync(
+        SpeakerDiarizationRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var (adapter, plan) = await SelectAdapterAsync(request.Options ?? InferenceRequestOptions.Default,
+            cancellationToken).ConfigureAwait(false);
+        var result = await adapter.DiarizeWithActivityAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        LastExecutionSummary = adapter is IStageRuntimeExecutionReporter reporter ? reporter.LastExecutionSummary : null;
+        return result;
+    }
+
     private async Task<(ISpeakerDiarizationEngineAdapter Adapter, StageRuntimePlan Plan)> SelectAdapterAsync(
         InferenceRequestOptions options,
         CancellationToken cancellationToken)
