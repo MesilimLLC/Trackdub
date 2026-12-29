@@ -16,6 +16,7 @@ public sealed record VisualSourceKey(
     int Width, int Height, int Rotation, int SarNumerator, int SarDenominator, string DecodeRecipe)
 {
     public long SampleOffset(long pts, int sampleRate) => Scale(pts, sampleRate, false);
+    /// <summary>Ceiling frame boundary. Near the end this can be the exclusive frame count.</summary>
     public long FirstFrameAtOrAfter(long pts, int fps) => Scale(pts, fps, true);
 
     private long Scale(long pts, int rate, bool roundUp)
@@ -23,7 +24,7 @@ public sealed record VisualSourceKey(
         Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rate);
         Int128 delta = (Int128)pts - OriginPts;
-        if (delta < 0 || delta > DurationPts)
+        if (delta < 0 || delta >= DurationPts)
         {
             throw new ArgumentOutOfRangeException(nameof(pts));
         }
@@ -60,6 +61,34 @@ public sealed record VisualMap(
     VisualSourceKey Source, ImmutableArray<VisualShot> Shots, ImmutableArray<VisualTrack> Tracks,
     ImmutableArray<SpeakerVisualBinding> Bindings, ImmutableArray<ActiveSpeakerSpan> Activity)
 {
+    public VisualMap ReviewBinding(int index, BindingStatus decision)
+    {
+        if (index < 0 || index >= Bindings.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+        if (decision is not (BindingStatus.Confirmed or BindingStatus.Rejected))
+        {
+            throw new ArgumentOutOfRangeException(nameof(decision));
+        }
+
+        var proposal = Bindings[index];
+        if (proposal.Status != BindingStatus.Proposed)
+        {
+            throw new InvalidOperationException("Only a pending identity proposal can be reviewed.");
+        }
+
+        if (decision == BindingStatus.Confirmed && Bindings.Any(b =>
+            b.TrackId == proposal.TrackId && b.Range.Intersects(proposal.Range) &&
+            (b.Status == BindingStatus.Confirmed ||
+             (b.SpeakerId == proposal.SpeakerId && b.Status == BindingStatus.Rejected))))
+        {
+            throw new InvalidOperationException("The proposed link conflicts with a prior decision.");
+        }
+
+        return this with { Bindings = Bindings.SetItem(index, proposal with { Status = decision }) };
+    }
+
     public IEnumerable<Guid> ReferencedSpeakers() => Bindings.Select(b => b.SpeakerId)
         .Concat(Activity.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value)).Distinct();
 

@@ -15,7 +15,30 @@ public sealed class VisualMapTests
         Assert.Equal(2, source.FirstFrameAtOrAfter(-5399, 25));
         Assert.Equal(1920, source.SampleOffset(-5399, 48000));
         Assert.Throws<ArgumentOutOfRangeException>(() => source.SampleOffset(-9001, 48000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.SampleOffset(891000, 48000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.FirstFrameAtOrAfter(891000, 25));
         Assert.Throws<ArgumentOutOfRangeException>(() => source.FirstFrameAtOrAfter(891001, 25));
+    }
+
+    [Fact]
+    public void Review_is_an_explicit_identity_edit_and_never_creates_activity()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test", [new(10, 0, 0, 1, 1, 1)]);
+        var link = new SpeakerVisualBinding(Guid.NewGuid(), track.Id, shot.Range, BindingStatus.Proposed);
+        var other = link with { SpeakerId = Guid.NewGuid() };
+        var map = new VisualMap(source, [shot], [track], [link, other], []);
+        var reviewed = map.ReviewBinding(0, BindingStatus.Confirmed);
+        Assert.Equal(BindingStatus.Proposed, map.Bindings[0].Status);
+        Assert.Equal(BindingStatus.Confirmed, reviewed.Bindings[0].Status);
+        Assert.Empty(reviewed.Activity);
+        Assert.Throws<InvalidOperationException>(() => reviewed.ReviewBinding(1, BindingStatus.Confirmed));
+        Assert.Throws<InvalidOperationException>(() => reviewed.ReviewBinding(0, BindingStatus.Rejected));
+        Assert.Equal(BindingStatus.Rejected, reviewed.ReviewBinding(1, BindingStatus.Rejected).Bindings[1].Status);
+        Assert.Throws<ArgumentOutOfRangeException>(() => map.ReviewBinding(-1, BindingStatus.Confirmed));
+        Assert.Throws<ArgumentOutOfRangeException>(() => map.ReviewBinding(0, BindingStatus.Stale));
+        var rejected = map with { Bindings = [link, link with { Status = BindingStatus.Rejected }] };
+        Assert.Throws<InvalidOperationException>(() => rejected.ReviewBinding(0, BindingStatus.Confirmed));
     }
 
     [Fact]

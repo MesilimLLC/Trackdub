@@ -320,7 +320,15 @@ public sealed class TrackdubTuiTests : IDisposable
             var media = state.ProjectState.MediaAsset!;
             var source = new Trackdub.Domain.VisualTracking.VisualSourceKey(
                 media.ProjectId, media.Id, media.FingerprintSha256, 1, 1, 24, 0, 24, 64, 64, 0, 1, 1, "display-v1");
-            saved = (await session.VisualMaps.PublishAsync(new(source, [], [], [], []), null, token)).Id;
+            var speaker = await session.Services.GetRequiredService<Trackdub.Contracts.Transcripts.ISpeakerRepository>()
+                .CreateSpeakerAsync(media.ProjectId, token);
+            Guid shot = Guid.NewGuid();
+            Guid track = Guid.NewGuid();
+            saved = (await session.VisualMaps.PublishAsync(new(source,
+                [new(shot, new(0, 24))],
+                [new(track, shot, "face", "manual", [new(1, 0, 0, 1, 1, 1)])],
+                [new(speaker.Id, track, new(0, 24), Trackdub.Domain.VisualTracking.BindingStatus.Proposed)], []),
+                null, token)).Id;
         }
 
         var detail = await ProjectHandler.TryLoadDetailAsync(factory, projectDir, token);
@@ -330,6 +338,18 @@ public sealed class TrackdubTuiTests : IDisposable
         using var json = System.Text.Json.JsonDocument.Parse(output.ToString());
         Assert.Equal(saved, json.RootElement.GetProperty("revision").GetProperty("id").GetGuid());
         Assert.Empty(Program.BuildRootCommand().Parse(["visual-map", "show", "--project", projectDir, "--json"]).Errors);
+        Assert.Empty(Program.BuildRootCommand().Parse(["visual-map", "review", "--project", projectDir,
+            "--revision", saved.ToString(), "--binding", "0", "--decision", "confirm"]).Errors);
+        using var receipt = new StringWriter();
+        Assert.Equal(0, await ProjectHandler.ReviewVisualMapAsync(factory, projectDir, saved, 0, "confirm", receipt, token));
+        await using var reopened = factory.CreateSession(projectDir);
+        var updated = await reopened.Workspace.Project.OpenAsync(token);
+        var active = await reopened.VisualMaps.ReadAsync(updated.ProjectState.Project.Id,
+            updated.ProjectState.MediaAsset!.Id, null, token);
+        Assert.Equal(saved, active!.ParentId);
+        Assert.Equal(Trackdub.Domain.VisualTracking.BindingStatus.Confirmed, active.Map.Bindings.Single().Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.ReviewVisualBindingAsync(
+            saved, 0, Trackdub.Domain.VisualTracking.BindingStatus.Rejected, token));
     }
 
     [Fact]

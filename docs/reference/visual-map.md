@@ -10,6 +10,16 @@ trackdub visual-map show --project ./scene.trackdub --json
 
 Project info reports the stored revision ID when present. The show command verifies the manifest against its recorded digest and project media metadata. JSON includes the project ID, source status, whether a map exists and the saved revision when available. An empty project returns `hasMap: false`. A missing or corrupt referenced manifest reports failure. A changed or missing video can still have historical evidence. Inspect source status before using it.
 
+## Review an existing proposal
+
+Use the revision ID and zero-based index in `revision.map.bindings` returned by `show --json`. Check the speaker, track and exact source range before recording a decision.
+
+```sh
+trackdub visual-map review --project ./scene.trackdub --revision <revision-id> --binding 0 --decision confirm
+```
+
+Use `reject` to decline a pending proposal. This operation acquires the project lock, checks that the source is available, and requires the revision to remain current. The JSON receipt identifies the new revision and its parent. Read the updated revision before reviewing a second proposal. Review changes only the identity binding. It cannot authorize voice cloning, declare speech activity or request face repair.
+
 ## SDK workflow
 
 Use `TrackdubSession.VisualMaps` for the project opened by the session. Use the same project and video asset IDs as the workspace. To edit an existing revision, load it by the ID returned with the project state and pass that ID back when saving. A null expected parent creates the first revision only.
@@ -25,7 +35,7 @@ if (current is not null)
 }
 ```
 
-A concurrent edit requires reload and reconciliation. Publishing a new revision preserves previous manifests and speaker references. Historical speaker IDs may have been merged. Resolve them against current project state before proposing a new binding.
+For an individual proposed link, use `session.ReviewVisualBindingAsync(revisionId, index, BindingStatus.Confirmed, token)` or `BindingStatus.Rejected`. Use the low-level repository for trusted map producers. A concurrent edit requires reload and reconciliation. Publishing a new revision preserves previous manifests and speaker references. Historical speaker IDs may have been merged. Resolve them against current project state before proposing a new binding.
 
 ## Evidence boundaries
 

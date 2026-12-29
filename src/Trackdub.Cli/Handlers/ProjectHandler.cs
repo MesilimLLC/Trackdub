@@ -74,12 +74,63 @@ internal static class ProjectHandler
         return Program.ExitSuccess;
     }
 
+    private static bool TryVisualMapRoot(string path, out string root, out int exitCode)
+    {
+        if (TryResolveFullPath(path, out root))
+        {
+            return ValidateProjectRoot(root, out exitCode);
+        }
+
+        CliErrorReporter.ReportValidationError(ErrorCode.InvalidArgument, "Invalid project path.", "--project");
+        exitCode = Program.ExitArgumentError;
+        return false;
+    }
+
+    internal static async Task<int> ReviewVisualMapAsync(TrackdubSessionFactory factory, string projectPath,
+        Guid revisionId, int binding, string decision, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode))
+        {
+            return exitCode;
+        }
+
+        try
+        {
+            var status = decision switch
+            {
+                "confirm" => Trackdub.Domain.VisualTracking.BindingStatus.Confirmed,
+                "reject" => Trackdub.Domain.VisualTracking.BindingStatus.Rejected,
+                _ => throw new ArgumentException("Unknown decision.", nameof(decision))
+            };
+            await using var session = factory.CreateSession(root);
+            var saved = await session.ReviewVisualBindingAsync(revisionId, binding, status, token).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(new { saved.Id, saved.ParentId, binding, status },
+                CliJsonOptions.Default)).ConfigureAwait(false);
+            return Program.ExitSuccess;
+        }
+        catch (ProjectLockedException ex)
+        {
+            CliErrorReporter.ReportError(ErrorCode.ProjectLocked, CliProjectLock.DescribeProjectLocked(ex));
+            return Program.ExitPipelineFailure;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+            return Program.ExitArgumentError;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.StageFailed, "Could not read or publish the visual map.");
+            return Program.ExitPipelineFailure;
+        }
+    }
+
     internal static async Task<int> ShowVisualMapAsync(
         TrackdubSessionFactory factory, string projectPath, bool json, TextWriter output, CancellationToken token)
     {
-        if (!TryResolveFullPath(projectPath, out string root) || !ValidateProjectRoot(root, out _))
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode))
         {
-            return Program.ExitArgumentError;
+            return exitCode;
         }
 
         await using var session = factory.CreateSession(root);
