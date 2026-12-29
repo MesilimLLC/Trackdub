@@ -113,7 +113,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         }
     }
 
-    private async Task<IReadOnlyList<FaceDetectionResult>> DetectCandidatesCoreAsync(
+    internal async Task<IReadOnlyList<FaceDetectionResult>> DetectCandidatesCoreAsync(
         TurnFrame frame, string modelPath, CancellationToken cancellationToken)
     {
         if (!frame.HasValidPixels)
