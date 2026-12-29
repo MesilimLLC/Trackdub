@@ -151,7 +151,7 @@ public static class ShotFaceTrackBuilder
         double width = Math.Max(0, Math.Min(first.X + first.Width, second.X + second.Width) - Math.Max(first.X, second.X));
         double height = Math.Max(0, Math.Min(first.Y + first.Height, second.Y + second.Height) - Math.Max(first.Y, second.Y));
         double intersection = width * height;
-        double union = first.Width * first.Height + second.Width * second.Height - intersection;
+        double union = (first.Width * first.Height) + (second.Width * second.Height) - intersection;
         return intersection / union;
     }
 
