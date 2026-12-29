@@ -298,7 +298,8 @@ public sealed class OverlapRescueStageHandlerTests
         Assert.Equal(target, Assert.Single(request.GetSources()).Target);
         Assert.Throws<ArgumentException>(() => (request with { Sources = [new(0, "a.wav")] }).GetSources());
         Assert.Throws<ArgumentException>(() => (request with { SourceCandidate1OutputPath = "dummy.wav" }).GetSources());
-        Assert.Throws<ArgumentException>(() => (request with { Sources = null }).GetSources());
+        ArgumentException error = Assert.Throws<ArgumentException>(() => (request with { Sources = null }).GetSources());
+        Assert.Contains("explicit Sources list", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
