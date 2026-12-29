@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain.LipSynthesis;
+using Trackdub.Domain.Media;
+using Trackdub.Domain.Speakers;
 using Trackdub.Inference.Onnx.FaceAnalysis;
 using Trackdub.Inference.Onnx.LipSynthesis;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -87,6 +89,23 @@ public sealed class LatentSyncFaceTargetDiscoveryTests
         {
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void Run_approval_is_bound_to_source_revision_speaker_and_exact_turn_times()
+    {
+        Guid project = Guid.NewGuid(), speaker = Guid.NewGuid();
+        var source = new MediaAsset(Guid.NewGuid(), project, "source.mp4", "source.mp4", "source-hash", 100,
+            DateTimeOffset.UtcNow, "mp4", 10, true, true, DateTimeOffset.UtcNow);
+        var turn = SpeakerTurn.Create(project, speaker, 1, 3);
+        var anchor = new LipSynthesisFaceAnchor(.1, .1, .2, .2, new string('a', 64));
+        var approved = new LipSynthesisApprovedTurn(turn.Id, turn.SpeakerId, turn.StartSeconds, turn.EndSeconds, anchor);
+        var selection = new LipSynthesisFaceSelection(source.Id, source.FingerprintSha256, [approved]);
+        Assert.Equal(anchor, selection.Resolve(source, [turn])[turn.Id]);
+        Assert.Throws<InvalidOperationException>(() => selection.Resolve(source with { FingerprintSha256 = "modified" }, [turn]));
+        Assert.Throws<InvalidOperationException>(() => selection.Resolve(source, [turn with { EndSeconds = 3.01 }]));
+        Assert.Throws<InvalidOperationException>(() => selection.Resolve(source, [turn with { SpeakerId = Guid.NewGuid() }]));
+        Assert.Throws<InvalidOperationException>(() => (selection with { Turns = [approved, approved] }).Resolve(source, [turn]));
     }
 
     private sealed class FirstFrame : IFixedRateFirstFrameExtractor

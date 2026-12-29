@@ -41,7 +41,8 @@ public sealed record LipSynthesisStageRequest(
     /// </summary>
     bool AllowExperimentalExecution = false,
     string? PreferredModelAlias = null,
-    LipSynthesisOptions? Options = null);
+    LipSynthesisOptions? Options = null,
+    bool RequireApprovedFaceAnchor = false);
 
 public sealed record LipSynthesisStageResult(
     StageRunRecord StageRun,
@@ -199,6 +200,9 @@ public sealed class LipSynthesisStageHandler(
         LipSynthesisStageRequest request,
         CancellationToken cancellationToken)
     {
+        if (request.RequireApprovedFaceAnchor && turn.ApprovedFaceAnchor is null)
+            return Skip(turn, LipSynthesisSegmentStatus.SkippedTargetNotSelected,
+                "No face selected for this turn; the original video is preserved.", null);
         double? faceConfidence = null;
         if (turn.ApprovedFaceAnchor is not null)
         {

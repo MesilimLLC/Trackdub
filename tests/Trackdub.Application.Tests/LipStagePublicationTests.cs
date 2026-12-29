@@ -284,6 +284,33 @@ public sealed class LipStagePublicationTests
         scope.AssertOriginalMediaPreserved();
     }
 
+    [Fact]
+    public async Task Explicit_target_run_never_synthesizes_unselected_turns()
+    {
+        using var scope = new PublicationScope();
+        var detector = Substitute.For<IFaceDetector>();
+        detector.IsAvailable.Returns(true);
+        var engine = new FakeLipSynthesisEngine
+        {
+            SupportsManualTarget = true,
+            StatusToReturn = LipSynthesisEngineStatus.Skipped,
+        };
+        var request = scope.SynthesisRequest(2);
+        var anchor = new LipSynthesisFaceAnchor(.1, .1, .2, .2, new string('a', 64));
+        request = request with
+        {
+            SpeakerTurns = [request.SpeakerTurns[0] with { ApprovedFaceAnchor = anchor }, request.SpeakerTurns[1]],
+            RequireApprovedFaceAnchor = true
+        };
+        var result = await scope.SynthesisHandler(new FakeLipSynthesisSegmentRepository(), detector, engine)
+            .HandleAsync(request, TestContext.Current.CancellationToken);
+        Assert.Single(engine.Requests);
+        Assert.Equal(anchor, engine.Requests[0].ApprovedFaceAnchor);
+        Assert.Equal(LipSynthesisSegmentStatus.SkippedTargetNotSelected, result.Segments[1].Status);
+        await detector.DidNotReceive().DetectPrimaryFaceAsync(Arg.Any<FaceAnalysisRequest>(), Arg.Any<CancellationToken>());
+        scope.AssertOriginalMediaPreserved();
+    }
+
     private sealed class PublicationScope : IDisposable
     {
         private readonly string directory = Path.Join(Path.GetTempPath(), $"lip-publication-{Guid.NewGuid():N}");
