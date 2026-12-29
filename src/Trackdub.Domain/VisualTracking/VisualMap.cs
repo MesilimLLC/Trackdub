@@ -9,6 +9,12 @@ public readonly record struct VisualInterval(long Start, long End)
     public bool Intersects(VisualInterval other) => Start < other.End && other.Start < End;
 }
 
+/// <summary>A half-open discrete range relative to source origin (samples or constant-rate frames).</summary>
+public readonly record struct VisualSourceUnitRange(long Start, long End)
+{
+    public long Count => End - Start;
+}
+
 /// <summary>Display coordinates are normalized after applying the versioned decode recipe.</summary>
 public sealed record VisualSourceKey(
     Guid ProjectId, Guid MediaAssetId, string Sha256, int StreamIndex,
@@ -19,12 +25,41 @@ public sealed record VisualSourceKey(
     /// <summary>Ceiling frame boundary. Near the end this can be the exclusive frame count.</summary>
     public long FirstFrameAtOrAfter(long pts, int fps) => Scale(pts, fps, true);
 
-    private long Scale(long pts, int rate, bool roundUp)
+    /// <summary>Floor start, ceil end to cover a source interval for audio processing.
+    /// The sample clock must share this source origin; caller must account for audio artifact
+    /// offset, trim and resampling. This is not authorization to edit adjacent speech.</summary>
+    public VisualSourceUnitRange SampleRangeCovering(VisualInterval interval, int sampleRate)
+    {
+        ValidateInterval(interval);
+        return new(Scale(interval.Start, sampleRate, false), Scale(interval.End, sampleRate, true, allowExclusiveEnd: true));
+    }
+
+    /// <summary>Return only complete constant-rate frame intervals inside the requested source span.
+    /// This does not infer original VFR presentation timestamps.</summary>
+    public VisualSourceUnitRange ContainedFrameRange(VisualInterval interval, int fps)
+    {
+        ValidateInterval(interval);
+        long start = Scale(interval.Start, fps, true);
+        long end = Scale(interval.End, fps, false, allowExclusiveEnd: true);
+        return new(start, Math.Max(start, end));
+    }
+
+    private void ValidateInterval(VisualInterval interval)
+    {
+        Validate();
+        if (interval.Start >= interval.End || interval.Start < OriginPts ||
+            (Int128)interval.End - OriginPts > DurationPts)
+        {
+            throw new ArgumentOutOfRangeException(nameof(interval), "Interval must be nonempty and contained in the source timeline.");
+        }
+    }
+
+    private long Scale(long pts, int rate, bool roundUp, bool allowExclusiveEnd = false)
     {
         Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rate);
         Int128 delta = (Int128)pts - OriginPts;
-        if (delta < 0 || delta >= DurationPts)
+        if (delta < 0 || delta > DurationPts || (!allowExclusiveEnd && delta == DurationPts))
         {
             throw new ArgumentOutOfRangeException(nameof(pts));
         }

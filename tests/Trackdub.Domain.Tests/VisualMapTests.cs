@@ -21,6 +21,25 @@ public sealed class VisualMapTests
     }
 
     [Fact]
+    public void CoveringSampleRangeAcceptsExclusiveSourceEndAndRoundsOutward()
+    {
+        Assert.Equal(new VisualSourceUnitRange(0, 480000), source.SampleRangeCovering(new(-9000, 891000), 48000));
+        Assert.Equal(new VisualSourceUnitRange(0, 2), source.SampleRangeCovering(new(-8999, -8997), 48000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.SampleRangeCovering(new(-9001, 10), 48000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.SampleRangeCovering(new(890999, 891001), 48000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.SampleRangeCovering(new(0, 0), 48000));
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.SampleRangeCovering(new(-9000, 0), 0));
+    }
+
+    [Fact]
+    public void ContainedFramesDoNotExtendRepairBeyondEitherBoundary()
+    {
+        Assert.Equal(new VisualSourceUnitRange(0, 250), source.ContainedFrameRange(new(-9000, 891000), 25));
+        Assert.Equal(new VisualSourceUnitRange(1, 2), source.ContainedFrameRange(new(-8999, -1799), 25));
+        Assert.Equal(0, source.ContainedFrameRange(new(-8999, -8998), 25).Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.ContainedFrameRange(new(-9000, 891001), 25));
+    }
+    [Fact]
     public void Review_is_an_explicit_identity_edit_and_never_creates_activity()
     {
         var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
