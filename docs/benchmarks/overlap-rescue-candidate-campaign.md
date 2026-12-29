@@ -63,6 +63,14 @@ the pinned diarizer and encoder feature extractor directories (`diarizer/` and
 `encoder-preprocessor/`). The Trelis reference is the published pure soft-STNO path,
 not the hosted service or a claim about its self-enrollment implementation.
 
+**Execution gate:** the historical pilot below predates the completed candidate governance review.
+The reference loaders now fail closed before loading VoxLock, Libri3Mix, Falcon,
+AV MossFormer2, or Trelis artifacts until a separate reviewed change adds manifest
+coverage and commercial-use verification for the exact reference weights and dependencies.
+Their command examples above are historical recipes, not currently runnable model routes.
+Fixture preparation and scoring remain available. Only the existing commercially
+verified SepFormer reference may execute, after checking its exact manifest-pinned SHA-256.
+There is no command-line override or inference fallback around this gate.
 ## Exact candidate identities
 
 | Candidate | Upstream artifact or code revision | License metadata / gate |

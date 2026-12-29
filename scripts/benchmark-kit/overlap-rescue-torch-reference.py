@@ -25,6 +25,7 @@ common = load_module("overlap_campaign", Path(__file__).with_name("overlap-rescu
 
 
 def load_libri3(args):
+    common.require_model_governance("libri3", args.weights)
     from hyperpyyaml import load_hyperpyyaml
     with (args.weights / "hyperparams.yaml").open() as stream:
         hparams = load_hyperpyyaml(stream)
@@ -47,6 +48,7 @@ def load_libri3(args):
 
 
 def load_falcon(args):
+    common.require_model_governance("falcon", args.weights)
     studio = args.source / "studio"
     sys.path.insert(0, str(studio))
     from falcon_runtime import FalconRuntime
@@ -73,6 +75,7 @@ def load_falcon(args):
 
 
 def load_mossformer(args):
+    common.require_model_governance("mossformer", args.weights)
     from types import SimpleNamespace
     import cv2
     import yaml
@@ -125,6 +128,7 @@ def load_mossformer(args):
 
 
 def load_trelis(args):
+    common.require_model_governance("trelis", args.weights)
     from safetensors.torch import load_file
     from transformers import AutoModelForAudioFrameClassification, AutoProcessor, SeamlessM4TFeatureExtractor
     sep = load_module("separator", args.source / "separator.py")
@@ -182,6 +186,7 @@ def main():
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--limit", type=int)
     args = p.parse_args()
+    common.require_model_governance(args.model, args.weights)
     if args.model in {"falcon", "mossformer"} and (not args.source or not args.video_dir):
         p.error(f"{args.model} needs --source checkout and verified --video-dir controls")
     if args.model == "trelis" and not args.source:

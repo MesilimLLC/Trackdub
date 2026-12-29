@@ -22,6 +22,29 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def require_model_governance(model: str, weights: Path | None = None) -> None:
+    """Fail closed before importing a candidate source checkout or opening model weights.
+
+    The historical pilot is evidence, not authorization. Only the existing catalog
+    SepFormer reference is supported until each new reference artifact and its
+    dependencies have manifest coverage and commercial-use verification.
+    """
+    if model != "sepformer":
+        raise ValueError(f"Blocked: {model} reference execution is deferred until manifest and license governance are complete")
+    manifest = Path(__file__).resolve().parents[2] / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json"
+    entries = json.loads(manifest.read_text(encoding="utf-8"))["models"]
+    matches = [entry for entry in entries if entry.get("model_id") == "tonythethompson/sepformer-whamr16k-onnx"
+               and entry.get("engine_family") == "sepformer" and entry.get("task") == "overlap-rescue"]
+    if len(matches) != 1:
+        raise ValueError("Blocked: canonical SepFormer manifest entry is absent or ambiguous")
+    entry = matches[0]
+    if (entry.get("commercial_allowed") is not True or entry.get("commercial_use_verified") is not True
+            or not entry.get("license") or entry["license"].casefold() in {"unknown", "unverified"}):
+        raise ValueError("Blocked: SepFormer manifest license is not commercially verified")
+    expected = entry.get("sha256")
+    if not expected or weights is None or not weights.is_file() or digest(weights).lower() != expected.lower():
+        raise ValueError("Blocked: SepFormer reference must match the exact manifest-pinned model SHA-256")
+
 def read(path: Path) -> np.ndarray:
     sr, data = wavfile.read(path)
     if sr != SR or data.ndim != 1:
@@ -132,6 +155,7 @@ def score(estimates: list[np.ndarray], refs: list[np.ndarray], mix: np.ndarray,
 
 
 def run(args: argparse.Namespace) -> None:
+    require_model_governance(args.model, args.weights)
     import onnxruntime as ort
     manifest_path = args.fixtures / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

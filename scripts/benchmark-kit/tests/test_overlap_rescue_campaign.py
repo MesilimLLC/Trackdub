@@ -72,6 +72,17 @@ class OverlapCampaignTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "hash mismatch"):
                 campaign.prepare(doc, root / "fixtures")
 
+    def test_unqualified_references_are_blocked_before_weights_are_opened(self):
+        for model in ("voxlock-int8", "voxlock-fp32", "libri3", "falcon", "mossformer", "trelis", "unknown"):
+            with self.subTest(model=model), self.assertRaisesRegex(ValueError, "manifest and license governance"):
+                campaign.require_model_governance(model, Path("not-present"))
+
+    def test_legacy_sepformer_requires_exact_manifest_hash(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sepformer.onnx"
+            path.write_bytes(b"not the pinned model")
+            with self.assertRaisesRegex(ValueError, "manifest-pinned model SHA-256"):
+                campaign.require_model_governance("sepformer", path)
     def test_out_of_bounds_rejected(self):
         with self.assertRaisesRegex(ValueError, "bounds"):
             campaign.checked_slice(self.a, 0, campaign.LENGTH)
