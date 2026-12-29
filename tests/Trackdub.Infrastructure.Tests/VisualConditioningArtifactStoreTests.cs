@@ -67,7 +67,7 @@ public sealed class VisualConditioningArtifactStoreTests : IDisposable
     {
         var files = new FileSystemArtifactStore(root);
         var store = new VisualConditioningArtifactStore(files);
-        var artifact = Reference([1,2,3]);
+        var artifact = Reference([1, 2, 3]);
         await using var invalidStream = new MemoryStream([1, 2, 3]);
         await Assert.ThrowsAsync<ArgumentException>(() => store.PublishAsync(artifact with { Sha256 = "../invalid" },
             invalidStream, Token));

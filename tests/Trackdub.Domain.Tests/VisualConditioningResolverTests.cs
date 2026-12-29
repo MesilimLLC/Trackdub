@@ -39,7 +39,7 @@ public sealed class VisualConditioningResolverTests
         Assert.Equal(2, result.Artifacts.Length);
         Assert.Single(Resolve(map, new(45000, 90000)).Artifacts);
         Assert.Equal(VisualConditioningSelectionStatus.SourceMismatch,
-            Resolve(map, expected: source with { Sha256 = new string('d',64) }).Status);
+            Resolve(map, expected: source with { Sha256 = new string('d', 64) }).Status);
         Assert.Throws<ArgumentException>(() => VisualConditioningResolver.SelectVisual(
             new(Guid.NewGuid(), null, DateTimeOffset.UtcNow, map),
             source with { Sha256 = new string('d', 64) }, Guid.Empty, new(0, 90000), VisualConditioningKind.MouthFrames));
