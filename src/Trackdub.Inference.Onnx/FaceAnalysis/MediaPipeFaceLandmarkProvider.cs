@@ -101,7 +101,7 @@ public sealed class MediaPipeFaceLandmarkProvider : IFaceLandmarkProvider
         }
     }
 
-    private async Task<FaceLandmarkResult> DetectFrameCoreAsync(
+    internal async Task<FaceLandmarkResult> DetectFrameCoreAsync(
         TurnFrame frame, FaceRegion region, double eyeLineRollDegrees, string modelPath, CancellationToken cancellationToken)
     {
         if (!frame.HasValidPixels)
