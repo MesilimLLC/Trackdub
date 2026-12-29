@@ -35,6 +35,8 @@ class OverlapCampaignTests(unittest.TestCase):
     def test_silent_or_nonfinite_estimates_rejected(self):
         self.assertEqual(campaign.score([np.zeros_like(self.a), self.b], [self.a, self.b],
                                         self.mix, True)["status"], "InvalidOutput")
+        self.assertEqual(campaign.score([np.full_like(self.a, 0.125), self.b], [self.a, self.b],
+                                        self.mix, True)["status"], "InvalidOutput")
         invalid = self.a.copy()
         invalid[0] = np.nan
         self.assertEqual(campaign.score([invalid, self.b], [self.a, self.b], self.mix, True)["status"],

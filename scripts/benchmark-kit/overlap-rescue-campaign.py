@@ -111,9 +111,12 @@ def score(estimates: list[np.ndarray], refs: list[np.ndarray], mix: np.ndarray,
           targeted: bool) -> dict:
     if len(estimates) != len(refs):
         return {"status": "CountMismatch", "expected": len(refs), "actual": len(estimates)}
-    if any(e.shape != mix.shape or not np.isfinite(e).all() or np.max(np.abs(e)) < 1e-7
-           for e in estimates):
-        return {"status": "InvalidOutput"}
+    for e in estimates:
+        if e.shape != mix.shape or not np.isfinite(e).all() or np.max(np.abs(e)) < 1e-7:
+            return {"status": "InvalidOutput"}
+        centered = e.astype(np.float64) - np.mean(e, dtype=np.float64)
+        if float(np.dot(centered, centered)) < 1e-10:
+            return {"status": "InvalidOutput"}
     matrix = np.array([[si_sdr(e, r) for r in refs] for e in estimates])
     if targeted:
         assignment = tuple(range(len(refs)))
