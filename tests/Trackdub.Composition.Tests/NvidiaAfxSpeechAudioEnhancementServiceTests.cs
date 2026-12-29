@@ -262,6 +262,22 @@ public sealed class NvidiaAfxSpeechAudioEnhancementServiceTests
         Assert.Equal(expectedRate, selected);
     }
 
+    [Fact]
+    public void WorkerProtocol_JsonOptions_IsReadOnlyAndSerializesRequests()
+    {
+        Assert.True(NvidiaAfxWorkerProtocol.JsonOptions.IsReadOnly);
+        var request = new NvidiaAfxWorkerRequest(
+            NvidiaAfxWorkerCommands.Probe,
+            "runtime-root",
+            NvidiaAfxProfile.NoiseAndReverb,
+            SampleRate: 48000);
+        string json = System.Text.Json.JsonSerializer.Serialize(request, NvidiaAfxWorkerProtocol.JsonOptions);
+        NvidiaAfxWorkerRequest? roundTripped = System.Text.Json.JsonSerializer.Deserialize<NvidiaAfxWorkerRequest>(
+            json,
+            NvidiaAfxWorkerProtocol.JsonOptions);
+        Assert.Equal(request, roundTripped);
+    }
+
     private sealed class CapturingLogger : IApplicationLogger
     {
         public string? Message { get; private set; }
