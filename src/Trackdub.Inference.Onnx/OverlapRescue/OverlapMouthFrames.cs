@@ -32,7 +32,7 @@ internal static class OverlapMouthFrames
         {
             OverlapRescueMouthFrame frame = provided[i];
             if (!double.IsFinite(frame.TimestampSeconds) ||
-                Math.Abs(frame.TimestampSeconds - i / (double)FramesPerSecond) > 0.01d)
+                Math.Abs(frame.TimestampSeconds - (i / (double)FramesPerSecond)) > 0.01d)
             {
                 reason = "Mouth frame timestamps do not cover the region at 25 fps.";
                 return false;
@@ -94,19 +94,19 @@ internal static class OverlapMouthFrames
     {
         for (int y = 0; y < ModelSize; y++)
         {
-            float sy = Math.Clamp((y + 0.5f) * SourceSize / ModelSize - 0.5f, 0, SourceSize - 1);
+            float sy = Math.Clamp(((y + 0.5f) * SourceSize / ModelSize) - 0.5f, 0, SourceSize - 1);
             int y0 = (int)sy;
             int y1 = Math.Min(y0 + 1, SourceSize - 1);
             float dy = sy - y0;
             for (int x = 0; x < ModelSize; x++)
             {
-                float sx = Math.Clamp((x + 0.5f) * SourceSize / ModelSize - 0.5f, 0, SourceSize - 1);
+                float sx = Math.Clamp(((x + 0.5f) * SourceSize / ModelSize) - 0.5f, 0, SourceSize - 1);
                 int x0 = (int)sx;
                 int x1 = Math.Min(x0 + 1, SourceSize - 1);
                 float dx = sx - x0;
-                float top = source[y0 * SourceSize + x0] * (1f - dx) + source[y0 * SourceSize + x1] * dx;
-                float bottom = source[y1 * SourceSize + x0] * (1f - dx) + source[y1 * SourceSize + x1] * dx;
-                output[y * ModelSize + x] = ((top * (1f - dy) + bottom * dy) / 255f - 0.4161f) / 0.1688f;
+                float top = (source[(y0 * SourceSize) + x0] * (1f - dx)) + (source[(y0 * SourceSize) + x1] * dx);
+                float bottom = (source[(y1 * SourceSize) + x0] * (1f - dx)) + (source[(y1 * SourceSize) + x1] * dx);
+                output[(y * ModelSize) + x] = ((((top * (1f - dy)) + (bottom * dy)) / 255f) - 0.4161f) / 0.1688f;
             }
         }
     }
