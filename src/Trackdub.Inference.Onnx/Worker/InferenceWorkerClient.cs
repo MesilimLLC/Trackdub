@@ -379,7 +379,8 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         SendRequestAsync<WorkerSpeechAnalysisRequest<TRequest>, WorkerSpeechAnalysisResult<TResult>>(
             InferenceWorkerProtocol.SpeechAnalysis,
             new WorkerSpeechAnalysisRequest<TRequest>(request, WorkerPlan.From(plan)),
-            cancellationToken);
+            cancellationToken,
+            new SendOptions(null, SeparationCancelGrace));
 
     public Task<ExecutionProviderSmokeTestResult> SmokeTestSpeechAnalysisAsync(
         ExecutionProviderSmokeTestRequest request,
