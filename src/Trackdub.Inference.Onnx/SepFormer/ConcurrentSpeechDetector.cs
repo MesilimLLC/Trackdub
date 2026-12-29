@@ -31,9 +31,9 @@ public static class ConcurrentSpeechDetector
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(mono16Khz);
         cancellationToken.ThrowIfCancellationRequested();
-        if (mono16Khz.Length == 0 || Array.Exists(mono16Khz, sample => !float.IsFinite(sample)))
+        if (mono16Khz.Length == 0)
         {
-            throw new ArgumentException("Expected finite mono audio.", nameof(mono16Khz));
+            throw new ArgumentException("Audio must not be empty.", nameof(mono16Khz));
         }
 
         SepFormerOverlapRescueEngine.EnsurePlanReady(plan);

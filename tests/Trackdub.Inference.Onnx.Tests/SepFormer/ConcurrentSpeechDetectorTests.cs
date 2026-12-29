@@ -5,6 +5,18 @@ namespace Trackdub.Inference.Onnx.Tests.SepFormer;
 public sealed class ConcurrentSpeechDetectorTests
 {
     [Fact]
+    public async Task Rejects_empty_audio_and_invalid_samples_during_window_copy()
+    {
+        var error = await Assert.ThrowsAsync<ArgumentException>(() =>
+            ConcurrentSpeechDetector.DetectAsync(new(), [], TestContext.Current.CancellationToken));
+        Assert.Contains("empty", error.Message);
+        Assert.Throws<ArgumentException>(() => SepFormerOnnxSeparator.CopyFiniteSamples([0, float.NaN], new float[2]));
+        float[] padded = new float[3];
+        SepFormerOnnxSeparator.CopyFiniteSamples([1, -1], padded);
+        Assert.Equal(new float[] { 1, -1, 0 }, padded);
+    }
+
+    [Fact]
     public async Task Pooled_detector_runs_without_separation_and_clips_last_window()
     {
         string? model = Environment.GetEnvironmentVariable("TRACKDUB_TEST_OSD_MODEL");

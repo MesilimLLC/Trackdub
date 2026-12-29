@@ -135,16 +135,15 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
             int windowEnd = windowStart + Math.Min(OsdWindowSamples, totalSamples - windowStart);
             int windowLen = windowEnd - windowStart;
 
-            // Pad to OsdWindowSamples if needed
-            float[] windowSamples;
-            if (windowLen < OsdWindowSamples)
+            float[] windowSamples = new float[OsdWindowSamples];
+            var input = samples.AsSpan(windowStart, windowLen);
+            if (evidence is null)
             {
-                windowSamples = new float[OsdWindowSamples];
-                samples.AsSpan(windowStart, windowLen).CopyTo(windowSamples);
+                input.CopyTo(windowSamples);
             }
             else
             {
-                windowSamples = samples[windowStart..windowEnd];
+                CopyFiniteSamples(input, windowSamples);
             }
 
             var inputTensor = new DenseTensor<float>(windowSamples, [1, OsdWindowSamples]);
@@ -166,6 +165,20 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
         }
 
         return (evidence is null ? MergeAdjacentRegions(overlapRegions) : overlapRegions, selectedProvider, bootstrapDetail);
+    }
+
+    internal static void CopyFiniteSamples(ReadOnlySpan<float> input, Span<float> destination)
+    {
+        for (int i = 0; i < input.Length; i++)
+        {
+            float sample = input[i];
+            if (!float.IsFinite(sample))
+            {
+                throw new ArgumentException("Audio contains a non-finite sample.", nameof(input));
+            }
+
+            destination[i] = sample;
+        }
     }
 
     private static List<(int Start, int End)> MergeAdjacentRegions(List<(int Start, int End)> regions)
