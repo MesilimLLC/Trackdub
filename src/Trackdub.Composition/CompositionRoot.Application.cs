@@ -260,6 +260,7 @@ public static partial class CompositionRoot
         services.TryAddScoped<StemSeparationStageHandler>();
         services.TryAddScoped<OverlapRegionDetector>();
         services.TryAddScoped<EnrolledOverlapRescue>();
+        services.TryAddScoped<OverlapRecoveryReview>();
         services.TryAddScoped<OverlapRescueStageHandler>();
         services.TryAddScoped<OverlapRescueCandidateTranscriptionService>();
         services.TryAddScoped<OverlapRescueWorkflow>();
