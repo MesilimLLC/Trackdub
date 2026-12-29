@@ -51,7 +51,7 @@ public static class ShotFaceTrackBuilder
             {
                 if (point.Pts != frame.Pts ||
                     !(point.X >= 0 && point.Y >= 0 && point.Width > 0 && point.Height > 0 &&
-                      point.X + point.Width <= 1 && point.Y + point.Height <= 1 &&
+                      point.X + point.Width <= 1 && point.Y + point.Height <= 1 && point.Width * point.Height > 0 &&
                       point.Confidence >= 0 && point.Confidence <= 1))
                 {
                     throw new ArgumentException("Invalid source-aligned normalized face detection.");
@@ -151,8 +151,8 @@ public static class ShotFaceTrackBuilder
         double width = Math.Max(0, Math.Min(first.X + first.Width, second.X + second.Width) - Math.Max(first.X, second.X));
         double height = Math.Max(0, Math.Min(first.Y + first.Height, second.Y + second.Height) - Math.Max(first.Y, second.Y));
         double intersection = width * height;
-        double union = first.Width * first.Height + second.Width * second.Height - intersection;
-        return intersection / union;
+        double union = (first.Width * first.Height) + (second.Width * second.Height) - intersection;
+        return union > 0 ? intersection / union : 0;
     }
 
     private sealed record TrackState(Guid Id, Guid Shot)

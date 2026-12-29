@@ -72,6 +72,9 @@ public sealed class ShotFaceTrackBuilderTests
         Assert.Throws<ArgumentException>(() => ShotFaceTrackBuilder.Build(source, [shot],
             [new(0, [Box(0, .95)])], "pinned-test", 4, .5, .3));
         Assert.Throws<ArgumentException>(() => ShotFaceTrackBuilder.Build(source, [shot],
+            [new(0, [new VisualObservation(0, 0, 0, double.Epsilon, double.Epsilon, .9)])],
+            "pinned-test", 4, .5, .3));
+        Assert.Throws<ArgumentException>(() => ShotFaceTrackBuilder.Build(source, [shot],
             [new(4, [Box(4, .1)]), new(0, [Box(0, .1)])], "pinned-test", 4, .5, .3));
     }
 }
