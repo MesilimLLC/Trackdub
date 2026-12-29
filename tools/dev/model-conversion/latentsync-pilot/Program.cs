@@ -46,7 +46,7 @@ for(int i=0;i<source.Length;i++){
         bool outside=a.X<0||a.Y<0||a.X>res-1||a.Y>res-1;
         if(!outside){
             int ax=(int)a.X,ay=(int)a.Y,ar=Math.Min(ax+1,res-1),ab=Math.Min(ay+1,res-1);
-            outside=keep[ay*res+ax]==1&&keep[ay*res+ar]==1&&keep[ab*res+ax]==1&&keep[ab*res+ar]==1;
+            outside=keep[ay*res+ax]>=1f&&keep[ay*res+ar]>=1f&&keep[ab*res+ax]>=1f&&keep[ab*res+ar]>=1f;
         }
         bool diff=!repaired.AsSpan(o,3).SequenceEqual(raw.AsSpan(o,3));
         if(outside){protectedPixels++;if(diff)violations++;}

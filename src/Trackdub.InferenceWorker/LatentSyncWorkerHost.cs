@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.ML.OnnxRuntime;
 using Trackdub.Contracts.Pipeline;
@@ -65,8 +66,13 @@ internal static class LatentSyncWorkerHost
         RequireHeadroom(9216);
         var resolver = BenchmarkModelPathResolver.CreateDefault();
         var noExtractor = new AlreadyExtractedFrames();
-        var detector = new BlazeFaceOnnxFaceDetector(resolver, noExtractor);
-        var landmarks = new MediaPipeFaceLandmarkProvider(detector, noExtractor, resolver);
+        string detectorPath = RequirePinnedCompanion(registry, FaceAnalysisModelPaths.DetectorModelId,
+            FaceAnalysisModelPaths.DetectorFileName, FaceAnalysisModelPaths.ResolveDetector(resolver));
+        string landmarksPath = RequirePinnedCompanion(registry, FaceAnalysisModelPaths.LandmarkModelId,
+            FaceAnalysisModelPaths.LandmarkFileName, FaceAnalysisModelPaths.ResolveLandmarks(resolver));
+        cancellationToken.ThrowIfCancellationRequested();
+        var detector = new BlazeFaceOnnxFaceDetector(noExtractor, () => detectorPath, null);
+        var landmarks = new MediaPipeFaceLandmarkProvider(detector, noExtractor, () => landmarksPath, null);
         float[] pcm = LatentSyncWavAudioReader.ReadMono16Khz(
             await File.ReadAllBytesAsync(request.AudioPath, cancellationToken).ConfigureAwait(false));
         float[] mask = File.ReadAllBytes(bundle.KeepMask).Select(x => x / 255f).ToArray();
@@ -101,6 +107,18 @@ internal static class LatentSyncWorkerHost
             new StageRuntimeExecutionSummary("cuda", "cuda", plan.ModelId, plan.ModelAlias, plan.Variant, detail, "onnx"));
     }
 
+    private static string RequirePinnedCompanion(BundledModelManifestRegistry registry, string modelId,
+        string fileName, string? path)
+    {
+        if (path is null || !registry.TryResolve(modelId, out var resolved) || resolved is null ||
+            !resolved.Entry.CommercialAllowed || !resolved.Entry.CommercialSafeMode ||
+            !resolved.Entry.DownloadFileHashes.TryGetValue(fileName, out string? expected))
+            throw new InvalidOperationException($"The approved MediaPipe companion is unavailable: {modelId}.");
+        using var stream = File.OpenRead(path);
+        if (!Convert.ToHexString(SHA256.HashData(stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"The MediaPipe companion SHA-256 does not match its manifest: {modelId}.");
+        return path;
+    }
     private sealed class AlreadyExtractedFrames : IVideoFrameExtractor
     {
         public Task<FrameExtractionResult> ExtractTurnFramesAsync(string videoPath, double startSeconds,

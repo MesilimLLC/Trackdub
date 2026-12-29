@@ -198,9 +198,10 @@ public sealed class LatentSyncTrackedClipDevTests
             return true;
         int x = (int)a.X, y = (int)a.Y;
         int right = Math.Min(x + 1, Resolution - 1), bottom = Math.Min(y + 1, Resolution - 1);
-        // Conservatively require all four neighboring mask pixels to be fully protected.
-        return mask[y * Resolution + x] == 1 && mask[y * Resolution + right] == 1 &&
-            mask[bottom * Resolution + x] == 1 && mask[bottom * Resolution + right] == 1;
+        // The keep mask is byte-derived and bounded to [0,1]. A threshold of exactly
+        // 1 excludes every fractional alpha; an epsilon below 1 would broaden protection.
+        return mask[y * Resolution + x] >= 1f && mask[y * Resolution + right] >= 1f &&
+            mask[bottom * Resolution + x] >= 1f && mask[bottom * Resolution + right] >= 1f;
     }
 
     private static float[] Noise(Random rng) => Enumerable.Range(0, LatentValues).Select(_ =>
