@@ -95,4 +95,3 @@ onnx.checker.check_model(str(out/'model.onnx'))
 report={'model':'falcon','sourceRevision':revision,'checkpointSha256':weight_hash,'dftRelativeRmsErrors':errors,'sha256':hashlib.sha256((out/'model.onnx').read_bytes()).hexdigest(),'size':(out/'model.onnx').stat().st_size,'status':'GraphCheckedNotRuntimeQualified'}
 (out/'export-report.json').write_text(json.dumps(report,indent=2))
 print(report,flush=True)
-
