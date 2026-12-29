@@ -119,10 +119,8 @@ internal sealed class LatentSyncApprovedFaceTrack
     internal static bool OtherFacesProtected(IReadOnlyList<FaceDetectionResult> candidates,
         FaceDetectionResult selected, Matrix3x2 sourceToAligned, int resolution, ReadOnlySpan<float> mask)
     {
-        foreach (var candidate in candidates)
+        foreach (var candidate in candidates.Where(candidate => !ReferenceEquals(candidate, selected)))
         {
-            if (ReferenceEquals(candidate, selected))
-                continue;
             if (candidate.PrimaryFace is not { } box || !LatentSyncTemporalFaceTrack.ValidRegion(box))
                 return false;
             float l = (float)(box.X - box.Width * 0.1), r = (float)(box.X + box.Width * 1.1);
