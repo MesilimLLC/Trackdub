@@ -101,9 +101,16 @@ and the complete bundle then passed the static audit.
   FP16 output. The corrected 16-frame experimental candidate actually executed:
   session 11.20 s, one temporal forward 2.07 s, finite nonzero [2,4,16,32,32]
   output (RMS 0.823), 3,196 profiled CUDA node events, sampled whole-adapter
-  peak 6,900 MiB, 8 GiB arena limit. This is synthetic tensor evidence only,
-  not a 20-step denoise, visible repair or quality approval. Retain separately
-  validated native FP16 and smaller temporal-group candidates before selecting.
+  peak 6,900 MiB, 8 GiB arena limit. The managed 20-step scheduler then completed
+  all twenty steps on the same synthetic candidate: 12.86 s setup, 6.15 s denoise,
+  finite [16,4,32,32] output (RMS 0.5925), 63,920 profiled CUDA node events, sampled
+  whole-adapter peak 6,902 MiB. Corrected graph SHA-256:
+  `55b361c84d062b5b32d73177f8416b3e1845ab92a8c15002a7130e0e6dc0e464`.
+  An independently exported eight-frame FP32 variant also completed one forward:
+  5.94 s setup, 1.65 s inference, finite [2,4,8,32,32] (RMS 0.8210),
+  2,594 profiled CUDA node events, sampled whole-adapter peak 8,734 MiB.
+  Neither synthetic result establishes visual repair, matching-seed parity or
+  quality approval. Smaller groups need separate qualification.
   The developer conversion utility reproduces the exact Cast mismatch repair,
   keeps Resize/normalization precision and FP32 I/O, and writes a hash receipt.
 - The broad Windows ONNX suite reproduced an unrelated VitisAi Windows ML policy
