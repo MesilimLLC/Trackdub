@@ -646,15 +646,8 @@ public sealed class SegmentEditingService(
         await SaveUnderCommitGateAsync(currentState, segments, provenance, cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task EnsureCurrentAsync(TranscriptProjectState state, CancellationToken cancellationToken)
-    {
-        var latest = await transcriptRepository.GetCurrentRevisionAsync(
-            state.ProjectState.Project.Id, cancellationToken).ConfigureAwait(false);
-        if (latest?.Id != TranscriptWorkflowUtilities.GetRequiredTranscriptRevision(state).Id)
-        {
-            throw new InvalidOperationException("The transcript changed. Reload before saving.");
-        }
-    }
+    internal Task EnsureCurrentAsync(TranscriptProjectState state, CancellationToken cancellationToken) =>
+        TranscriptCommitGate.EnsureCurrentAsync(transcriptRepository, state, cancellationToken);
 
     internal async Task SaveUnderCommitGateAsync(
         TranscriptProjectState currentState,

@@ -112,6 +112,10 @@ public sealed class SpeakerAssignmentService(
             throw new InvalidOperationException("One or more selected segments were not found in the current transcript revision.");
         }
 
+        using var commit = new TranscriptCommitGate(currentState.ProjectState.Project.Id);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+        await segmentEditingService.EnsureCurrentAsync(currentState, cancellationToken).ConfigureAwait(false);
+
         ProjectSpeaker speaker = await speakerRepository
             .CreateSpeakerAsync(currentState.ProjectState.Project.Id, cancellationToken)
             .ConfigureAwait(false);
@@ -120,18 +124,25 @@ public sealed class SpeakerAssignmentService(
             Speakers = currentState.Speakers.Append(speaker).ToArray()
         };
 
-        await AssignSpeakerToSegmentsAsync(
+        await AssignSpeakerToSegmentsCoreAsync(
             stateWithSpeaker,
             new AssignSpeakerToSegmentsRequest(
                 request.TranscriptRevisionId,
                 requestedSegmentIds,
                 speaker.Id),
-            cancellationToken).ConfigureAwait(false);
+            commitAlreadyHeld: true, cancellationToken).ConfigureAwait(false);
     }
 
     public Task AssignSpeakerToSegmentsAsync(
         TranscriptProjectState currentState,
         AssignSpeakerToSegmentsRequest request,
+        CancellationToken cancellationToken) =>
+        AssignSpeakerToSegmentsCoreAsync(currentState, request, commitAlreadyHeld: false, cancellationToken);
+
+    private Task AssignSpeakerToSegmentsCoreAsync(
+        TranscriptProjectState currentState,
+        AssignSpeakerToSegmentsRequest request,
+        bool commitAlreadyHeld,
         CancellationToken cancellationToken)
     {
         TranscriptRevision currentRevision = TranscriptWorkflowUtilities.GetRequiredTranscriptRevision(currentState);
@@ -175,11 +186,9 @@ public sealed class SpeakerAssignmentService(
                     : segment.SpeakerAssignmentOrigin))
             .ToArray();
 
-        return segmentEditingService.SaveTranscriptRevisionAsync(
-            currentState,
-            revisedSegments,
-            "speaker-assignment",
-            cancellationToken);
+        return commitAlreadyHeld
+            ? segmentEditingService.SaveUnderCommitGateAsync(currentState, revisedSegments, "speaker-assignment", cancellationToken)
+            : segmentEditingService.SaveTranscriptRevisionAsync(currentState, revisedSegments, "speaker-assignment", cancellationToken);
     }
 
     public async Task SplitSpeakerTurnAsync(
@@ -187,6 +196,8 @@ public sealed class SpeakerAssignmentService(
         SplitSpeakerTurnRequest request,
         CancellationToken cancellationToken)
     {
+        using var commit = new TranscriptCommitGate(currentState.ProjectState.Project.Id);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
         await speakerRepository.SplitTurnAsync(
             currentState.ProjectState.Project.Id,
             request.SpeakerTurnId,
@@ -393,6 +404,11 @@ public sealed class SpeakerAssignmentService(
             {
                 await replay.Commit.EnterAsync(cancellationToken).ConfigureAwait(false);
                 await segmentEditingService.EnsureCurrentAsync(replay.State, cancellationToken).ConfigureAwait(false);
+                var currentTurns = await speakerRepository.ListTurnsAsync(projectId, cancellationToken).ConfigureAwait(false);
+                if (!currentTurns.OrderBy(t => t.Id).SequenceEqual(replay.State.SpeakerTurns.OrderBy(t => t.Id)))
+                {
+                    throw new InvalidOperationException("Speaker turns changed during diarization. Reload before retrying.");
+                }
                 var archived = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
                 var priorIds = replay.State.Speakers.Select(s => s.Id).ToHashSet();
                 if (archived.Any(entry => priorIds.Contains(entry.Speaker.Id)))
@@ -405,7 +421,10 @@ public sealed class SpeakerAssignmentService(
             IReadOnlyList<ProjectSpeaker> activeSpeakers = await speakerRepository
                 .ListSpeakersAsync(projectId, cancellationToken)
                 .ConfigureAwait(false);
-            var matches = SpeakerTimelineReconciler.Match(rerun?.State, activeSpeakers, diarizedTurns);
+            TranscriptProjectState? verifiedPrior = rerun is { } candidateReplay &&
+                await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(candidateReplay.State, cancellationToken).ConfigureAwait(false)
+                ? candidateReplay.State : null;
+            var matches = SpeakerTimelineReconciler.Match(verifiedPrior, activeSpeakers, diarizedTurns);
             HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);

@@ -445,6 +445,37 @@ public partial class TranscriptProjectServiceTests
     }
 
     [Fact]
+    public async Task StaleHistoryRestoreDoesNotRenameSpeakerOrReplaceVoiceAssignments()
+    {
+        var (scope, state) = await CreateWorkspaceProjectAsync();
+        var speaker = state.Speakers.First();
+        var token = TestContext.Current.CancellationToken;
+        var originalVoices = scope.VoiceAssignmentRepository.Assignments.ToArray();
+        var snapshotRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var gate = new TranscriptCommitGate(state.ProjectState.Project.Id);
+        await gate.EnterAsync(token);
+        Task<TranscriptProjectState> pending;
+        try
+        {
+            scope.TranscriptRepository.AfterCurrentRevisionRead = () => snapshotRead.TrySetResult();
+            pending = scope.Workspace.EditingHistory.RestoreEditingStateAsync(
+                new RestoreEditingStateRequest(null, state.TranscriptSegments, null,
+                    new Dictionary<Guid, string> { [speaker.Id] = "Stale rename" }, []), token);
+            await snapshotRead.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            var newer = TranscriptRevision.Create(state.ProjectState.Project.Id, null,
+                state.CurrentTranscriptRevision!.RevisionNumber + 1, DateTimeOffset.UtcNow);
+            await scope.TranscriptRepository.SaveRevisionAsync(newer, state.TranscriptSegments, token);
+        }
+        finally
+        {
+            scope.TranscriptRepository.AfterCurrentRevisionRead = null;
+            gate.Dispose();
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await pending);
+        Assert.Equal(speaker.DisplayName, scope.SpeakerRepository.Speakers.Single(s => s.Id == speaker.Id).DisplayName);
+        Assert.Equal(originalVoices, scope.VoiceAssignmentRepository.Assignments.ToArray());
+    }
+    [Fact]
     public async Task RestoreEditingStateAsync_restores_previous_transcript_revision()
     {
         string tempDirectory = CreateTempDirectory();

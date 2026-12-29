@@ -16,5 +16,27 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
         held = gate;
     }
 
+    internal static async Task EnsureCurrentAsync(
+        ITranscriptRepository repository, TranscriptProjectState state, CancellationToken cancellationToken)
+    {
+        var latest = await repository.GetCurrentRevisionAsync(state.ProjectState.Project.Id, cancellationToken).ConfigureAwait(false);
+        if (latest?.Id != state.CurrentTranscriptRevision?.Id)
+        {
+            throw new InvalidOperationException("The transcript changed. Reload before saving.");
+        }
+
+        if (latest is not null)
+        {
+            // Merges can rewrite speaker assignments in the same revision. Comparing only the
+            // revision ID would let a stale edit restore an archived speaker and its old origin.
+            var persisted = await repository.GetSegmentsAsync(latest.Id, cancellationToken).ConfigureAwait(false);
+            if (!persisted.OrderBy(s => s.Id).Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin))
+                .SequenceEqual(state.TranscriptSegments.OrderBy(s => s.Id).Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin))))
+            {
+                throw new InvalidOperationException("Transcript speaker assignments changed. Reload before saving.");
+            }
+        }
+    }
+
     public void Dispose() => Interlocked.Exchange(ref held, null)?.Release();
 }

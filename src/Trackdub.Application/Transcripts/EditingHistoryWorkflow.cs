@@ -20,6 +20,9 @@ public sealed class EditingHistoryWorkflow(
         ArgumentNullException.ThrowIfNull(request);
         TranscriptProjectState currentState = await OpenAsync(cancellationToken).ConfigureAwait(false);
         Guid projectId = currentState.ProjectState.Project.Id;
+        using var commit = new TranscriptCommitGate(projectId);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+        await segmentEditingService.EnsureCurrentAsync(currentState, cancellationToken).ConfigureAwait(false);
 
         foreach (var speaker in currentState.Speakers)
         {
@@ -38,7 +41,7 @@ public sealed class EditingHistoryWorkflow(
 
         if (request.TranscriptSegments.Count > 0)
         {
-            await segmentEditingService.SaveTranscriptRevisionAsync(
+            await segmentEditingService.SaveUnderCommitGateAsync(
                 currentState,
                 request.TranscriptSegments,
                 "history-restore",

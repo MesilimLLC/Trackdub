@@ -230,6 +230,8 @@ public sealed class SpeakerDiarizationStageTests
     [InlineData("foreign-media", false, false)]
     [InlineData("unknown", false, true)]
     [InlineData("changed-source", false, false)]
+    [InlineData("prior-merge", false, false)]
+    [InlineData("missing-artifact", false, false)]
     [InlineData("uncovered", true, true)]
     public async Task RerunDiarizationAsync_reuses_only_uncontested_speaker_timelines(
         string scenario, bool retainFirst, bool retainSecond)
@@ -245,13 +247,27 @@ public sealed class SpeakerDiarizationStageTests
             SpeakerTurn.Create(projectId, second.Id, scenario == "same-start" ? 0 : 5, 8, stageRunId: priorRun),
             SpeakerTurn.Create(projectId, first.Id, 8, 12, stageRunId: priorRun)
         ];
-        ProjectArtifact evidence = state.ProjectState.Artifacts.Single() with
+        await BuildArtifactWriter().WriteDiarizationArtifactAsync(new DiarizationArtifactWriteRequest
         {
-            Id = Guid.NewGuid(),
-            MediaAssetId = scenario == "foreign-media" ? Guid.NewGuid() : mediaAssetId,
-            Kind = ArtifactKind.DiarizationResult,
+            ProjectId = projectId,
+            MediaAsset = state.ProjectState.MediaAsset!,
+            Speakers = [first, second],
+            Turns = previous,
             StageRunId = priorRun
-        };
+        }, TestContext.Current.CancellationToken);
+        ProjectArtifact evidence = Assert.Single(mediaAssetRepository.Artifacts, a => a.Kind == ArtifactKind.DiarizationResult);
+        if (scenario == "foreign-media")
+        {
+            evidence = evidence with { MediaAssetId = Guid.NewGuid() };
+        }
+        if (scenario == "missing-artifact")
+        {
+            evidence = evidence with { RelativePath = "missing-diarization.json" };
+        }
+        if (scenario == "prior-merge")
+        {
+            previous = previous.Select(t => t with { SpeakerId = second.Id }).ToArray();
+        }
         TranscriptSegment segment = state.TranscriptSegments.Single() with
         {
             StartSeconds = scenario == "uncovered" ? 13 : 0,
@@ -271,6 +287,7 @@ public sealed class SpeakerDiarizationStageTests
             SpeakerTurns = previous,
             TranscriptSegments = [segment]
         };
+        await transcriptRepository.SaveRevisionAsync(state.CurrentTranscriptRevision!, state.TranscriptSegments, TestContext.Current.CancellationToken);
         speakerRepository.Seed(state.Speakers, previous);
         string? key = scenario == "unknown" ? null : "spk_1";
         diarizationEngine.OverrideTurns =
@@ -296,6 +313,32 @@ public sealed class SpeakerDiarizationStageTests
             updated.SpeakerId);
     }
 
+    [Fact]
+    public async Task Stale_editor_cannot_restore_speaker_assignment_from_before_in_place_merge()
+    {
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        TranscriptSegment segment = Assert.Single(state.TranscriptSegments);
+        Guid survivor = Guid.NewGuid();
+        await transcriptRepository.ReassignSpeakerAsync(projectId, segment.SpeakerId!.Value, survivor, TestContext.Current.CancellationToken);
+        var editor = new SegmentEditingService(transcriptRepository, ttsTakeRepository, BuildArtifactWriter());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => editor.SaveEditsAsync(state,
+            new SaveTranscriptEditsRequest(state.CurrentTranscriptRevision!.Id, [new EditedTranscriptSegment(segment.Id, "Changed text")]),
+            TestContext.Current.CancellationToken));
+        Assert.Equal(survivor, Assert.Single(await transcriptRepository.GetSegmentsAsync(state.CurrentTranscriptRevision!.Id, TestContext.Current.CancellationToken)).SpeakerId);
+        Assert.Single(transcriptRepository.Revisions);
+    }
+
+    [Fact]
+    public async Task Stale_create_speaker_request_does_not_create_an_orphan()
+    {
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        speakerRepository.Seed(state.Speakers, []);
+        transcriptRepository.Seed(TranscriptRevision.Create(projectId, null, 2, DateTimeOffset.UtcNow), []);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => BuildSpeakerAssignmentService().CreateSpeakerFromSegmentsAsync(state,
+            new CreateSpeakerFromSegmentsRequest(state.CurrentTranscriptRevision!.Id, [Assert.Single(state.TranscriptSegments).Id]),
+            TestContext.Current.CancellationToken));
+        Assert.Single(speakerRepository.Speakers);
+    }
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -381,10 +424,13 @@ public sealed class SpeakerDiarizationStageTests
             SpeakerAssignmentOrigin = origin,
         };
         state = state with { TranscriptSegments = [segment] };
+        await transcriptRepository.SaveRevisionAsync(state.CurrentTranscriptRevision!, state.TranscriptSegments, TestContext.Current.CancellationToken);
         speakerRepository.Seed(state.Speakers,
         [
             SpeakerTurn.Create(projectId, segment.SpeakerId!.Value, 0, 12)
         ]);
+
+        state = state with { SpeakerTurns = speakerRepository.Turns.ToArray() };
 
         await BuildSpeakerAssignmentService().RerunDiarizationAsync(
             state, new RerunDiarizationRequest(), TestContext.Current.CancellationToken);
@@ -407,6 +453,7 @@ public sealed class SpeakerDiarizationStageTests
             SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Manual,
         };
         state = state with { TranscriptSegments = [segment] };
+        await transcriptRepository.SaveRevisionAsync(state.CurrentTranscriptRevision!, state.TranscriptSegments, TestContext.Current.CancellationToken);
         var editor = new SegmentEditingService(transcriptRepository, ttsTakeRepository, BuildArtifactWriter());
         await editor.SplitSegmentAsync(state,
             new SplitTranscriptSegmentRequest(state.CurrentTranscriptRevision!.Id, segment.Id, 6),
@@ -441,6 +488,7 @@ public sealed class SpeakerDiarizationStageTests
             SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Manual,
         };
         state = state with { TranscriptSegments = [segment] };
+        await transcriptRepository.SaveRevisionAsync(state.CurrentTranscriptRevision!, state.TranscriptSegments, TestContext.Current.CancellationToken);
 
         await BuildSpeakerAssignmentService().RerunDiarizationAsync(
             state, new RerunDiarizationRequest(), TestContext.Current.CancellationToken);
@@ -463,6 +511,7 @@ public sealed class SpeakerDiarizationStageTests
             SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Automatic,
         };
         state = state with { TranscriptSegments = [segment] };
+        await transcriptRepository.SaveRevisionAsync(state.CurrentTranscriptRevision!, state.TranscriptSegments, TestContext.Current.CancellationToken);
 
         var editor = new SegmentEditingService(transcriptRepository, ttsTakeRepository, BuildArtifactWriter());
         await editor.SaveEditsAsync(
