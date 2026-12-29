@@ -78,4 +78,30 @@ public sealed class VisualMapTests
         Assert.Throws<ArgumentException>(() => (map with { Tracks = [a with { Observations = [point with { Pts = 100 }] }, b] }).Validate());
         Assert.Throws<ArgumentException>(() => (map with { Tracks = [a with { Observations = [point with { X = double.NaN }] }, b] }).Validate());
     }
+    [Fact]
+    public void ConditioningReferencesAreScopedAndCannotCoverExplicitGaps()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "manual", [new(0, 0, 0, 1, 1, 1)]);
+        var artifact = new VisualConditioningArtifact(VisualConditioningKind.MouthFrames, track.Id, null,
+            new(0, 50), new string('A', 64), 12, "extractor-v1", "gray-96-v1", null);
+        var gap = new VisualConditioningGap(artifact.Kind, track.Id, null, new(50, 100), VisualConditioningGapReason.Occluded);
+        var map = new VisualMap(source, [shot], [track], [], [])
+        {
+            ConditioningArtifacts = [artifact],
+            ConditioningGaps = [gap]
+        };
+        map.Validate();
+        Assert.Equal($"artifacts/visual-conditioning/sha256/{new string('a', 64)}.bin", artifact.RelativePath);
+        Assert.Throws<ArgumentException>(() => (map with { ConditioningGaps = [gap with { Range = new(49, 100) }] }).Validate());
+        Assert.Throws<ArgumentException>(() => (map with { ConditioningArtifacts = [artifact with { Range = new(0, 101) }] }).Validate());
+        Assert.Throws<ArgumentException>(() => (map with { ConditioningArtifacts = [artifact with { TrackId = Guid.NewGuid() }] }).Validate());
+        Assert.Throws<ArgumentException>(() => (map with { ConditioningArtifacts = [artifact with { Sha256 = "../escape" }] }).Validate());
+        Assert.Throws<ArgumentException>(() => (map with { ConditioningArtifacts = [artifact with { ModelSha256 = "unknown" }] }).Validate());
+        var speaker = Guid.NewGuid();
+        var enrollment = artifact with { Kind = VisualConditioningKind.SpeakerEnrollment, TrackId = null, SpeakerId = speaker };
+        var enrolled = map with { ConditioningArtifacts = [enrollment] };
+        enrolled.Validate();
+        Assert.Equal(speaker, Assert.Single(enrolled.ReferencedSpeakers()));
+    }
 }

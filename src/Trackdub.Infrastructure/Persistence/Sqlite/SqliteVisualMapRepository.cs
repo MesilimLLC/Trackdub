@@ -52,7 +52,8 @@ public sealed class SqliteVisualMapRepository(SqliteProjectDatabase database, IA
         }
 
         Guid id = Guid.Parse(reader.GetString(0));
-        if (reader.GetInt32(2) != 1)
+        int schema = reader.GetInt32(2);
+        if (schema is not (1 or 2))
         {
             throw new InvalidDataException("Unsupported visual map schema.");
         }
@@ -73,6 +74,11 @@ public sealed class SqliteVisualMapRepository(SqliteProjectDatabase database, IA
         }
 
         revision.Map.Validate();
+        if (schema != SchemaVersion(revision.Map))
+        {
+            throw new InvalidDataException("Visual map conditioning schema does not match the recorded version.");
+        }
+        await VerifyConditioningAsync(revision.Map, cancellationToken).ConfigureAwait(false);
         return revision;
     }
 
@@ -85,6 +91,7 @@ public sealed class SqliteVisualMapRepository(SqliteProjectDatabase database, IA
         var revision = new VisualMapRevision(Guid.NewGuid(), expectedParent, DateTimeOffset.UtcNow, map);
         await database.InitializeAsync(cancellationToken).ConfigureAwait(false);
         await store.EnsureLayoutAsync(cancellationToken).ConfigureAwait(false);
+        await VerifyConditioningAsync(map, cancellationToken).ConfigureAwait(false);
         await using var handle = store.CreateWriteHandle(Manifest(revision.Id));
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(revision);
         string hash = Convert.ToHexString(SHA256.HashData(bytes));
@@ -104,6 +111,24 @@ public sealed class SqliteVisualMapRepository(SqliteProjectDatabase database, IA
         return revision;
     }
 
+    private static int SchemaVersion(VisualMap map) =>
+        map.ConditioningArtifacts.IsEmpty && map.ConditioningGaps.IsEmpty ? 1 : 2;
+
+    private async Task VerifyConditioningAsync(VisualMap map, CancellationToken cancellationToken)
+    {
+        foreach (var artifact in map.ConditioningArtifacts.DistinctBy(a => (a.RelativePath, a.ByteCount)))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await using var stream = File.OpenRead(store.GetPath(artifact.RelativePath));
+            if (stream.Length != artifact.ByteCount ||
+                !string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)
+                    .ConfigureAwait(false)), artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException("Visual conditioning artifact integrity check failed.");
+            }
+        }
+    }
+
     private static async Task InsertRevisionAsync(SqliteConnection connection, SqliteTransaction transaction,
         VisualMapRevision revision, string hash, CancellationToken cancellationToken)
     {
@@ -113,7 +138,7 @@ public sealed class SqliteVisualMapRepository(SqliteProjectDatabase database, IA
         command.CommandText =
             """
             INSERT INTO visual_map_revisions(id, project_id, asset_id, parent_id, sha256, schema_version)
-            SELECT $id, $project, $asset, $parent, $hash, 1
+            SELECT $id, $project, $asset, $parent, $hash, $schema
             FROM media_assets
             WHERE id = $asset AND project_id = $project AND has_video = 1
               AND fingerprint_sha256 = $fingerprint COLLATE NOCASE
@@ -126,6 +151,7 @@ public sealed class SqliteVisualMapRepository(SqliteProjectDatabase database, IA
         command.Parameters.AddWithValue("$id", revision.Id.ToString("D"));
         command.Parameters.AddWithValue("$parent", (object?)revision.ParentId?.ToString("D") ?? DBNull.Value);
         command.Parameters.AddWithValue("$hash", hash);
+        command.Parameters.AddWithValue("$schema", SchemaVersion(revision.Map));
         if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) != 1)
         {
             throw new InvalidOperationException("The video source or visual map revision changed. Reload before saving.");
