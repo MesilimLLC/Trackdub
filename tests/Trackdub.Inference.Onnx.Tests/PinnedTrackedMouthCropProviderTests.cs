@@ -11,8 +11,8 @@ public sealed class PinnedTrackedMouthCropProviderTests
     private static FaceLandmarkResult Mesh(float x, float y, bool occluded = false)
     {
         var pts = new (float X,float Y)[478];
-        pts[61] = (x - 10,y);
-        pts[291] = (x + 10,y);
+        pts[FaceMeshTopology.MouthCornerLeft] = (x - 10, y);
+        pts[FaceMeshTopology.MouthCornerRight] = (x + 10, y);
         return new(true,true,occluded,478,pts);
     }
 
