@@ -72,8 +72,8 @@ the desktop must use the managed/native runtime, not depend on Python installati
   normalized masked inputs, latent mask, and inverse masked paste without changing
   pixels outside the synthesis mask before video encoding. The new raw-frame
   face detector/landmarker seams consume the same decoded frame and preserve pooling.
-  Frame-to-frame speaker/face tracking and correct MediaPipe anchor correspondence
-  still need measured validation; no release path uses these helpers yet.
+  Single-face continuity was measured on a private development clip; multi-speaker
+  association, occlusion safety and broad anchor correspondence remain unqualified.
 
 ## Recorded validation
 
@@ -116,8 +116,8 @@ and the complete bundle then passed the static audit.
 - The broad Windows ONNX suite reproduced an unrelated VitisAi Windows ML policy
   assertion failure on the earlier baseline as well. The focused LatentSync / face
   tests pass; do not claim the entire suite is green.
-- No full temporal clip, end-to-end provider placement, visual lip repair/identity or
-  end-to-end timing result has been qualified.
+- No production app preview/export, diverse video identity/sync, or high-resolution
+  1.6 bundle has been qualified.
 
 ## Private tracked-clip pilot
 
@@ -186,6 +186,87 @@ development probe consumes the four prepared FP32 arrays and writes
 `Compose_private_single_face_clip` on one TFM. The generated
 `repaired-rgba.bin` and JSON observations are local evidence only. No
 runtime gates or model governance records are altered by either test.
+## Multi-group proof and gated desktop integration
+
+The actual managed temporal turn runner and `LatentSyncVideoTurnPipeline`, built
+against the stock inference-worker ORT 1.32 assembly, now processed 65 real
+frames (2.60 s; groups 16/16/16/16/1) in five groups with strict CUDA CPU-fallback
+disabled. The VAE encoder, U-Net and VAE decoder sessions were sequential and
+disposed before opening the next phase. CPU face tracking and whole layered
+Whisper took 1.23 s and 1.28 s. CUDA phases processed in 2.85 + 23.83 + 2.48 s,
+plus 9.88 s total setup. Sampled adapter peak 6,930 MiB. Profiles recorded
+25,350 VAE encode, 319,600 U-Net and 16,575 VAE decode CUDA node events, no CPU
+node events within those phases. Both H.264/AAC streams decoded with exactly
+65 video frames and 2.6 s duration. Protected-pixel and alpha violations: zero.
+
+A same-source/model/seed counterfactual offset the driving speech by 480 ms.
+Every one of the 65 synthesized frames changed, mean modified-region channel
+difference 5.05/255, protected pixels unchanged in both runs. Local SyncNet
+diagnostics used the upstream pinned auxiliary network
+(SHA-256 `961e8696f888fce4f3f3a6c3d5b3267cf5b343100b238e79b2659bff2c605442`),
+MediaPipe/BlazeFace boxes and the upstream crop and distance math. The common
+source-derived boxes were used for all three variants. This differs from the
+upstream S3FD/JPEG detection/preparation and is not a production rubric score.
+
+| Development comparison | Offset (frames at 25 fps) | Confidence | Zero-offset distance (lower is better) |
+|---|---:|---:|---:|
+| Original source / original audio | -1 | 6.75 | 7.27 |
+| Repaired / original audio | 0 | 7.62 | 4.70 |
+| Repaired / deliberately shifted audio | +12 | 7.72 | 14.10 |
+| Shifted repair / shifted audio | 0 | 7.03 | 5.31 |
+| Shifted repair / original audio | -12 | 6.52 | 12.48 |
+
+A separate translated-audio pilot on a crowded, real multi-person development
+scene was rejected on frame 1, before CUDA allocation or staging any repaired
+pixels. The source frame visibly contains multiple people; choosing the largest
+face would risk modifying the wrong speaker. Explicit speaker-to-face
+association (or a user-approved face anchor and validated tracking) is still
+required for this class of clip. This is intentional safe failure, not a
+successful cross-language quality result.
+
+The deliberate offset was recovered in both directions, which is evidence of
+audio-dependent timing rather than a static lower-face repaint. Neither a
+single same-language fixture nor this diagnostic establishes general identity,
+multi-person, occlusion, cross-language or production quality.
+
+The desktop adapter no longer executes the obsolete single-frame diffusion
+code. Its gated route explicitly requests a verified CUDA temporal variant,
+extracts at 25 fps, stages input and dubbed audio in a unique directory, sends
+one scoped request to a dedicated stock-ORT worker, and assembles only a fully
+successful, frame-count-matched result. The dedicated worker refuses other
+inference requests, checks one unambiguous NVIDIA adapter and available budget,
+the approved catalog variant, every declared file hash and model config, and
+serially admits 4 GiB VAE / 8 GiB U-Net arenas with strict CUDA placement.
+The actual worker executable handshook as ORT 1.32 CUDA, rejected a wrong
+request type, and skipped an unqualified repair without creating output.
+A staged multi-group development run used the same stock worker assembly,
+not a production app preview/export request.
+
+The package candidate is assembled privately from individually hashed ONNX
+graphs, one external U-Net weights file, pinned model-config.json, mask.png,
+and keep-mask.bin. The latter is exactly the 256x256 grayscale byte mask
+used in the real pilot; exporter emits it and the static auditor has
+`--require-runtime-mask`. No package or media is uploaded. The future manifest
+entry must be `ByteDance/LatentSync-1.5@temporal16-cuda-fp16`, with all files
+pinned and commercial/redistribution review recorded. Published 1.6 legacy
+artifacts remain disabled for this engine. The pinned
+[1.5 model card](https://huggingface.co/ByteDance/LatentSync-1.5/tree/32a20d29aead0498e3e885e90dbbe8027da1b61b)
+identifies OpenRAIL++, the pinned [VAE card](https://huggingface.co/stabilityai/sd-vae-ft-mse/tree/31f26fdeee1355a5c34592e401dd41e45d25a493)
+identifies MIT, and [Whisper](https://github.com/openai/whisper) identifies MIT
+for code and weights. These are source-license evidence, not a new commercial
+approval or waiver of use restrictions. The full redistribution/notice and
+model governance review remains required.
+
+For a repeatable Windows development proof, build the stock inference worker
+and run `tools/dev/model-conversion/latentsync-pilot/Run.ps1` with
+`-WorkerDirectory` (built native worker output), `-Bundle` (local temporal16
+candidate), `-Clip` (directory containing sequential 1280x720 RGBA files under
+`frames`, 25 fps starting at 1 s, full mono 16k speech-16k.wav and 256x256
+keep-mask.bin), `-Detector`, `-Landmarks` (pinned MediaPipe ONNX files), and
+`-Output` (new local evidence directory). Use `-ShiftFrames 12` for the
+counterfactual. The script builds an isolated diagnostic host against the
+actual worker assembly and bounds runtime and sampled whole-adapter memory.
+It never calls the production worker RPC or changes the rollout gate.
 ## Gates before making it selectable in Trackdub Desktop
 
 1. Obtain finite, nonzero outputs from the corrected graph on the target native

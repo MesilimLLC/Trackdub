@@ -98,6 +98,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private const long MaxTranslationCharsPerWorkerCall = 16L * 1024 * 1024;
 
     private readonly string? executablePath;
+    private readonly bool latentsyncOnly;
     private readonly SemaphoreSlim startGate = new(1, 1);
     private readonly SemaphoreSlim writeGate = new(1, 1);
     private readonly ConcurrentDictionary<long, PendingCall> pending = new();
@@ -175,9 +176,10 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private int starts;
     private int disposed;
 
-    public InferenceWorkerClient(string? executablePath = null)
+    public InferenceWorkerClient(string? executablePath = null, bool latentsyncOnly = false)
     {
         this.executablePath = executablePath ?? LocateExecutable();
+        this.latentsyncOnly = latentsyncOnly;
     }
 
     public bool IsInstalled => executablePath is not null;
@@ -387,6 +389,21 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             request,
             cancellationToken);
 
+    /// <summary>Dedicated repair workers cannot retain a speech/separation session.
+    /// Cancellation waits for the worker to stop (or retires it) before the caller
+    /// may clean staged frames.</summary>
+    public async Task<WorkerLatentSyncResult> RepairLatentSyncAsync(FrameExtractionResult frames,
+        string audioPath, string stagedFramesDirectory, StageRuntimePlan plan, CancellationToken cancellationToken)
+    {
+        if (!latentsyncOnly)
+            throw new InvalidOperationException("LatentSync requires a dedicated inference worker.");
+        WorkerMessage response = await SendAsync(InferenceWorkerProtocol.LatentSyncRepair,
+            InferenceWorkerProtocol.ToPayload(new WorkerLatentSyncRequest(
+                frames with { FramesDirectory = Path.GetFullPath(frames.FramesDirectory) },
+                Path.GetFullPath(audioPath), Path.GetFullPath(stagedFramesDirectory), WorkerPlan.From(plan))),
+            cancellationToken, new SendOptions(null, SeparationCancelGrace)).ConfigureAwait(false);
+        return InferenceWorkerProtocol.FromPayload<WorkerLatentSyncResult>(response.Payload);
+    }
     // The worker runs in its own working directory, so a relative path would name another file there.
     internal static StemSeparationRequest WithFullPaths(StemSeparationRequest request) =>
         request with
@@ -893,6 +910,9 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             CreateNoWindow = true,
             WorkingDirectory = Path.GetDirectoryName(path)!,
         };
+        if (latentsyncOnly)
+            startInfo.ArgumentList.Add("--latentsync-only");
+
         // The worker reads only environment variables, so saved tuning preferences reach it here.
         foreach ((string name, string value) in tuningEnvironment)
         {

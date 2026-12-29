@@ -35,6 +35,8 @@ def main():
     parser.add_argument("--frames", type=int, default=16, choices=range(1, 17))
     parser.add_argument("--unet-file", default="unet.onnx", choices=("unet.onnx", "unet_int8.onnx", "unet_fp16.onnx"))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--require-runtime-mask", action="store_true",
+                        help="Require the exact-size decoded byte mask used by the staged runtime.")
     args = parser.parse_args()
     bundle = args.bundle.resolve(strict=True)
     face = 256 if args.profile == "1.5" else 512
@@ -102,6 +104,7 @@ def main():
 
     config_path = bundle / "model-config.json"
     mask_path = bundle / "mask.png"
+    keep_mask_path = bundle / "keep-mask.bin"
     required_config = {
         "schema_version": 2,
         "model_id": f"ByteDance/LatentSync-{args.profile}",
@@ -123,6 +126,8 @@ def main():
         findings.append("Missing or invalid model-config.json")
     if not mask_path.is_file() or not mask_path.stat().st_size:
         findings.append("Missing or empty mask.png")
+    if args.require_runtime_mask and (not keep_mask_path.is_file() or keep_mask_path.stat().st_size != face * face):
+        findings.append("Missing or invalid staged runtime keep-mask.bin")
     report = {
         "schemaVersion": 1, "profile": args.profile,
         "framesPerBatch": frames, "staticContract": "Rejected" if findings else "Pass",
@@ -131,6 +136,7 @@ def main():
         "findings": findings, "components": reports,
         "maskSha256": sha256(mask_path) if mask_path.is_file() else None,
         "configSha256": sha256(config_path) if config_path.is_file() else None,
+        "runtimeMaskSha256": sha256(keep_mask_path) if keep_mask_path.is_file() else None,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("x", encoding="utf-8") as stream:

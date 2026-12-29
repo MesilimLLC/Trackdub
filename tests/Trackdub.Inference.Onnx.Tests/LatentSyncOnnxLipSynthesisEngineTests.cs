@@ -97,39 +97,11 @@ public sealed class LatentSyncOnnxLipSynthesisEngineTests
             Variants: []);
 
     [Fact]
-    public void SliceWhisperContext_centers_ten_feature_steps_on_frame_time()
+    public void Layered_context_rejects_invalid_feature_shapes_and_frame_rates()
     {
-        const int hiddenDimension = 1;
-        float[] embeddings = Enumerable.Range(0, 1500).Select(index => (float)index).ToArray();
-
-        float[] context = LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-            embeddings, sequenceLength: 1500, hiddenDimension: hiddenDimension, frameIndex: 10, frameRate: 25,
-            framesBefore: 2, framesAfter: 2);
-
-        Assert.Equal(10, context.Length);
-        Assert.Equal(Enumerable.Range(16, 10).Select(index => (float)index), context);
-    }
-
-    [Fact]
-    public void SliceWhisperContext_repeats_edge_features_to_keep_a_full_context()
-    {
-        float[] context = LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-            [10f, 20f, 30f], sequenceLength: 3, hiddenDimension: 1, frameIndex: 0, frameRate: 25,
-            framesBefore: 2, framesAfter: 2);
-
-        Assert.Equal(new[] { 10f, 10f, 10f, 10f, 10f, 20f, 30f, 30f, 30f, 30f }, context);
-    }
-
-    [Fact]
-    public void SliceWhisperContext_rejects_invalid_feature_shapes_and_frame_rates()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-                [1f], sequenceLength: 2, hiddenDimension: 1, frameIndex: 0, frameRate: 25,
-                framesBefore: 2, framesAfter: 2));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            LatentSyncOnnxLipSynthesisEngine.SliceWhisperContextForTest(
-                [1f], sequenceLength: 1, hiddenDimension: 1, frameIndex: 0, frameRate: 0,
-                framesBefore: 2, framesAfter: 2));
+        Assert.Throws<ArgumentException>(() => LatentSyncWhisperConditioning.SliceFrame(
+            [1f], timestamps: 2, frameIndex: 0, fps: 25, hiddenSize: 1));
+        Assert.Throws<ArgumentException>(() => LatentSyncWhisperConditioning.SliceFrame(
+            new float[5], timestamps: 1, frameIndex: 0, fps: 0, hiddenSize: 1));
     }
 }

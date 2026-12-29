@@ -231,6 +231,14 @@ def main():
     config_path.write_text(json.dumps(model_config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     mask_path = args.output / "mask.png"
     shutil.copyfile(args.mask_image, mask_path)
+    # Explicit byte mask consumed by the managed compositor; no PNG decoder at runtime.
+    from PIL import Image
+    with Image.open(mask_path) as mask_image:
+        mask_image = mask_image.convert("L")
+        if mask_image.size != (256, 256):
+            raise ValueError("LatentSync 1.5 must use the pinned native 256x256 mask")
+        keep_mask_path = args.output / "keep-mask.bin"
+        keep_mask_path.write_bytes(mask_image.tobytes())
 
     report = {}
     for path in (encoder_path, decoder_path, whisper_path):
@@ -310,11 +318,13 @@ def main():
             "vae_decoder.onnx",
             "whisper_encoder.onnx",
             "mask.png",
+            "keep-mask.bin",
             "model-config.json",
             "all external-data files referenced by unet.onnx",
         ],
         "model_config_sha256": sha256(config_path),
         "mask_sha256": sha256(mask_path),
+        "keep_mask_sha256": sha256(keep_mask_path),
         "components": report,
         "bundle_status": "local_probe_not_audited_or_publishable",
     }

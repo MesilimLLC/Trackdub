@@ -4,7 +4,7 @@ using Trackdub.Media.Process;
 
 namespace Trackdub.Media.Extraction;
 
-public sealed class FfmpegVideoFrameExtractor : IVideoFrameExtractor, IVideoFrameAssembler
+public sealed class FfmpegVideoFrameExtractor : IFixedRateVideoFrameExtractor, IVideoFrameAssembler
 {
     private readonly IProcessRunner _processRunner;
     private readonly FfmpegToolResolver _toolResolver;
@@ -20,12 +20,22 @@ public sealed class FfmpegVideoFrameExtractor : IVideoFrameExtractor, IVideoFram
         _toolResolver = new FfmpegToolResolver(ffmpegPath, ffprobePath);
     }
 
-    public async Task<FrameExtractionResult> ExtractTurnFramesAsync(
-        string videoPath,
-        double startSeconds,
-        double endSeconds,
-        string outputDirectory,
-        CancellationToken cancellationToken)
+    public Task<FrameExtractionResult> ExtractTurnFramesAsync(
+        string videoPath, double startSeconds, double endSeconds, string outputDirectory,
+        CancellationToken cancellationToken) =>
+        ExtractCoreAsync(videoPath, startSeconds, endSeconds, outputDirectory, null, cancellationToken);
+
+    public Task<FrameExtractionResult> ExtractTurnFramesAtRateAsync(
+        string videoPath, double startSeconds, double endSeconds, string outputDirectory,
+        int frameRate, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(frameRate);
+        return ExtractCoreAsync(videoPath, startSeconds, endSeconds, outputDirectory, frameRate, cancellationToken);
+    }
+
+    private async Task<FrameExtractionResult> ExtractCoreAsync(
+        string videoPath, double startSeconds, double endSeconds, string outputDirectory,
+        int? fixedRate, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(videoPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
@@ -36,7 +46,7 @@ public sealed class FfmpegVideoFrameExtractor : IVideoFrameExtractor, IVideoFram
         string ffmpegPath = _toolResolver.ResolveFfmpegPath();
 
         // First pass: probe the frame rate.
-        double frameRate = await ProbeFrameRateAsync(ffmpegPath, videoPath, cancellationToken)
+        double frameRate = fixedRate ?? await ProbeFrameRateAsync(ffmpegPath, videoPath, cancellationToken)
             .ConfigureAwait(false);
 
         string framePattern = Path.Join(outputDirectory, "frame_%06d.rgba");
@@ -49,13 +59,18 @@ public sealed class FfmpegVideoFrameExtractor : IVideoFrameExtractor, IVideoFram
             "-ss", startSeconds.ToString("F6", CultureInfo.InvariantCulture),
             "-to", endSeconds.ToString("F6", CultureInfo.InvariantCulture),
             "-i", videoPath,
-            "-fps_mode", "passthrough",
+        };
+        if (fixedRate is { } rate)
+            args.AddRange(["-vf", $"fps={rate.ToString(CultureInfo.InvariantCulture)}", "-fps_mode", "passthrough"]);
+        else
+            args.AddRange(["-fps_mode", "passthrough"]);
+        args.AddRange([
             "-f", "image2",
             "-c:v", "rawvideo",
             "-pix_fmt", "rgba",
             "-y",
             framePattern
-        };
+        ]);
 
         ProcessResult result = await _processRunner.RunAsync(ffmpegPath, args, cancellationToken)
             .ConfigureAwait(false);

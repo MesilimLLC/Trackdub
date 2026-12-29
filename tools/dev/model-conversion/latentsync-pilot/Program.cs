@@ -1,0 +1,66 @@
+using System.Numerics;
+using System.Text.Json;
+using Microsoft.ML.OnnxRuntime;
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Inference.Onnx.FaceAnalysis;
+using Trackdub.Inference.Onnx.LipSynthesis;
+using Trackdub.Inference.Onnx.Runtime;
+
+string bundle=args[0],clip=args[1],output=Path.GetFullPath(args[2]),detectorPath=args[3],landmarksPath=args[4];
+int shift=args.Length>5?int.Parse(args[5]):0;
+const int width=1280,height=720,res=256;
+Directory.CreateDirectory(output);
+string staging=Path.Combine(output,"staging-frames");
+CancellationToken ct=CancellationToken.None;
+WindowsCudaRuntimeDiscovery.EnsureCudaRuntimeDiscoverable();
+var source=Directory.GetFiles(Path.Combine(clip,"frames"),"frame_*.rgba").Order().ToArray();
+float[] keep=File.ReadAllBytes(Path.Combine(clip,"keep-mask.bin")).Select(x=>x/255f).ToArray();
+var extractor=new NoExtractor();
+var detector=new BlazeFaceOnnxFaceDetector(extractor,()=>detectorPath,null);
+var landmarks=new MediaPipeFaceLandmarkProvider(detector,extractor,()=>landmarksPath,null);
+float[] samples=LatentSyncWavAudioReader.ReadMono16Khz(File.ReadAllBytes(Path.Combine(clip,"speech-16k.wav")));
+string unet=Directory.GetFiles(bundle,"*unet*.onnx").Single();
+var result=await LatentSyncVideoTurnPipeline.RunAsync(new FrameExtractionResult(Path.Combine(clip,"frames"),width,height,source.Length,25),
+    samples,keep,res,16,detector,landmarks,
+    ()=>{using var opts=new SessionOptions{IntraOpNumThreads=2,InterOpNumThreads=1};return new InferenceSession(Path.Combine(bundle,"whisper_encoder.onnx"),opts);},
+    phase=>LatentSyncNativeCudaSessions.Open(phase switch{
+        LatentSyncTemporalTurnRunner.Phase.Encoder=>Path.Combine(bundle,"vae_encoder.onnx"),
+        LatentSyncTemporalTurnRunner.Phase.Denoiser=>unet,
+        LatentSyncTemporalTurnRunner.Phase.Decoder=>Path.Combine(bundle,"vae_decoder.onnx"),
+        _=>throw new InvalidOperationException()},phase,0,Path.Combine(output,phase.ToString())),
+    staging,25+shift,2026,ct);
+if(!result.Completed)
+{
+    var skipped=new {scope="private development pilot",status="skipped",result.SkipReason,result.Frames};
+    File.WriteAllText(Path.Combine(output,"turn-report.json"),JsonSerializer.Serialize(skipped,new JsonSerializerOptions{WriteIndented=true}));
+    Console.WriteLine(JsonSerializer.Serialize(skipped));
+    return;
+}
+var changes=new List<object>();
+for(int i=0;i<source.Length;i++){
+    byte[] raw=File.ReadAllBytes(source[i]),repaired=File.ReadAllBytes(Path.Combine(staging,Path.GetFileName(source[i])));
+    int modified=0,protectedPixels=0,violations=0,alphaChanges=0;
+    for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+        int o=(y*width+x)*4;
+        Vector2 a=Vector2.Transform(new(x,y),result.Observations[i].Transform);
+        bool outside=a.X<0||a.Y<0||a.X>res-1||a.Y>res-1;
+        if(!outside){
+            int ax=(int)a.X,ay=(int)a.Y,ar=Math.Min(ax+1,res-1),ab=Math.Min(ay+1,res-1);
+            outside=keep[ay*res+ax]==1&&keep[ay*res+ar]==1&&keep[ab*res+ax]==1&&keep[ab*res+ar]==1;
+        }
+        bool diff=!repaired.AsSpan(o,3).SequenceEqual(raw.AsSpan(o,3));
+        if(outside){protectedPixels++;if(diff)violations++;}
+        if(diff)modified++;
+        if(repaired[o+3]!=raw[o+3])alphaChanges++;
+    }
+    if(violations!=0||alphaChanges!=0||modified==0)throw new InvalidDataException($"frame {i}: protected pixel failure");
+    changes.Add(new{frame=i,protectedPixels,modified,violations,alphaChanges});
+}
+string final=Path.Combine(output,"repaired-frames");Directory.Move(staging,final);
+var observations=result.Observations.Select((x,i)=>new{frame=i,x.IntersectionOverUnion,x.Yaw,x.Pitch,x.Roll,mouth=new[]{x.AlignedMouth.X,x.AlignedMouth.Y},transform=new[]{x.Transform.M11,x.Transform.M12,x.Transform.M21,x.Transform.M22,x.Transform.M31,x.Transform.M32}});
+var report=new{scope="actual LatentSyncVideoTurnPipeline and staged managed runner using stock native CUDA worker assembly; not production app or quality qualification",shift,result.TrackingSeconds,result.WhisperSeconds,result.Synthesis,observations,changes};
+File.WriteAllText(Path.Combine(output,"turn-report.json"),JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));
+Console.WriteLine(JsonSerializer.Serialize(new{result.TrackingSeconds,result.WhisperSeconds,result.Synthesis,shift,protectedViolations=0}));
+sealed class NoExtractor:IVideoFrameExtractor{
+    public Task<FrameExtractionResult> ExtractTurnFramesAsync(string path,double start,double end,string output,CancellationToken ct)=>throw new InvalidOperationException("The staged pilot already has raw frames.");
+}

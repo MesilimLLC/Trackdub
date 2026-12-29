@@ -20,6 +20,40 @@ internal static class LatentSyncTemporalGraphRunner
         return Read(output, "encoder_embeddings", [1, 1500, 5, 384]);
     }
 
+    /// <summary>Concatenate the valid 50 Hz timestamps from fixed 30-second Whisper windows.
+    /// Never include padded features in the audio context of a real video frame.</summary>
+    internal static float[] EncodeWhisperTimeline(InferenceSession session, float[] pcm,
+        CancellationToken cancellationToken) =>
+        EncodeWhisperTimeline(pcm, window => EncodeWhisper(session,
+            LatentSyncTensorPreprocessor.ComputeWhisperMelSpectrogram(window), cancellationToken), cancellationToken);
+
+    internal static float[] EncodeWhisperTimeline(float[] pcm, Func<float[], float[]> encodeWindow,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(pcm);
+        ArgumentNullException.ThrowIfNull(encodeWindow);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (pcm.Length == 0 || pcm.Any(x => !float.IsFinite(x)))
+            throw new InvalidDataException("LatentSync audio must contain finite PCM.");
+        const int stride = LatentSyncWhisperConditioning.EncoderStates * LatentSyncWhisperConditioning.HiddenSize;
+        int total = LatentSyncTensorPreprocessor.GetWhisperFeatureFrameCount(pcm.Length);
+        var result = new float[checked(total * stride)];
+        int written = 0;
+        for (int offset = 0; offset < pcm.Length;)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int count = Math.Min(LatentSyncTensorPreprocessor.WhisperWindowSamples, pcm.Length - offset);
+            float[] features = encodeWindow(pcm.AsSpan(offset, count).ToArray());
+            ValidateInput(features, 1500 * stride, nameof(features));
+            int valid = LatentSyncTensorPreprocessor.GetWhisperFeatureFrameCount(count);
+            features.AsSpan(0, valid * stride).CopyTo(result.AsSpan(written * stride));
+            written += valid;
+            offset += count;
+        }
+        if (written != total)
+            throw new InvalidDataException("LatentSync audio timeline length mismatch.");
+        return result;
+    }
     internal static float[] EncodeFace(InferenceSession session, float[] face, float[] noise,
         int resolution, CancellationToken cancellationToken)
     {

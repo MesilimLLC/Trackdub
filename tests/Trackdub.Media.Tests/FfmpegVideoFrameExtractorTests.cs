@@ -41,6 +41,20 @@ public sealed class FfmpegVideoFrameExtractorTests
     }
 
     [Fact]
+    public async Task Fixed_rate_extraction_explicitly_resamples_and_reports_the_requested_rate()
+    {
+        var runner = new RecordingProcessRunner();
+        string output = Path.Join(Path.GetTempPath(), "Trackdub.Media.Tests", Guid.NewGuid().ToString("N"));
+        var extractor = new FfmpegVideoFrameExtractor(runner, Environment.ProcessPath, Environment.ProcessPath);
+
+        var result = await extractor.ExtractTurnFramesAtRateAsync("video.mp4", 1, 3, output, 25, CancellationToken.None);
+
+        Assert.Equal(25d, result.FrameRate);
+        AssertOptionValue(runner.Calls[0].Arguments, "-vf", "fps=25");
+        AssertOptionValue(runner.Calls[0].Arguments, "-fps_mode", "passthrough");
+        Assert.DoesNotContain(runner.Calls, call => call.Arguments.Contains("stream=r_frame_rate"));
+    }
+    [Fact]
     public async Task AssembleFramesAsync_reads_rgba_frame_sequence_with_image2_demuxer()
     {
         var runner = new RecordingProcessRunner();
