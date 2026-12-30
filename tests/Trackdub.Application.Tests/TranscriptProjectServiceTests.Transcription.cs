@@ -321,17 +321,10 @@ public partial class TranscriptProjectServiceTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Speaker_write_waits_for_diarization_publication_and_rejects_a_reused_speaker(bool rename)
+    public async Task Speaker_write_waits_for_diarization_publication(bool rename)
     {
         CancellationToken token = TestContext.Current.CancellationToken;
-        string tempDirectory = CreateTempDirectory();
-        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
-        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], token);
-        FakeServiceScope scope = CreateScope(tempDirectory);
-        scope.SpeechRegionDetector.SetRegions(new SpeechRegion(0, 0d, 12d));
-        TranscriptProjectState created = await scope.Service.CreateAsync(
-            new CreateTranscriptProjectRequest("Transcript Demo", sourcePath, EnableSpeakerDiarization: false),
-            token);
+        (FakeServiceScope scope, TranscriptProjectState created) = await CreateSingleSpeakerProjectAsync();
         ProjectSpeaker speaker = Assert.Single(created.Speakers);
 
         Task write;
@@ -342,12 +335,44 @@ public partial class TranscriptProjectServiceTests
                 ? scope.Service.RenameSpeakerAsync(new RenameSpeakerRequest(speaker.Id, "Ana"), token)
                 : scope.Service.AssignVoiceToSpeakerAsync(new AssignVoiceToSpeakerRequest(speaker.Id, "af_heart"), token);
             Assert.False(write.IsCompleted);
-            scope.SpeakerRepository.Turns.Add(SpeakerTurn.Create(created.ProjectState.Project.Id, speaker.Id, 0d, 2d));
+            Assert.Empty(scope.VoiceAssignmentRepository.Assignments);
+            Assert.Equal(speaker.DisplayName, Assert.Single(scope.SpeakerRepository.Speakers).DisplayName);
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => write);
-        Assert.Empty(scope.VoiceAssignmentRepository.Assignments);
-        Assert.Equal(speaker.DisplayName, Assert.Single(scope.SpeakerRepository.Speakers).DisplayName);
+        await write;
+        Assert.Equal(rename ? 0 : 1, scope.VoiceAssignmentRepository.Assignments.Count);
+        Assert.Equal(rename ? "Ana" : speaker.DisplayName, Assert.Single(scope.SpeakerRepository.Speakers).DisplayName);
+    }
+
+    [Fact]
+    public async Task Speaker_write_is_rejected_when_the_speaker_turns_changed_after_it_was_shown()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        (_, TranscriptProjectState shown) = await CreateSingleSpeakerProjectAsync();
+        Guid speakerId = Assert.Single(shown.Speakers).Id;
+        TranscriptProjectState latest = shown with
+        {
+            SpeakerTurns = [.. shown.SpeakerTurns, SpeakerTurn.Create(shown.ProjectState.Project.Id, speakerId, 0d, 2d)],
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => TranscriptCommitGate.EnterForSpeakerAsync(
+            shown, speakerId, _ => Task.FromResult(latest), token));
+
+        using var next = await TranscriptCommitGate.EnterForSpeakerAsync(shown, speakerId, _ => Task.FromResult(shown), token);
+    }
+
+    private async Task<(FakeServiceScope Scope, TranscriptProjectState Created)> CreateSingleSpeakerProjectAsync()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], token);
+        FakeServiceScope scope = CreateScope(tempDirectory);
+        scope.SpeechRegionDetector.SetRegions(new SpeechRegion(0, 0d, 12d));
+        TranscriptProjectState created = await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest("Transcript Demo", sourcePath, EnableSpeakerDiarization: false),
+            token);
+        return (scope, created);
     }
 
     [Fact]
