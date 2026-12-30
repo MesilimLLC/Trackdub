@@ -694,7 +694,7 @@ public sealed partial class DubbingPipelineEngine
     // there (fallback to DeepFilterNet or unenhanced audio). Surface both failed and degraded
     // outcomes so callers include them in StageOutcome.DegradationRecords and progress events
     // rather than reporting a clean success for a requested NVIDIA AFX pass that did not run.
-    internal static SpeechEnhancementDegradation? ExtractSpeechEnhancementDegradation(
+    private static SpeechEnhancementDegradation? ExtractSpeechEnhancementDegradation(
         TranscriptProjectState state,
         DateTimeOffset? notBeforeUtc = null)
     {
