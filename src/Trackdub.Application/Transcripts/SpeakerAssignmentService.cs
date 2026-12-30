@@ -3,12 +3,15 @@ using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
+using Trackdub.Domain.Tts;
+using Trackdub.Domain.VisualTracking;
 
 namespace Trackdub.Application.Transcripts;
 
@@ -25,10 +28,14 @@ public sealed class SpeakerAssignmentService(
     IApplicationLogger? logger = null,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
     PipelineDegradationWriter? degradationWriter = null,
-    ISpeakerConsentService? speakerConsentService = null)
+    ISpeakerConsentService? speakerConsentService = null,
+    IVoiceAssignmentRepository? voiceAssignmentRepository = null,
+    IVisualMapRepository? visualMapRepository = null)
 {
     private readonly ISpeakerRepository speakerRepository = speakerRepository ?? throw new ArgumentNullException(nameof(speakerRepository));
     private readonly ISpeakerConsentService? speakerConsentService = speakerConsentService;
+    private readonly IVoiceAssignmentRepository? voiceAssignmentRepository = voiceAssignmentRepository;
+    private readonly IVisualMapRepository? visualMapRepository = visualMapRepository;
     private readonly SegmentEditingService segmentEditingService = segmentEditingService ?? throw new ArgumentNullException(nameof(segmentEditingService));
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IProjectStageRunStore stageRunStore = stageRunStore ?? throw new ArgumentNullException(nameof(stageRunStore));
@@ -566,14 +573,24 @@ public sealed class SpeakerAssignmentService(
         Dictionary<string, ProjectSpeaker> matches,
         CancellationToken cancellationToken)
     {
-        var merged = await speakerRepository
-            .ListMergedSpeakersAsync(state.ProjectState.Project.Id, cancellationToken)
-            .ConfigureAwait(false);
+        Guid projectId = state.ProjectState.Project.Id;
+        var merged = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
+        // Voice assignments are not serialized with diarization, so the snapshot may predate one.
+        IReadOnlyList<VoiceAssignment> assignedSinceSnapshot = voiceAssignmentRepository is null
+            ? []
+            : await voiceAssignmentRepository.GetAllAsync(projectId, cancellationToken).ConfigureAwait(false);
+        VisualMapRevision? visualMap = visualMapRepository is null || state.ProjectState.MediaAsset is not { } media
+            ? null
+            : await visualMapRepository.ReadAsync(projectId, media.Id, null, cancellationToken).ConfigureAwait(false);
         HashSet<Guid> kept =
         [
             .. matches.Values.Select(speaker => speaker.Id),
             .. merged.Select(entry => entry.MergedIntoSpeakerId),
-            .. state.VoiceAssignments.Select(assignment => assignment.SpeakerId),
+            .. state.VoiceAssignments.Concat(assignedSinceSnapshot).Select(assignment => assignment.SpeakerId),
+            // A face link the user has ruled on belongs to this voice. Untouched proposals are regenerated.
+            .. visualMap?.Map.Bindings
+                .Where(binding => binding.Status != BindingStatus.Proposed)
+                .Select(binding => binding.SpeakerId) ?? [],
             .. state.TranscriptSegments
                 .Where(segment => segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic)
                 .Select(segment => segment.SpeakerId)
