@@ -144,6 +144,38 @@ public sealed class TranscriptArtifactWriter(
         return $"generated-vad:source-audio={inputAudioArtifact.Id:D}:source-sha256={inputAudioArtifact.Sha256}";
     }
 
+    internal static bool SpeechRegionsProvenanceMatchesInputAudio(
+        string provenance,
+        ProjectArtifact inputAudioArtifact)
+    {
+        ArgumentNullException.ThrowIfNull(inputAudioArtifact);
+        if (string.IsNullOrWhiteSpace(provenance))
+        {
+            return false;
+        }
+
+        if (string.Equals(provenance, GetSpeechRegionsProvenance(inputAudioArtifact), StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        string? provenanceSha256 = GetSpeechRegionsSourceSha256FromProvenance(provenance);
+        return provenanceSha256 is not null &&
+               string.Equals(provenanceSha256, inputAudioArtifact.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string? GetSpeechRegionsSourceSha256FromProvenance(string provenance)
+    {
+        const string marker = ":source-sha256=";
+        int index = provenance.IndexOf(marker, StringComparison.Ordinal);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        return provenance[(index + marker.Length)..];
+    }
+
     internal static string GetRawAsrProvenance(RawAsrTranscriptArtifactLineage lineage)
     {
         ArgumentNullException.ThrowIfNull(lineage);
@@ -200,12 +232,11 @@ public sealed class TranscriptArtifactWriter(
         IReadOnlyList<ProjectArtifact> projectArtifacts = await mediaAssetRepository
             .GetArtifactsAsync(projectId, cancellationToken)
             .ConfigureAwait(false);
-        string? expectedProvenance = expectedInputAudioArtifact is not null
-            ? GetSpeechRegionsProvenance(expectedInputAudioArtifact)
-            : null;
         ProjectArtifact? artifact = projectArtifacts
             .Where(a => a.Kind == ArtifactKind.SpeechRegions)
-            .Where(a => expectedProvenance is null || string.Equals(a.Provenance, expectedProvenance, StringComparison.Ordinal))
+            .Where(a => expectedInputAudioArtifact is null ||
+                        (a.Provenance is not null &&
+                         SpeechRegionsProvenanceMatchesInputAudio(a.Provenance, expectedInputAudioArtifact)))
             .Where(a => a.StageRunId == vadStageRunId)
             .OrderByDescending(a => a.CreatedAtUtc)
             .FirstOrDefault();
