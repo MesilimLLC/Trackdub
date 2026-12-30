@@ -133,5 +133,4 @@ public partial class TranscriptProjectServiceTests
         Assert.Equal(lipSynthesisRun.Id, persisted.StageRunId);
         Assert.Null(shell.LipSynthesisSegmentStates);
     }
-
 }
