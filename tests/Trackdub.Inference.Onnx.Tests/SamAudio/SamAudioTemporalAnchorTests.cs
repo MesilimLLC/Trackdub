@@ -28,6 +28,17 @@ public sealed class SamAudioTemporalAnchorTests
     }
 
     [Fact]
+    public void OneHopSpanAlignsToExactlyOneFrame()
+    {
+        // A span of exactly one hop (1920 samples) covers exactly one codec frame
+        // under the documented ceil-for-both-endpoints convention.
+        var prompt = Prompt(new StemSeparationAnchor(1920, 3840, StemSeparationAnchorKind.Include));
+        var tensors = SamAudioTemporalAnchors.Align(prompt, 0, 3840, 2);
+        Assert.Equal(new long[] { 0, 3, 1 }, tensors.Ids);
+        Assert.Equal(new long[] { 0, 2 }, tensors.Alignment);
+    }
+
+    [Fact]
     public void OppositeOverlappingSpansAreRejected()
     {
         Assert.Throws<ArgumentException>(() => SamAudioTemporalAnchors.Validate(

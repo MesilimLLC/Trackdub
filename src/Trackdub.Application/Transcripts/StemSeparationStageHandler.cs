@@ -244,6 +244,11 @@ public sealed class StemSeparationStageHandler(
     {
         if (prompt?.Temporal is { } temporal)
         {
+            if (temporal.Spans is null)
+            {
+                throw new ArgumentException("Temporal span collection is missing.", nameof(prompt));
+            }
+
             prompt = prompt with { Temporal = temporal with { Spans = temporal.Spans.ToArray() } };
         }
         if (prompt?.Video is not { } video)

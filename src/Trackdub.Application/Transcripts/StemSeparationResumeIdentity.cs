@@ -47,6 +47,12 @@ internal static class StemSeparationResumeIdentity
 
         if (prompt.Temporal is { } temporal)
         {
+            if (temporal.Spans is null)
+            {
+                // A prompt without spans cannot describe a temporal conditioning identity.
+                return string.Empty;
+            }
+
             hash.AppendData([0x54]); // Separate temporal conditioning from old unanchored identities.
             hash.AppendData(SHA256.HashData(Encoding.UTF8.GetBytes(temporal.SourceAudioSha256)));
             Span<byte> number = stackalloc byte[sizeof(long)];

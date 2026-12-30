@@ -10,7 +10,7 @@ public sealed class SemanticTemporalAnchorTests
     private static readonly string Hash = new('a', 64);
     private static readonly VisualSourceKey Source = new(Guid.NewGuid(), Guid.NewGuid(), Hash, 0, 1, 1000, 100, 10000, 640, 360, 0, 1, 1, "display-v1");
     private static VisualMapRevision Revision(params ActiveSpeakerSpan[] activity) =>
-        new(Guid.NewGuid(), null, DateTimeOffset.UtcNow, new(Source, [], [], [], [..activity]));
+        new(Guid.NewGuid(), null, DateTimeOffset.UtcNow, new(Source, [], [], [], [.. activity]));
 
     [Fact]
     public void AudioClockAdapterUsesPersistedTurnsAndVadWithoutAssumingVideoFrameRate()
@@ -46,6 +46,24 @@ public sealed class SemanticTemporalAnchorTests
         var result = SemanticTemporalAnchorPlanner.Plan(Revision(new ActiveSpeakerSpan(Speaker, null, new(100, 10100), ActivityStatus.Uncertain)),
             Source, Speaker, new(100, 10100), Hash, 480000, [new(Speaker, new(100, 10100), false, Hash)], [new(100, 10100)]);
         Assert.Empty(result.Spans);
+    }
+
+    [Fact]
+    public void AdjacentConfirmedBindingsCoverTheSpan()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(1000, 9000));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test", [new(1000, 0, 0, 1, 1, 1)]);
+        var revision = new VisualMapRevision(Guid.NewGuid(), null, DateTimeOffset.UtcNow,
+            new(Source, [shot], [track],
+                [new(Speaker, track.Id, new(1000, 5000), BindingStatus.Confirmed),
+                 new(Speaker, track.Id, new(5000, 9000), BindingStatus.Confirmed)],
+                [new(Speaker, track.Id, new(1000, 9000), ActivityStatus.Visible)]));
+        var result = SemanticTemporalAnchorPlanner.Plan(revision, Source, Speaker, new(100, 10100), Hash, 480000,
+            [new(Speaker, new(1000, 9000), false, Hash)],
+            [new(1000, 9000)]);
+        var span = Assert.Single(result.Spans);
+        Assert.Equal(43200, span.StartSample48Khz);
+        Assert.Equal(427200, span.EndSample48Khz);
     }
 
     [Fact]

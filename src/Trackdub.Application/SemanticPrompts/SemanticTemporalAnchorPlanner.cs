@@ -116,8 +116,11 @@ public static class SemanticTemporalAnchorPlanner
                         continue;
                     }
                     if (activity.Status != ActivityStatus.OffScreen &&
-                        (activity.TrackId is not Guid track || !revision.Map.Bindings.Any(b => b.SpeakerId == speakerId &&
-                            b.TrackId == track && b.Status == BindingStatus.Confirmed && b.Range.Contains(span)) ||
+                        (activity.TrackId is not Guid track ||
+                            !VisualConditioningResolver.Covers(revision.Map.Bindings
+                                .Where(b => b.SpeakerId == speakerId && b.TrackId == track &&
+                                    b.Status == BindingStatus.Confirmed)
+                                .Select(b => b.Range), span) ||
                             revision.Map.Bindings.Any(b => b.SpeakerId == speakerId && b.TrackId != track &&
                                 b.Status == BindingStatus.Confirmed && b.Range.Intersects(span))))
                     {

@@ -13,11 +13,13 @@ internal sealed class OrtSamAudioGraphs(
 {
     private float[]? windowVideo;
     private SamAudioAnchorTensors? windowAnchors;
+    private int windowFrames;
 
     public void PrepareWindow(int startSample, int frames, int windowLength)
     {
         windowVideo = conditioning?.AlignVideo(startSample, frames);
         windowAnchors = SamAudioTemporalAnchors.Align(temporal, startSample, windowLength, frames);
+        windowFrames = frames;
     }
 
     public float[] Encode(float[] paddedWave, CancellationToken cancellationToken) =>
@@ -50,11 +52,15 @@ internal sealed class OrtSamAudioGraphs(
         }
         if (hasIds)
         {
-            var anchors = windowAnchors ?? (temporal is null
-                ? SamAudioTemporalAnchors.Align(null, 0, frames * SamAudioModelConstants.HopLength, frames)
-                : throw new InvalidOperationException("Temporal anchors were not aligned to the current window."));
-            inputs.Add(NamedOnnxValue.CreateFromTensor("anchor_ids", new DenseTensor<long>(anchors.Ids, [1, anchors.Ids.Length])));
-            inputs.Add(NamedOnnxValue.CreateFromTensor("anchor_alignment", new DenseTensor<long>(anchors.Alignment, [1, frames])));
+            // The anchors must describe the window being evaluated. A missing or mismatched
+            // window is never silently reused from an earlier one.
+            if (windowAnchors is null || windowFrames != frames)
+            {
+                throw new InvalidOperationException("Temporal anchors were not aligned to the current window.");
+            }
+
+            inputs.Add(NamedOnnxValue.CreateFromTensor("anchor_ids", new DenseTensor<long>(windowAnchors.Ids, [1, windowAnchors.Ids.Length])));
+            inputs.Add(NamedOnnxValue.CreateFromTensor("anchor_alignment", new DenseTensor<long>(windowAnchors.Alignment, [1, frames])));
         }
 
         return RunSingle(flow, cancellationToken, [.. inputs]);
