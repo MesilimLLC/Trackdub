@@ -1,3 +1,4 @@
+using System.Globalization;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Projects;
@@ -23,9 +24,11 @@ public sealed class SpeakerAssignmentService(
     DiarizationStageHandler diarizationStageHandler,
     IApplicationLogger? logger = null,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
-    PipelineDegradationWriter? degradationWriter = null)
+    PipelineDegradationWriter? degradationWriter = null,
+    ISpeakerConsentService? speakerConsentService = null)
 {
     private readonly ISpeakerRepository speakerRepository = speakerRepository ?? throw new ArgumentNullException(nameof(speakerRepository));
+    private readonly ISpeakerConsentService? speakerConsentService = speakerConsentService;
     private readonly SegmentEditingService segmentEditingService = segmentEditingService ?? throw new ArgumentNullException(nameof(segmentEditingService));
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IProjectStageRunStore stageRunStore = stageRunStore ?? throw new ArgumentNullException(nameof(stageRunStore));
@@ -450,9 +453,10 @@ public sealed class SpeakerAssignmentService(
                 await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(candidateReplay.State, cancellationToken).ConfigureAwait(false)
                 ? candidateReplay.State : null;
             var matches = SpeakerTimelineReconciler.Match(verifiedPrior, activeSpeakers, diarizedTurns);
-            if (rerun is { State: var priorState } && activeSpeakers is [var placeholder] && IsUntouchedPlaceholder(priorState, placeholder))
+            if (rerun is { State: var priorState })
             {
-                matches[diarizedTurns.MinBy(turn => turn.StartSeconds)!.NormalizedSpeakerKey] = placeholder;
+                await ReuseUntouchedSpeakersAsync(priorState, activeSpeakers, diarizedTurns, matches, cancellationToken)
+                    .ConfigureAwait(false);
             }
             HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
@@ -551,14 +555,82 @@ public sealed class SpeakerAssignmentService(
         }
     }
 
-    // Transcribing without diarization parks every segment on a "Speaker 1" stand-in. It is not a detected
-    // voice, so the first diarized speaker takes it over instead of being numbered after it.
-    private static bool IsUntouchedPlaceholder(TranscriptProjectState state, ProjectSpeaker speaker) =>
-        string.Equals(speaker.DisplayName, "Speaker 1", StringComparison.Ordinal)
-        && state.SpeakerTurns.Count == 0
-        && state.VoiceAssignments.All(assignment => assignment.SpeakerId != speaker.Id)
-        && state.TranscriptSegments.All(segment =>
-            segment.SpeakerId != speaker.Id || segment.SpeakerAssignmentOrigin == SpeakerAssignmentOrigin.Automatic);
+    // A generated "Speaker N" that the user never worked with carries no identity worth keeping, so an unmatched
+    // cluster takes it over, closest in time first. This is not a continuity claim like SpeakerTimelineReconciler's.
+    // Creating another speaker instead would strand this one without turns, and it cannot be deleted while
+    // earlier transcript revisions reference it.
+    private async Task ReuseUntouchedSpeakersAsync(
+        TranscriptProjectState state,
+        IReadOnlyList<ProjectSpeaker> activeSpeakers,
+        IReadOnlyList<DiarizedSpeakerTurn> turns,
+        Dictionary<string, ProjectSpeaker> matches,
+        CancellationToken cancellationToken)
+    {
+        var merged = await speakerRepository
+            .ListMergedSpeakersAsync(state.ProjectState.Project.Id, cancellationToken)
+            .ConfigureAwait(false);
+        HashSet<Guid> kept =
+        [
+            .. matches.Values.Select(speaker => speaker.Id),
+            .. merged.Select(entry => entry.MergedIntoSpeakerId),
+            .. state.VoiceAssignments.Select(assignment => assignment.SpeakerId),
+            .. state.TranscriptSegments
+                .Where(segment => segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic)
+                .Select(segment => segment.SpeakerId)
+                .OfType<Guid>(),
+        ];
+
+        var untouched = new List<ProjectSpeaker>();
+        foreach (ProjectSpeaker speaker in activeSpeakers)
+        {
+            if (kept.Contains(speaker.Id) || !IsGeneratedDisplayName(speaker.DisplayName))
+            {
+                continue;
+            }
+
+            // Consent is granted for one voice and must not follow the row to another.
+            if (speakerConsentService is not null &&
+                await speakerConsentService.GetConsentAsync(speaker.Id, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                continue;
+            }
+
+            untouched.Add(speaker);
+        }
+
+        var clusters = turns
+            .OrderBy(turn => turn.StartSeconds)
+            .GroupBy(turn => turn.NormalizedSpeakerKey, StringComparer.OrdinalIgnoreCase)
+            .Where(cluster => !matches.ContainsKey(cluster.Key))
+            .ToArray();
+        ILookup<Guid, SpeakerTurn> priorTurns = state.SpeakerTurns.ToLookup(turn => turn.SpeakerId);
+        var candidates = clusters
+            .SelectMany((cluster, clusterIndex) => untouched.Select((speaker, speakerIndex) => new
+            {
+                cluster.Key,
+                Speaker = speaker,
+                ClusterIndex = clusterIndex,
+                SpeakerIndex = speakerIndex,
+                SharedSeconds = cluster.Sum(turn => priorTurns[speaker.Id].Sum(prior =>
+                    Math.Max(0d, Math.Min(turn.EndSeconds, prior.EndSeconds) - Math.Max(turn.StartSeconds, prior.StartSeconds)))),
+            }))
+            .OrderByDescending(candidate => candidate.SharedSeconds)
+            .ThenBy(candidate => candidate.ClusterIndex)
+            .ThenBy(candidate => candidate.SpeakerIndex);
+
+        var reused = new HashSet<Guid>();
+        foreach (var candidate in candidates)
+        {
+            if (!matches.ContainsKey(candidate.Key) && reused.Add(candidate.Speaker.Id))
+            {
+                matches.Add(candidate.Key, candidate.Speaker);
+            }
+        }
+    }
+
+    private static bool IsGeneratedDisplayName(string displayName) =>
+        displayName.StartsWith("Speaker ", StringComparison.Ordinal) &&
+        int.TryParse(displayName.AsSpan("Speaker ".Length), NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     public async Task<SpeakerAssignmentResult> CreateDefaultSpeakerAssignmentAsync(
         Guid projectId,

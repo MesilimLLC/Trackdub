@@ -13,6 +13,7 @@ using Trackdub.Domain.Projects;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
+using Trackdub.Domain.Tts;
 using Trackdub.Infrastructure.Persistence.Sqlite;
 using Trackdub.TestDoubles;
 
@@ -49,11 +50,13 @@ public sealed class SpeakerDiarizationStageTests
     private SpeakerAssignmentService BuildSpeakerAssignmentService(
         ISpeakerRepository? speakers = null,
         IProjectStageRunStore? stageRuns = null,
-        ISpeakerDiarizationEngine? engine = null) =>
+        ISpeakerDiarizationEngine? engine = null,
+        ITranscriptRepository? transcripts = null,
+        ISpeakerConsentService? consents = null) =>
         new SpeakerAssignmentService(
             speakers ?? speakerRepository,
-            transcriptRepository,
-            new SegmentEditingService(transcriptRepository, ttsTakeRepository, BuildArtifactWriter()),
+            transcripts ?? transcriptRepository,
+            new SegmentEditingService(transcripts ?? transcriptRepository, ttsTakeRepository, BuildArtifactWriter()),
             artifactStore,
             stageRuns ?? stageRunStore,
             diarizationEngine,
@@ -63,7 +66,8 @@ public sealed class SpeakerDiarizationStageTests
                 engine ?? diarizationEngine,
                 new WritingModelDownloader(),
                 modelCacheRoot: Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N")),
-                expectedSha256: SortFormerTestFixtures.ExpectedSha256));
+                expectedSha256: SortFormerTestFixtures.ExpectedSha256),
+            speakerConsentService: consents);
 
     private TranscriptArtifactWriter BuildArtifactWriter() =>
         new TranscriptArtifactWriter(artifactStore, fingerprintService, mediaAssetRepository);
@@ -497,6 +501,103 @@ public sealed class SpeakerDiarizationStageTests
         }
     }
 
+    // The fake engine flags its second turn as overlapping, so the timeline matcher never re-matches it.
+    [Theory]
+    [InlineData("untouched")]
+    [InlineData("renamed")]
+    [InlineData("voice-assigned")]
+    [InlineData("consented")]
+    [InlineData("manually-assigned")]
+    public async Task RerunDiarizationAsync_does_not_accumulate_speakers_in_sqlite(string protection)
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string root = Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N"));
+        var database = new SqliteProjectDatabase(root);
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProjectRepository(database).InitializeAsync(new TrackdubProject(projectId, "Test Project", now, now), token);
+        var speakers = new SqliteSpeakerRepository(database);
+        var transcripts = new SqliteTranscriptRepository(database);
+        var voices = new SqliteVoiceAssignmentRepository(database);
+        var consents = new SqliteSpeakerConsentService(database);
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        ProjectSpeaker placeholder = await speakers.EnsureDefaultSpeakerAsync(projectId, token);
+        TranscriptRevision initial = state.CurrentTranscriptRevision!;
+        TranscriptSegment[] segments =
+        [
+            TranscriptSegment.Create(initial.Id, 0, 0, 5.8, "Hello", placeholder.Id, "en",
+                speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic),
+            TranscriptSegment.Create(initial.Id, 1, 6, 11.8, "World", placeholder.Id, "en",
+                speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic)
+        ];
+        await transcripts.SaveRevisionAsync(initial, segments, token);
+        state = state with { Speakers = [placeholder], TranscriptSegments = segments };
+        SpeakerAssignmentService service = BuildSpeakerAssignmentService(
+            speakers, new SqliteProjectStageRunStore(database), transcripts: transcripts, consents: consents);
+
+        async Task<TranscriptProjectState> RerunAndReloadAsync(TranscriptProjectState current)
+        {
+            await service.RerunDiarizationAsync(current, new RerunDiarizationRequest(), token);
+            TranscriptRevision revision = (await transcripts.GetCurrentRevisionAsync(projectId, token))!;
+            return current with
+            {
+                ProjectState = current.ProjectState with { Artifacts = [.. mediaAssetRepository.Artifacts] },
+                CurrentTranscriptRevision = revision,
+                TranscriptSegments = await transcripts.GetSegmentsAsync(revision.Id, token),
+                Speakers = await speakers.ListSpeakersAsync(projectId, token),
+                SpeakerTurns = await speakers.ListTurnsAsync(projectId, token),
+            };
+        }
+
+        state = await RerunAndReloadAsync(state);
+        Guid[] detected = state.SpeakerTurns.Select(turn => turn.SpeakerId).ToArray();
+        Guid overlapping = detected[1];
+        switch (protection)
+        {
+            case "renamed":
+                await speakers.RenameSpeakerAsync(projectId, overlapping, "Alice", token);
+                break;
+            case "voice-assigned":
+                VoiceAssignment assignment = VoiceAssignment.Create(projectId, overlapping, "voice");
+                await voices.SaveAsync(assignment, token);
+                state = state with { VoiceAssignments = [assignment] };
+                break;
+            case "consented":
+                await consents.RecordConsentAsync(projectId, overlapping, false, null, token);
+                break;
+            case "manually-assigned":
+                TranscriptRevision manual = TranscriptRevision.Create(projectId, null, state.CurrentTranscriptRevision!.RevisionNumber + 1, now);
+                TranscriptSegment[] assigned = state.TranscriptSegments.Select(segment => TranscriptSegment.Create(
+                    manual.Id, segment.SegmentIndex, segment.StartSeconds, segment.EndSeconds, segment.Text, segment.SpeakerId, "en",
+                    speakerAssignmentOrigin: segment.SegmentIndex == 1 ? SpeakerAssignmentOrigin.Manual : SpeakerAssignmentOrigin.Automatic)).ToArray();
+                await transcripts.SaveRevisionAsync(manual, assigned, token);
+                state = state with { CurrentTranscriptRevision = manual, TranscriptSegments = assigned };
+                break;
+        }
+        state = state with { Speakers = await speakers.ListSpeakersAsync(projectId, token) };
+        string[] names = state.Speakers.Select(speaker => speaker.DisplayName).ToArray();
+
+        for (int run = 0; run < 3; run++)
+        {
+            state = await RerunAndReloadAsync(state);
+
+            Guid[] silent = state.Speakers.Select(speaker => speaker.Id)
+                .Except(state.SpeakerTurns.Select(turn => turn.SpeakerId)).ToArray();
+            if (protection == "untouched")
+            {
+                Assert.Empty(silent);
+                Assert.Equal(detected, state.SpeakerTurns.Select(turn => turn.SpeakerId));
+                Assert.Equal(names, state.Speakers.Select(speaker => speaker.DisplayName));
+            }
+            else
+            {
+                // The protected identity is never handed to an unproven voice, and only one stand-in is added.
+                Assert.Equal([overlapping], silent);
+                Assert.Equal(3, state.Speakers.Count);
+                Assert.Contains(state.Speakers, speaker => speaker.Id == overlapping);
+            }
+        }
+    }
+
     private sealed class NonOverlappingDiarizationEngine : ISpeakerDiarizationEngine
     {
         public Task<IReadOnlyList<DiarizedSpeakerTurn>> DiarizeAsync(
@@ -524,7 +625,8 @@ public sealed class SpeakerDiarizationStageTests
         {
             SpeakerAssignmentOrigin = origin,
         };
-        state = state with { TranscriptSegments = [segment] };
+        // A speaker the user named is never recycled for another voice, so reassignment is observable by id.
+        state = state with { Speakers = [state.Speakers.Single().Rename("Alice")], TranscriptSegments = [segment] };
         await transcriptRepository.SaveRevisionAsync(state.CurrentTranscriptRevision!, state.TranscriptSegments, TestContext.Current.CancellationToken);
         speakerRepository.Seed(state.Speakers,
         [
