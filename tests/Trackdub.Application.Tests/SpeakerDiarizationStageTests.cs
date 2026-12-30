@@ -699,6 +699,22 @@ public sealed class SpeakerDiarizationStageTests
         }
     }
 
+    // An unreadable map may hold a confirmed face link, so no speaker is reused; identification still succeeds.
+    [Fact]
+    public async Task CreateDiarizationAsync_does_not_reuse_speakers_when_the_visual_map_is_unreadable()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        ProjectSpeaker existing = await speakerRepository.EnsureDefaultSpeakerAsync(projectId, token);
+        SpeakerAssignmentService service = BuildSpeakerAssignmentService(
+            visualMaps: new StubVisualMapRepository { ReadFailure = new InvalidDataException("integrity check failed") });
+
+        DiarizationResult? result = await service.CreateDiarizationAsync(projectId, mediaAssetId, "audio.wav", 30,
+            [new SpeechRegion(0, 0, 12)], null, null, false, null, token);
+
+        Assert.NotNull(result);
+        Assert.DoesNotContain(result.Turns, turn => turn.SpeakerId == existing.Id);
+    }
+
     private sealed class HookedDiarizationEngine(ISpeakerDiarizationEngine inner) : ISpeakerDiarizationEngine
     {
         public Func<Task>? DuringDiarization { get; set; }
@@ -723,11 +739,13 @@ public sealed class SpeakerDiarizationStageTests
     {
         public VisualMapRevision? Current { get; set; }
 
+        public Exception? ReadFailure { get; set; }
+
         public Task<Guid?> GetCurrentIdAsync(Guid projectId, Guid assetId, CancellationToken cancellationToken) =>
             Task.FromResult(Current?.Id);
 
         public Task<VisualMapRevision?> ReadAsync(Guid projectId, Guid assetId, Guid? revisionId, CancellationToken cancellationToken) =>
-            Task.FromResult(Current);
+            ReadFailure is null ? Task.FromResult(Current) : Task.FromException<VisualMapRevision?>(ReadFailure);
 
         public Task<VisualMapRevision> PublishAsync(VisualMap map, Guid? expectedParent, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

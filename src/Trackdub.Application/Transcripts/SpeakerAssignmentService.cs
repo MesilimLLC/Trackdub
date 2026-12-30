@@ -600,9 +600,20 @@ public sealed class SpeakerAssignmentService(
         IReadOnlyList<VoiceAssignment> assignedSinceSnapshot = voiceAssignmentRepository is null
             ? []
             : await voiceAssignmentRepository.GetAllAsync(projectId, cancellationToken).ConfigureAwait(false);
-        VisualMapRevision? visualMap = visualMapRepository is null || prior.MediaAssetId is not Guid mediaAssetId
-            ? null
-            : await visualMapRepository.ReadAsync(projectId, mediaAssetId, null, cancellationToken).ConfigureAwait(false);
+        VisualMapRevision? visualMap;
+        try
+        {
+            visualMap = visualMapRepository is null || prior.MediaAssetId is not Guid mediaAssetId
+                ? null
+                : await visualMapRepository.ReadAsync(projectId, mediaAssetId, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // It may hold a face link the user ruled on, so an extra speaker is safer than reusing one.
+            logger?.LogWarning("Speakers were not reused because the visual map could not be read.", ex);
+            return;
+        }
+
         HashSet<Guid> kept =
         [
             .. matches.Values.Select(speaker => speaker.Id),
