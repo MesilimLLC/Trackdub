@@ -288,6 +288,55 @@ public sealed class OverlapRescueStageHandlerTests
     }
 
     [Fact]
+    public void SingleCandidateRequiresExplicitTargetAndNoSecondOutput()
+    {
+        var target = new OverlapRescueTarget(Guid.NewGuid());
+        var request = new OverlapRescueRequest("input.wav", "a.wav", string.Empty, 0, 4)
+        {
+            Sources = [new(0, "a.wav", target)]
+        };
+        Assert.Equal(target, Assert.Single(request.GetSources()).Target);
+        Assert.Throws<ArgumentException>(() => (request with { Sources = [new(0, "a.wav")] }).GetSources());
+        Assert.Throws<ArgumentException>(() => (request with { SourceCandidate1OutputPath = "dummy.wav" }).GetSources());
+        ArgumentException error = Assert.Throws<ArgumentException>(() => (request with { Sources = null }).GetSources());
+        Assert.Contains("explicit Sources list", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SingleTargetStageHasOneOutcomeAndNoDummyArtifact(bool completed)
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var artifactStore = new FakeArtifactStore(directory);
+            (MediaAsset mediaAsset, ProjectArtifact sourceArtifact) = SeedSource(artifactStore, directory);
+            var target = new OverlapRescueTarget(Guid.NewGuid());
+            var engine = new FakeOverlapRescueEngine
+            {
+                CandidateOutcomes = [completed ? new(0, OverlapRescueCandidateStatus.Completed) : new(0, OverlapRescueCandidateStatus.Skipped, "Offscreen")]
+            };
+            var handler = CreateHandler(engine, artifactStore, new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
+            var region = new OverlapRegion(1d, 3d) { RequestedSourceCount = 1, Targets = [target] };
+            OverlapRescueStageResult result = await handler.HandleAsync(
+                new OverlapRescueStageRequest(mediaAsset.ProjectId, mediaAsset, sourceArtifact, [region], []),
+                progress: null, TestContext.Current.CancellationToken);
+            var candidate = Assert.Single(Assert.Single(result.Regions).Candidates);
+            Assert.Equal(target.SpeakerId, candidate.TargetSpeakerId);
+            Assert.Equal(completed, candidate.Artifact is not null);
+            Assert.Equal(completed ? StageRunStatus.Completed : StageRunStatus.Skipped, result.StageRun.Status);
+            Assert.Equal(completed ? 2 : 1, result.Artifacts.Count);
+            Assert.Empty(engine.LastRequest!.SourceCandidate1OutputPath);
+            Assert.Single(engine.LastRequest.GetSources());
+            Assert.False(artifactStore.Exists(ProjectArtifactPaths.GetOverlapSourceCandidateRelativePath(result.StageRun.Id, 0, 1)));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+    [Fact]
     public void ContractRejectsDuplicateOutputPathsAndTargetIdentity()
     {
         var request = new OverlapRescueRequest("input.wav", "a.wav", "b.wav", 0, 4)

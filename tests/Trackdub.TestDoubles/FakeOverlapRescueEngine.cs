@@ -44,8 +44,6 @@ public sealed class FakeOverlapRescueEngine : IOverlapRescueEngine, IStageRuntim
             throw new InvalidOperationException("Fake overlap rescue failed.");
         }
 
-        Directory.CreateDirectory(Path.GetDirectoryName(request.SourceCandidate0OutputPath)!);
-        Directory.CreateDirectory(Path.GetDirectoryName(request.SourceCandidate1OutputPath)!);
         return WriteOutputsAsync(request, progress, cancellationToken);
     }
 
@@ -63,6 +61,7 @@ public sealed class FakeOverlapRescueEngine : IOverlapRescueEngine, IStageRuntim
                 continue;
             }
 
+            Directory.CreateDirectory(Path.GetDirectoryName(source.OutputPath)!);
             await CopyOrWriteFallbackAsync(request.RegionAudioPath, source.OutputPath, cancellationToken)
                 .ConfigureAwait(false);
         }

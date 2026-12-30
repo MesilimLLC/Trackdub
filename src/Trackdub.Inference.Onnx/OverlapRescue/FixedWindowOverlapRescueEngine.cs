@@ -191,7 +191,7 @@ public abstract class FixedWindowOverlapRescueEngine(IInferenceWorkerClient? wor
         {
             RegionAudioPath = Path.GetFullPath(request.RegionAudioPath),
             SourceCandidate0OutputPath = Path.GetFullPath(request.SourceCandidate0OutputPath),
-            SourceCandidate1OutputPath = Path.GetFullPath(request.SourceCandidate1OutputPath),
+            SourceCandidate1OutputPath = sources.Count > 1 ? Path.GetFullPath(request.SourceCandidate1OutputPath) : string.Empty,
             Sources = sources.Select(source => source with
             {
                 OutputPath = Path.GetFullPath(source.OutputPath),
