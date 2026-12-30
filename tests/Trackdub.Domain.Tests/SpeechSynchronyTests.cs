@@ -5,7 +5,7 @@ namespace Trackdub.Domain.Tests;
 public sealed class SpeechSynchronyTests
 {
     private static readonly double[] Movement = Enumerable.Range(0, 80)
-        .Select(i => (i * i % 31) / 70d).ToArray();
+        .Select(i => ((i * i) % 31) / 70d).ToArray();
     private static readonly LipActivity Face = new("face", 5, Movement);
     private static readonly SpeechEnvelope Audio = new("voice", [.. new double[7], .. Movement.Select(x => x * x)]);
 

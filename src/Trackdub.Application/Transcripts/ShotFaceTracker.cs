@@ -95,7 +95,7 @@ public sealed class ShotFaceTracker(ILipSynthesisFaceTargetDiscovery discovery, 
     {
         double w = Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X);
         double h = Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y);
-        return w > 0 && h > 0 && w * h >= .5 * (a.Width * a.Height + b.Width * b.Height - w * h);
+        return w > 0 && h > 0 && w * h >= .5 * ((a.Width * a.Height) + (b.Width * b.Height) - (w * h));
     }
 
     private sealed class Track
@@ -124,9 +124,9 @@ public sealed class ShotFaceTracker(ILipSynthesisFaceTargetDiscovery discovery, 
                 double total = 0;
                 for (int i = 0; i < 8; i++)
                 {
-                    int x = Math.Clamp((int)((Box.X + Box.Width * (.325 + i * .05)) * frame.Width), 0, frame.Width - 1);
-                    int y = Math.Clamp((int)((Box.Y + Box.Height * height) * frame.Height), 0, frame.Height - 1);
-                    total += frame.Rgba.Span[checked((y * frame.Width + x) * 4 + 1)];
+                    int x = Math.Clamp((int)((Box.X + (Box.Width * (.325 + (i * .05)))) * frame.Width), 0, frame.Width - 1);
+                    int y = Math.Clamp((int)((Box.Y + (Box.Height * height)) * frame.Height), 0, frame.Height - 1);
+                    total += frame.Rgba.Span[checked((((y * frame.Width) + x) * 4) + 1)];
                 }
 
                 return total / 8;

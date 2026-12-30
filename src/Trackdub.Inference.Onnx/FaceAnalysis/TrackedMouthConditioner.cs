@@ -57,14 +57,14 @@ public sealed class TrackedMouthConditioner
         float width = MathF.Abs(right.X - left.X);
         float size = MathF.Round(2.2f * width);
         if (!(size >= 16 && cx > size / 2 && cy > size / 2 &&
-              cx + size / 2 < frame.Width && cy + size / 2 < frame.Height))
+              cx + (size / 2) < frame.Width && cy + (size / 2) < frame.Height))
         {
             return null;
         }
 
         float dx = points[13].X - points[14].X;
         float dy = points[13].Y - points[14].Y;
-        float aperture = MathF.Sqrt(dx * dx + dy * dy) / width;
+        float aperture = MathF.Sqrt((dx * dx) + (dy * dy)) / width;
         if (!float.IsFinite(aperture))
         {
             return null;
@@ -76,9 +76,9 @@ public sealed class TrackedMouthConditioner
         {
             for (int x = 0; x < 96; x++)
             {
-                frame.SampleRgb(cx + ((x + .5f) / 96 - .5f) * size,
-                    cy + ((y + .5f) / 96 - .5f) * size, rgb);
-                gray[y * 96 + x] = (byte)MathF.Round(.299f * rgb[0] + .587f * rgb[1] + .114f * rgb[2]);
+                frame.SampleRgb(cx + ((((x + .5f) / 96) - .5f) * size),
+                    cy + ((((y + .5f) / 96) - .5f) * size), rgb);
+                gray[(y * 96) + x] = (byte)MathF.Round((.299f * rgb[0]) + (.587f * rgb[1]) + (.114f * rgb[2]));
             }
         }
 

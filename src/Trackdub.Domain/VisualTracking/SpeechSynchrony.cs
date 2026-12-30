@@ -76,7 +76,7 @@ public static class SpeechSynchrony
         for (int shift = -MaxLag; shift <= MaxLag; shift++)
         {
             double x = 0, y = 0, xx = 0, yy = 0, xy = 0;
-            int count = track.Apertures.Count - 2 * MaxLag;
+            int count = track.Apertures.Count - (2 * MaxLag);
             for (int i = MaxLag; i < track.Apertures.Count - MaxLag; i++)
             {
                 double a = track.Apertures[i];
@@ -88,14 +88,14 @@ public static class SpeechSynchrony
                 xy += a * b;
             }
 
-            double vx = xx - x * x / count;
-            double vy = yy - y * y / count;
+            double vx = xx - (x * x / count);
+            double vy = yy - (y * y / count);
             if (vx <= count * .0004 || vy <= 1e-9)
             {
                 continue;
             }
 
-            double correlation = (xy - x * y / count) / Math.Sqrt(vx * vy);
+            double correlation = (xy - (x * y / count)) / Math.Sqrt(vx * vy);
             if (correlation > best && double.IsFinite(correlation))
             {
                 best = Math.Min(1, correlation);
