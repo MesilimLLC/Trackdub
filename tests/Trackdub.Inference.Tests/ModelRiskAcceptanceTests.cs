@@ -21,6 +21,8 @@ public sealed class ModelRiskAcceptanceTests
         public bool CommercialAllowed { get; init; } = true;
         public bool RedistributionAllowed { get; init; } = true;
         public bool Verified { get; init; }
+        public bool RequiresUserConsent { get; init; }
+        public bool ExplicitSelectionOnly { get; init; }
         public string Sha { get; init; } = PinnedSha;
         public string Block { get; init; } = CompleteBlock;
     }
@@ -56,13 +58,50 @@ public sealed class ModelRiskAcceptanceTests
     public void Commercial_use_not_allowed_is_rejected() =>
         AssertRejected(new Entry { CommercialAllowed = false }, "'commercial_allowed'");
 
-    [Fact]
-    public void Redistribution_not_allowed_is_rejected() =>
-        AssertRejected(new Entry { RedistributionAllowed = false }, "'redistribution_allowed'");
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Redistribution_not_allowed_without_consent_and_explicit_selection_is_rejected(bool consent, bool explicitOnly) =>
+        AssertRejected(
+            new Entry { RedistributionAllowed = false, RequiresUserConsent = consent, ExplicitSelectionOnly = explicitOnly },
+            "'redistribution_allowed' is false");
 
     [Fact]
-    public void Verified_model_does_not_need_the_exception() =>
-        AssertRejected(new Entry { Verified = true }, "'commercial_use_verified' is true");
+    public void User_downloaded_model_with_consent_and_explicit_selection_keeps_its_risk_acceptance()
+    {
+        ModelManifest manifest = Load(new Entry
+        {
+            RedistributionAllowed = false,
+            RequiresUserConsent = true,
+            ExplicitSelectionOnly = true
+        });
+
+        Assert.False(manifest.RedistributionAllowed);
+        Assert.True(manifest.RequiresUserConsent);
+        Assert.True(manifest.ExplicitSelectionOnly);
+        Assert.Equal("owner-name", manifest.RiskAcceptance?.Owner);
+        Assert.True(manifest.CommercialSafeMode);
+    }
+
+    [Fact]
+    public void Verified_model_keeps_its_risk_acceptance()
+    {
+        ModelManifest manifest = Load(new Entry { License = "Apache-2.0", Verified = true });
+
+        Assert.True(manifest.CommercialUseVerified);
+        Assert.Equal("owner-name", manifest.RiskAcceptance?.Owner);
+        Assert.True(manifest.CommercialSafeMode);
+    }
+
+    [Fact]
+    public void Verified_model_without_risk_acceptance_is_unchanged()
+    {
+        ModelManifest manifest = Load(new Entry { License = "Apache-2.0", Verified = true, Block = string.Empty });
+
+        Assert.Null(manifest.RiskAcceptance);
+        Assert.True(manifest.CommercialSafeMode);
+    }
 
     [Fact]
     public void Missing_artifact_hash_is_rejected() =>
@@ -129,7 +168,8 @@ public sealed class ModelRiskAcceptanceTests
               "commercial_allowed": {{Json(entry.CommercialAllowed)}},
               "redistribution_allowed": {{Json(entry.RedistributionAllowed)}},
               "requires_attribution": false,
-              "requires_user_consent": false,
+              "requires_user_consent": {{Json(entry.RequiresUserConsent)}},
+              "explicit_selection_only": {{Json(entry.ExplicitSelectionOnly)}},
               "voice_cloning": false,
               "commercial_use_verified": {{Json(entry.Verified)}},
               {{entry.Block}}

@@ -52,7 +52,8 @@ Rules:
   ships only commercial-safe models. Lane enforcement is done at manifest
   authoring time via `commercial_allowed`, `commercial_use_verified`, and `lane`
   fields. The model inventory and runtime planner read these fields
-  (`ModelManifest.CommercialSafeMode` is computed from `commercial_use_verified`);
+  (`ModelManifest.CommercialSafeMode` is computed from `commercial_use_verified` or a valid
+  `risk_acceptance` record);
   nothing consumes a runtime parameter.
 - Non-commercial models (`lane: "non-commercial"`, `commercial_allowed: false`)
   must never appear in `bundled-models.manifest.json`. They belong in a separate
@@ -129,11 +130,21 @@ Rules:
     `can_auto_download` and do not yet enforce this gate. Once the gate lands,
     those paths must enforce the same combination so that an accepted-risk
     entry cannot become selectable through them before the gate does.
+  - **Other record shapes.** The loader also accepts a `risk_acceptance`
+    record in two shapes beyond the exception above, so a later licence-tier
+    decision can record accepted risk without a schema change. One sits beside
+    `commercial_use_verified: true` to name provenance risk that licence
+    verification does not cover. The other sits on an entry with
+    `redistribution_allowed: false`, which must also set
+    `requires_user_consent: true` and `explicit_selection_only: true`; such an
+    entry cannot configure download mirrors. Accepting a shape at load time
+    does not decide which manifest an entry may appear in.
   - **Gate status.** `ModelManifest.CommercialSafeMode` is now
     `commercial_use_verified || risk_acceptance`, and the loader rejects
     `risk_acceptance` unless the licence is commercial-capable,
-    `commercial_allowed`, `redistribution_allowed` and a pinned `sha256` hold,
-    and `commercial_use_verified` is false. Translation routing and
+    `commercial_allowed` and a pinned `sha256` hold, and either
+    `redistribution_allowed` holds or the entry sets both
+    `requires_user_consent` and `explicit_selection_only`. Translation routing and
     provisioning, lip-synthesis, starter packs, DeepFilterNet and the model
     inventory now gate on that combination. The model download orchestrator
     refuses any model that is not `commercial_allowed` and either verified or
