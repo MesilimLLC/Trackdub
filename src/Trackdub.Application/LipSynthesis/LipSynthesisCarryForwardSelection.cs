@@ -20,6 +20,31 @@ internal static class LipSynthesisCarryForwardSelection
         IReadOnlyDictionary<Guid, ProjectArtifact> SelectedTakesByTurn,
         IReadOnlyDictionary<Guid, TurnOutcome> OutcomesByTurn);
 
+    private sealed record SelectionContext(
+        StageRunRecord[] LipSynthesisRuns,
+        StageRunRecord[] OrderedRuns,
+        Dictionary<Guid, SpeakerTurn> TurnsById,
+        Dictionary<(Guid StageRunId, Guid SegmentId), LipSynthesisSegment> SegmentsByRunAndTurn,
+        HashSet<Guid> RunsWithSegmentRows,
+        Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact> TakesByRunAndTurn);
+
+    private enum RunWalkDecision
+    {
+        Continue,
+        Stop,
+    }
+
+    private sealed class TurnResolutionScratch
+    {
+        public ProjectArtifact? SelectedTake { get; set; }
+
+        public LipSynthesisSegment? BlockingSegment { get; set; }
+
+        public LipSynthesisSegment? SynthesizedSegment { get; set; }
+
+        public LipSynthesisSegment? LatestSkippedTargetNotSelected { get; set; }
+    }
+
     public static Result Resolve(
         TranscriptProjectState state,
         IArtifactStore artifactStore)
@@ -27,6 +52,16 @@ internal static class LipSynthesisCarryForwardSelection
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(artifactStore);
 
+        SelectionContext context = BuildSelectionContext(state, artifactStore);
+        return context.LipSynthesisRuns.Length == 0
+            ? ResolveLegacyWithoutStageRuns(context)
+            : ResolveUsingStageRuns(context);
+    }
+
+    private static SelectionContext BuildSelectionContext(
+        TranscriptProjectState state,
+        IArtifactStore artifactStore)
+    {
         Guid projectId = state.ProjectState.Project.Id;
         Guid? mediaAssetId = state.ProjectState.MediaAsset?.Id;
 
@@ -46,9 +81,35 @@ internal static class LipSynthesisCarryForwardSelection
             .Where(turn => turn.ProjectId == projectId)
             .ToDictionary(turn => turn.Id);
 
-        Dictionary<(Guid StageRunId, Guid SegmentId), LipSynthesisSegment> segmentsByRunAndTurn = new();
-        var runsWithSegmentRows = new HashSet<Guid>();
-        foreach (LipSynthesisSegment segment in state.LipSynthesisSegments ?? [])
+        IndexSegmentsByRunAndTurn(
+            state.LipSynthesisSegments ?? [],
+            orderedRunIds,
+            turnsById,
+            out Dictionary<(Guid StageRunId, Guid SegmentId), LipSynthesisSegment> segmentsByRunAndTurn,
+            out HashSet<Guid> runsWithSegmentRows);
+
+        Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact> takesByRunAndTurn =
+            IndexTakesByRunAndTurn(state.ProjectState.Artifacts, projectId, mediaAssetId, turnsById, artifactStore);
+
+        return new SelectionContext(
+            lipSynthesisRuns,
+            orderedRuns,
+            turnsById,
+            segmentsByRunAndTurn,
+            runsWithSegmentRows,
+            takesByRunAndTurn);
+    }
+
+    private static void IndexSegmentsByRunAndTurn(
+        IEnumerable<LipSynthesisSegment> rawSegments,
+        HashSet<Guid> orderedRunIds,
+        Dictionary<Guid, SpeakerTurn> turnsById,
+        out Dictionary<(Guid StageRunId, Guid SegmentId), LipSynthesisSegment> segmentsByRunAndTurn,
+        out HashSet<Guid> runsWithSegmentRows)
+    {
+        segmentsByRunAndTurn = new Dictionary<(Guid StageRunId, Guid SegmentId), LipSynthesisSegment>();
+        runsWithSegmentRows = new HashSet<Guid>();
+        foreach (LipSynthesisSegment segment in rawSegments)
         {
             if (segment.StageRunId is not Guid stageRunId ||
                 !orderedRunIds.Contains(stageRunId) ||
@@ -65,16 +126,19 @@ internal static class LipSynthesisCarryForwardSelection
                 segmentsByRunAndTurn[key] = segment;
             }
         }
+    }
 
+    private static Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact> IndexTakesByRunAndTurn(
+        IEnumerable<ProjectArtifact> artifacts,
+        Guid projectId,
+        Guid? mediaAssetId,
+        Dictionary<Guid, SpeakerTurn> turnsById,
+        IArtifactStore artifactStore)
+    {
         var takesByRunAndTurn = new Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact>();
-        foreach (ProjectArtifact artifact in state.ProjectState.Artifacts)
+        foreach (ProjectArtifact artifact in artifacts)
         {
-            if (artifact.Kind != ArtifactKind.LipSynthesisTake ||
-                artifact.ProjectId != projectId ||
-                (mediaAssetId is Guid currentMediaAssetId && artifact.MediaAssetId != currentMediaAssetId) ||
-                !TryParseTurnSegmentId(artifact.Provenance, out Guid segmentId) ||
-                !turnsById.ContainsKey(segmentId) ||
-                !artifactStore.Exists(artifact.RelativePath))
+            if (!IsEligibleTakeArtifact(artifact, projectId, mediaAssetId, turnsById, artifactStore, out Guid segmentId))
             {
                 continue;
             }
@@ -87,123 +151,182 @@ internal static class LipSynthesisCarryForwardSelection
             }
         }
 
+        return takesByRunAndTurn;
+    }
+
+    private static bool IsEligibleTakeArtifact(
+        ProjectArtifact artifact,
+        Guid projectId,
+        Guid? mediaAssetId,
+        Dictionary<Guid, SpeakerTurn> turnsById,
+        IArtifactStore artifactStore,
+        out Guid segmentId)
+    {
+        segmentId = Guid.Empty;
+        return artifact.Kind == ArtifactKind.LipSynthesisTake &&
+            artifact.ProjectId == projectId &&
+            (mediaAssetId is not Guid currentMediaAssetId || artifact.MediaAssetId == currentMediaAssetId) &&
+            TryParseTurnSegmentId(artifact.Provenance, out segmentId) &&
+            turnsById.ContainsKey(segmentId) &&
+            artifactStore.Exists(artifact.RelativePath);
+    }
+
+    private static Result ResolveLegacyWithoutStageRuns(SelectionContext context)
+    {
         var selectedTakesByTurn = new Dictionary<Guid, ProjectArtifact>();
-        var outcomesByTurn = new Dictionary<Guid, TurnOutcome>();
-
-        if (lipSynthesisRuns.Length == 0)
+        foreach (KeyValuePair<(Guid StageRunId, Guid SegmentId), ProjectArtifact> candidate in context.TakesByRunAndTurn)
         {
-            foreach (KeyValuePair<(Guid StageRunId, Guid SegmentId), ProjectArtifact> candidate in takesByRunAndTurn)
+            Guid segmentId = candidate.Key.SegmentId;
+            if (!selectedTakesByTurn.TryGetValue(segmentId, out ProjectArtifact? existing) ||
+                IsPreferredTake(candidate.Value, existing))
             {
-                Guid segmentId = candidate.Key.SegmentId;
-                if (!selectedTakesByTurn.TryGetValue(segmentId, out ProjectArtifact? existing) ||
-                    IsPreferredTake(candidate.Value, existing))
-                {
-                    selectedTakesByTurn[segmentId] = candidate.Value;
-                }
+                selectedTakesByTurn[segmentId] = candidate.Value;
             }
-
-            foreach (KeyValuePair<Guid, ProjectArtifact> selected in selectedTakesByTurn)
-            {
-                outcomesByTurn[selected.Key] = new TurnOutcome(
-                    LipSynthesisSegmentStatus.Synthesized,
-                    SourceSegment: null,
-                    selected.Value);
-            }
-
-            return new Result(selectedTakesByTurn, outcomesByTurn);
         }
 
-        foreach (SpeakerTurn turn in turnsById.Values)
+        var outcomesByTurn = new Dictionary<Guid, TurnOutcome>();
+        foreach (KeyValuePair<Guid, ProjectArtifact> selected in selectedTakesByTurn)
         {
-            ProjectArtifact? selectedTake = null;
-            LipSynthesisSegment? blockingSegment = null;
-            LipSynthesisSegment? synthesizedSegment = null;
-            LipSynthesisSegment? latestSkippedTargetNotSelected = null;
-
-            foreach (StageRunRecord run in orderedRuns)
-            {
-                var key = (run.Id, turn.Id);
-                if (segmentsByRunAndTurn.TryGetValue(key, out LipSynthesisSegment? segment) && segment is not null)
-                {
-                    if (segment.Status == LipSynthesisSegmentStatus.Synthesized)
-                    {
-                        synthesizedSegment = segment;
-                        if (run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted &&
-                            takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? synthesizedTake))
-                        {
-                            selectedTake = synthesizedTake;
-                            break;
-                        }
-
-                        if (run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted)
-                        {
-                            break;
-                        }
-
-                        continue;
-                    }
-
-                    if (segment.Status == LipSynthesisSegmentStatus.SkippedTargetNotSelected)
-                    {
-                        latestSkippedTargetNotSelected = segment;
-                        continue;
-                    }
-
-                    blockingSegment = segment;
-                    break;
-                }
-
-                bool isQualifyingRun = run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted;
-                if (isQualifyingRun && takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? unrecordedTake))
-                {
-                    selectedTake = unrecordedTake;
-                    break;
-                }
-
-                if (runsWithSegmentRows.Contains(run.Id))
-                {
-                    if (isQualifyingRun)
-                    {
-                        break;
-                    }
-
-                    continue;
-                }
-
-                if (isQualifyingRun)
-                {
-                    continue;
-                }
-
-                break;
-            }
-
-            if (selectedTake is not null)
-            {
-                selectedTakesByTurn[turn.Id] = selectedTake;
-                outcomesByTurn[turn.Id] = new TurnOutcome(
-                    LipSynthesisSegmentStatus.Synthesized,
-                    synthesizedSegment,
-                    selectedTake);
-            }
-            else if (blockingSegment is not null)
-            {
-                outcomesByTurn[turn.Id] = new TurnOutcome(
-                    blockingSegment.Status,
-                    blockingSegment,
-                    SelectedTake: null);
-            }
-            else if (latestSkippedTargetNotSelected is not null)
-            {
-                outcomesByTurn[turn.Id] = new TurnOutcome(
-                    LipSynthesisSegmentStatus.SkippedTargetNotSelected,
-                    latestSkippedTargetNotSelected,
-                    SelectedTake: null);
-            }
+            outcomesByTurn[selected.Key] = new TurnOutcome(
+                LipSynthesisSegmentStatus.Synthesized,
+                SourceSegment: null,
+                selected.Value);
         }
 
         return new Result(selectedTakesByTurn, outcomesByTurn);
     }
+
+    private static Result ResolveUsingStageRuns(SelectionContext context)
+    {
+        var selectedTakesByTurn = new Dictionary<Guid, ProjectArtifact>();
+        var outcomesByTurn = new Dictionary<Guid, TurnOutcome>();
+
+        foreach (SpeakerTurn turn in context.TurnsById.Values)
+        {
+            TurnResolutionScratch scratch = ResolveTurn(context, turn);
+            ApplyTurnResolution(turn.Id, scratch, selectedTakesByTurn, outcomesByTurn);
+        }
+
+        return new Result(selectedTakesByTurn, outcomesByTurn);
+    }
+
+    private static TurnResolutionScratch ResolveTurn(SelectionContext context, SpeakerTurn turn)
+    {
+        var scratch = new TurnResolutionScratch();
+        foreach (StageRunRecord run in context.OrderedRuns)
+        {
+            var key = (run.Id, turn.Id);
+            RunWalkDecision decision = context.SegmentsByRunAndTurn.TryGetValue(key, out LipSynthesisSegment? segment) &&
+                segment is not null
+                    ? ApplySegmentRow(run, key, segment, context.TakesByRunAndTurn, scratch)
+                    : ApplyRunWithoutSegmentRow(run, key, context.RunsWithSegmentRows, context.TakesByRunAndTurn, scratch);
+
+            if (decision == RunWalkDecision.Stop)
+            {
+                break;
+            }
+        }
+
+        return scratch;
+    }
+
+    private static RunWalkDecision ApplySegmentRow(
+        StageRunRecord run,
+        (Guid StageRunId, Guid SegmentId) key,
+        LipSynthesisSegment segment,
+        Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact> takesByRunAndTurn,
+        TurnResolutionScratch scratch)
+    {
+        if (segment.Status == LipSynthesisSegmentStatus.Synthesized)
+        {
+            return ApplySynthesizedSegmentRow(run, key, segment, takesByRunAndTurn, scratch);
+        }
+
+        if (segment.Status == LipSynthesisSegmentStatus.SkippedTargetNotSelected)
+        {
+            scratch.LatestSkippedTargetNotSelected = segment;
+            return RunWalkDecision.Continue;
+        }
+
+        scratch.BlockingSegment = segment;
+        return RunWalkDecision.Stop;
+    }
+
+    private static RunWalkDecision ApplySynthesizedSegmentRow(
+        StageRunRecord run,
+        (Guid StageRunId, Guid SegmentId) key,
+        LipSynthesisSegment segment,
+        Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact> takesByRunAndTurn,
+        TurnResolutionScratch scratch)
+    {
+        scratch.SynthesizedSegment = segment;
+        if (IsQualifyingRun(run) && takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? synthesizedTake))
+        {
+            scratch.SelectedTake = synthesizedTake;
+            return RunWalkDecision.Stop;
+        }
+
+        return IsQualifyingRun(run) ? RunWalkDecision.Stop : RunWalkDecision.Continue;
+    }
+
+    private static RunWalkDecision ApplyRunWithoutSegmentRow(
+        StageRunRecord run,
+        (Guid StageRunId, Guid SegmentId) key,
+        HashSet<Guid> runsWithSegmentRows,
+        Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact> takesByRunAndTurn,
+        TurnResolutionScratch scratch)
+    {
+        bool isQualifyingRun = IsQualifyingRun(run);
+        if (isQualifyingRun && takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? unrecordedTake))
+        {
+            scratch.SelectedTake = unrecordedTake;
+            return RunWalkDecision.Stop;
+        }
+
+        if (runsWithSegmentRows.Contains(run.Id))
+        {
+            return isQualifyingRun ? RunWalkDecision.Stop : RunWalkDecision.Continue;
+        }
+
+        return isQualifyingRun ? RunWalkDecision.Continue : RunWalkDecision.Stop;
+    }
+
+    private static void ApplyTurnResolution(
+        Guid turnId,
+        TurnResolutionScratch scratch,
+        Dictionary<Guid, ProjectArtifact> selectedTakesByTurn,
+        Dictionary<Guid, TurnOutcome> outcomesByTurn)
+    {
+        if (scratch.SelectedTake is not null)
+        {
+            selectedTakesByTurn[turnId] = scratch.SelectedTake;
+            outcomesByTurn[turnId] = new TurnOutcome(
+                LipSynthesisSegmentStatus.Synthesized,
+                scratch.SynthesizedSegment,
+                scratch.SelectedTake);
+            return;
+        }
+
+        if (scratch.BlockingSegment is not null)
+        {
+            outcomesByTurn[turnId] = new TurnOutcome(
+                scratch.BlockingSegment.Status,
+                scratch.BlockingSegment,
+                SelectedTake: null);
+            return;
+        }
+
+        if (scratch.LatestSkippedTargetNotSelected is not null)
+        {
+            outcomesByTurn[turnId] = new TurnOutcome(
+                LipSynthesisSegmentStatus.SkippedTargetNotSelected,
+                scratch.LatestSkippedTargetNotSelected,
+                SelectedTake: null);
+        }
+    }
+
+    private static bool IsQualifyingRun(StageRunRecord run) =>
+        run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted;
 
     private static bool IsPreferredTake(ProjectArtifact candidate, ProjectArtifact existing)
     {
