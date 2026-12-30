@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Trackdub.Application.Projects;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
@@ -326,7 +327,7 @@ public sealed class TranscriptArtifactWriter(
             DiarizationResultArtifactDocument? document = await TryReadDiarizationDocumentAsync(
                 artifact,
                 cancellationToken).ConfigureAwait(false);
-            if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+            if (!IsUsableDiarizationDocument(document))
             {
                 continue;
             }
@@ -359,7 +360,7 @@ public sealed class TranscriptArtifactWriter(
             DiarizationResultArtifactDocument? document = await TryReadDiarizationDocumentAsync(
                 artifact,
                 cancellationToken).ConfigureAwait(false);
-            if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+            if (!IsUsableDiarizationDocument(document))
             {
                 continue;
             }
@@ -435,6 +436,12 @@ public sealed class TranscriptArtifactWriter(
 
         return resolvableIds;
     }
+
+    private static bool IsUsableDiarizationDocument(
+        [NotNullWhen(true)] DiarizationResultArtifactDocument? document) =>
+        document is not null &&
+        document.Speakers is { Count: > 0 } &&
+        document.Turns is { Count: > 0 };
 
     private static bool DiarizationSpeakersResolve(
         DiarizationResultArtifactDocument document,

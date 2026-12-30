@@ -1,5 +1,6 @@
 using Trackdub.Application.Projects;
 using Trackdub.Application.Transcripts;
+using Trackdub.Application.Transcripts.Pipeline;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.Projects;
 using Trackdub.Domain.Artifacts;
@@ -15,6 +16,35 @@ namespace Trackdub.Application.Tests;
 
 public sealed class TranscriptWorkflowUtilitiesTests
 {
+    [Fact]
+    public void BuildTranscriptRegionPlan_nested_overlapping_turns_does_not_throw()
+    {
+        Guid projectId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        ProjectSpeaker speakerOne = ProjectSpeaker.Create(projectId, "Speaker 1", now);
+        ProjectSpeaker speakerTwo = ProjectSpeaker.Create(projectId, "Speaker 2", now.AddMilliseconds(1));
+        ProjectSpeaker speakerThree = ProjectSpeaker.Create(projectId, "Speaker 3", now.AddMilliseconds(2));
+        var diarization = new DiarizationResult(
+            [speakerOne, speakerTwo, speakerThree],
+            [
+                SpeakerTurn.Create(projectId, speakerOne.Id, 0d, 20d),
+                SpeakerTurn.Create(projectId, speakerTwo.Id, 1d, 5d),
+                SpeakerTurn.Create(projectId, speakerThree.Id, 2d, 3d),
+            ]);
+
+        TranscriptRegionPlan plan = TranscriptWorkflowUtilities.BuildTranscriptRegionPlan(
+            [new SpeechRegion(0, 0d, 20d)],
+            diarization,
+            durationSeconds: 24.5d);
+
+        Assert.NotEmpty(plan.Regions);
+        Assert.All(plan.Regions, region => Assert.True(region.EndSeconds > region.StartSeconds));
+        for (int index = 1; index < plan.Regions.Count; index++)
+        {
+            Assert.True(plan.Regions[index].StartSeconds >= plan.Regions[index - 1].EndSeconds);
+        }
+    }
+
     [Fact]
     public void Single_speaker_default_does_not_override_a_manual_unassignment()
     {

@@ -1042,6 +1042,14 @@ public static class TranscriptWorkflowUtilities
                 continue;
             }
 
+            // Nested turns can leave a later padded region ending before the previous
+            // region starts. Collapse that nested draft instead of clamping an inverted range.
+            if (previous.StartSeconds > current.EndSeconds)
+            {
+                expandedDrafts[index] = current with { StartSeconds = current.EndSeconds };
+                continue;
+            }
+
             double boundary = Math.Clamp(
                 (drafts[index - 1].EndSeconds + drafts[index].StartSeconds) / 2d,
                 previous.StartSeconds,
