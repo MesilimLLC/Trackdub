@@ -13,7 +13,9 @@ internal readonly record struct ManifestLocation(string Path, string Source)
 /// <summary>
 /// Reads and validates the optional <c>risk_acceptance</c> block of a manifest entry. The block is the
 /// owner-recorded exception described in docs/legal/MODEL_LICENSE_POLICY.md; it never replaces
-/// <c>commercial_use_verified</c>.
+/// <c>commercial_use_verified</c>. It may sit beside a verified licence to record provenance risk that
+/// verification does not cover, and on an entry that is not redistributed only when that entry requires
+/// user consent and explicit selection.
 /// </summary>
 internal static class ModelRiskAcceptanceReader
 {
@@ -77,8 +79,8 @@ internal static class ModelRiskAcceptanceReader
             (manifest.License is ModelLicenseKind.NonCommercial or ModelLicenseKind.CcByNc40 or ModelLicenseKind.Unknown,
                 "the licence is non-commercial or unknown"),
             (!manifest.CommercialAllowed, "'commercial_allowed' is not true"),
-            (!manifest.RedistributionAllowed, "'redistribution_allowed' is not true"),
-            (manifest.CommercialUseVerified, "'commercial_use_verified' is true, so the exception is not needed"),
+            (!manifest.RedistributionAllowed && !(manifest.RequiresUserConsent && manifest.ExplicitSelectionOnly),
+                "'redistribution_allowed' is false without both 'requires_user_consent' and 'explicit_selection_only' set to true"),
             (!IsSha256(manifest.Sha256), "'sha256' does not pin the shipped artifact")
         ];
 
