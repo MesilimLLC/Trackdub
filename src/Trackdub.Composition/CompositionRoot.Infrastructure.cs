@@ -442,6 +442,7 @@ public static partial class CompositionRoot
         services.TryAddScoped<Trackdub.Application.SemanticPrompts.SemanticSamPromptService>();
         services.TryAddScoped<Trackdub.Application.SemanticPrompts.NativeSemanticSamPromptService>();
         services.TryAddSingleton<Trackdub.Contracts.SemanticPrompts.ISemanticSourceDecoder, Trackdub.Media.Extraction.FfmpegSemanticSourceDecoder>();
+        services.TryAddSingleton<Trackdub.Contracts.SemanticPrompts.IRegionalSourceAudioDecoder, Trackdub.Media.Extraction.FfmpegSemanticSourceDecoder>();
         services.TryAddScoped<Trackdub.Contracts.SemanticPrompts.IAudioEventTagger, Trackdub.Inference.Onnx.Ced.CedAudioTagger>();
         services.TryAddScoped<Trackdub.Contracts.SemanticPrompts.IVisualSemanticAnalyzer, Trackdub.Inference.Onnx.Florence.FlorenceVisualAnalyzer>();
         services.TryAddScoped<TranscriptWorkspaceContext>();

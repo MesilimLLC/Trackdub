@@ -367,8 +367,11 @@ public sealed class TrackdubTuiTests : IDisposable
         Directory.CreateDirectory(projectDir);
         string mediaPath = Path.Join(tempDir, "video.mp4");
         await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 32], token);
+        var regionalEngine = new RecordingRegionalEngine(projectDir);
         using var factory = CreateFactory(services =>
         {
+            services.Replace(ServiceDescriptor.Singleton<IStemSeparationEngine>(regionalEngine));
+            services.Replace(ServiceDescriptor.Singleton<IRegionalSourceAudioDecoder>(new TestRegionalDecoder()));
             services.Replace(ServiceDescriptor.Singleton<IAudioEventTagger>(new MissingSemanticAudio()));
             services.Replace(ServiceDescriptor.Singleton<IVisualSemanticAnalyzer>(new MissingSemanticVisual()));
             services.Replace(ServiceDescriptor.Singleton<ISemanticSourceDecoder>(new ExactTestSemanticDecoder()));
@@ -431,9 +434,86 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.Equal(6000L, receipt.RootElement.GetProperty("inputs").GetProperty("framePts").GetInt64());
         Assert.Equal(4000, receipt.RootElement.GetProperty("inputs").GetProperty("audioSamples").GetInt32());
         Assert.Equal(1, receipt.RootElement.GetProperty("maskFrameCount").GetInt32());
+        var request = new RegionalSeparationRequest(revision.Id, speaker.Id, track, region, 6000,
+            RegionalSeparationConditioning.VisualOnly);
+        await Assert.ThrowsAsync<InvalidDataException>(() => session.SeparateReviewedRegionAsync(request, cancellationToken: token));
+        Assert.Null(regionalEngine.StagedPath);
+
+        var reviewedMasks = map with
+        {
+            ConditioningArtifacts = [artifact with { ProducerVersion = $"sam3-test;source-pts-sha256={new string('a', 64)};frame-pts=6000",
+                ModelSha256 = new string('b', 64) }]
+        };
+        var next = await session.VisualMaps.PublishAsync(reviewedMasks, revision.Id, token);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(request, cancellationToken: token));
+        request = request with { RevisionId = next.Id };
+        Assert.Empty(Program.BuildRootCommand().Parse(["separate-region", "--project", projectDir,
+            "--revision", next.Id.ToString(), "--speaker", speaker.Id.ToString(), "--track", track.ToString(),
+            "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000", "--conditioning", "VisualOnly"]).Errors);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(
+            request with { Conditioning = RegionalSeparationConditioning.Combined }, cancellationToken: token));
+        var regional = await session.SeparateReviewedRegionAsync(request, cancellationToken: token);
+        Assert.Null(regional.PromptText);
+        Assert.Null(regional.TemporalPrompt);
+        Assert.Equal(12000, regional.Audio.SampleCount48Khz);
+        Assert.Equal(new string('c', 64), regional.ModelSha256);
+        Assert.False(File.Exists(regionalEngine.StagedPath));
+        Assert.True(File.Exists(Path.Join(regional.OutputDirectory, "receipt.json")));
+        Assert.NotEqual(regional.Target.Sha256, regional.NativeResidual.Sha256);
+        Assert.Equal(new byte[] { 0, 0, 0, 32 }, await File.ReadAllBytesAsync(mediaPath, token));
+
+        regionalEngine.Fail = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(request, cancellationToken: token));
+        Assert.Single(Directory.EnumerateDirectories(Path.GetDirectoryName(regional.OutputDirectory)!));
+        Assert.False(File.Exists(regionalEngine.StagedPath));
+
         await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 33], token);
-        await Assert.ThrowsAnyAsync<Exception>(() => Stage(revision.Id, track));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Stage(next.Id, track));
         using (ProjectLock.Acquire(projectDir)) { }
+    }
+
+    private sealed class TestRegionalDecoder : IRegionalSourceAudioDecoder
+    {
+        public async Task<RegionalSourceAudioReceipt> DecodeRegionAsync(string sourcePath, VisualSourceKey source,
+            VisualInterval range, string inputWavePath, CancellationToken cancellationToken)
+        {
+            await File.WriteAllBytesAsync(inputWavePath, [1], cancellationToken);
+            return new(0, 48000, 2, 12000, 24000, 12000, 24000, 1,
+                await VerifyRegionWaveAsync(inputWavePath, 12000, cancellationToken));
+        }
+
+        public async Task<string> VerifyRegionWaveAsync(string wavePath, long sampleCount48Khz, CancellationToken cancellationToken) =>
+            Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(wavePath, cancellationToken)));
+    }
+
+    private sealed class RecordingRegionalEngine(string root) : IStemSeparationEngine, IStageRuntimeExecutionReporter
+    {
+        public string? StagedPath { get; private set; }
+        public bool Fail { get; set; }
+        public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
+
+        public async Task<StemSeparationResult> SeparateAsync(StemSeparationRequest request,
+            IProgress<StemSeparationProgress>? progress, CancellationToken cancellationToken)
+        {
+            Assert.Throws<ProjectLockedException>(() => ProjectLock.Acquire(root));
+            Assert.Equal("sam-audio-small-tv-onnx", request.PreferredModelAlias);
+            Assert.True(request.RequireVerifiedModelIntegrity);
+            Assert.True(File.Exists(request.SourceAudioPath));
+            Assert.NotNull(request.Prompt);
+            Assert.Null(request.Prompt.Text);
+            Assert.Null(request.Prompt.Temporal);
+            StagedPath = Assert.Single(request.Prompt.Video!.Frames).PixelsPath;
+            Assert.True(File.Exists(StagedPath));
+            await File.WriteAllBytesAsync(request.VocalsOutputPath, [2], cancellationToken);
+            if (Fail) throw new InvalidOperationException("Test failure after target write.");
+            await File.WriteAllBytesAsync(request.AmbianceOutputPath, [3], cancellationToken);
+            LastExecutionSummary = new("cpu", "cpu", "tonythethompson/sam-audio-small-tv-onnx");
+            return new(0.25, 48000, 1, new Dictionary<string, string>
+            {
+                ["model_sha256"] = new string('c', 64),
+                ["residual_semantics"] = "native-residual",
+            });
+        }
     }
 
     private sealed class ExactTestSemanticDecoder : ISemanticSourceDecoder

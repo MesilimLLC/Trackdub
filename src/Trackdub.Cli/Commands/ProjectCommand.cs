@@ -45,7 +45,7 @@ internal static class ProjectCommand
         return new Command("visual-map", "Inspect and review speaker and visual tracking data") { show, CreateReviewCommand() };
     }
 
-    internal static Command CreateSemanticPromptCommand()
+    internal static Command CreateSemanticPromptCommand(bool execute = false)
     {
         var project = new Option<string>("--project") { Required = true, Description = "Current .trackdub project" };
         var revision = new Option<Guid>("--revision") { Required = true };
@@ -54,14 +54,42 @@ internal static class ProjectCommand
         var start = new Option<long>("--start-pts") { Required = true, Description = "Inclusive original video stream PTS" };
         var end = new Option<long>("--end-pts") { Required = true, Description = "Exclusive original video stream PTS" };
         var frame = new Option<long>("--frame-pts") { Required = true, Description = "Exact reviewed original frame PTS within region" };
-        var command = new Command("semantic-prompt", "Preview optional native semantic text plus verified masks for one reviewed region; never runs separation")
+        var command = execute
+            ? new Command("separate-region", "Extract a reviewed speaker from an exact source region with SAM-Audio Small TV")
+            : new Command("semantic-prompt", "Preview optional native semantic text plus verified masks for one reviewed region");
+        command.Add(project);
+        command.Add(revision);
+        command.Add(speaker);
+        command.Add(track);
+        command.Add(start);
+        command.Add(end);
+        command.Add(frame);
+        var conditioning = new Option<RegionalSeparationConditioning>("--conditioning")
         {
-            project, revision, speaker, track, start, end, frame
+            Description = "Combined (default), GenericText, SemanticText, VisualOnly, or CombinedWithAnchors"
         };
+        var anchors = new Option<string?>("--anchor-evidence")
+        {
+            Description = "Independent, verified region-clock diarization and speech evidence JSON"
+        };
+        if (execute)
+        {
+            command.Add(conditioning);
+            command.Add(anchors);
+        }
         command.SetAction(async (ParseResult result, CancellationToken token) =>
         {
             using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
-            return factory is null ? exitCode : await ProjectHandler.PreviewSemanticPromptAsync(factory,
+            if (factory is null) return exitCode;
+            if (execute)
+            {
+                var request = new RegionalSeparationRequest(result.GetValue(revision), result.GetValue(speaker),
+                    result.GetValue(track), new(result.GetValue(start), result.GetValue(end)), result.GetValue(frame),
+                    result.GetValue(conditioning));
+                return await ProjectHandler.SeparateRegionAsync(factory, result.GetValue(project)!, request,
+                    result.GetValue(anchors), Console.Out, token).ConfigureAwait(false);
+            }
+            return await ProjectHandler.PreviewSemanticPromptAsync(factory,
                 result.GetValue(project)!, result.GetValue(revision), result.GetValue(speaker), result.GetValue(track),
                 result.GetValue(start), result.GetValue(end), result.GetValue(frame), Console.Out, token).ConfigureAwait(false);
         });

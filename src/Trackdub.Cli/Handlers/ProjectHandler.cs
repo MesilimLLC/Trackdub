@@ -125,6 +125,45 @@ internal static class ProjectHandler
         }
     }
 
+    internal static async Task<int> SeparateRegionAsync(TrackdubSessionFactory factory, string projectPath,
+        RegionalSeparationRequest request, string? anchorPath, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode)) return exitCode;
+        try
+        {
+            if (anchorPath is not null)
+            {
+                await using var stream = File.OpenRead(Path.GetFullPath(anchorPath));
+                if (stream.Length > 1024 * 1024)
+                    throw new ArgumentException("Anchor evidence JSON exceeds 1 MiB.");
+                var evidence = await JsonSerializer.DeserializeAsync<Trackdub.Application.SemanticPrompts.SemanticAnchorAudioClockEvidence>(
+                    stream, CliJsonOptions.Default, token).ConfigureAwait(false)
+                    ?? throw new ArgumentException("Anchor evidence is missing.");
+                request = request with { AnchorEvidence = evidence };
+            }
+
+            await using var session = factory.CreateSession(root);
+            var result = await session.SeparateReviewedRegionAsync(request, cancellationToken: token).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(result, CliJsonOptions.Default)).ConfigureAwait(false);
+            return Program.ExitSuccess;
+        }
+        catch (ProjectLockedException ex)
+        {
+            CliErrorReporter.ReportError(ErrorCode.ProjectLocked, CliProjectLock.DescribeProjectLocked(ex));
+            return Program.ExitPipelineFailure;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or JsonException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+            return Program.ExitArgumentError;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.StageFailed, ex.Message);
+            return Program.ExitPipelineFailure;
+        }
+    }
+
     internal static async Task<int> PreviewSemanticPromptAsync(TrackdubSessionFactory factory, string projectPath,
         Guid revision, Guid speaker, Guid track, long start, long end, long framePts, TextWriter output, CancellationToken token)
     {

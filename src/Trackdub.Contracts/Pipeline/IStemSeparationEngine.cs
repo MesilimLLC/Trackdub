@@ -20,7 +20,8 @@ public sealed record StemSeparationRequest(
     string? PreferredExecutionProvider = null,
     bool RequirePreferredExecutionProvider = false,
     string? PreferredModelVariantAlias = null,
-    StemSeparationPrompt? Prompt = null);
+    StemSeparationPrompt? Prompt = null,
+    bool RequireVerifiedModelIntegrity = false);
 
 /// <summary>Optional conditioning for a model that supports target prompts.</summary>
 public sealed record StemSeparationPrompt(string? Text = null, StemSeparationVideoPrompt? Video = null,
