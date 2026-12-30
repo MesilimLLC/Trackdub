@@ -10,6 +10,8 @@ namespace Trackdub.Media.Probe;
 public sealed class FfmpegMediaProbe : IMediaProbe
 {
     private const int ProbeMaxStandardOutputCharacters = 128 * 1024 * 1024;
+    private const double OpenEndedReadHorizonSeconds = 86_400_000d;
+    private const double MaxFfprobeIntervalSeconds = 9_000_000_000_000d;
     private static readonly ProcessRunOptions ProbeProcessOptions = new(
         Timeout: TimeSpan.FromSeconds(30),
         MaxStandardOutputCharacters: ProbeMaxStandardOutputCharacters);
@@ -557,22 +559,42 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double? toSeconds,
         CancellationToken cancellationToken)
     {
-        static string Format(double? seconds) =>
-            seconds is double value ? Math.Max(0d, value).ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
+        static string Format(double seconds) =>
+            Math.Max(0d, seconds).ToString("0.###", CultureInfo.InvariantCulture);
+
+        List<string> arguments =
+        [
+            "-v", "quiet",
+            "-print_format", "json",
+            "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture)
+        ];
+
+        // FFmpeg <= 9.1 allocates ReadInterval via av_malloc_array without zero-initialization,
+        // leaving end_is_offset, duration_frames, and end uninitialized whenever the upper bound
+        // after '%' is empty (fixed upstream in FFmpeg commit 53ea3dddae). Omit -read_intervals
+        // when reading the full stream and supply a finite upper bound when only a start is given.
+        if (fromSeconds is not null || toSeconds is not null)
+        {
+            string start = fromSeconds is double from ? Format(from) : string.Empty;
+            double? effectiveTo = toSeconds ?? (fromSeconds is double boundedFrom && double.IsFinite(boundedFrom)
+                ? Math.Min(Math.Max(0d, boundedFrom) + OpenEndedReadHorizonSeconds, MaxFfprobeIntervalSeconds)
+                : null);
+            string end = effectiveTo is double to ? Format(to) : string.Empty;
+            arguments.Add("-read_intervals");
+            arguments.Add($"{start}%{end}");
+        }
+
+        arguments.AddRange([
+            "-show_entries", "packet=pts_time,dts_time,duration_time,flags",
+            command.SourcePath
+        ]);
 
         ProcessResult result;
         try
         {
             result = await processRunner.RunAsync(
                 command.FfprobePath,
-                [
-                    "-v", "quiet",
-                    "-print_format", "json",
-                    "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
-                    "-read_intervals", $"{Format(fromSeconds)}%{Format(toSeconds)}",
-                    "-show_entries", "packet=pts_time,dts_time,duration_time,flags",
-                    command.SourcePath
-                ],
+                arguments,
                 cancellationToken,
                 ProbeProcessOptions).ConfigureAwait(false);
         }
