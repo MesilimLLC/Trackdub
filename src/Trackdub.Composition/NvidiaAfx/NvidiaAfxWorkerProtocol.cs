@@ -32,6 +32,13 @@ internal sealed record NvidiaAfxWorkerResponse(
 
 internal static class NvidiaAfxWorkerProtocol
 {
+    /// <summary>
+    /// Prefixes the single JSON response line on stdout. Native AFX, CUDA, TensorRT and OpenSSL
+    /// code can write diagnostics to stdout; the marker lets the host recover the response even
+    /// when that output interleaves before or after it.
+    /// </summary>
+    public const string ResponseMarker = "TRACKDUB_AFX_RESPONSE_V1:";
+
     public static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
     private static JsonSerializerOptions CreateJsonOptions()
@@ -43,6 +50,30 @@ internal static class NvidiaAfxWorkerProtocol
         };
         options.MakeReadOnly(populateMissingResolver: true);
         return options;
+    }
+
+    public static string FormatResponse(NvidiaAfxWorkerResponse response) =>
+        ResponseMarker + JsonSerializer.Serialize(response, JsonOptions) + "\n";
+
+    public static NvidiaAfxWorkerResponse? TryParseResponse(string stdout)
+    {
+        int markerIndex = stdout.LastIndexOf(ResponseMarker, StringComparison.Ordinal);
+        if (markerIndex < 0)
+        {
+            return null;
+        }
+
+        int start = markerIndex + ResponseMarker.Length;
+        int relativeEnd = stdout.AsSpan(start).IndexOfAny('\r', '\n');
+        string json = (relativeEnd < 0 ? stdout[start..] : stdout[start..(start + relativeEnd)]).Trim();
+        try
+        {
+            return JsonSerializer.Deserialize<NvidiaAfxWorkerResponse>(json, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

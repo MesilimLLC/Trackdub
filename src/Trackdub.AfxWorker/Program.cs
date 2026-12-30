@@ -49,7 +49,7 @@ catch (Exception ex)
     response = new NvidiaAfxWorkerResponse(false, ex.Message);
 }
 
-Console.Out.Write(JsonSerializer.Serialize(response, NvidiaAfxWorkerProtocol.JsonOptions));
+Console.Out.Write(NvidiaAfxWorkerProtocol.FormatResponse(response));
 await Console.Out.FlushAsync().ConfigureAwait(false);
 return response.Succeeded ? 0 : 1;
 

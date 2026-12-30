@@ -41,7 +41,9 @@ public sealed class SpeechAudioEnhancementDegradationTests
             CreateRequest(enableNvidiaAfx: true),
             TestContext.Current.CancellationToken);
 
+        Assert.Equal(StageRunStatus.PartiallyCompleted, result.StageRun.Status);
         Assert.Equal("NVIDIA AFX runtime is not installed.", result.StageRun.RuntimeInfo?.FallbackReason);
+        Assert.Equal("NVIDIA AFX runtime is not installed.", result.StageRun.FailureReason);
         Assert.Contains(
             mediaRepo.Artifacts,
             a => a.Kind == ArtifactKind.PipelineDegradation
@@ -80,6 +82,7 @@ public sealed class SpeechAudioEnhancementDegradationTests
             CreateRequest(enableNvidiaAfx: false),
             TestContext.Current.CancellationToken);
 
+        Assert.Equal(StageRunStatus.Completed, result.StageRun.Status);
         Assert.Null(result.StageRun.RuntimeInfo?.FallbackReason);
         Assert.DoesNotContain(mediaRepo.Artifacts, a => a.Kind == ArtifactKind.PipelineDegradation);
     }

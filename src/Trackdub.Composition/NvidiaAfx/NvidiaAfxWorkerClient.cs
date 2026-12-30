@@ -14,9 +14,24 @@ internal static class NvidiaAfxWorkerClient
 {
     public const string WorkerPathEnvironmentVariable = "TRACKDUB_AFX_WORKER_PATH";
     public const string InProcessEnvironmentVariable = "TRACKDUB_AFX_IN_PROCESS";
+    public const string TimeoutSecondsEnvironmentVariable = "TRACKDUB_AFX_WORKER_TIMEOUT_SECONDS";
     private const string WorkerExecutableName = "Trackdub.AfxWorker.exe";
     private const string WorkerSubdirectory = "afx-worker";
-    private static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromMinutes(2);
+    private const int MinTimeoutSeconds = 5;
+    private const int MaxTimeoutSeconds = 600;
+    internal static readonly TimeSpan DefaultProbeTimeout = TimeSpan.FromMinutes(2);
+
+    internal static TimeSpan ResolveProbeTimeout()
+    {
+        string? raw = Environment.GetEnvironmentVariable(TimeoutSecondsEnvironmentVariable);
+        return int.TryParse(
+            raw,
+            System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out int seconds)
+            ? TimeSpan.FromSeconds(Math.Clamp(seconds, MinTimeoutSeconds, MaxTimeoutSeconds))
+            : DefaultProbeTimeout;
+    }
 
     public static bool ShouldUseOutOfProcessWorker() =>
         OperatingSystem.IsWindows()
@@ -52,7 +67,7 @@ internal static class NvidiaAfxWorkerClient
         NvidiaAfxWorkerRequest request,
         TimeSpan? timeout = null)
     {
-        TimeSpan effectiveTimeout = timeout ?? DefaultProbeTimeout;
+        TimeSpan effectiveTimeout = timeout ?? ResolveProbeTimeout();
         using var cts = new CancellationTokenSource(effectiveTimeout);
         try
         {
@@ -123,26 +138,21 @@ internal static class NvidiaAfxWorkerClient
         string stdout = await stdoutTask.ConfigureAwait(false);
         string stderr = await stderrTask.ConfigureAwait(false);
 
+        NvidiaAfxWorkerResponse? parsed = NvidiaAfxWorkerProtocol.TryParseResponse(stdout);
+        if (parsed is not null)
+        {
+            return parsed;
+        }
+
         if (!string.IsNullOrWhiteSpace(stdout))
         {
-            try
-            {
-                NvidiaAfxWorkerResponse? parsed = JsonSerializer.Deserialize<NvidiaAfxWorkerResponse>(
-                    stdout.Trim(),
-                    NvidiaAfxWorkerProtocol.JsonOptions);
-                if (parsed is not null)
-                {
-                    return parsed;
-                }
-            }
-            catch (JsonException ex)
-            {
-                string tail = TrimDiagnosticTail(stderr);
-                return new NvidiaAfxWorkerResponse(
-                    Succeeded: false,
-                    FailureReason: $"NVIDIA AFX worker returned malformed JSON (exit {process.ExitCode}): {ex.Message}" +
-                        (string.IsNullOrEmpty(tail) ? string.Empty : $" | stderr: {tail}"));
-            }
+            string stdoutTail = TrimDiagnosticTail(stdout);
+            string stderrTail = TrimDiagnosticTail(stderr);
+            return new NvidiaAfxWorkerResponse(
+                Succeeded: false,
+                FailureReason: $"NVIDIA AFX worker returned malformed JSON (exit {process.ExitCode}): " +
+                    $"missing '{NvidiaAfxWorkerProtocol.ResponseMarker}' marker | stdout: {stdoutTail}" +
+                    (string.IsNullOrEmpty(stderrTail) ? string.Empty : $" | stderr: {stderrTail}"));
         }
 
         string errorTail = TrimDiagnosticTail(stderr);

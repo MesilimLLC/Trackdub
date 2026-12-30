@@ -43,6 +43,22 @@ public sealed class SpeechEnhancementDegradationTests
     }
 
     [Fact]
+    public void PartiallyCompletedSpeechEnhancement_ReturnsDegradation()
+    {
+        StageRunRecord degraded = StageRunRecord.Start(ProjectId, StageNames.SpeechEnhancement, DateTimeOffset.UtcNow)
+            with
+        { Status = StageRunStatus.PartiallyCompleted, FailureReason = "NVIDIA AFX worker timed out after 120s." };
+        TranscriptProjectState state = BuildState([degraded]);
+
+        IReadOnlyList<string>? result = TrackdubDubbingEngine.ExtractSpeechEnhancementDegradations(state);
+
+        Assert.NotNull(result);
+        Assert.Single(result);
+        Assert.Contains("speech-enhancement degraded", result[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("NVIDIA AFX worker timed out after 120s.", result[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FailedSpeechEnhancement_ReturnsNonNullDegradation()
     {
         StageRunRecord failed = StageRunRecord.Start(ProjectId, StageNames.SpeechEnhancement, DateTimeOffset.UtcNow)

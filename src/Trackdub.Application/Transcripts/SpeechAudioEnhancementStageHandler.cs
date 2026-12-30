@@ -66,13 +66,23 @@ public sealed class SpeechAudioEnhancementStageHandler(
 
             await mediaAssetRepository.SaveArtifactAsync(artifact, cancellationToken).ConfigureAwait(false);
 
-            await TryWriteAfxFallbackDegradationAsync(request, stageRun, options, result, cancellationToken)
+            string? afxFallbackReason = options.EnableNvidiaAfx
+                && result.Backend != SpeechAudioEnhancementBackend.NvidiaAfx
+                && !string.IsNullOrWhiteSpace(result.FallbackReason)
+                ? result.FallbackReason
+                : null;
+
+            await TryWriteAfxFallbackDegradationAsync(request, stageRun, options, result.Backend, afxFallbackReason, cancellationToken)
                 .ConfigureAwait(false);
 
             stageRun = ApplyRuntimeInfo(stageRun, options, result);
-            stageRun = await StageRunHelper
-                .CompleteAsync(stageRunStore, stageRun, null, cancellationToken, null)
-                .ConfigureAwait(false);
+            stageRun = afxFallbackReason is null
+                ? await StageRunHelper
+                    .CompleteAsync(stageRunStore, stageRun, null, cancellationToken, null)
+                    .ConfigureAwait(false)
+                : await StageRunHelper
+                    .PartiallyCompleteAsync(stageRunStore, stageRun, null, afxFallbackReason, cancellationToken, null, logger)
+                    .ConfigureAwait(false);
 
             return new(stageRun, artifact, result.Backend, result.BackendProfile);
         }
@@ -230,18 +240,16 @@ public sealed class SpeechAudioEnhancementStageHandler(
         SpeechAudioEnhancementStageRequest request,
         StageRunRecord stageRun,
         SpeechAudioEnhancementOptions options,
-        SpeechAudioEnhancementResult result,
+        SpeechAudioEnhancementBackend backend,
+        string? fallbackReason,
         CancellationToken cancellationToken)
     {
-        if (degradationWriter is null
-            || !options.EnableNvidiaAfx
-            || result.Backend == SpeechAudioEnhancementBackend.NvidiaAfx
-            || string.IsNullOrWhiteSpace(result.FallbackReason))
+        if (degradationWriter is null || fallbackReason is null)
         {
             return;
         }
 
-        string fallbackLabel = result.Backend switch
+        string fallbackLabel = backend switch
         {
             SpeechAudioEnhancementBackend.DeepFilterNet => "DeepFilterNet speech enhancement",
             _ => result.Backend.ToString(),
@@ -253,8 +261,8 @@ public sealed class SpeechAudioEnhancementStageHandler(
                 new PipelineDegradationRecord(
                     StageNames.SpeechEnhancement,
                     "NVIDIA_AFX_FALLBACK",
-                    $"NVIDIA AFX ({options.NvidiaAfxProfile}) fell back to {fallbackLabel}: {result.FallbackReason}",
-                    Detail: result.FallbackReason,
+                    $"NVIDIA AFX ({options.NvidiaAfxProfile}) fell back to {fallbackLabel}: {fallbackReason}",
+                    Detail: fallbackReason,
                     SelectedFallback: fallbackLabel,
                     RecommendedAction: "Verify NVIDIA AFX runtime readiness and license acceptance in Settings.",
                     DateTimeOffset.UtcNow,

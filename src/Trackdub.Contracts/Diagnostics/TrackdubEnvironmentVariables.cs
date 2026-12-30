@@ -65,6 +65,7 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_AFX_ALLOW_EARLY_ACCESS", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_AFX_IN_PROCESS", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_AFX_WORKER_PATH", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_AFX_WORKER_TIMEOUT_SECONDS", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_AGENT_HEIGHT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_AGENT_PROJECT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_AGENT_READY_FILE", EnvironmentVariableExposure.EnvironmentOnly),

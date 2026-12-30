@@ -126,17 +126,25 @@ public sealed partial class DubbingPipelineEngine
             cancellationToken).ConfigureAwait(false);
 
         // When enabled, speech enhancement runs while routing audio for the first transcript stage;
-        // surface its failure before the VAD Completed event so it shows in progress and outcome.
-        IReadOnlyList<string>? enhancementDegradations =
-            ExtractSpeechEnhancementDegradations(vadState, stageWorkStartedUtc);
-        if (enhancementDegradations is { Count: > 0 })
+        // surface a fallback before the VAD Completed event so it shows in progress and outcome.
+        SpeechEnhancementDegradation? enhancementDegradation =
+            ExtractSpeechEnhancementDegradation(vadState, stageWorkStartedUtc);
+        if (enhancementDegradation is not null)
         {
             ReportProgress(context.Progress,
-                new StageProgressEvent(StageNames.SpeechEnhancement, PipelineProgressEventKind.Failed,
-                    enhancementDegradations[0]));
+                new StageProgressEvent(
+                    StageNames.SpeechEnhancement,
+                    enhancementDegradation.Status == StageRunStatus.Failed
+                        ? PipelineProgressEventKind.Failed
+                        : PipelineProgressEventKind.Progress,
+                    enhancementDegradation.Message));
         }
 
-        return BuildStageWorkflowResultFromStageRun(vadState, StageNames.Vad, stageWorkStartedUtc, enhancementDegradations);
+        return BuildStageWorkflowResultFromStageRun(
+            vadState,
+            StageNames.Vad,
+            stageWorkStartedUtc,
+            enhancementDegradation is null ? null : [enhancementDegradation.Message]);
     }
 
     private static async Task<StageWorkflowResult> RunAsrStageAsync(
@@ -221,13 +229,15 @@ public sealed partial class DubbingPipelineEngine
         TranscriptProjectState audioPrepState = await context.Workspace
             .RunSpeechAudioPreparationAsync(cancellationToken, context.Progress, context.ModelPreferences)
             .ConfigureAwait(false);
-        // A failed speech-enhancement pass inside preparation degrades the cleanup
-        // stage even when preparation itself completes on the unenhanced audio.
+        // A failed or degraded speech-enhancement pass inside preparation degrades the cleanup
+        // stage even when preparation itself completes on fallback audio.
         return BuildStageWorkflowResultFromStageRun(
             audioPrepState,
             StageNames.AudioPreparation,
             stageWorkStartedUtc,
-            ExtractSpeechEnhancementDegradations(audioPrepState, stageWorkStartedUtc));
+            ExtractSpeechEnhancementDegradation(audioPrepState, stageWorkStartedUtc) is { } degradation
+                ? [degradation.Message]
+                : null);
     }
 
     private static async Task<StageWorkflowResult> RunTextRefinementStageAsync(
@@ -673,15 +683,23 @@ public sealed partial class DubbingPipelineEngine
     private static string ResolveFailedStageFallbackReasonCode(StageRunStatus status) =>
         status == StageRunStatus.Canceled ? "CANCELLED" : "STAGE_FAILED";
 
-    // Speech-enhancement runs as an internal sub-step of RunStemSeparationAsync and is caught
-    // there (fallback to unenhanced audio). Surface the failure so callers can include it in
-    // StageOutcome.DegradationRecords and progress events rather than silently discarding it.
     internal static IReadOnlyList<string>? ExtractSpeechEnhancementDegradations(
+        TranscriptProjectState state,
+        DateTimeOffset? notBeforeUtc = null) =>
+        ExtractSpeechEnhancementDegradation(state, notBeforeUtc) is { } degradation
+            ? [degradation.Message]
+            : null;
+
+    // Speech-enhancement runs as an internal sub-step of RunStemSeparationAsync and is caught
+    // there (fallback to DeepFilterNet or unenhanced audio). Surface both failed and degraded
+    // outcomes so callers include them in StageOutcome.DegradationRecords and progress events
+    // rather than reporting a clean success for a requested NVIDIA AFX pass that did not run.
+    internal static SpeechEnhancementDegradation? ExtractSpeechEnhancementDegradation(
         TranscriptProjectState state,
         DateTimeOffset? notBeforeUtc = null)
     {
         // Order first so we evaluate the *most recent* speech-enhancement attempt.
-        // Filtering to Failed before ordering would surface stale failures even when
+        // Filtering to degraded statuses before ordering would surface stale failures even when
         // a later run succeeded, producing a false degraded outcome after a successful rerun.
         StageRunRecord? latestRun = state.StageRuns
             .Where(r =>
@@ -690,15 +708,22 @@ public sealed partial class DubbingPipelineEngine
             .OrderByDescending(static r => r.StartedAtUtc)
             .FirstOrDefault();
 
-        if (latestRun is null || latestRun.Status != StageRunStatus.Failed)
+        if (latestRun is null ||
+            latestRun.Status is not (StageRunStatus.Failed or StageRunStatus.PartiallyCompleted))
         {
             return null;
         }
 
-        string message = string.IsNullOrWhiteSpace(latestRun.FailureReason)
-            ? "speech-enhancement failed; falling back to unenhanced audio"
-            : $"speech-enhancement failed (falling back to unenhanced audio): {latestRun.FailureReason}";
+        string message = latestRun.Status == StageRunStatus.PartiallyCompleted
+            ? string.IsNullOrWhiteSpace(latestRun.FailureReason)
+                ? "speech-enhancement degraded (falling back to DeepFilterNet)"
+                : $"speech-enhancement degraded (falling back to DeepFilterNet): {latestRun.FailureReason}"
+            : string.IsNullOrWhiteSpace(latestRun.FailureReason)
+                ? "speech-enhancement failed; falling back to unenhanced audio"
+                : $"speech-enhancement failed (falling back to unenhanced audio): {latestRun.FailureReason}";
 
-        return [message];
+        return new SpeechEnhancementDegradation(latestRun.Status, message);
     }
+
+    private sealed record SpeechEnhancementDegradation(StageRunStatus Status, string Message);
 }
