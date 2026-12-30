@@ -49,4 +49,58 @@ public sealed class LipSynthesisSegmentUiStateBuilderTests
         Assert.Equal(LipSynthesisSegmentStatus.Synthesized, uiState.Status);
         Assert.True(uiState.UsedExperimentalProvider);
     }
+
+    [Fact]
+    public void Build_prefers_earlier_synthesized_over_newer_skipped_target_not_selected()
+    {
+        Guid turnId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var segments = new[]
+        {
+            Segment(turnId, LipSynthesisSegmentStatus.Synthesized, now.AddMinutes(-2)),
+            Segment(turnId, LipSynthesisSegmentStatus.SkippedTargetNotSelected, now)
+        };
+        var transcriptSegments = new[]
+        {
+            TranscriptSegment.Create(Guid.NewGuid(), 0, 1.5, 2.5, "hello", Guid.NewGuid())
+        };
+        var speakerTurns = new[]
+        {
+            new SpeakerTurn(turnId, Guid.NewGuid(), Guid.NewGuid(), 1.0, 3.0)
+        };
+
+        IReadOnlyList<LipSynthesisSegmentUiState>? uiStates = LipSynthesisSegmentUiStateBuilder.Build(
+            segments, transcriptSegments, speakerTurns);
+
+        Assert.Equal(LipSynthesisSegmentStatus.Synthesized, Assert.Single(uiStates!).Status);
+    }
+
+    [Fact]
+    public void Build_shows_newest_skipped_target_not_selected_when_no_earlier_repair_exists()
+    {
+        Guid turnId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var segments = new[]
+        {
+            Segment(turnId, LipSynthesisSegmentStatus.SkippedTargetNotSelected, now.AddMinutes(-2)),
+            Segment(turnId, LipSynthesisSegmentStatus.SkippedTargetNotSelected, now)
+        };
+        var transcriptSegments = new[]
+        {
+            TranscriptSegment.Create(Guid.NewGuid(), 0, 1.5, 2.5, "hello", Guid.NewGuid())
+        };
+        var speakerTurns = new[]
+        {
+            new SpeakerTurn(turnId, Guid.NewGuid(), Guid.NewGuid(), 1.0, 3.0)
+        };
+
+        IReadOnlyList<LipSynthesisSegmentUiState>? uiStates = LipSynthesisSegmentUiStateBuilder.Build(
+            segments, transcriptSegments, speakerTurns);
+
+        Assert.Equal(LipSynthesisSegmentStatus.SkippedTargetNotSelected, Assert.Single(uiStates!).Status);
+    }
+
+    private static LipSynthesisSegment Segment(Guid turnId, LipSynthesisSegmentStatus status, DateTimeOffset createdAtUtc) =>
+        new(turnId, status, "spk-1", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3),
+            null, null, null, null, null, null, false, createdAtUtc);
 }

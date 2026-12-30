@@ -17,11 +17,18 @@ public static class LipSynthesisSegmentUiStateBuilder
             return null;
         }
 
+        // A targeted rerun writes SkippedTargetNotSelected rows for turns whose earlier
+        // Synthesized take is still carried forward in export. Prefer the most informative
+        // status across history (newest on ties) so an earlier successful repair is not
+        // hidden by a later skip row.
         Dictionary<Guid, LipSynthesisSegment> lipByTurnId = segments
             .GroupBy(static segment => segment.SegmentId)
             .ToDictionary(
                 static group => group.Key,
-                static group => group.OrderByDescending(static segment => segment.CreatedAtUtc).First());
+                static group => group
+                    .OrderByDescending(static segment => Rank(segment.Status))
+                    .ThenByDescending(static segment => segment.CreatedAtUtc)
+                    .First());
 
         var results = new List<LipSynthesisSegmentUiState>();
         foreach (TranscriptSegment segment in transcriptSegments)
@@ -80,6 +87,7 @@ public static class LipSynthesisSegmentUiStateBuilder
             LipSynthesisSegmentStatus.SkippedLicenseGate => 40,
             LipSynthesisSegmentStatus.SkippedExperimentalGate => 40,
             LipSynthesisSegmentStatus.SkippedRuntimeUnavailable => 40,
+            LipSynthesisSegmentStatus.SkippedTargetNotSelected => 10,
             _ => 0
         };
 }
