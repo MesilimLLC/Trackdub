@@ -27,4 +27,24 @@ public sealed class PinnedSourceFaceCandidateDetectorTests
         Assert.Throws<InvalidDataException>(() => PinnedSourceFaceCandidateDetector.Normalize(frame,
             [new(true, double.NaN, new FaceRegion(0, 0, 10, 10))]));
     }
+
+    [Fact]
+    public void PanoramicWindowsCoverBothEdgesAndBoundWork()
+    {
+        var starts = PinnedSourceFaceCandidateDetector.WindowStarts(3200, 360);
+        Assert.Equal(0, starts[0]);
+        Assert.Equal(2840, starts[^1]);
+        Assert.All(starts.Zip(starts.Skip(1)), pair => Assert.InRange(pair.Second - pair.First, 1, 234));
+        Assert.Throws<NotSupportedException>(() => PinnedSourceFaceCandidateDetector.WindowStarts(5000, 100));
+    }
+
+    [Fact]
+    public void OverlappingWindowsRetainOneObservationPerFace()
+    {
+        var best = new Trackdub.Domain.VisualTracking.VisualObservation(123, .3, .2, .05, .4, .95);
+        var neighbor = best with { X = .4 };
+        var duplicate = best with { X = .305, Confidence = .7 };
+        var result = PinnedSourceFaceCandidateDetector.SuppressDuplicates([duplicate, best, neighbor]);
+        Assert.Equal([best, neighbor], result.ToArray());
+    }
 }

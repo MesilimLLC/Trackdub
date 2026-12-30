@@ -12,6 +12,9 @@ public sealed class PinnedSourceFaceCandidateDetector(
     BenchmarkModelPathResolver resolver, BundledModelManifestRegistry registry,
     IVideoFrameExtractor extractor) : ISourceFaceCandidateDetector
 {
+    /// <summary>Opt in for panoramic material where letterboxing makes faces too small.</summary>
+    public bool ScanWideFrames { get; init; }
+
     private const int MaximumFrames = 10000;
 
     public async Task<SourceFaceCandidates> DetectAsync(VisualSourceKey source,
@@ -34,6 +37,11 @@ public sealed class PinnedSourceFaceCandidateDetector(
             throw new InvalidOperationException("Pinned face detector manifest entry is unavailable.");
         }
         string version = $"{FaceAnalysisModelPaths.DetectorEngineFamily}:{detectorHash}:weighted-nms-v1";
+        bool tiled = ScanWideFrames && source.Width >= 2L * source.Height;
+        if (tiled)
+        {
+            version += ":wide-squares-v1";
+        }
         var detector = new BlazeFaceOnnxFaceDetector(extractor, () => path, null);
         var result = ImmutableArray.CreateBuilder<VisualFaceFrame>();
         long? previousPts = null;
@@ -53,8 +61,11 @@ public sealed class PinnedSourceFaceCandidateDetector(
             }
 
             // Use the strict core method, not the preview API that converts a failed inference into no candidates.
-            var candidates = await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken, strictOutput: true).ConfigureAwait(false);
-            result.Add(new(frame.Pts, Normalize(frame, candidates)));
+            var observations = tiled
+                ? await ScanAsync(frame, detector, path, cancellationToken).ConfigureAwait(false)
+                : Normalize(frame, await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken,
+                    strictOutput: true).ConfigureAwait(false));
+            result.Add(new(frame.Pts, observations));
             previousPts = frame.Pts;
         }
         if (result.Count == 0)
@@ -62,6 +73,62 @@ public sealed class PinnedSourceFaceCandidateDetector(
             throw new InvalidDataException("No source frames were supplied.");
         }
         return new(source, version, result.ToImmutable());
+    }
+
+    internal static int[] WindowStarts(int width, int height)
+    {
+        int span = width - height;
+        int steps = (int)Math.Ceiling(span / (.65 * height));
+        if (steps is < 1 or > 31)
+        {
+            throw new NotSupportedException("Wide-frame scanning supports up to 32 windows.");
+        }
+        return [.. Enumerable.Range(0, steps + 1).Select(i => (int)((long)i * span / steps)).Distinct()];
+    }
+
+    private static async Task<ImmutableArray<VisualObservation>> ScanAsync(SourceRgbaFrame frame,
+        BlazeFaceOnnxFaceDetector detector, string path, CancellationToken cancellationToken)
+    {
+        int side = frame.Height;
+        byte[] pixels = new byte[checked(side * side * 4)];
+        List<VisualObservation> all = [];
+        foreach (int start in WindowStarts(frame.Width, side))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            for (int y = 0; y < side; y++)
+            {
+                Buffer.BlockCopy(frame.Pixels, ((y * frame.Width) + start) * 4, pixels, y * side * 4, side * 4);
+            }
+            var candidates = await detector.DetectCandidatesCoreAsync(new TurnFrame(pixels, side, side),
+                path, cancellationToken, strictOutput: true).ConfigureAwait(false);
+            var tile = new SourceRgbaFrame(frame.Pts, side, side, pixels);
+            foreach (var face in Normalize(tile, candidates))
+            {
+                all.Add(face with { X = (start + (face.X * side)) / frame.Width, Width = face.Width * side / frame.Width });
+            }
+        }
+        return SuppressDuplicates(all);
+    }
+
+    internal static ImmutableArray<VisualObservation> SuppressDuplicates(IEnumerable<VisualObservation> candidates)
+    {
+        var kept = ImmutableArray.CreateBuilder<VisualObservation>();
+        foreach (var face in candidates.OrderByDescending(f => f.Confidence))
+        {
+            if (!kept.Any(other => Overlap(face, other) > .4))
+            {
+                kept.Add(face);
+            }
+        }
+        return kept.ToImmutable();
+    }
+
+    private static double Overlap(VisualObservation a, VisualObservation b)
+    {
+        double width = Math.Max(0, Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X));
+        double height = Math.Max(0, Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y));
+        double area = width * height;
+        return area / ((a.Width * a.Height) + (b.Width * b.Height) - area);
     }
 
     internal static ImmutableArray<VisualObservation> Normalize(SourceRgbaFrame frame,
