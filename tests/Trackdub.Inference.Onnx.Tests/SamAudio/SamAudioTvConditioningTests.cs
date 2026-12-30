@@ -67,6 +67,25 @@ public sealed class SamAudioTvConditioningTests
             "unused", prompt, samples, _ => throw new Exception("Graph opened on invalid coverage"), CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(null, false, "speech")]
+    [InlineData(null, true, "A person speaking")]
+    [InlineData("", true, "")]
+    [InlineData("footsteps", true, "footsteps")]
+    public void ResolveTextDefaultsOnlyMissingVideoText(string? text, bool hasVideo, string expected)
+    {
+        var video = hasVideo ? new StemSeparationVideoPrompt([]) : null;
+        var prompt = new StemSeparationPrompt(text, video);
+
+        Assert.Equal(expected, SamAudioTvConditioning.ResolveText(prompt));
+    }
+
+    [Fact]
+    public void ResolveTextWithoutPromptRetainsTextOnlyDefault()
+    {
+        Assert.Equal("speech", SamAudioTvConditioning.ResolveText(null));
+    }
+
     [Fact]
     public void TextOnlyConditioningRetainsZeroVideo()
     {
