@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB3HPYR1KJSWR3VF5EKJV42E",
+  "session_id": "b1a086fb-fed1-4a1f-8da7-9b3b682c863a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T13:20:02.6911601Z",
+  "branch": "fix/quiet-starter-pack-fallbacks",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Composition/StarterPacks/StarterPackPresentationService.cs",
+    "tests/Trackdub.Composition.Tests/StarterPackGpuSetupAdvisorTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-medium",
+  "turn_id": "c32a1bacc2be",
+  "checkpoint_transcript_start": 117,
+  "transcript_lines_at_start": 117,
+  "token_usage": {
+    "input_tokens": 13721,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 610924,
+    "output_tokens": 2739,
+    "api_call_count": 5
+  },
+  "session_token_usage": {
+    "input_tokens": 236620,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3783389,
+    "output_tokens": 30956,
+    "api_call_count": 42
+  },
+  "redaction": {
+    "replacements": 4,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
