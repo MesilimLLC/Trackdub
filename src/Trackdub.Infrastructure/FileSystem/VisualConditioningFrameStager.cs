@@ -59,7 +59,7 @@ public sealed class VisualConditioningFrameStager(
         for (int index = 0; index < selection.Artifacts.Length; index++)
         {
             var artifact = selection.Artifacts[index];
-            long pts = checked(request.Range.Start + index * step);
+            long pts = checked(request.Range.Start + (index * step));
             if (artifact.Range != new VisualInterval(pts, checked(pts + step)) ||
                 artifact.ByteCount != profile.Bytes || artifact.Recipe != profile.Recipe)
             {
