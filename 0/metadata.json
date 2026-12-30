@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB3GEBZJ2RT9D2QE5FDDXAAB",
+  "session_id": "6020f895-6a55-415a-b126-bf830a00198e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T12:57:52.3948055Z",
+  "branch": "fix/lip-synthesis-targeted-rerun-carry-forward",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/LipSynthesis/LipSynthesisExportRecomposition.cs",
+    "tests/Trackdub.Application.Tests/LipSynthesisExportRecompositionTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-medium",
+  "turn_id": "34649a80a403",
+  "checkpoint_transcript_start": 55,
+  "transcript_lines_at_start": 55,
+  "token_usage": {
+    "input_tokens": 9549,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 184688,
+    "output_tokens": 4880,
+    "api_call_count": 2
+  },
+  "session_token_usage": {
+    "input_tokens": 148311,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1574895,
+    "output_tokens": 15602,
+    "api_call_count": 24
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}
