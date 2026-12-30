@@ -21,6 +21,10 @@ public interface IMediaAssetRepository
 
     Task SaveArtifactAsync(ProjectArtifact artifact, CancellationToken cancellationToken);
 
+    /// <summary>Insert the entire set or publish none of its records. Never replace existing artifacts.</summary>
+    Task SaveArtifactsAtomicallyAsync(IReadOnlyList<ProjectArtifact> artifacts, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Atomic artifact publication is unavailable.");
+
     Task DeleteArtifactAsync(Guid artifactId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<ProjectArtifact>> GetArtifactsAsync(Guid projectId, CancellationToken cancellationToken);

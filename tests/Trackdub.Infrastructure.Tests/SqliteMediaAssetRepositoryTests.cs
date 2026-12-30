@@ -32,8 +32,10 @@ public sealed class SqliteMediaAssetRepositoryTests
         {
             await projectRepository.InitializeAsync(project, TestContext.Current.CancellationToken);
             await mediaRepository.SaveAsync(mediaAsset, TestContext.Current.CancellationToken);
-            await mediaRepository.SaveArtifactAsync(audioArtifact, TestContext.Current.CancellationToken);
-            await mediaRepository.SaveArtifactAsync(waveformArtifact, TestContext.Current.CancellationToken);
+            await Assert.ThrowsAsync<SqliteException>(() => mediaRepository.SaveArtifactsAtomicallyAsync(
+                [audioArtifact, audioArtifact], TestContext.Current.CancellationToken));
+            Assert.Empty(await mediaRepository.GetArtifactsAsync(project.Id, TestContext.Current.CancellationToken));
+            await mediaRepository.SaveArtifactsAtomicallyAsync([audioArtifact, waveformArtifact], TestContext.Current.CancellationToken);
 
             var targetArtifact = audioArtifact with { Id = Guid.NewGuid(), Kind = ArtifactKind.SeparationTarget, RelativePath = "target.wav" };
             var residualArtifact = audioArtifact with { Id = Guid.NewGuid(), Kind = ArtifactKind.SeparationResidual, RelativePath = "residual.wav" };
