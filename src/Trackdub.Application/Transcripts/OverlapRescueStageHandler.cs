@@ -343,10 +343,7 @@ public sealed class OverlapRescueStageHandler(
         regionArtifacts.Add(metadataArtifact);
 
         // Validate all outcomes and materialize every referenced file before saving artifact records.
-        foreach (ProjectArtifact artifact in regionArtifacts)
-        {
-            await mediaAssetRepository.SaveArtifactAsync(artifact, cancellationToken).ConfigureAwait(false);
-        }
+        await mediaAssetRepository.SaveArtifactsAtomicallyAsync(regionArtifacts, cancellationToken).ConfigureAwait(false);
 
         var regionResult = new OverlapRescueRegionResult(
             regionIndex,
@@ -423,7 +420,7 @@ public sealed class OverlapRescueStageHandler(
         await using ArtifactWriteHandle handle = artifactStore.CreateWriteHandle(relativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(handle.TemporaryPath)!);
         File.Copy(sourcePath, handle.TemporaryPath, overwrite: true);
-        await artifactStore.CommitAsync(handle, cancellationToken).ConfigureAwait(false);
+        await OverlapArtifactPromotion.CreateAsync(artifactStore, handle, fileFingerprintService, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task CommitMetadataAsync(
@@ -437,7 +434,7 @@ public sealed class OverlapRescueStageHandler(
             handle.TemporaryPath,
             JsonSerializer.Serialize(metadata, OverlapRescueJson.Options),
             cancellationToken).ConfigureAwait(false);
-        await artifactStore.CommitAsync(handle, cancellationToken).ConfigureAwait(false);
+        await OverlapArtifactPromotion.CreateAsync(artifactStore, handle, fileFingerprintService, cancellationToken).ConfigureAwait(false);
     }
 
     private static ProjectArtifact CreateArtifact(
