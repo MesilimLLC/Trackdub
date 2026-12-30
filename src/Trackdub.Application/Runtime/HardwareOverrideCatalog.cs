@@ -37,7 +37,7 @@ public static class HardwareOverrideCatalog
         new(ExecutionProviderKind.TensorRt, "TensorRT")
     ];
 
-    // Not an ONNX Runtime provider: only SAM-Audio's audio.cpp engine can use it.
+    // Not an ONNX Runtime provider: this override catalog exposes it only for SAM-Audio separation; whisper.cpp pins it by model.
     private static readonly HardwareOverrideProviderChoice VulkanChoice = new(ExecutionProviderKind.Vulkan, "Vulkan (SAM-Audio only)");
 
     public static IReadOnlyList<HardwareOverrideStageChoice> StageChoices { get; } =

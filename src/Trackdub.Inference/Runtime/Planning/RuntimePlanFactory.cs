@@ -417,18 +417,9 @@ internal sealed class RuntimePlanFactory
             return null;
         }
 
-        ExecutionProviderAvailability availability = GetAvailability(providerAvailabilities, provider);
-        if (availability.IsAvailable &&
-            availability.EngineFamilies is { } hostedFamilies &&
-            !hostedFamilies.Contains(candidate.Entry.EngineFamily, StringComparer.OrdinalIgnoreCase))
-        {
-            availability = availability with
-            {
-                IsAvailable = false,
-                Detail = $"{provider} is only available to {string.Join(", ", hostedFamilies)} on this machine; " +
-                         $"'{candidate.Entry.EngineFamily}' runs in-process. {availability.Detail}",
-            };
-        }
+        ExecutionProviderAvailability availability = RestrictToEngineFamily(
+            GetAvailability(providerAvailabilities, provider),
+            candidate.Entry.EngineFamily);
 
         // CPU is normally reported available unconditionally, so an unavailable CPU entry means
         // every CPU device was excluded for this run. Skip it like any other unavailable provider
@@ -688,11 +679,42 @@ internal sealed class RuntimePlanFactory
     internal ExecutionProviderAvailability? FindUnavailableOnlyProvider(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
-        IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities) =>
-        ResolveAllowedProviders(requirements, entry) is [var provider] &&
-        GetAvailability(providerAvailabilities, provider) is { IsAvailable: false } availability
-            ? availability
-            : null;
+        IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities)
+    {
+        if (ResolveAllowedProviders(requirements, entry) is not [var provider])
+        {
+            return null;
+        }
+
+        ExecutionProviderAvailability availability = RestrictToEngineFamily(
+            GetAvailability(providerAvailabilities, provider),
+            entry.EngineFamily);
+        return availability.IsAvailable ? null : availability;
+    }
+
+    /// <summary>False when the provider is restricted to engine families that do not include <paramref name="engineFamily"/>.</summary>
+    internal static bool SupportsEngineFamily(ExecutionProviderAvailability availability, string? engineFamily) =>
+        availability.EngineFamilies is not { } hostedFamilies ||
+        string.IsNullOrWhiteSpace(engineFamily) ||
+        hostedFamilies.Contains(engineFamily, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A provider restricted to other engine families is unavailable for this one.</summary>
+    internal static ExecutionProviderAvailability RestrictToEngineFamily(
+        ExecutionProviderAvailability availability,
+        string? engineFamily)
+    {
+        if (!availability.IsAvailable || SupportsEngineFamily(availability, engineFamily))
+        {
+            return availability;
+        }
+
+        return availability with
+        {
+            IsAvailable = false,
+            Detail = $"{availability.Provider} is only available to {string.Join(", ", availability.EngineFamilies ?? [])} on this machine. " +
+                     availability.Detail,
+        };
+    }
 
     private IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(
         StageRuntimeRequirements requirements, BundledModelManifestEntry entry,

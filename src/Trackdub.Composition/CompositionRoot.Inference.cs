@@ -58,6 +58,8 @@ using Trackdub.Infrastructure.Transcription;
 using Trackdub.Infrastructure.Tts;
 using Trackdub.Infrastructure.Dubbing;
 using Trackdub.Inference.Apple;
+using Trackdub.Inference.Ggml.Runtime;
+using Trackdub.Inference.Ggml.Whisper;
 using Trackdub.Inference.OpenVino;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Worker;
@@ -171,6 +173,13 @@ public static partial class CompositionRoot
     private static void AddHardwareAndDiscovery(IServiceCollection services)
     {
         services.TryAddSingleton<IInferenceWorkerClient>(_ => new InferenceWorkerClient());
+        services.TryAddSingleton<IWhisperCppVulkanReadinessProbe>(sp =>
+            new WhisperCppVulkanReadinessProbe(WhisperCppDirectory(sp)));
+        services.TryAddSingleton<IWhisperCppRuntime>(sp =>
+            new WhisperCppRuntime(
+                WhisperCppDirectory(sp),
+                sp.GetService<IDeviceEnumerator>(),
+                sp.GetService<IPipelineDeviceExclusionProvider>()));
         services.TryAddSingleton<IExecutionProviderDiscovery>(sp =>
             new OnnxExecutionProviderDiscovery(
                 sp.GetRequiredService<IOpenVinoAvailabilityProvider>(),
@@ -189,12 +198,15 @@ public static partial class CompositionRoot
                     .NvidiaTensorRtRtxLicenseAccepted,
                 workerClient: sp.GetService<IInferenceWorkerClient>(),
                 amdGpuCatalogReadinessProbe: sp.GetRequiredService<IAmdGpuCatalogReadinessProbe>(),
-                audioCppVulkanReadinessProbe: new AudioCppVulkanReadinessProbe(AudioCppDirectory(sp))));
+                audioCppVulkanReadinessProbe: new AudioCppVulkanReadinessProbe(AudioCppDirectory(sp)),
+                whisperCppVulkanReadinessProbe: sp.GetRequiredService<IWhisperCppVulkanReadinessProbe>()));
         services.TryAddSingleton<OnnxExecutionProviderSmokeTester>();
         services.TryAddSingleton<IExecutionProviderSmokeTester>(sp =>
-            new AudioCppSmokeTester(
-                sp.GetRequiredService<OnnxExecutionProviderSmokeTester>(),
-                sp.GetRequiredService<ISamAudioCppRuntime>()));
+            new WhisperCppSmokeTester(
+                new AudioCppSmokeTester(
+                    sp.GetRequiredService<OnnxExecutionProviderSmokeTester>(),
+                    sp.GetRequiredService<ISamAudioCppRuntime>()),
+                sp.GetRequiredService<IWhisperCppRuntime>()));
         services.TryAddSingleton<IAudioCppVulkanHost>(sp =>
             AudioCppVulkanHost.FromComponentDirectory(AudioCppDirectory(sp)));
         services.TryAddSingleton<ISamAudioCppRuntime>(sp =>
@@ -211,6 +223,9 @@ public static partial class CompositionRoot
     private static string AudioCppDirectory(IServiceProvider sp) =>
         Path.Join(sp.GetRequiredService<TrackdubStoragePaths>().ComponentCacheDirectory, AudioCppVulkanReadinessProbe.ComponentId);
 
+    private static string WhisperCppDirectory(IServiceProvider sp) =>
+        Path.Join(sp.GetRequiredService<TrackdubStoragePaths>().ComponentCacheDirectory, WhisperCppVulkanReadinessProbe.ComponentId);
+
     private static void AddRuntimePlanning(IServiceCollection services)
     {
         services.TryAddSingleton<IOpenVinoWorker>(_ => new OpenVinoWorker());
@@ -220,7 +235,9 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeModelArtifactContributor, OpenVinoModelArtifactContributor>());
         services.TryAddSingleton<IAppleWorkerClient>(_ => new AppleWorkerProcessClient());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeProviderPolicyContributor>(OnnxRuntimeProviderPolicyContributor.Instance));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeProviderPolicyContributor>(GgmlRuntimeProviderPolicyContributor.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(OnnxRuntimeEngineFamilyPolicyContributor.Instance));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(GgmlEngineFamilyPolicyContributor.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(AppleNativeEngineFamilyPolicyContributor.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeModelArtifactContributor, AppleNativeModelArtifactContributor>());
         services.TryAddSingleton<RuntimePolicyRegistry>(sp =>
@@ -228,6 +245,13 @@ public static partial class CompositionRoot
                 sp.GetServices<IRuntimeProviderPolicyContributor>(),
                 sp.GetServices<IRuntimeEngineFamilyPolicyContributor>()));
         services.TryAddSingleton<RuntimePlanner>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, WhisperCppRuntimePlanContributor>(sp =>
+            new WhisperCppRuntimePlanContributor(
+                sp.GetRequiredService<RuntimePlanner>(),
+                sp.GetRequiredService<BundledModelManifestRegistry>(),
+                sp.GetRequiredService<IWhisperCppVulkanReadinessProbe>(),
+                sp.GetService<ISmokeVerdictStore>(),
+                sp.GetService<IHardwareProfileProvider>())));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, AppleNativeRuntimePlanContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ITranslationRouteContributor, AppleNativeTranslationRouteContributor>());
         services.TryAddSingleton<IRuntimePlanner>(sp =>
@@ -298,6 +322,7 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeechRegionDetectorAdapter, SileroVadSpeechRegionDetector>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperGenAiAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, OpenVinoWhisperEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperCppAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, Qwen3AsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, NemotronAsrOnnxAudioTranscriptionEngine>());

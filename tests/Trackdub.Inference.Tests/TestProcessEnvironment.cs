@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Trackdub.Contracts.Diagnostics;
+using Trackdub.Inference.Ggml.Runtime;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 
@@ -18,6 +19,7 @@ internal static class TestProcessEnvironment
     internal static void ClearTensorRtRtxOverrides()
     {
         OnnxRuntimePolicyRegistration.EnsureRegistered();
+        GgmlRuntimePolicyRegistration.EnsureRegistered();
         Environment.SetEnvironmentVariable(OnnxExecutionSessionFactory.CudaGraphsOverrideEnvironmentVariable, null);
         Environment.SetEnvironmentVariable(TrackdubEnvironmentVariables.TensorRtRtxWeightStreaming, null);
         Environment.SetEnvironmentVariable(TrackdubEnvironmentVariables.TensorRtRtxPersistentContextMemory, null);
