@@ -55,8 +55,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Resolve Container Image Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.scope.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test container image scope policy
+        run: python3 scripts/ci/test_container_image_scope.py
+      - name: Determine container image scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/container_image_scope.py --event "$EVENT_NAME" --base "$BASE_SHA" --output "$GITHUB_OUTPUT"
+
   image:
     name: Build, verify, and publish Linux GPU image (${{ matrix.profile }})
+    needs: scope
+    # Pull requests that change no project the images build skip both profiles; other events always build.
+    if: needs.scope.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
