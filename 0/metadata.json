@@ -1,0 +1,58 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB2BGVQDRZWDG8BQ03KY82HF",
+  "session_id": "85aa9a57-98ec-4e40-943d-f2e23de0911c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T02:12:40.434595Z",
+  "branch": "fix/transcript-commit-concurrency",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "src/Trackdub.Application/Transcripts/Pipeline/TranscriptGenerationContext.cs",
+    "src/Trackdub.Application/Transcripts/SegmentEditingService.cs",
+    "src/Trackdub.Application/Transcripts/Stages/SpeakerAssignmentAndPersistenceStage.cs",
+    "src/Trackdub.Application/Transcripts/TranscriptCommitGate.cs",
+    "src/Trackdub.Application/Transcripts/TranscriptGenerationService.cs",
+    "src/Trackdub.Contracts/Transcripts/ITranscriptRepository.cs",
+    "src/Trackdub.Infrastructure/Persistence/Sqlite/SqliteTranscriptRepository.cs",
+    "tests/Trackdub.Application.Tests/SpeakerDiarizationStageTests.cs",
+    "tests/Trackdub.Application.Tests/TranscriptProjectServiceTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/SqliteTranscriptRepositoryTests.cs",
+    "tests/Trackdub.TestDoubles/FakeTranscriptRepository.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-hydrogen-medium",
+  "turn_id": "c4c0ee85c1ea",
+  "checkpoint_transcript_start": 955,
+  "transcript_lines_at_start": 955,
+  "token_usage": {
+    "input_tokens": 297389,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 7781171,
+    "output_tokens": 13246,
+    "api_call_count": 44
+  },
+  "session_token_usage": {
+    "input_tokens": 2186655,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 57069973,
+    "output_tokens": 163773,
+    "api_call_count": 387
+  },
+  "redaction": {
+    "replacements": 24,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 5,
+      "credentialed_uri": 0,
+      "entropy": 19,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}

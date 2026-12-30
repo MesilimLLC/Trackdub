@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB2BGVQDRZWDG8BQ03KY82HF",
+  "strategy": "manual-commit",
+  "branch": "fix/transcript-commit-concurrency",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "src/Trackdub.Application/Transcripts/Pipeline/TranscriptGenerationContext.cs",
+    "src/Trackdub.Application/Transcripts/SegmentEditingService.cs",
+    "src/Trackdub.Application/Transcripts/Stages/SpeakerAssignmentAndPersistenceStage.cs",
+    "src/Trackdub.Application/Transcripts/TranscriptCommitGate.cs",
+    "src/Trackdub.Application/Transcripts/TranscriptGenerationService.cs",
+    "src/Trackdub.Contracts/Transcripts/ITranscriptRepository.cs",
+    "src/Trackdub.Infrastructure/Persistence/Sqlite/SqliteTranscriptRepository.cs",
+    "tests/Trackdub.Application.Tests/SpeakerDiarizationStageTests.cs",
+    "tests/Trackdub.Application.Tests/TranscriptProjectServiceTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/SqliteTranscriptRepositoryTests.cs",
+    "tests/Trackdub.TestDoubles/FakeTranscriptRepository.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 297389,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 7781171,
+    "output_tokens": 13246,
+    "api_call_count": 44
+  },
+  "redaction": {
+    "replacements": 24,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 5,
+      "credentialed_uri": 0,
+      "entropy": 19,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

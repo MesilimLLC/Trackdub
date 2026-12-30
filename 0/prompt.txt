@@ -1,0 +1,21 @@
+998 revieww comment
+
+---
+
+979 conflicts
+
+This branch has conflicts that must be resolved
+Use the command line to resolve conflicts within the stack before continuing.
+
+docs/architecture/tracked-mouth-conditioning.md
+src/Trackdub.Contracts/VisualTracking/ITrackedMouthCropProvider.cs
+src/Trackdub.Inference.Onnx/FaceAnalysis/PinnedTrackedMouthCropProvider.cs
+tests/Trackdub.Inference.Onnx.Tests/PinnedTrackedMouthCropProviderTests.cs
+
+---
+
+yes
+
+---
+
+997 merge conflicts
