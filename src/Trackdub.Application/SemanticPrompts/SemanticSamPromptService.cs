@@ -1,0 +1,97 @@
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
+using Trackdub.Domain.SemanticPrompts;
+using Trackdub.Domain.VisualTracking;
+
+namespace Trackdub.Application.SemanticPrompts;
+
+public sealed record SemanticTrackerPixelBox(double Left, double Top, double Right, double Bottom);
+
+/// <summary>Keep this lease alive throughout separation. The frame files are temporary.</summary>
+public sealed class SemanticSamPromptLease : IAsyncDisposable
+{
+    private IVisualConditioningFrameLease? lease;
+    private readonly StemSeparationPrompt prompt;
+
+    internal SemanticSamPromptLease(IVisualConditioningFrameLease lease, StemSeparationPrompt prompt)
+    {
+        this.lease = lease;
+        this.prompt = prompt;
+    }
+
+    public StemSeparationPrompt Prompt => lease is not null
+        ? prompt : throw new ObjectDisposedException(nameof(SemanticSamPromptLease));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref lease, null) is { } owned)
+        {
+            await owned.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+}
+
+/// <summary>Bridges semantic proposals into existing tracking and separation contracts.
+/// The caller owns the reviewed seed-to-track association and must keep the verified model lease alive.
+/// This service cannot confirm a speaker, create missing visual artifacts or authorize video repair.</summary>
+public sealed class SemanticSamPromptService(IVisualConditioningFrameStager stager)
+{
+    /// <summary>Converts a proposal for the exact same decoded pixels into a SAM3 XYXY box.</summary>
+    public static SemanticTrackerPixelBox CreateTrackerBox(SemanticPersonSeed seed, VisualSourceKey source,
+        long originalPts, string frameSha256, int width, int height)
+    {
+        ArgumentNullException.ThrowIfNull(seed);
+        _ = SemanticPromptPlanner.DescribeSelectedTarget(seed, null, null);
+        if (source != seed.Source || originalPts != seed.SourcePts ||
+            !string.Equals(frameSha256, seed.FrameSha256, StringComparison.OrdinalIgnoreCase) ||
+            width != seed.FrameWidth || height != seed.FrameHeight)
+        {
+            throw new ArgumentException("Tracker seed does not match the verified decoded frame.");
+        }
+        return new(seed.Left * width, seed.Top * height, seed.Right * width, seed.Bottom * height);
+    }
+
+    /// <summary>Only the existing reviewed identity/activity/mask stager may supply visual conditioning.
+    /// A semantic caption never substitutes for the selected, independently mapped track.</summary>
+    public async Task<SemanticSamPromptLease> StageReviewedAsync(SemanticTargetDescription suggestion,
+        Guid reviewedSeedTrackId, VisualConditioningStagingRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(suggestion);
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        var seed = suggestion.Seed;
+        if (!SemanticPromptPlanner.IsSupportedTargetDescription(suggestion) || reviewedSeedTrackId == Guid.Empty ||
+            request.SpeakerId == Guid.Empty || request.RevisionId == Guid.Empty || seed.Source != request.Source ||
+            request.Kind != VisualConditioningKind.SegmentationMasks ||
+            request.Range.Start > seed.SourcePts || seed.SourcePts >= request.Range.End)
+        {
+            throw new ArgumentException("Semantic target does not match the reviewed conditioning request.");
+        }
+
+        var frames = await stager.StageAsync(request, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (frames.TrackId != reviewedSeedTrackId || frames.RevisionId != request.RevisionId ||
+                frames.Kind != VisualConditioningKind.SegmentationMasks)
+            {
+                throw new InvalidOperationException("Semantic target is not the staged reviewed track.");
+            }
+            var video = frames.CreateSamTvPrompt();
+            if (video.Frames.Count == 0)
+            {
+                throw new InvalidOperationException("Semantic target has no staged visual frames.");
+            }
+            // An aligned caption from one part of a scene cannot choose the sound for a longer span.
+            string description = suggestion.AudioOrigin is not null &&
+                suggestion.AudioInputSha256 is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit) &&
+                suggestion.AudioSourceRange is VisualInterval range && range.Contains(request.Range)
+                    ? suggestion.Description : "speech";
+            return new(frames, new(description, video));
+        }
+        catch
+        {
+            await frames.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+}

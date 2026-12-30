@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.VisualTracking;
 using Trackdub.Application.Projects;
+using Trackdub.Application.SemanticPrompts;
 using Trackdub.Application.Dubbing;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
@@ -34,6 +35,9 @@ public sealed class TrackdubSession : IDubbingSession
 
     /// <summary>Project-scoped visual evidence, independent of model installation and synthesis authorization.</summary>
     public IVisualMapRepository VisualMaps => Services.GetRequiredService<IVisualMapRepository>();
+
+    /// <summary>Project-scoped semantic prompt handoff; does not install models or confirm identities.</summary>
+    public SemanticSamPromptService SemanticPrompts => Services.GetRequiredService<SemanticSamPromptService>();
 
     /// <summary>Review one proposal by its zero-based index in the exact revision displayed to the user.</summary>
     public async Task<VisualMapRevision> ReviewVisualBindingAsync(
