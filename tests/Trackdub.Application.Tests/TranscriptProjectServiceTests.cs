@@ -964,7 +964,7 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
                 Speakers.RemoveAll(speaker => speaker.ProjectId == projectId);
             }
 
-            Speakers.AddRange(speakers);
+            Speakers.AddRange(speakers.Where(speaker => Speakers.All(existing => existing.Id != speaker.Id)).ToArray());
             Turns.RemoveAll(turn => turn.ProjectId == projectId);
             Turns.AddRange(turns);
             return Task.CompletedTask;

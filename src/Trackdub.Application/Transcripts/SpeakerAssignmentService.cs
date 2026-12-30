@@ -450,6 +450,10 @@ public sealed class SpeakerAssignmentService(
                 await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(candidateReplay.State, cancellationToken).ConfigureAwait(false)
                 ? candidateReplay.State : null;
             var matches = SpeakerTimelineReconciler.Match(verifiedPrior, activeSpeakers, diarizedTurns);
+            if (rerun is { State: var priorState } && activeSpeakers is [var placeholder] && IsUntouchedPlaceholder(priorState, placeholder))
+            {
+                matches[diarizedTurns.MinBy(turn => turn.StartSeconds)!.NormalizedSpeakerKey] = placeholder;
+            }
             HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -546,6 +550,15 @@ public sealed class SpeakerAssignmentService(
             return null;
         }
     }
+
+    // Transcribing without diarization parks every segment on a "Speaker 1" stand-in. It is not a detected
+    // voice, so the first diarized speaker takes it over instead of being numbered after it.
+    private static bool IsUntouchedPlaceholder(TranscriptProjectState state, ProjectSpeaker speaker) =>
+        string.Equals(speaker.DisplayName, "Speaker 1", StringComparison.Ordinal)
+        && state.SpeakerTurns.Count == 0
+        && state.VoiceAssignments.All(assignment => assignment.SpeakerId != speaker.Id)
+        && state.TranscriptSegments.All(segment =>
+            segment.SpeakerId != speaker.Id || segment.SpeakerAssignmentOrigin == SpeakerAssignmentOrigin.Automatic);
 
     public async Task<SpeakerAssignmentResult> CreateDefaultSpeakerAssignmentAsync(
         Guid projectId,
