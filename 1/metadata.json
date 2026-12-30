@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB3H429E0ZWJPY770SQ3G9XB",
+  "session_id": "b1a086fb-fed1-4a1f-8da7-9b3b682c863a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T13:09:41.1029217Z",
+  "branch": "autopilot/pr-1025",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Cli/Commands/ProjectCommand.cs",
+    "src/Trackdub.Cli/Handlers/ProjectHandler.cs",
+    "src/Trackdub.Cli/Program.cs",
+    "src/Trackdub.Sdk/TrackdubSession.RegionalSeparation.cs",
+    "tests/Trackdub.Sdk.Tests/TrackdubTuiTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-medium",
+  "turn_id": "2303adfe9e5d",
+  "checkpoint_transcript_start": 31,
+  "transcript_lines_at_start": 31,
+  "token_usage": {
+    "input_tokens": 81617,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 2847792,
+    "output_tokens": 22974,
+    "api_call_count": 29
+  },
+  "session_token_usage": {
+    "input_tokens": 222899,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3172465,
+    "output_tokens": 28217,
+    "api_call_count": 37
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
