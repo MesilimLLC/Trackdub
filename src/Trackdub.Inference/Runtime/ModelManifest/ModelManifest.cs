@@ -234,7 +234,8 @@ public enum ModelTask
     LipSynthesis,
     FaceDetection,
     FaceLandmarks,
-    AudioTagging
+    AudioTagging,
+    VisualCaptioning
 }
 
 public enum ModelLane
@@ -277,6 +278,7 @@ internal static class ModelManifestText
             ModelTask.FaceDetection => "face-detection",
             ModelTask.FaceLandmarks => "face-landmarks",
             ModelTask.AudioTagging => "audio-tagging",
+            ModelTask.VisualCaptioning => "visual-captioning",
             _ => throw new ArgumentOutOfRangeException(nameof(task), task, "Unknown model task.")
         };
 
@@ -325,6 +327,7 @@ internal static class ModelManifestText
             "face-detection" => ModelTask.FaceDetection,
             "face-landmarks" => ModelTask.FaceLandmarks,
             "audio-tagging" => ModelTask.AudioTagging,
+            "visual-captioning" => ModelTask.VisualCaptioning,
             _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown model task.")
         };
     }

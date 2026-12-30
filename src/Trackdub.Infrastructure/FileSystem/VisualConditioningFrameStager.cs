@@ -1,5 +1,4 @@
 using Trackdub.Contracts.Pipeline;
-using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Trackdub.Contracts.VisualTracking;
@@ -10,9 +9,9 @@ namespace Trackdub.Infrastructure.FileSystem;
 public sealed class VisualConditioningFrameStager(
     IVisualMapRepository maps, IVisualConditioningArtifactStore artifacts) : IVisualConditioningFrameStager
 {
-    public const string MouthRecipe = "mouth-gray-u8-96-25fps-v1";
-    public const string SamTvRecipe = "sam-tv-black-target-rgb-chw-f32-336-4fps-v1";
-    private const long MaxStagedBytes = 256L * 1024 * 1024;
+    public const string MouthRecipe = VisualConditioningFrameProfile.MouthRecipe;
+    public const string SamTvRecipe = VisualConditioningFrameProfile.SamTvRecipe;
+    private const long MaxStagedBytes = VisualConditioningFrameProfile.MaxStagedBytes;
 
     public async Task<IVisualConditioningFrameLease> StageAsync(
         VisualConditioningStagingRequest request, CancellationToken cancellationToken)
@@ -30,12 +29,8 @@ public sealed class VisualConditioningFrameStager(
             throw new InvalidOperationException($"Visual conditioning unavailable: {selection.Status}.");
         }
 
-        var profile = request.Kind switch
-        {
-            VisualConditioningKind.MouthFrames => (Recipe: MouthRecipe, Rate: 25, Bytes: 96 * 96, Extension: ".u8"),
-            VisualConditioningKind.SegmentationMasks => (Recipe: SamTvRecipe, Rate: 4, Bytes: 3 * 336 * 336 * 4, Extension: ".f32"),
-            _ => throw new NotSupportedException("Not a visual frame-conditioning kind.")
-        };
+        var profile = VisualConditioningFrameProfile.ForKind(request.Kind);
+        string extension = request.Kind == VisualConditioningKind.MouthFrames ? ".u8" : ".f32";
         long divisor = (long)source.TimeBaseNumerator * profile.Rate;
         if (divisor <= 0 || source.TimeBaseDenominator % divisor != 0)
         {
@@ -83,11 +78,8 @@ public sealed class VisualConditioningFrameStager(
                 {
                     throw new InvalidDataException("Conditioning source changed while staging.");
                 }
-                if (request.Kind == VisualConditioningKind.SegmentationMasks)
-                {
-                    ValidateMask(buffer);
-                }
-                string path = Path.Join(directory, $"{index:D7}{profile.Extension}");
+                profile.ValidateBytes(buffer);
+                string path = Path.Join(directory, $"{index:D7}{extension}");
                 await File.WriteAllBytesAsync(path, buffer, cancellationToken).ConfigureAwait(false);
                 staged.Add(new(artifact.Range.Start, index / (double)profile.Rate, path, artifact.Sha256));
             }
@@ -109,18 +101,6 @@ public sealed class VisualConditioningFrameStager(
             .ConfigureAwait(false) != request.RevisionId)
         {
             throw new InvalidOperationException("Visual map changed. Reload target evidence before staging.");
-        }
-    }
-
-    private static void ValidateMask(ReadOnlySpan<byte> bytes)
-    {
-        for (int offset = 0; offset < bytes.Length; offset += sizeof(float))
-        {
-            float value = BinaryPrimitives.ReadSingleLittleEndian(bytes.Slice(offset, sizeof(float)));
-            if (!float.IsFinite(value) || value is < -1f or > 1f)
-            {
-                throw new InvalidDataException("SAM-Audio TV pixels must be finite normalized CHW float32.");
-            }
         }
     }
 

@@ -9,6 +9,35 @@ namespace Trackdub.Inference.Tests;
 
 public sealed partial class ModelManifestLoaderTests
 {
+    [Fact]
+    public void LoadCatalog_FlorenceIsCommerciallyVerifiedWithPinnedCompanions()
+    {
+        string manifestPath = Path.Join(FindRepoRoot(), "src", "Trackdub.Inference", "Runtime", "ModelManifest", "bundled-models.manifest.json");
+        ModelManifest model = Assert.Single(ModelManifestLoader.LoadCatalog(manifestPath).Models,
+            candidate => candidate.ModelId == "onnx-community/Florence-2-base");
+        Assert.Equal("VisualCaptioning", model.Task.ToString());
+        Assert.Equal("florence-2", model.EngineFamily);
+        Assert.Equal(ModelLicenseKind.Mit, model.License);
+        Assert.True(model.CommercialAllowed && model.CommercialUseVerified && model.CommercialSafeMode);
+        Assert.Equal(ModelLane.Commercial, model.Lane);
+        Assert.True(model.RedistributionAllowed && model.RequiresAttribution);
+        Assert.True(model.ExplicitSelectionOnly);
+        Assert.False(model.VoiceCloning);
+        Assert.Contains("image-captioning", model.Capabilities);
+        Assert.Contains("object-detection", model.Capabilities);
+        Assert.Equal("d59e079711c57174f29265539fb4cc9f0f335916", model.Revision);
+        Assert.Equal(HashVerificationMode.Required, model.HashVerificationPolicy.Mode);
+        Assert.Equal("onnx/vision_encoder.onnx", model.BenchmarkEntry);
+        Assert.All(new[] { "onnx/vision_encoder.onnx", "onnx/embed_tokens.onnx", "onnx/encoder_model.onnx", "onnx/decoder_model_merged.onnx", "vocab.json", "added_tokens.json", "preprocessor_config.json", "generation_config.json", "LICENSE.microsoft" }, file =>
+        {
+            Assert.Contains(file, model.DownloadFiles);
+            Assert.Matches("^[0-9a-f]{64}$", model.DownloadFileHashes[file]);
+            Assert.StartsWith("https://huggingface.co/", model.DownloadFileSources[file]);
+        });
+        Assert.Equal("c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383", model.DownloadFileHashes["LICENSE.microsoft"]);
+        Assert.NotNull(model.CommercialLicenseEvidenceUrl);
+    }
+
     private const string ValidSha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     [Theory]

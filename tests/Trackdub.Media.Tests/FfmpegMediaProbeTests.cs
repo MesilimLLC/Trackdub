@@ -124,7 +124,7 @@ public sealed class FfmpegMediaProbeTests
 
             Assert.Equal(2, runner.Calls);
             string packetCommand = string.Join(' ', runner.PacketArguments);
-            Assert.Contains("-select_streams 3 -read_intervals 4% -show_entries packet=pts_time,dts_time,duration_time", packetCommand, StringComparison.Ordinal);
+            Assert.Contains("-select_streams 3 -read_intervals 4%86400004 -show_entries packet=pts_time,dts_time,duration_time", packetCommand, StringComparison.Ordinal);
             Assert.Equal(expectedEndSeconds, Assert.Single(snapshot.VideoStreams).EndSeconds);
         }, Metadata, $$"""{"packets":[{{packets}}]}""");
     }
@@ -170,7 +170,7 @@ public sealed class FfmpegMediaProbeTests
             MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
 
             Assert.Equal(12.5d, Assert.Single(snapshot.VideoStreams).EndSeconds);
-            Assert.Contains("9%", runner.PacketArguments);
+            Assert.Contains("9%86400009", runner.PacketArguments);
         },
             Metadata,
             """{"packets":[{"pts_time":"12.0","duration_time":"0.5"}]}""");
@@ -203,22 +203,45 @@ public sealed class FfmpegMediaProbeTests
 
     [Theory]
     [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0","dts_time":"18.6"}""", "8%28.5", 2)]
-    [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0","dts_time":"17.9"}""", "8%", 3)]
-    [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0"}""", "8%", 3)]
-    [InlineData("""{"pts_time":"17.0","flags":"___"},{"pts_time":"19.0","dts_time":"18.6"}""", "%", 4)]
-    [InlineData("""{"pts_time":"19.0","dts_time":"18.6","flags":"K__"}""", "%", 4)]
-    [InlineData("", "%", 4)]
-    public async Task HasVideoFramesBetweenAsync_reads_more_until_the_packets_cover_the_window(string packets, string lastInterval, int expectedCalls)
+    [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0","dts_time":"17.9"}""", "8%86400008", 3)]
+    [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0"}""", "8%86400008", 3)]
+    [InlineData("""{"pts_time":"17.0","flags":"___"},{"pts_time":"19.0","dts_time":"18.6"}""", null, 4)]
+    [InlineData("""{"pts_time":"19.0","dts_time":"18.6","flags":"K__"}""", null, 4)]
+    [InlineData("", null, 4)]
+    public async Task HasVideoFramesBetweenAsync_reads_more_until_the_packets_cover_the_window(string packets, string? lastInterval, int expectedCalls)
     {
         const string Metadata = """{"format":{"duration":"30.0"},"streams":[{"index":0,"codec_type":"video"}]}""";
         await WithProbeAsync("trackdub-probe-window-", async (probe, source, runner) =>
         {
             Assert.False(await probe.HasVideoFramesBetweenAsync(source, 18d, 18.5d, TestContext.Current.CancellationToken));
             Assert.Equal(expectedCalls, runner.Calls);
-            Assert.Contains(lastInterval, runner.PacketArguments);
+            if (lastInterval is null)
+            {
+                Assert.DoesNotContain("-read_intervals", runner.PacketArguments);
+            }
+            else
+            {
+                Assert.Contains(lastInterval, runner.PacketArguments);
+            }
         },
             Metadata,
             $$"""{"packets":[{{packets}}]}""");
+    }
+
+    [Fact]
+    public async Task ReadPacketsAsync_bounds_open_ended_intervals_even_at_epoch_timestamps()
+    {
+        const string Metadata = """{"format":{"start_time":"0.0","duration":"1700000010.0"},"streams":[{"index":0,"codec_type":"video","start_time":"1700000000.0","tags":{"DURATION":"00:00:05.000000000"}}]}""";
+        await WithProbeAsync("trackdub-probe-epoch-", async (probe, source, runner) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.Equal(1700000008d, Assert.Single(snapshot.VideoStreams).EndSeconds);
+            Assert.Contains("1699999999%1786399999", runner.PacketArguments);
+            Assert.DoesNotContain(runner.PacketArguments, static argument => argument.EndsWith('%'));
+        },
+            Metadata,
+            """{"packets":[{"pts_time":"1700000007.5","duration_time":"0.5"}]}""");
     }
 
     [RequiresFfmpegAndFfprobeFact]
@@ -543,7 +566,7 @@ public sealed class FfmpegMediaProbeTests
             ProcessRunOptions? options = null)
         {
             Calls++;
-            if (arguments.Contains("-read_intervals"))
+            if (arguments.Contains("-show_entries"))
             {
                 PacketArguments = arguments;
                 return Task.FromResult(new ProcessResult(0, packetOutput ?? output, string.Empty));
