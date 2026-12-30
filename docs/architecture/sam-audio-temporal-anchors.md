@@ -33,11 +33,19 @@ Do not mutate an installed model directory or bypass model governance.
 Local checks: ONNX checker and reverse-edit byte equality passed for both
 graphs. The extracted learned anchor branch had zero max absolute unanchored
 delta for 8, 25, 37, 73 frames per variant. Positive/negative conditioning changed
-that branch and padding contributed exactly zero. This is **not** full DiT
-velocity or waveform parity; those tests need safe RAM headroom. Do not
+that branch and padding contributed exactly zero. Small TV full DiT CPU validation subsequently returned bit-exact unanchored
+velocity at T=8 and T=25 (max absolute delta 0); anchored velocity L2 changes
+0.009835 and 0.019938 respectively. Small full DiT and waveform parity remain
+unverified because the available virtual RAM was below the guarded minimum
+of 6 GiB. This is **not** waveform
+quality qualification; the remaining tests need safe RAM headroom. Do not
 ship the derived graph until these and stage quality ablations pass.
 The three scripts accept paths to already acquired authorized artifacts;
 they do not download or upload weights.
+
+Post-merge C# validation: application 1678 passed; ONNX inference 2543 passed
+and 66 optional tests skipped across both TFMs; CLI parsing 34 passed.
+Release CLI build: zero warnings and errors.
 
 ## Automatic input planning
 
