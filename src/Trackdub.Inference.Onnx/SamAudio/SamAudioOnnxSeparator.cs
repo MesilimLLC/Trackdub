@@ -52,16 +52,8 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
                 .GetResult(),
             ownsGpuProcess ? ProviderNames.FormatProviderLabel(providerRequest.Provider) : null,
             ownsGpuProcess ? static () => ReleaseModelAsync().GetAwaiter().GetResult() : null);
-        SamAudioSeparation separation = await Task
-            .Run(() =>
-            {
-                SamAudioTvConditioning? conditioning = isSmallTv
-                    ? SamAudioTvConditioning.Load(request.ModelRootPath, request.Prompt, request.Channels.Single().Length, leases.Open, cancellationToken)
-                    : null;
-                SamAudioPrompt prompt = conditioning?.Text ?? SamAudioPrompt.Load(request.ModelRootPath);
-                OrtSamAudioGraphs graphs = new(leases.Open, prompt, conditioning, request.Prompt?.Temporal);
-                return SamAudioSeparationRunner.Run(request.Channels, graphs, progress, cancellationToken);
-            }, cancellationToken)
+        (SamAudioSeparation Separation, Dictionary<string, string> PromptMetadata) outcome = await Task
+            .Run(() => SeparateWithVisualFallback(request, isSmallTv, leases, progress, cancellationToken), cancellationToken)
             .ConfigureAwait(false);
 
         var metadata = BuildMetadata(leases);
@@ -70,7 +62,72 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
             metadata["temporal_anchor_count"] = anchors.Spans.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
             metadata["temporal_anchor_clock"] = "48000hz-source-audio";
         }
-        return separation with { Metadata = metadata };
+        // The runner records the actual seed and residual-collapse state; do not discard it when
+        // adding session metadata.
+        foreach ((string key, string value) in outcome.Separation.Metadata ?? new Dictionary<string, string>())
+        {
+            metadata[key] = value;
+        }
+        foreach ((string key, string value) in outcome.PromptMetadata)
+        {
+            metadata[key] = value;
+        }
+        return outcome.Separation with { Metadata = metadata };
+    }
+
+    private static (SamAudioSeparation Separation, Dictionary<string, string> PromptMetadata) SeparateWithVisualFallback(
+        SamAudioSeparatorRequest request, bool isSmallTv, SamAudioSessionLeases leases,
+        IProgress<StemSeparationProgress>? progress, CancellationToken cancellationToken)
+    {
+        return SeparateWithVisualFallback(request.Prompt, isSmallTv, prompt =>
+        {
+            SamAudioTvConditioning? conditioning = isSmallTv
+                ? SamAudioTvConditioning.Load(request.ModelRootPath, prompt, request.Channels.Single().Length, leases.Open, cancellationToken)
+                : null;
+            SamAudioPrompt text = conditioning?.Text ?? SamAudioPrompt.Load(request.ModelRootPath);
+            OrtSamAudioGraphs graphs = new(leases.Open, text, conditioning, prompt?.Temporal);
+            return SamAudioSeparationRunner.Run(request.Channels, graphs, progress, cancellationToken);
+        });
+    }
+
+    internal static (SamAudioSeparation Separation, Dictionary<string, string> PromptMetadata) SeparateWithVisualFallback(
+        StemSeparationPrompt? requestPrompt, bool isSmallTv, Func<StemSeparationPrompt?, SamAudioSeparation> runPrompt)
+    {
+        bool hasVisual = isSmallTv && requestPrompt?.Video is { Frames.Count: > 0 };
+        string resolvedText = SamAudioTvConditioning.ResolveText(requestPrompt);
+        Dictionary<string, string> promptMetadata = new(StringComparer.Ordinal)
+        {
+            ["sam_audio_prompt_mode"] = hasVisual
+                ? (string.IsNullOrEmpty(resolvedText) ? "visual-only" : "text+visual")
+                : "text-only",
+        };
+
+        SamAudioSeparation primary = runPrompt(requestPrompt);
+        if (!hasVisual || !SamAudioResidualHealth.IsAnomalouslySilent(primary) ||
+            SamAudioVisualFallback.CreateTextOnly(requestPrompt) is not { } fallbackPrompt)
+        {
+            return (primary, promptMetadata);
+        }
+
+        // The visual run already used the bounded seed retry. A persistent collapse is a conditioning
+        // failure, not a reason to keep rerolling noise; retry the same generic description without video.
+        SamAudioSeparation fallback = runPrompt(fallbackPrompt);
+        promptMetadata["sam_audio_visual_seed"] =
+            primary.Metadata?.GetValueOrDefault(SamAudioSeparationRunner.SeedMetadataKey) ?? string.Empty;
+        promptMetadata["sam_audio_visual_residual_rms_dbfs"] =
+            primary.Metadata?.GetValueOrDefault(SamAudioSeparationRunner.ResidualRmsDbfsMetadataKey) ?? string.Empty;
+        if (!SamAudioResidualHealth.IsAnomalouslySilent(fallback))
+        {
+            promptMetadata["sam_audio_prompt_mode"] = "text-only-fallback";
+            promptMetadata["sam_audio_visual_fallback_reason"] = "native-residual-anomalously-silent";
+            promptMetadata["sam_audio_visual_fallback_text"] = fallbackPrompt.Text ?? string.Empty;
+            return (fallback, promptMetadata);
+        }
+
+        // Keep the visual result when neither condition is healthy; never hide a failed fallback by
+        // switching to a fabricated residual.
+        promptMetadata["sam_audio_visual_fallback"] = "text-only-also-collapsed";
+        return (primary, promptMetadata);
     }
 
     private static Dictionary<string, string> BuildMetadata(SamAudioSessionLeases leases)

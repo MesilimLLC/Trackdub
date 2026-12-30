@@ -1,3 +1,4 @@
+using System.Globalization;
 using Trackdub.Contracts.Pipeline;
 
 namespace Trackdub.Inference.Onnx.SamAudio;
@@ -12,8 +13,18 @@ namespace Trackdub.Inference.Onnx.SamAudio;
 /// </summary>
 internal static class SamAudioSeparationRunner
 {
-    /// <summary>Fixed seed so a rerun of the same job gives the same stems.</summary>
+    internal const string SeedMetadataKey = "sam_audio_seed";
+    internal const string ResidualRmsDbfsMetadataKey = "sam_audio_residual_rms_dbfs";
+
+    /// <summary>Base seed so a rerun of the same job gives the same stems.</summary>
     public const int Seed = 1234;
+
+    /// <summary>Second seed used only when the first native residual is anomalously silent.</summary>
+    public const int RetrySeed = 2026;
+
+    /// <summary>One initial attempt plus one bounded retry. A persistent collapse is handled by the caller's
+    /// text-only fallback, not by unbounded rerolling.</summary>
+    public const int MaxAttempts = 2;
 
     public static SamAudioSeparation Run(
         float[][] channels,
@@ -38,12 +49,44 @@ internal static class SamAudioSeparationRunner
 
         WindowLayout layout = new(length, SamAudioModelConstants.WindowSamples, SamAudioModelConstants.OverlapSamples);
         int windowCount = layout.Starts().Length;
-        Passes passes = new(graphs, progress, cancellationToken, channels.Length * windowCount * 3);
+        int stepsPerAttempt = channels.Length * windowCount * 3;
+        for (int attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int seed = attempt == 0 ? Seed : RetrySeed;
+            // Each bounded attempt reports its own 0..100% progress. Inflating the total on a retry
+            // would cap a successful retry at 50% and move progress backwards from the first attempt.
+            Passes passes = new(graphs, progress, cancellationToken, totalSteps: stepsPerAttempt);
+            float[][] features = passes.Encode(channels, layout);
+            float[][] latents = passes.Flow(features, layout, new SamAudioRandom(seed));
+            SamAudioSeparation separation = passes.Decode(latents, layout, new SamAudioRandom(seed + 1));
+            bool collapsed = SamAudioResidualHealth.IsAnomalouslySilent(separation);
+            if (!collapsed || attempt == MaxAttempts - 1)
+            {
+                return separation with { Metadata = AttemptMetadata(separation, seed, attempt, collapsed) };
+            }
+        }
 
-        float[][] features = passes.Encode(channels, layout);
-        float[][] latents = passes.Flow(features, layout, new SamAudioRandom(Seed));
-        return passes.Decode(latents, layout, new SamAudioRandom(Seed + 1));
+        throw new InvalidOperationException("SAM-Audio separation did not complete an attempt.");
     }
+
+    private static Dictionary<string, string> AttemptMetadata(
+        SamAudioSeparation separation, int seed, int attempt, bool collapsed)
+    {
+        Dictionary<string, string> metadata = separation.Metadata is null
+            ? new(StringComparer.Ordinal)
+            : new(separation.Metadata, StringComparer.Ordinal);
+        metadata["sam_audio_seed_policy"] = "bounded-residual-retry-v1";
+        metadata[SeedMetadataKey] = seed.ToString(CultureInfo.InvariantCulture);
+        metadata["sam_audio_seed_attempt"] = attempt.ToString(CultureInfo.InvariantCulture);
+        metadata["sam_audio_residual_collapsed"] = collapsed ? "true" : "false";
+        metadata[ResidualRmsDbfsMetadataKey] = FormatDb(
+            separation.Bed.Length == 1 ? SamAudioResidualHealth.Rms(separation.Bed[0]) : 0d);
+        return metadata;
+    }
+
+    private static string FormatDb(double rms) =>
+        (rms > 0d ? 20d * Math.Log10(rms) : -999d).ToString("F2", CultureInfo.InvariantCulture);
 
     private sealed class Passes(
         ISamAudioGraphs graphs,
@@ -123,7 +166,8 @@ internal static class SamAudioSeparationRunner
             return channels[channel].AsSpan(start, Math.Min(layout.Window, layout.Length - start)).ToArray();
         }
 
-        private void ReportStart() => progress?.Report(new StemSeparationProgress(0, totalSteps, 0d, 1d));
+        private void ReportStart() => progress?.Report(new StemSeparationProgress(
+            done, totalSteps, totalSteps == 0 ? 0d : (double)done / totalSteps, 1d));
 
         private void ReportStep() =>
             progress?.Report(new StemSeparationProgress(++done, totalSteps, (double)done / totalSteps, 1d));
