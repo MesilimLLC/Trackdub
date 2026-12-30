@@ -689,17 +689,17 @@ public sealed class ModelInventoryServiceTests : IDisposable
                   "commercial_use_verified": true,
                   "source_url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
                   "revision": "main",
-                  "sha256": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a",
+                  "sha256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
                   "aliases": [ "kokoro-variant-only" ],
                   "root_path": "../example-kokoro-variant-only",
-                  "benchmark_entry": "onnx/model_fp16.onnx",
+                  "benchmark_entry": "onnx/model.onnx",
                   "download_file_hashes": {
                     "onnx/model_fp16.onnx": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a"
                   },
                   "variants": [
                     {
                       "alias": "default",
-                      "entry_path": "onnx/model_fp16.onnx",
+                      "entry_path": "onnx/model.onnx",
                       "is_default": true
                     },
                     {
@@ -725,7 +725,7 @@ public sealed class ModelInventoryServiceTests : IDisposable
                     "example/kokoro-variant-only",
                     Path.GetDirectoryName(rootPath)!,
                     "main",
-                    "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a",
+                    "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
                     DateTimeOffset.UtcNow)
             ],
             TestContext.Current.CancellationToken);

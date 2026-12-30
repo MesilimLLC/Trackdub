@@ -5,7 +5,7 @@ namespace Trackdub.Inference.Tests;
 
 public sealed class ModelManifestMirrorTests
 {
-    private const string ValidSha = "90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776";
+    private const string ValidSha = "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808";
 
     [Fact]
     public void LoadCatalog_ValidDownloadMirrors_ParsesMirrorsAndFileMirrors()

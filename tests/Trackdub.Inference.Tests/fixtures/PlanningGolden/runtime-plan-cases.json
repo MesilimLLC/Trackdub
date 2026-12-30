@@ -1270,7 +1270,7 @@
         "fp16"
       ],
       "revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
-      "sha256": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a",
+      "sha256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
       "cacheRoot": "cache/model-0014",
       "files": [
         "onnx/model.onnx",
@@ -1329,7 +1329,7 @@
         "int8"
       ],
       "revision": "e71cae966052b992a7eca6b17738916ce0eca4ec",
-      "sha256": "90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776",
+      "sha256": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
       "cacheRoot": "cache/model-0015",
       "files": [
         "onnx/model_bnb4.onnx",

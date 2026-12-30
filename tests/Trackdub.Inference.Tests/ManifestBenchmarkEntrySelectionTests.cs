@@ -52,7 +52,7 @@ public sealed class ManifestBenchmarkEntrySelectionTests
     }
 
     [Fact]
-    public void ResolveCacheIdentitySha256_for_published_kokoro_fp16_default_matches_manifest_hash()
+    public void ResolveCacheIdentitySha256_for_kokoro_default_onnx_matches_manifest_hash()
     {
         BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();
         BundledModelManifestEntry kokoro = registry.Entries.Single(entry =>
@@ -90,7 +90,7 @@ public sealed class ManifestBenchmarkEntrySelectionTests
     }
 
     [Fact]
-    public void ResolveReportedArtifactSha256_names_variant_digest_not_missing_default()
+    public void ResolveReportedArtifactSha256_names_explicit_variant_digest()
     {
         BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();
         BundledModelManifestEntry silero = registry.Entries.Single(entry =>
@@ -98,6 +98,38 @@ public sealed class ManifestBenchmarkEntrySelectionTests
 
         string? reported = ManifestBenchmarkEntrySelection.ResolveReportedArtifactSha256(silero, "int8");
         Assert.Equal("90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776", reported);
+    }
+
+    [Fact]
+    public void ResolveReportedArtifactSha256_without_default_onnx_reports_installed_variant_hash()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), $"trackdub-silero-{Guid.NewGuid():N}");
+        string modelRoot = Path.Join(tempRoot, "onnx-community", "silero-vad", "onnx");
+        Directory.CreateDirectory(modelRoot);
+        File.WriteAllBytes(Path.Join(modelRoot, "model_fp16.onnx"), []);
+        File.WriteAllBytes(Path.Join(modelRoot, "model_int8.onnx"), []);
+
+        try
+        {
+            BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();
+            BundledModelManifestEntry silero = registry.Entries.Single(entry =>
+                entry.ModelId.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase));
+            string installedRoot = Path.GetDirectoryName(modelRoot)!;
+
+            string? reported = ManifestBenchmarkEntrySelection.ResolveReportedArtifactSha256(
+                silero,
+                resolvedVariantAlias: null,
+                installedModelRootDirectory: installedRoot);
+            Assert.Equal("7ed49c2c170aefe81e7e91b472a761d922ef3c064b6051068c2dc0ccc98bd53b", reported);
+            Assert.NotEqual(silero.Sha256, reported);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
     }
 
     private static BundledModelManifestRegistry LoadDefaultManifestRegistry()
