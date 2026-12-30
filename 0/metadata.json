@@ -1,0 +1,77 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB2FA769RJF30Q6VA1X8PPJM",
+  "session_id": "58adadd8-07f2-4759-a9f9-f9bc5e80ada8",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T03:18:51.2488007Z",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "docs/benchmarks/isolated-av-controls.md",
+    "docs/benchmarks/portable-benchmark-kit.md",
+    "scripts/benchmark-kit/associate-speakers.cs",
+    "scripts/benchmark-kit/automatic_av.py",
+    "scripts/benchmark-kit/extract_automatic_av.py",
+    "scripts/benchmark-kit/measure_synchrony.py",
+    "scripts/benchmark-kit/tests/test_automatic_av.py",
+    "scripts/benchmark-kit/tests/test_synchrony.py",
+    "src/Trackdub.Benchmarks/GpuPeakMonitor.cs",
+    "src/Trackdub.Benchmarks/README.md",
+    "src/Trackdub.Benchmarks/SeparationEvalRunner.cs",
+    "src/Trackdub.Benchmarks/TelemetryExceptionFilters.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioOnnxSeparator.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioSeparationRunner.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioSeparatorContracts.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioStemOutputs.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioStemSeparationEngineBase.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioVulkanSeparator.cs",
+    "src/Trackdub.Inference.Onnx/Spleeter/SpleeterModels.cs",
+    "src/Trackdub.Inference.Onnx/Spleeter/SpleeterOnnxSeparator.cs",
+    "src/Trackdub.Inference.Onnx/Spleeter/SpleeterStemSeparationEngine.cs",
+    "src/Trackdub.Inference.Onnx/Spleeter/SpleeterStftProcessor.cs",
+    "tests/Trackdub.Benchmarks.Tests/Metrics/TelemetryExceptionFiltersTests.cs",
+    "tests/Trackdub.Benchmarks.Tests/SeparationEvalRunnerTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/AudioCpp/FakeSamAudioCppRuntime.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/SamAudio/SamAudioRunnerTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/SamAudio/SamAudioStemOutputsTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/SamAudio/SamAudioVulkanStemSeparationEngineTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/Spleeter/SpleeterOfficialParityTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/Spleeter/SpleeterStftParityTests.cs",
+    "tools/separation-eval/candidates/sam_audio_runner.py",
+    "tools/separation-eval/run_eval.py",
+    "tools/separation-eval/test_sam_audio_runner.py"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-medium",
+  "turn_id": "c7adf3bcc975",
+  "token_usage": {
+    "input_tokens": 610332,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 5452596,
+    "output_tokens": 55208,
+    "api_call_count": 44
+  },
+  "session_token_usage": {
+    "input_tokens": 610332,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 5452596,
+    "output_tokens": 55208,
+    "api_call_count": 44
+  },
+  "redaction": {
+    "replacements": 10,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 9,
+      "credentialed_uri": 0,
+      "entropy": 1,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 3
+  }
+}
