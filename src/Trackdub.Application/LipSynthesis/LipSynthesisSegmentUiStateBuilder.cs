@@ -18,9 +18,9 @@ public static class LipSynthesisSegmentUiStateBuilder
         }
 
         // A targeted rerun writes SkippedTargetNotSelected rows for turns whose earlier
-        // Synthesized take is still carried forward in export. Keep a successful repair
-        // (newest if several exist) visible over later non-synthesized rows; when the turn
-        // has never synthesized, show the latest outcome instead of ranking stale history.
+        // Synthesized take is still carried forward in export. Only those skip rows are
+        // transparent; any other newer outcome stays visible instead of masking it with
+        // older repair history.
         Dictionary<Guid, LipSynthesisSegment> lipByTurnId = segments
             .GroupBy(static segment => segment.SegmentId)
             .ToDictionary(
