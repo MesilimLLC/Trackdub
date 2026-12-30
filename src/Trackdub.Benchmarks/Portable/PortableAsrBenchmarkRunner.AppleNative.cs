@@ -353,6 +353,15 @@ public sealed partial class PortableAsrBenchmarkRunner
             : null;
 
         bool passed = outcome == PortableBenchmarkOutcomes.Pass;
+        string? unavailableAcceleration = AppleNativeExecutionReporting.TryBuildUnavailableAccelerationCaveat(
+            options.RequestedAcceleration,
+            accel?.Planned,
+            verificationLevel);
+        if (unavailableAcceleration is not null)
+        {
+            caveats.Add(unavailableAcceleration);
+        }
+
         PortableQualityEvidence quality = BuildQualityEvidence(lastSegments, referenceTranscript, evalSetId, passed);
 
         PortableRunSample? coldRun = coldMs.HasValue
@@ -444,8 +453,13 @@ public sealed partial class PortableAsrBenchmarkRunner
                 Devices = [],
                 BackendId = RuntimeBackendIds.AppleNative,
                 BackendVersion = backendVersion,
-                RequestedProvider = options.Provider,
-                ActualProvider = passed ? RuntimeBackendIds.AppleNative : null,
+                RequestedProvider = AppleNativeExecutionReporting.ResolveRequestedProvider(
+                    options.Provider,
+                    options.RequestedAcceleration),
+                ActualProvider = AppleNativeExecutionReporting.ResolveActualProvider(
+                    passed,
+                    options.RequestedAcceleration,
+                    accel),
                 RequestedAcceleration = options.RequestedAcceleration,
                 PlannedAcceleration = accel?.Planned,
                 VerifiedAcceleration = verifiedAccel,

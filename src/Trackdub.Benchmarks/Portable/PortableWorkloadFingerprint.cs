@@ -13,15 +13,15 @@ internal static class PortableWorkloadFingerprint
     public static string ForStage(PortableStageBenchmarkOptions options, string fixtureSha)
     {
         string stage = options.Stage.ToLowerInvariant();
-        string source = Language(options.SourceLanguage);
+        string textStageSource = Language(options.TextStageSourceLanguage);
         string target = Language(options.TargetLanguage);
         string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
         return stage switch
         {
-            "translation" => Hash(stage, fixtureSha, text, source, target, options.ReferenceText),
-            "text-refinement" => Hash(stage, fixtureSha, text, source, target),
-            "tts" => ForSpeech(options, stage, fixtureSha, text, source),
-            "forced-alignment" => Hash(stage, fixtureSha, text, source),
+            "translation" => Hash(stage, fixtureSha, text, textStageSource, target, options.ReferenceText),
+            "text-refinement" => Hash(stage, fixtureSha, text, textStageSource, target),
+            "tts" => ForSpeech(options, stage, fixtureSha, text, textStageSource),
+            "forced-alignment" => Hash(stage, fixtureSha, text, textStageSource),
             "lip-synthesis" => Hash(stage, fixtureSha, FileContent(options.DubbedAudioPath)),
             _ => Hash(stage, fixtureSha),
         };

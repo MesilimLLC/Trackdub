@@ -48,7 +48,7 @@ public sealed record PortableStageBenchmarkOptions
     public string? ReferenceText { get; init; }
     public string? ReferenceAudioPath { get; init; }
     public string? VoiceId { get; init; }
-    public string SourceLanguage { get; init; } = "en";
+    public string? SourceLanguage { get; init; }
     public string TargetLanguage { get; init; } = "es";
     public string? ModelDirectory { get; init; }
     public string? ModelCacheDirectory { get; init; }
@@ -67,6 +67,9 @@ public sealed record PortableStageBenchmarkOptions
     private bool IsQwenCustomVoice => ModelAlias.Contains("customvoice", StringComparison.OrdinalIgnoreCase);
 
     internal string EffectiveVoiceId => VoiceId ?? (IsQwenCustomVoice ? "ryan" : "af_heart");
+
+    /// <summary>Runtime default for text stages; fixture reports keep <see cref="SourceLanguage"/> unset unless CLI provided it.</summary>
+    internal string TextStageSourceLanguage => SourceLanguage ?? "en";
 
     internal bool UsesVoiceCloneReference =>
         !IsQwenCustomVoice && !string.IsNullOrWhiteSpace(ReferenceAudioPath) && File.Exists(ReferenceAudioPath);
@@ -142,7 +145,7 @@ public sealed record PortableStageBenchmarkOptions
         string? referenceText = null;
         string? referenceAudio = null;
         string? voiceId = null;
-        string sourceLanguage = "en";
+        string? sourceLanguage = null;
         string targetLanguage = "es";
         string? modelDirectory = null;
         string? modelCacheDirectory = null;
@@ -951,7 +954,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     var engine = sp.GetRequiredService<ITranslationEngine>();
                     string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
                     var req = new TranslationRequest(
-                        options.SourceLanguage,
+                        options.TextStageSourceLanguage,
                         options.TargetLanguage,
                         [new TranslationInputSegment(0, 0.0, 5.0, text)],
                         PreferredModelAlias: options.ModelAlias,
@@ -998,7 +1001,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
                     var voice = new VoiceCatalogEntry(
                         options.EffectiveVoiceId,
-                        options.SourceLanguage,
+                        options.TextStageSourceLanguage,
                         "neutral",
                         options.EffectiveVoiceId);
                     VoiceCloneReference? cloneRef = null;
@@ -1016,7 +1019,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     }
                     var req = new TtsSynthesisRequest(
                         text,
-                        options.SourceLanguage,
+                        options.TextStageSourceLanguage,
                         voice,
                         Options: new InferenceRequestOptions(
                             PreferredModelAlias: options.ModelAlias,
@@ -1086,7 +1089,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
                     var req = new TextRefinementRequest(
                         [new TextRefinementInputSegment(0, 0.0, 5.0, text)],
-                        SourceLanguage: options.SourceLanguage,
+                        SourceLanguage: options.TextStageSourceLanguage,
                         TargetLanguage: options.TargetLanguage,
                         PreferredModelAlias: options.ModelAlias,
                         PreferredExecutionProvider: options.Provider,
@@ -1178,7 +1181,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     var req = new ForcedAlignmentRequest(
                         fullFixture,
                         transcript,
-                        options.SourceLanguage,
+                        options.TextStageSourceLanguage,
                         "bench-seg-0",
                         new ForcedAlignmentOptions(PreferredModelAlias: options.ModelAlias));
                     return (async ct =>
