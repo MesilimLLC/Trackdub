@@ -1,0 +1,45 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB262RP3J8QXMMB1PMYMV11P",
+  "session_id": "85aa9a57-98ec-4e40-943d-f2e23de0911c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T00:37:28.0155109Z",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/ActiveSpeaking/TalkNetCandidateScorer.cs",
+    "src/Trackdub.Inference.Onnx/ActiveSpeaking/TalkNetMfccExtractor.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-hydrogen-medium",
+  "turn_id": "c8759da02b18",
+  "checkpoint_transcript_start": 580,
+  "transcript_lines_at_start": 580,
+  "token_usage": {
+    "input_tokens": 117260,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 7566338,
+    "output_tokens": 11962,
+    "api_call_count": 36
+  },
+  "session_token_usage": {
+    "input_tokens": 1543734,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 36551672,
+    "output_tokens": 102622,
+    "api_call_count": 236
+  },
+  "redaction": {
+    "replacements": 21,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 19,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

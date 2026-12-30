@@ -1,0 +1,12 @@
+pr 967 hhas conflicts in stack 
+
+src/Trackdub.Application/Transcripts/OverlapRescueCandidateTranscriptionService.cs
+
+---
+
+This branch has conflicts that must be resolved
+Use the command line to resolve conflicts within the stack before continuing.
+
+src/Trackdub.Application/Transcripts/OverlapRescueCandidateTranscriptionService.cs
+src/Trackdub.Inference.Onnx/OverlapRescue/VoxLockEnrollment.cs
+src/Trackdub.Inference.Onnx/OverlapRescue/VoxLockOnnxIsolation.cs
