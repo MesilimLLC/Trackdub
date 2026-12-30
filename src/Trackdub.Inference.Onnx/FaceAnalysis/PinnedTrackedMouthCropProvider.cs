@@ -60,7 +60,7 @@ public sealed class PinnedTrackedMouthCropProvider(
         long expectedPts = range.Start;
         await foreach (var frame in frames.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
-            if (frame.Pts != expectedPts || frame.Pts >= range.End || frame.Width != source.Width ||
+            if (frame is null || frame.Pts != expectedPts || frame.Pts >= range.End || frame.Width != source.Width ||
                 frame.Height != source.Height || frame.Pixels is null)
             {
                 throw new InvalidDataException("Mouth crop source frames are missing, shifted or geometrically incompatible.");
