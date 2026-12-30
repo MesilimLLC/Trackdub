@@ -78,8 +78,9 @@ jobs:
   image:
     name: Build, verify, and publish Linux GPU image (${{ matrix.profile }})
     needs: scope
-    # Pull requests that change no project the images build skip both profiles; other events always build.
-    if: needs.scope.outputs.build == 'true'
+    # Pull requests that change no project the images build skip both profiles; other events, and a
+    # scope job that fails, always build.
+    if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.build == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:

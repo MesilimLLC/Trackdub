@@ -27,6 +27,11 @@ class ContainerImageScopeTests(unittest.TestCase):
         block = workflow.split("  pull_request:\n    paths:\n", 1)[1].split("\n  workflow_dispatch:", 1)[0]
         self.assertEqual(tuple(re.findall(r"- '([^']+)'", block)), scope.TRIGGERS)
 
+    def test_a_failed_scope_job_still_builds_the_images(self):
+        workflow = (ROOT / ".github/workflows/container-image.yml").read_text(encoding="utf-8")
+        self.assertIn("if: ${{ !cancelled() && (needs.scope.result != 'success' || "
+                      "needs.scope.outputs.build == 'true') }}", workflow)
+
     def test_image_projects_follow_references_and_build_files(self):
         for name in ("Trackdub.Cli", "Trackdub.Api", "Trackdub.CloudJobAdapter", "Trackdub.Cloud.Aws",
                      "Trackdub.Inference.Onnx", "Trackdub.OnnxRuntime.Dnnl.Native", "Trackdub.Analyzers"):
