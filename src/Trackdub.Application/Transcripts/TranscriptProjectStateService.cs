@@ -252,6 +252,7 @@ public sealed class TranscriptProjectStateService(
             lipSyncSegmentStates,
             lipSynthesisSegmentStates)
         {
+            PersistedSpeakerAssignments = TranscriptCommitGate.AssignmentSnapshot(storedSegments),
             VisualMapRevisionId = visualMaps is not null && openResult.MediaAsset is { HasVideo: true } video
                 ? await visualMaps.GetCurrentIdAsync(openResult.Project.Id, video.Id, cancellationToken).ConfigureAwait(false)
                 : null

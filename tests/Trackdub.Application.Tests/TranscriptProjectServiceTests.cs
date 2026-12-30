@@ -773,8 +773,15 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
 
         public Dictionary<Guid, IReadOnlyList<TranscriptSegment>> SegmentsByRevisionId { get; } = new();
 
-        public Task<TranscriptRevision?> GetCurrentRevisionAsync(Guid projectId, CancellationToken cancellationToken) =>
-            Task.FromResult(Revisions.Where(revision => revision.ProjectId == projectId).OrderByDescending(revision => revision.RevisionNumber).FirstOrDefault());
+        public Action? AfterCurrentRevisionRead { get; set; }
+
+        public Task<TranscriptRevision?> GetCurrentRevisionAsync(Guid projectId, CancellationToken cancellationToken)
+        {
+            TranscriptRevision? current = Revisions.Where(revision => revision.ProjectId == projectId)
+                .OrderByDescending(revision => revision.RevisionNumber).FirstOrDefault();
+            AfterCurrentRevisionRead?.Invoke();
+            return Task.FromResult(current);
+        }
 
         public Task<TranscriptRevision?> GetRevisionAsync(Guid revisionId, CancellationToken cancellationToken) =>
             Task.FromResult(Revisions.FirstOrDefault(revision => revision.Id == revisionId));
@@ -1277,6 +1284,7 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
         public string? LastSourceLanguage { get; private set; }
 
         public IReadOnlyList<SpeechRegion> LastRegions { get; private set; } = [];
+        public Action? BeforeReturn { get; set; }
 
         public Task<IReadOnlyList<RecognizedTranscriptSegment>> TranscribeAsync(
             string normalizedAudioPath,
@@ -1301,6 +1309,7 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
         {
             LastAudioPath = normalizedAudioPath;
             LastRegions = regions.ToArray();
+            BeforeReturn?.Invoke();
             return Task.FromResult<IReadOnlyList<RecognizedTranscriptSegment>>(regions
                 .OrderBy(static region => region.Index)
                 .Select((region, index) =>

@@ -640,6 +640,21 @@ public sealed class SegmentEditingService(
         string provenance,
         CancellationToken cancellationToken)
     {
+        using var commit = new TranscriptCommitGate(currentState.ProjectState.Project.Id);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureCurrentAsync(currentState, cancellationToken).ConfigureAwait(false);
+        await SaveUnderCommitGateAsync(currentState, segments, provenance, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal Task EnsureCurrentAsync(TranscriptProjectState state, CancellationToken cancellationToken) =>
+        TranscriptCommitGate.EnsureCurrentAsync(transcriptRepository, state, cancellationToken);
+
+    internal async Task SaveUnderCommitGateAsync(
+        TranscriptProjectState currentState,
+        IReadOnlyList<TranscriptSegment> segments,
+        string provenance,
+        CancellationToken cancellationToken)
+    {
         int nextRevisionNumber = await transcriptRepository.GetNextRevisionNumberAsync(
             currentState.ProjectState.Project.Id,
             cancellationToken).ConfigureAwait(false);

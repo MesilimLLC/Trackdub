@@ -112,6 +112,10 @@ public sealed class SpeakerAssignmentService(
             throw new InvalidOperationException("One or more selected segments were not found in the current transcript revision.");
         }
 
+        using var commit = new TranscriptCommitGate(currentState.ProjectState.Project.Id);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+        await segmentEditingService.EnsureCurrentAsync(currentState, cancellationToken).ConfigureAwait(false);
+
         ProjectSpeaker speaker = await speakerRepository
             .CreateSpeakerAsync(currentState.ProjectState.Project.Id, cancellationToken)
             .ConfigureAwait(false);
@@ -120,18 +124,25 @@ public sealed class SpeakerAssignmentService(
             Speakers = currentState.Speakers.Append(speaker).ToArray()
         };
 
-        await AssignSpeakerToSegmentsAsync(
+        await AssignSpeakerToSegmentsCoreAsync(
             stateWithSpeaker,
             new AssignSpeakerToSegmentsRequest(
                 request.TranscriptRevisionId,
                 requestedSegmentIds,
                 speaker.Id),
-            cancellationToken).ConfigureAwait(false);
+            commitAlreadyHeld: true, cancellationToken).ConfigureAwait(false);
     }
 
     public Task AssignSpeakerToSegmentsAsync(
         TranscriptProjectState currentState,
         AssignSpeakerToSegmentsRequest request,
+        CancellationToken cancellationToken) =>
+        AssignSpeakerToSegmentsCoreAsync(currentState, request, commitAlreadyHeld: false, cancellationToken);
+
+    private Task AssignSpeakerToSegmentsCoreAsync(
+        TranscriptProjectState currentState,
+        AssignSpeakerToSegmentsRequest request,
+        bool commitAlreadyHeld,
         CancellationToken cancellationToken)
     {
         TranscriptRevision currentRevision = TranscriptWorkflowUtilities.GetRequiredTranscriptRevision(currentState);
@@ -175,11 +186,9 @@ public sealed class SpeakerAssignmentService(
                     : segment.SpeakerAssignmentOrigin))
             .ToArray();
 
-        return segmentEditingService.SaveTranscriptRevisionAsync(
-            currentState,
-            revisedSegments,
-            "speaker-assignment",
-            cancellationToken);
+        return commitAlreadyHeld
+            ? segmentEditingService.SaveUnderCommitGateAsync(currentState, revisedSegments, "speaker-assignment", cancellationToken)
+            : segmentEditingService.SaveTranscriptRevisionAsync(currentState, revisedSegments, "speaker-assignment", cancellationToken);
     }
 
     public async Task SplitSpeakerTurnAsync(
@@ -187,6 +196,8 @@ public sealed class SpeakerAssignmentService(
         SplitSpeakerTurnRequest request,
         CancellationToken cancellationToken)
     {
+        using var commit = new TranscriptCommitGate(currentState.ProjectState.Project.Id);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
         await speakerRepository.SplitTurnAsync(
             currentState.ProjectState.Project.Id,
             request.SpeakerTurnId,
@@ -240,7 +251,13 @@ public sealed class SpeakerAssignmentService(
                 segments,
                 cancellationToken)
             .ConfigureAwait(false);
-        DiarizationResult? diarizationResult = await CreateDiarizationAsync(
+        if (diarizationAudio.MediaAssetId != mediaAsset.Id)
+        {
+            throw new InvalidOperationException("The diarization audio belongs to a different media asset.");
+        }
+
+        using var commit = new TranscriptCommitGate(projectId);
+        DiarizationResult? diarizationResult = await CreateDiarizationCoreAsync(
             projectId,
             mediaAsset.Id,
             speechAudioPath,
@@ -250,6 +267,7 @@ public sealed class SpeakerAssignmentService(
             request.PreferredExecutionProvider,
             request.RequirePreferredExecutionProvider,
             request.PreferredModelVariantAlias,
+            (currentState, commit),
             cancellationToken).ConfigureAwait(false);
         if (diarizationResult is null)
         {
@@ -266,7 +284,9 @@ public sealed class SpeakerAssignmentService(
             .ToArray();
         Dictionary<int, Guid> speakerIdsBySegmentIndex = AssignTranscriptSegmentsToSpeakers(
             recognizedSegments,
-            diarizationResult.Speakers,
+            // On a rerun an uncovered segment has no evidence for the oldest speaker's voice.
+            // Omit the initial-transcription fallback so its existing assignment survives.
+            speakers: [],
             diarizationResult.Turns);
 
         TranscriptSegment[] revisedSegments = segments
@@ -289,7 +309,7 @@ public sealed class SpeakerAssignmentService(
                     : segment.SpeakerAssignmentOrigin))
             .ToArray();
 
-        await segmentEditingService.SaveTranscriptRevisionAsync(
+        await segmentEditingService.SaveUnderCommitGateAsync(
             currentState,
             revisedSegments,
             "rerun-diarization",
@@ -327,7 +347,7 @@ public sealed class SpeakerAssignmentService(
         };
     }
 
-    public async Task<DiarizationResult?> CreateDiarizationAsync(
+    public Task<DiarizationResult?> CreateDiarizationAsync(
         Guid projectId,
         Guid mediaAssetId,
         string normalizedAudioPath,
@@ -337,7 +357,23 @@ public sealed class SpeakerAssignmentService(
         ExecutionProviderKind? preferredExecutionProvider = null,
         bool requirePreferredExecutionProvider = false,
         string? preferredModelVariantAlias = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CreateDiarizationCoreAsync(projectId, mediaAssetId, normalizedAudioPath, durationSeconds,
+            regions, preferredModelAlias, preferredExecutionProvider, requirePreferredExecutionProvider,
+            preferredModelVariantAlias, null, cancellationToken);
+
+    private async Task<DiarizationResult?> CreateDiarizationCoreAsync(
+        Guid projectId,
+        Guid mediaAssetId,
+        string normalizedAudioPath,
+        double durationSeconds,
+        IReadOnlyList<SpeechRegion> regions,
+        string? preferredModelAlias,
+        ExecutionProviderKind? preferredExecutionProvider,
+        bool requirePreferredExecutionProvider,
+        string? preferredModelVariantAlias,
+        (TranscriptProjectState State, TranscriptCommitGate Commit)? rerun,
+        CancellationToken cancellationToken)
     {
         StageRunRecord stageRun = await StageRunHelper
             .StartAsync(stageRunStore, projectId, StageNames.Diarization, cancellationToken)
@@ -364,10 +400,32 @@ public sealed class SpeakerAssignmentService(
                 return null;
             }
 
+            if (rerun is { } replay)
+            {
+                await replay.Commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+                await segmentEditingService.EnsureCurrentAsync(replay.State, cancellationToken).ConfigureAwait(false);
+                var currentTurns = await speakerRepository.ListTurnsAsync(projectId, cancellationToken).ConfigureAwait(false);
+                if (!currentTurns.OrderBy(t => t.Id).SequenceEqual(replay.State.SpeakerTurns.OrderBy(t => t.Id)))
+                {
+                    throw new InvalidOperationException("Speaker turns changed during diarization. Reload before retrying.");
+                }
+                var archived = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
+                var priorIds = replay.State.Speakers.Select(s => s.Id).ToHashSet();
+                if (archived.Any(entry => priorIds.Contains(entry.Speaker.Id)))
+                {
+                    throw new InvalidOperationException("Speakers were merged during diarization. Reload before retrying.");
+                }
+            }
+
             DateTimeOffset now = DateTimeOffset.UtcNow;
-            HashSet<string> reservedSpeakerNames = (await speakerRepository
+            IReadOnlyList<ProjectSpeaker> activeSpeakers = await speakerRepository
                 .ListSpeakersAsync(projectId, cancellationToken)
-                .ConfigureAwait(false))
+                .ConfigureAwait(false);
+            TranscriptProjectState? verifiedPrior = rerun is { } candidateReplay &&
+                await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(candidateReplay.State, cancellationToken).ConfigureAwait(false)
+                ? candidateReplay.State : null;
+            var matches = SpeakerTimelineReconciler.Match(verifiedPrior, activeSpeakers, diarizedTurns);
+            HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
             var speakerData = diarizedTurns
@@ -375,6 +433,11 @@ public sealed class SpeakerAssignmentService(
                 .GroupBy(turn => turn.NormalizedSpeakerKey, StringComparer.OrdinalIgnoreCase)
                 .Select((group, index) =>
                 {
+                    if (matches.TryGetValue(group.Key, out ProjectSpeaker? existing))
+                    {
+                        return new { SpeakerKey = group.Key, Speaker = existing, SpeakerId = existing.Id };
+                    }
+
                     string displayName = BuildNextDiarizedSpeakerDisplayName(reservedSpeakerNames);
                     reservedSpeakerNames.Add(displayName);
                     ProjectSpeaker speaker = ProjectSpeaker.Create(projectId, displayName, now.AddMilliseconds(index));
@@ -449,6 +512,11 @@ public sealed class SpeakerAssignmentService(
             await StageRunHelper
                 .FailAsync(stageRunStore, stageRun, diarizationRuntimeReporter, ex.Message, cancellationToken, runtimePlanningPreferences, logger)
                 .ConfigureAwait(false);
+
+            if (rerun is not null && ex is InvalidOperationException)
+            {
+                throw;
+            }
 
             return null;
         }

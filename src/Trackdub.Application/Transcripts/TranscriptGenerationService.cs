@@ -630,6 +630,9 @@ public sealed class TranscriptGenerationService(
             .GroupBy(segment => segment.Index)
             .ToDictionary(group => group.Key, group => group.Last());
         Queue<RecognizedTranscriptSegment> recognizedByOrder = new(asrResult.Segments.OrderBy(segment => segment.Index));
+        using var commit = new TranscriptCommitGate(projectId);
+        await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+        await TranscriptCommitGate.EnsureCurrentAsync(transcriptRepository, currentState, cancellationToken).ConfigureAwait(false);
         int revisionNumber = await transcriptRepository.GetNextRevisionNumberAsync(projectId, cancellationToken).ConfigureAwait(false);
         TranscriptRevision revision = TranscriptRevision.Create(projectId, asrResult.StageRun.Id, revisionNumber, DateTimeOffset.UtcNow);
 
