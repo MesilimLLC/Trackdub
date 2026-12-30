@@ -244,7 +244,12 @@ internal static class LipSynthesisCarryForwardSelection
 
         if (segment.Status == LipSynthesisSegmentStatus.SkippedTargetNotSelected)
         {
-            scratch.LatestSkippedTargetNotSelected = segment;
+            if (scratch.LatestSkippedTargetNotSelected is null ||
+                segment.CreatedAtUtc > scratch.LatestSkippedTargetNotSelected.CreatedAtUtc)
+            {
+                scratch.LatestSkippedTargetNotSelected = segment;
+            }
+
             return RunWalkDecision.Continue;
         }
 
@@ -259,14 +264,15 @@ internal static class LipSynthesisCarryForwardSelection
         Dictionary<(Guid StageRunId, Guid SegmentId), ProjectArtifact> takesByRunAndTurn,
         TurnResolutionScratch scratch)
     {
-        scratch.SynthesizedSegment = segment;
-        if (IsQualifyingRun(run) && takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? synthesizedTake))
+        bool isQualifyingRun = IsQualifyingRun(run);
+        if (isQualifyingRun && takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? synthesizedTake))
         {
+            scratch.SynthesizedSegment = segment;
             scratch.SelectedTake = synthesizedTake;
             return RunWalkDecision.Stop;
         }
 
-        return IsQualifyingRun(run) ? RunWalkDecision.Stop : RunWalkDecision.Continue;
+        return isQualifyingRun ? RunWalkDecision.Stop : RunWalkDecision.Continue;
     }
 
     private static RunWalkDecision ApplyRunWithoutSegmentRow(

@@ -84,12 +84,12 @@ public sealed class LipSynthesisSegmentUiStateBuilderTests
         var scenario = new UiScenario();
         StageRunRecord skippedRun = scenario.AddSkippedRun(scenario.Now.AddMinutes(-2));
         StageRunRecord laterSkippedRun = scenario.AddSkippedRun(scenario.Now);
-        scenario.AddSegment(skippedRun, 0, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddMinutes(-2));
-        scenario.AddSegment(laterSkippedRun, 0, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now);
+        scenario.AddSegment(skippedRun, 0, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddMinutes(-2), skipReason: "older");
+        scenario.AddSegment(laterSkippedRun, 0, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now, skipReason: "newer");
 
-        Assert.Equal(
-            LipSynthesisSegmentStatus.SkippedTargetNotSelected,
-            Assert.Single(BuildUi(scenario)!).Status);
+        LipSynthesisSegmentUiState uiState = Assert.Single(BuildUi(scenario)!);
+        Assert.Equal(LipSynthesisSegmentStatus.SkippedTargetNotSelected, uiState.Status);
+        Assert.Equal("newer", uiState.SkipReason);
     }
 
     [Fact]
@@ -150,6 +150,23 @@ public sealed class LipSynthesisSegmentUiStateBuilderTests
 
         Assert.Null(LipSynthesisExportRecomposition.TryBuildPlan(scenario.State(), scenario.ArtifactStore));
         Assert.Null(BuildUi(scenario));
+    }
+
+    [Fact]
+    public void Build_does_not_attribute_legacy_selected_take_to_ignored_canceled_row()
+    {
+        var scenario = new UiScenario();
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now.AddMinutes(-2));
+        StageRunRecord canceledRun = scenario.AddCanceledRun(scenario.Now);
+        scenario.AddTake(earlierRun, 0, scenario.Now.AddMinutes(-2));
+        scenario.AddTake(canceledRun, 0, scenario.Now);
+        scenario.AddSegment(canceledRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+
+        LipSynthesisSegmentUiState uiState = Assert.Single(BuildUi(scenario)!);
+        Assert.Equal(LipSynthesisSegmentStatus.Synthesized, uiState.Status);
+        Assert.Null(uiState.ProviderId);
+        Assert.Null(uiState.ModelId);
+        Assert.False(uiState.UsedExperimentalProvider);
     }
 
     private static IReadOnlyList<LipSynthesisSegmentUiState>? BuildUi(UiScenario scenario) =>
