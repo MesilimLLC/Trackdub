@@ -100,6 +100,32 @@ public sealed class ManifestBenchmarkEntrySelectionTests
     }
 
     [Fact]
+    public void TryResolveInstalledBenchmarkRelativePath_ignores_unpinned_silero_q4()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), $"trackdub-silero-q4-{Guid.NewGuid():N}");
+        string modelRoot = Path.Join(tempRoot, "onnx-community", "silero-vad");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        File.WriteAllBytes(Path.Join(modelRoot, "onnx", "model_q4.onnx"), [0x4F, 0x4E, 0x4E, 0x58]);
+
+        try
+        {
+            BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();
+            BundledModelManifestEntry silero = registry.Entries.Single(entry =>
+                entry.ModelId.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase));
+
+            string? relativePath = ManifestBenchmarkEntrySelection.TryResolveInstalledBenchmarkRelativePath(silero, modelRoot);
+            Assert.Null(relativePath);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void ResolveReportedArtifactSha256_names_explicit_variant_digest()
     {
         BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();

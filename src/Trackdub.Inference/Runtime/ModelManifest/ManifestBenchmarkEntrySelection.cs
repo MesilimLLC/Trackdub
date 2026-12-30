@@ -184,7 +184,10 @@ public static class ManifestBenchmarkEntrySelection
 
         foreach (string relativePath in EnumeratePreferredVariantRelativePaths(entry))
         {
+            // Unpinned or unpublished variants cannot stand in for the default. Verification
+            // skips files with no expected digest, which would otherwise report HashMatch.
             if (!IsExcludedRelativePath(excludedRelativePaths, relativePath)
+                && IsPinnedPublishedVariant(entry, relativePath)
                 && FileExistsUnderModelRoot(modelRootDirectory, relativePath))
             {
                 return relativePath;
@@ -333,6 +336,10 @@ public static class ManifestBenchmarkEntrySelection
             }
         }
     }
+
+    private static bool IsPinnedPublishedVariant(BundledModelManifestEntry entry, string relativePath) =>
+        IsPublishedRelativeFile(entry, relativePath)
+        && !string.IsNullOrWhiteSpace(ResolvePinnedSha256(entry, relativePath));
 
     private static bool FileExistsUnderModelRoot(string modelRootDirectory, string normalizedRelativePath)
     {

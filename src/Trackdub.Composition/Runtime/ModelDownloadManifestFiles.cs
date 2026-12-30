@@ -87,11 +87,24 @@ internal static class ModelDownloadManifestFiles
             return requiredFiles;
         }
 
+        IReadOnlyList<string> substitutedFiles = ResolveInstalledVariantRequiredFiles(entry, installedRelativePath);
         return requiredFiles
             .Where(path => !path.Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase))
-            .Append(installedRelativePath)
+            .Concat(substitutedFiles)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    private static IReadOnlyList<string> ResolveInstalledVariantRequiredFiles(
+        BundledModelManifestEntry entry,
+        string installedRelativePath)
+    {
+        BundledModelManifestVariant? variant = entry.Variants.FirstOrDefault(candidate =>
+            ManifestBenchmarkEntrySelection.NormalizeRelativePath(entry, candidate.EntryPath)
+                .Equals(installedRelativePath, StringComparison.OrdinalIgnoreCase));
+        return variant is null
+            ? [installedRelativePath]
+            : ResolveRequiredFilesForVariant(entry, variant.Alias);
     }
 
     internal static IReadOnlyList<string> ResolveRequiredFilesForVariant(

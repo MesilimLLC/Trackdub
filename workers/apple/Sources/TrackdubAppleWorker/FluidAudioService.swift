@@ -246,9 +246,18 @@ actor FluidAudioService {
         let requestedAccel = request.requestedAcceleration ?? "automatic"
         #if canImport(FluidAudio) && canImport(CoreML)
         let modelsDir = resolveModelsDirectory(request: request)
-        let maxCacheGb = max(0.5, request.maxCacheGb ?? 2.0)
+        guard let cacheLimit = Self.resolvedCacheLimit(request.maxCacheGb) else {
+            return errorResponse(
+                id: request.id,
+                code: "invalid_request",
+                message: "maxCacheGb is outside the supported range.",
+                retryable: false,
+                memory: memory
+            )
+        }
+        let maxCacheGb = cacheLimit.gb
         let existingBytes = directorySizeBytes(modelsDir)
-        let maxCacheBytes = UInt64(maxCacheGb * 1_073_741_824.0)
+        let maxCacheBytes = cacheLimit.bytes
         if existingBytes > maxCacheBytes {
             return errorResponse(
                 id: request.id,
@@ -398,8 +407,16 @@ actor FluidAudioService {
         }
         if validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir) == nil {
             let noticeDirectory = URL(fileURLWithPath: bundlePaths[0]).deletingLastPathComponent()
-            let maxCacheGb = max(0.5, request.maxCacheGb ?? 2.0)
-            let maxCacheBytes = UInt64(maxCacheGb * 1_073_741_824.0)
+            guard let cacheLimit = Self.resolvedCacheLimit(request.maxCacheGb) else {
+                return errorResponse(
+                    id: request.id,
+                    code: "invalid_request",
+                    message: "maxCacheGb is outside the supported range.",
+                    retryable: false,
+                    memory: memoryBefore
+                )
+            }
+            let maxCacheBytes = cacheLimit.bytes
             do {
                 try await ensurePinnedNotice(in: noticeDirectory, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
             } catch {
@@ -669,6 +686,22 @@ actor FluidAudioService {
 
     private static let pinnedNoticeSha256 = "0964a66893fa5c3a574758257d30d2944669f44eeed5784b30ec3bab902012b3"
     private static let previousPinnedNoticeSha256 = "d8e53d399c5345cabc4763732ba096e7e18ff42c861d57b73edb73b0c9ce9356"
+    private static let bytesPerGiB = 1_073_741_824.0
+
+    /// Convert a request cache cap to bytes without trapping. `UInt64(Double)` traps when the
+    /// byte count is NaN, infinite, or outside `UInt64`.
+    private static func resolvedCacheLimit(_ requestedGb: Double?) -> (gb: Double, bytes: UInt64)? {
+        let maxCacheGb = max(0.5, requestedGb ?? 2.0)
+        guard maxCacheGb.isFinite else {
+            return nil
+        }
+        let bytes = maxCacheGb * bytesPerGiB
+        // 2^64 is exactly representable; UInt64.max is not. Reject anything that cannot convert.
+        guard bytes.isFinite, bytes >= 0, bytes < 0x1p64 else {
+            return nil
+        }
+        return (maxCacheGb, UInt64(bytes))
+    }
 
     private func validatePinnedNotice(bundlePaths: [String]) -> String? {
         guard let firstBundle = bundlePaths.first else {
