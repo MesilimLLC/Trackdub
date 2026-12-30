@@ -60,6 +60,41 @@ public sealed class FfmpegSemanticSourceDecoderTests
         Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateAudioLog(valid, "othermarker", 12000, 24000, 48000));
     }
     [Fact]
+    public void Regional_filter_trims_native_clock_before_averaging_and_resampling()
+    {
+        Assert.Equal("atrim=start_pts=96000:end_pts=144000,ashowinfo@native,asetpts=PTS-STARTPTS,aformat=sample_fmts=flt," +
+            "pan=mono|c0<1*c0+1*c1,aresample=48000:async=0,asettb=1/48000,ashowinfo@output",
+            FfmpegSemanticSourceDecoder.CreateRegionAudioFilter(2, 96000, 144000, "native", "output"));
+        Assert.Throws<NotSupportedException>(() =>
+            FfmpegSemanticSourceDecoder.CreateRegionAudioFilter(0, 96000, 144000, "native", "output"));
+    }
+
+    [Fact]
+    public async Task OptIn_original_dev_source_produces_exact_48k_region()
+    {
+        string? path = Environment.GetEnvironmentVariable("TRACKDUB_SEMANTIC_DECODE_DEV_FIXTURE");
+        string? sourceSha256 = Environment.GetEnvironmentVariable("TRACKDUB_SEMANTIC_DECODE_DEV_SOURCE_SHA256");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(sourceSha256),
+            "Explicit independently verified dev fixture and source hash required.");
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), sourceSha256!,
+            0, 1, 12288, 0, 122880, 1280, 720, 0, 1, 1, "display-v1");
+        var directory = Directory.CreateTempSubdirectory("regional-source-test-");
+        try
+        {
+            string destination = Path.Join(directory.FullName, "input.wav");
+            var decoder = new FfmpegSemanticSourceDecoder();
+            var token = TestContext.Current.CancellationToken;
+            var receipt = await decoder.DecodeRegionAsync(path!, source, new(24576, 36864), destination, token);
+            Assert.Equal(96000L, receipt.StartSample48Khz);
+            Assert.Equal(144000L, receipt.EndSample48Khz);
+            Assert.Equal(48000L, receipt.SampleCount48Khz);
+            Assert.Equal(receipt.Sha256, await decoder.VerifyRegionWaveAsync(destination, 48000, token));
+            await Assert.ThrowsAsync<InvalidDataException>(() => decoder.VerifyRegionWaveAsync(destination, 47999, token));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task OptIn_original_dev_source_decodes_exactly()
     {
         string? path = Environment.GetEnvironmentVariable("TRACKDUB_SEMANTIC_DECODE_DEV_FIXTURE");

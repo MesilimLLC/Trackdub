@@ -23,6 +23,7 @@ public sealed class NativeSemanticSamPromptLease : IAsyncDisposable
         Target = target;
     }
     public StemSeparationPrompt Prompt => lease.Prompt;
+    public IReadOnlyList<StagedVisualConditioningFrame> Frames => lease.Frames;
     public ImmutableArray<string> FallbackReasons { get; }
     public SemanticScenePromptPlan? ScenePlan { get; }
     public SemanticTargetDescription? Target { get; }

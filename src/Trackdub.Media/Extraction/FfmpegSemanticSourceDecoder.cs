@@ -12,7 +12,7 @@ namespace Trackdub.Media.Extraction;
 
 /// <summary>Only direct, unrotated, zero-origin source clocks with reviewed square-pixel geometry. Raw pixel decode permits unspecified SAR only (no resize/transform). No seek or fps conversion.
 /// The source is decoded from the beginning to avoid rounded timestamps, with a finite time budget.</summary>
-public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
+public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder, IRegionalSourceAudioDecoder
 {
     private const int Rate = 16000;
     private const int MaxAudioSamples = 60 * Rate;
@@ -128,6 +128,12 @@ public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
 
     internal static (int Stream, int Rate) ValidateProbe(string json, VisualSourceKey source)
     {
+        var audio = ReadSourceStreams(json, source);
+        return (audio.Stream, audio.Rate);
+    }
+
+    private static (int Stream, int Rate, JsonElement Audio) ReadSourceStreams(string json, VisualSourceKey source)
+    {
         using var doc = JsonDocument.Parse(json);
         var streams = doc.RootElement.GetProperty("streams").EnumerateArray().ToArray();
         var video = streams.Single(v => Number(v, "index") == source.StreamIndex);
@@ -148,7 +154,7 @@ public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
         if (rate is < 8000 or > 192000 || Number(audio, "start_pts") != 0 ||
             !SameRational(Value(audio, "time_base"), 1, rate))
             throw new NotSupportedException("Audio must have a zero-origin native sample clock.");
-        return (checked((int)Number(audio, "index")), rate);
+        return (checked((int)Number(audio, "index")), rate, audio.Clone());
     }
 
     private static string Value(JsonElement x, string name) => x.GetProperty(name).ToString();

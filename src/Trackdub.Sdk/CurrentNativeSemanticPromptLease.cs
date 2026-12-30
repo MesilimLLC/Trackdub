@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Trackdub.Application.SemanticPrompts;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.SemanticPrompts;
 using Trackdub.Domain.VisualTracking;
 
@@ -15,14 +16,23 @@ public sealed class CurrentNativeSemanticPromptLease : IAsyncDisposable
 {
     private NativeSemanticSamPromptLease? inner;
     private readonly ProjectLock projectLock;
-    internal CurrentNativeSemanticPromptLease(NativeSemanticSamPromptLease inner, ProjectLock projectLock, SemanticPromptInputReceipt inputs)
+    internal CurrentNativeSemanticPromptLease(NativeSemanticSamPromptLease inner, ProjectLock projectLock,
+        SemanticPromptInputReceipt inputs, VisualMapRevision revision, string sourcePath,
+        ImmutableArray<VisualConditioningArtifact> masks)
     {
         this.inner = inner;
         this.projectLock = projectLock;
         Inputs = inputs;
+        Revision = revision;
+        SourcePath = sourcePath;
+        Masks = masks;
     }
     private NativeSemanticSamPromptLease Inner => inner ?? throw new ObjectDisposedException(nameof(CurrentNativeSemanticPromptLease));
     public SemanticPromptInputReceipt Inputs { get; }
+    internal VisualMapRevision Revision { get; }
+    internal string SourcePath { get; }
+    internal ImmutableArray<VisualConditioningArtifact> Masks { get; }
+    internal IReadOnlyList<StagedVisualConditioningFrame> Frames => Inner.Frames;
     public StemSeparationPrompt Prompt => Inner.Prompt;
     public ImmutableArray<string> FallbackReasons => Inner.FallbackReasons;
     public SemanticScenePromptPlan? ScenePlan => Inner.ScenePlan;

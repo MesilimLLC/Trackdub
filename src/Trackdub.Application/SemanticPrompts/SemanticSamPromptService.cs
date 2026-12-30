@@ -22,6 +22,9 @@ public sealed class SemanticSamPromptLease : IAsyncDisposable
     public StemSeparationPrompt Prompt => lease is not null
         ? prompt : throw new ObjectDisposedException(nameof(SemanticSamPromptLease));
 
+    public IReadOnlyList<StagedVisualConditioningFrame> Frames => lease?.Frames
+        ?? throw new ObjectDisposedException(nameof(SemanticSamPromptLease));
+
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref lease, null) is { } owned)

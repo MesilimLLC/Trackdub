@@ -14,11 +14,12 @@ namespace Trackdub.Sdk;
 /// Per-project entry point exposing the workspace workflows.
 /// Owns a DI scope and disposes it on close.
 /// </summary>
-public sealed class TrackdubSession : IDubbingSession
+public sealed partial class TrackdubSession : IDubbingSession
 {
     private readonly IDubbingSession _inner;
 
-    internal TrackdubSession(IDubbingSession inner)
+    /// <summary>Wraps an existing host session and delegates disposal to it.</summary>
+    public TrackdubSession(IDubbingSession inner)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
     }
@@ -113,7 +114,8 @@ public sealed class TrackdubSession : IDubbingSession
                 inputs.FrameSha256, inputs.AudioRange, inputs.Mono16Khz, inputs.AudioSha256,
                 cancellationToken).ConfigureAwait(false);
             return new(lease, projectLock, new(source.Sha256, inputs.Frame.Pts, inputs.FrameSha256,
-                inputs.AudioRange, inputs.AudioSha256, inputs.Mono16Khz.Length, inputs.AudioGain));
+                inputs.AudioRange, inputs.AudioSha256, inputs.Mono16Khz.Length, inputs.AudioGain),
+                revision, media.SourceFilePath, selected.Artifacts);
         }
         catch
         {

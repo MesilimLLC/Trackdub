@@ -144,6 +144,17 @@ public sealed class FlorenceVisualAnalyzerTests
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out _));
         Assert.True(registry!.TryResolve(FlorenceVisualAnalyzer.ModelId, out var resolved));
         FlorenceVisualAnalyzer.ValidateEntry(resolved!.Entry);
+        using var timing = new System.Diagnostics.Metrics.MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Meter.Name == "Trackdub.Florence") listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        timing.SetMeasurementEventCallback<double>((instrument, value, tags, _) =>
+            TestContext.Current.SendDiagnosticMessage("{0} {1:F2} ms {2}", instrument.Name, value,
+                tags.Length == 0 ? "" : tags[0].Value));
+        timing.Start();
         var adapter = new FlorenceVisualAnalyzer(new BenchmarkModelPathResolver(registry, cache), registry);
         byte[] rgba = await File.ReadAllBytesAsync(input!, TestContext.Current.CancellationToken);
         var source = Source(640, 360);
@@ -160,5 +171,7 @@ public sealed class FlorenceVisualAnalyzerTests
         Assert.Equal(FlorenceVisualAnalyzer.Revision, caption.Origin.Revision);
         var cropped = FlorenceImageEvidence.Crop(seed, frame, rgba);
         Assert.Equal(Hash(cropped.Rgba), caption.CropSha256);
+        var warm = await adapter.DetectObjectsAsync(source, frame, Hash(rgba), TestContext.Current.CancellationToken);
+        Assert.Equal(evidence.Detections.ToArray(), warm.Detections.ToArray());
     }
 }

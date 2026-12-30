@@ -25,11 +25,22 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
             request,
             cancellationToken).ConfigureAwait(false);
 
+        if (request.RequireVerifiedModelIntegrity &&
+            (plan.ModelIntegrityStatus != RuntimeModelIntegrityStatus.Verified ||
+             plan.ModelRevisionHash is not { Length: 64 } digest || !digest.All(char.IsAsciiHexDigit)))
+            throw new InvalidOperationException("The requested separation model must have verified model integrity.");
+
         StemSeparationResult result = await adapter.SeparateAsync(request, plan, progress, cancellationToken).ConfigureAwait(false);
         LastExecutionSummary = adapter is IStageRuntimeExecutionReporter reporter
             ? reporter.LastExecutionSummary
             : null;
-        return result;
+        if (!request.RequireVerifiedModelIntegrity) return result;
+        var metadata = new Dictionary<string, string>(result.Metadata ?? new Dictionary<string, string>(), StringComparer.Ordinal)
+        {
+            ["model_sha256"] = plan.ModelRevisionHash!,
+            ["model_integrity"] = plan.ModelIntegrityStatus.ToString(),
+        };
+        return result with { Metadata = metadata };
     }
 
     private async Task<(IStemSeparationEngineAdapter Adapter, StageRuntimePlan Plan)> SelectAdapterAsync(

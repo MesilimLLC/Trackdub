@@ -47,17 +47,8 @@ internal static class ProjectCommand
 
     internal static Command CreateSemanticPromptCommand()
     {
-        var project = new Option<string>("--project") { Required = true, Description = "Current .trackdub project" };
-        var revision = new Option<Guid>("--revision") { Required = true };
-        var speaker = new Option<Guid>("--speaker") { Required = true };
-        var track = new Option<Guid>("--track") { Required = true };
-        var start = new Option<long>("--start-pts") { Required = true, Description = "Inclusive original video stream PTS" };
-        var end = new Option<long>("--end-pts") { Required = true, Description = "Exclusive original video stream PTS" };
-        var frame = new Option<long>("--frame-pts") { Required = true, Description = "Exact reviewed original frame PTS within region" };
-        var command = new Command("semantic-prompt", "Preview optional native semantic text plus verified masks for one reviewed region; never runs separation")
-        {
-            project, revision, speaker, track, start, end, frame
-        };
+        var command = new Command("semantic-prompt", "Preview optional native semantic text plus verified masks for one reviewed region");
+        var (project, revision, speaker, track, start, end, frame) = AddReviewedRegionOptions(command);
         command.SetAction(async (ParseResult result, CancellationToken token) =>
         {
             using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
@@ -66,6 +57,69 @@ internal static class ProjectCommand
                 result.GetValue(start), result.GetValue(end), result.GetValue(frame), Console.Out, token).ConfigureAwait(false);
         });
         return command;
+    }
+
+    internal static Command CreateSeparateRegionCommand()
+    {
+        var command = new Command("separate-region", "Extract a reviewed speaker from an exact source region with SAM-Audio Small TV");
+        var (project, revision, speaker, track, start, end, frame) = AddReviewedRegionOptions(command);
+        var conditioning = new Option<RegionalSeparationConditioning>("--conditioning")
+        {
+            Description = "Combined (default), GenericText, SemanticText, VisualOnly, or CombinedWithAnchors"
+        };
+        var anchors = new Option<string?>("--anchor-evidence")
+        {
+            Description = "Independent, verified region-clock diarization and speech evidence JSON"
+        };
+        var contextStart = new Option<long?>("--context-start-pts")
+        {
+            Description = "Optional original PTS at the start of the CED analysis audio"
+        };
+        var contextEnd = new Option<long?>("--context-end-pts")
+        {
+            Description = "Optional exclusive original PTS at the end of the CED analysis audio"
+        };
+        command.Add(contextStart);
+        command.Add(contextEnd);
+        command.Validators.Add(result =>
+        {
+            if (result.GetValue(contextStart).HasValue != result.GetValue(contextEnd).HasValue)
+                result.AddError("Supply both CED analysis audio boundaries.");
+        });
+        command.Add(conditioning);
+        command.Add(anchors);
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            if (factory is null) return exitCode;
+            var request = new RegionalSeparationRequest(result.GetValue(revision), result.GetValue(speaker),
+                result.GetValue(track), new(result.GetValue(start), result.GetValue(end)), result.GetValue(frame),
+                result.GetValue(conditioning), SemanticAudioRange: result.GetValue(contextStart) is long contextFirst &&
+                    result.GetValue(contextEnd) is long contextLast ? new(contextFirst, contextLast) : null);
+            return await ProjectHandler.SeparateRegionAsync(factory, result.GetValue(project)!, request,
+                result.GetValue(anchors), Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
+    private static (Option<string> Project, Option<Guid> Revision, Option<Guid> Speaker, Option<Guid> Track,
+        Option<long> Start, Option<long> End, Option<long> Frame) AddReviewedRegionOptions(Command command)
+    {
+        var project = new Option<string>("--project") { Required = true, Description = "Current .trackdub project" };
+        var revision = new Option<Guid>("--revision") { Required = true };
+        var speaker = new Option<Guid>("--speaker") { Required = true };
+        var track = new Option<Guid>("--track") { Required = true };
+        var start = new Option<long>("--start-pts") { Required = true, Description = "Inclusive original video stream PTS" };
+        var end = new Option<long>("--end-pts") { Required = true, Description = "Exclusive original video stream PTS" };
+        var frame = new Option<long>("--frame-pts") { Required = true, Description = "Exact reviewed original frame PTS within region" };
+        command.Add(project);
+        command.Add(revision);
+        command.Add(speaker);
+        command.Add(track);
+        command.Add(start);
+        command.Add(end);
+        command.Add(frame);
+        return (project, revision, speaker, track, start, end, frame);
     }
 
     private static Command CreateReviewCommand()
