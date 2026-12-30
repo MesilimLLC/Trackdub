@@ -47,4 +47,14 @@ public sealed class PinnedSourceFaceCandidateDetectorTests
         var result = PinnedSourceFaceCandidateDetector.SuppressDuplicates([duplicate, best, neighbor]);
         Assert.Equal([best, neighbor], result.ToArray());
     }
+
+    [Fact]
+    public void LastTileStaysInsideDisplayAndDegenerateAreasAreDropped()
+    {
+        var face = new Trackdub.Domain.VisualTracking.VisualObservation(123, .313, .2, .687, .4, .95);
+        var mapped = PinnedSourceFaceCandidateDetector.ToDisplay(face, 1200, 720, 1920);
+        Assert.InRange(mapped.X + mapped.Width, .999999999999, 1);
+        var tiny = mapped with { Width = double.Epsilon, Height = double.Epsilon };
+        Assert.Equal(mapped, Assert.Single(PinnedSourceFaceCandidateDetector.SuppressDuplicates([tiny, mapped])));
+    }
 }
