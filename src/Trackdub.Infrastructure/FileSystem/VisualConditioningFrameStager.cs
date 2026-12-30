@@ -93,7 +93,8 @@ public sealed class VisualConditioningFrameStager(
             }
 
             await EnsureCurrentAsync(request, cancellationToken).ConfigureAwait(false);
-            return new Lease(directory, revision.Id, selection.TrackId!.Value, request.Kind, staged.MoveToImmutable());
+            return new Lease(directory, revision.Id, selection.SpeakerId, selection.TrackId!.Value, request.Kind,
+                staged.MoveToImmutable(), token => EnsureCurrentAsync(request, token));
         }
         catch
         {
@@ -140,8 +141,8 @@ public sealed class VisualConditioningFrameStager(
         }
     }
 
-    private sealed class Lease(string directory, Guid revisionId, Guid trackId, VisualConditioningKind kind,
-        ImmutableArray<StagedVisualConditioningFrame> frames) : IVisualConditioningFrameLease
+    private sealed class Lease(string directory, Guid revisionId, Guid speakerId, Guid trackId, VisualConditioningKind kind,
+        ImmutableArray<StagedVisualConditioningFrame> frames, Func<CancellationToken, Task> ensureCurrent) : IVisualConditioningFrameLease
     {
         private string? ownedDirectory = directory;
         public Guid RevisionId { get; } = revisionId;
@@ -157,6 +158,21 @@ public sealed class VisualConditioningFrameStager(
                 throw new InvalidOperationException("SAM-Audio TV requires staged mask-conditioned RGB frames.");
             }
             return new(frames.Select(f => new StemSeparationVideoFrame(f.RegionTimestampSeconds, f.Path)).ToArray());
+        }
+
+        public async Task<OverlapRescueTarget> CreateMouthOverlapTargetAsync(CancellationToken cancellationToken)
+        {
+            ObjectDisposedException.ThrowIf(ownedDirectory is null, this);
+            if (Kind != VisualConditioningKind.MouthFrames)
+            {
+                throw new InvalidOperationException("Visual overlap rescue requires staged mouth crops.");
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            await ensureCurrent(cancellationToken).ConfigureAwait(false);
+            ObjectDisposedException.ThrowIf(ownedDirectory is null, this);
+            return new OverlapRescueTarget(speakerId, VisualTrackId: TrackId,
+                MouthFrames: Frames.Select(f => new OverlapRescueMouthFrame(f.RegionTimestampSeconds, f.Path, f.Sha256)).ToArray());
         }
 
         public ValueTask DisposeAsync()
