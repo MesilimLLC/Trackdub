@@ -10,6 +10,7 @@ namespace Trackdub.Application.Transcripts.Pipeline;
 
 public sealed record TranscriptGenerationContext
 {
+    internal TranscriptWriteExpectation? WriteExpectation { get; init; }
     public TrackdubProject Project { get; }
     public MediaAsset MediaAsset { get; }
     public ProjectArtifact NormalizedAudioArtifact { get; }

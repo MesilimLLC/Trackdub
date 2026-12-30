@@ -60,6 +60,31 @@ public sealed class SpeakerAssignmentService(
             cancellationToken).ConfigureAwait(false);
     }
 
+    // Cached diarization keeps the original IDs. Merge history resolves chains to their survivor.
+    internal async Task<SpeakerAssignmentResult> ResolveMergedSpeakersAsync(
+        Guid projectId, SpeakerAssignmentResult assignment, CancellationToken cancellationToken)
+    {
+        var history = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
+        if (history.Count == 0)
+        {
+            return assignment;
+        }
+
+        var targets = history.ToDictionary(entry => entry.Speaker.Id, entry => entry.MergedIntoSpeakerId);
+        var active = await speakerRepository.ListSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
+        var byId = active.ToDictionary(s => s.Id);
+        Guid Resolve(Guid id) => targets.GetValueOrDefault(id, id);
+        ProjectSpeaker ResolveSpeaker(ProjectSpeaker speaker) =>
+            byId.TryGetValue(Resolve(speaker.Id), out var survivor)
+                ? survivor
+                : throw new InvalidOperationException("A diarization speaker is no longer active. Reload before saving.");
+
+        return new(
+            assignment.Speakers.Select(ResolveSpeaker).DistinctBy(s => s.Id).ToArray(),
+            assignment.Turns.Select(t => t with { SpeakerId = Resolve(t.SpeakerId) }).ToArray(),
+            assignment.SegmentSpeakerIdsByIndex.ToDictionary(pair => pair.Key, pair => Resolve(pair.Value)));
+    }
+
     public Task<IReadOnlyList<MergedSpeakerEntry>> ListMergedSpeakersAsync(
         TranscriptProjectState currentState,
         CancellationToken cancellationToken) =>

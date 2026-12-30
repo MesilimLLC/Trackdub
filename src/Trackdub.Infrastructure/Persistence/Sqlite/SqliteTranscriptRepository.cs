@@ -146,18 +146,42 @@ public sealed class SqliteTranscriptRepository(
         return currentValue + 1;
     }
 
-    public async Task SaveRevisionAsync(
+    public Task SaveRevisionAsync(
         TranscriptRevision revision,
         IReadOnlyList<DomainTranscriptSegment> segments,
+        CancellationToken cancellationToken) =>
+        SaveRevisionCoreAsync(revision, segments, null, cancellationToken);
+
+    public Task SaveRevisionIfCurrentAsync(
+        TranscriptRevision revision,
+        IReadOnlyList<DomainTranscriptSegment> segments,
+        TranscriptWriteExpectation expected,
+        CancellationToken cancellationToken) =>
+        SaveRevisionCoreAsync(revision, segments, expected ?? throw new ArgumentNullException(nameof(expected)), cancellationToken);
+
+    private async Task SaveRevisionCoreAsync(
+        TranscriptRevision revision,
+        IReadOnlyList<DomainTranscriptSegment> segments,
+        TranscriptWriteExpectation? expected,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentNullException.ThrowIfNull(segments);
+        var orderedSegments = segments.OrderBy(segment => segment.SegmentIndex).ToArray();
+        if (orderedSegments.Any(segment => segment.TranscriptRevisionId != revision.Id))
+        {
+            throw new ArgumentException("All segments must belong to the new transcript revision.", nameof(segments));
+        }
 
         await database.InitializeAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteConnectionLease connectionLease = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         SqliteConnection connection = connectionLease.Connection;
-        await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // Reserve the writer before checking state. A merge may change assignments without
+        // creating a revision, even while a different process holds its own application gate.
+        using SqliteTransaction transaction = connection.BeginTransaction(System.Data.IsolationLevel.Serializable, deferred: false);
+        await ValidateRevisionAsync(transaction, revision, expected, cancellationToken).ConfigureAwait(false);
+        await ValidateSpeakersAsync(transaction, revision.ProjectId,
+            orderedSegments.Select(s => s.SpeakerId).OfType<Guid>(), cancellationToken).ConfigureAwait(false);
 
         await using (SqliteCommand revisionCommand = connection.CreateCommand())
         {
@@ -249,7 +273,7 @@ public sealed class SqliteTranscriptRepository(
         SqliteParameter wordTextParameter = wordCommand.Parameters.Add("$text", SqliteType.Text);
         SqliteParameter wordConfidenceParameter = wordCommand.Parameters.Add("$confidence", SqliteType.Real);
 
-        foreach (DomainTranscriptSegment segment in segments.OrderBy(segment => segment.SegmentIndex))
+        foreach (DomainTranscriptSegment segment in orderedSegments)
         {
             segmentIdParameter.Value = segment.Id.ToString("D");
             transcriptRevisionIdParameter.Value = segment.TranscriptRevisionId.ToString("D");
@@ -313,6 +337,87 @@ public sealed class SqliteTranscriptRepository(
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    private static async Task ValidateRevisionAsync(SqliteTransaction transaction, TranscriptRevision revision,
+        TranscriptWriteExpectation? expected, CancellationToken cancellationToken)
+    {
+        await using var command = transaction.Connection!.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT id, revision_number FROM transcript_revisions
+            WHERE project_id = $project ORDER BY revision_number DESC LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$project", revision.ProjectId.ToString("D"));
+        Guid? current = null;
+        int number = 0;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                current = reader.GetGuid(0);
+                number = reader.GetInt32(1);
+            }
+        }
+
+        if (revision.RevisionNumber <= number || (expected is not null && expected.RevisionId != current))
+        {
+            throw new InvalidOperationException("The transcript changed. Reload before saving.");
+        }
+        if (expected is null)
+        {
+            return;
+        }
+
+        if (expected.RevisionId is null && expected.Assignments.Count != 0)
+        {
+            throw new ArgumentException("An empty transcript history cannot have assignments.", nameof(expected));
+        }
+
+        var remaining = expected.Assignments.ToDictionary(a => a.Id);
+        if (current is Guid id)
+        {
+            command.Parameters.Clear();
+            command.CommandText = """
+                SELECT id, speaker_id, speaker_assignment_origin FROM transcript_segments
+                WHERE transcript_revision_id = $revision;
+                """;
+            command.Parameters.AddWithValue("$revision", id.ToString("D"));
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                Guid? speaker = reader.IsDBNull(1) ? null : reader.GetGuid(1);
+                if (!remaining.Remove(reader.GetGuid(0), out var prior) || prior.SpeakerId != speaker ||
+                    (int)prior.Origin != reader.GetInt32(2))
+                {
+                    throw new InvalidOperationException("Transcript speaker assignments changed. Reload before saving.");
+                }
+            }
+        }
+        if (remaining.Count != 0)
+        {
+            throw new InvalidOperationException("Transcript speaker assignments changed. Reload before saving.");
+        }
+    }
+
+    private static async Task ValidateSpeakersAsync(SqliteTransaction transaction, Guid projectId,
+        IEnumerable<Guid> speakers, CancellationToken cancellationToken)
+    {
+        await using var command = transaction.Connection!.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT 1 FROM speakers WHERE id = $speaker AND project_id = $project AND merged_into_speaker_id IS NULL;
+            """;
+        command.Parameters.AddWithValue("$project", projectId.ToString("D"));
+        var parameter = command.Parameters.Add("$speaker", SqliteType.Text);
+        foreach (var speaker in speakers.Distinct())
+        {
+            parameter.Value = speaker.ToString("D");
+            if (await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is null)
+            {
+                throw new InvalidOperationException("A transcript speaker is no longer active in this project. Reload before saving.");
+            }
+        }
+    }
+
     public async Task ReassignSpeakerAsync(
         Guid projectId,
         Guid sourceSpeakerId,
@@ -323,6 +428,7 @@ public sealed class SqliteTranscriptRepository(
         await using SqliteConnectionLease connectionLease = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         SqliteConnection connection = connectionLease.Connection;
         await using SqliteTransaction transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await ValidateSpeakersAsync(transaction, projectId, [targetSpeakerId], cancellationToken).ConfigureAwait(false);
         await MarkSpeakerTakesStaleAsync(connection, transaction, projectId, sourceSpeakerId, cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.Transaction = transaction;

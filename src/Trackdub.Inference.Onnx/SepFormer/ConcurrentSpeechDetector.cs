@@ -3,7 +3,8 @@ using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.SepFormer;
 
-/// <summary>Approximate half-open 16 kHz sample range. Two is the graph ceiling, not proof of exactly two voices.</summary>
+/// <summary>Half-open 16 kHz frontend center cell, not a calibrated speech boundary.
+/// Two is the graph ceiling, not proof of exactly two voices.</summary>
 public sealed record ConcurrentSpeechFrame(int StartSample, int EndSample, int? EstimatedSpeakerCount,
     float SilenceProbability, float SingleProbability, float OverlapProbability)
 {
@@ -20,9 +21,13 @@ public sealed record ConcurrentSpeechFrame(int StartSample, int EndSample, int? 
 }
 
 public sealed record ConcurrentSpeechResult(IReadOnlyList<ConcurrentSpeechFrame> Frames,
-    IReadOnlyList<(int Start, int End)> RawOverlapSamples, string SelectedProvider, string? BootstrapDetail);
+    IReadOnlyList<(int Start, int End)> RawOverlapSamples, string SelectedProvider, string? BootstrapDetail)
+{
+    /// <summary>Source ranges with no timestamp cell. Absence of a score is not silence.</summary>
+    public IReadOnlyList<(int Start, int End)> UnscoredSampleRanges { get; init; } = [];
+}
 
-/// <summary>Runs just the pinned segmentation graph. No separator, crossfade or processing padding.</summary>
+/// <summary>Runs just the pinned segmentation graph. No separator, crossfade or rescue-region padding.</summary>
 public static class ConcurrentSpeechDetector
 {
     public static async Task<ConcurrentSpeechResult> DetectAsync(StageRuntimePlan plan, float[] mono16Khz,
@@ -41,6 +46,32 @@ public static class ConcurrentSpeechDetector
         var frames = new List<ConcurrentSpeechFrame>();
         var result = await SepFormerOnnxSeparator.DetectOverlapRegionsAsync(mono16Khz, path,
             PooledProviderRequest.ForPlan(plan), cancellationToken, frames).ConfigureAwait(false);
-        return new(frames, result.Regions, result.SelectedProvider, result.BootstrapDetail);
+        return new(frames, result.Regions, result.SelectedProvider, result.BootstrapDetail)
+        {
+            UnscoredSampleRanges = FindUnscoredRanges(frames, mono16Khz.Length)
+        };
+    }
+
+    internal static List<(int Start, int End)> FindUnscoredRanges(
+        IReadOnlyList<ConcurrentSpeechFrame> frames, int sourceSamples)
+    {
+        var ranges = new List<(int Start, int End)>();
+        int next = 0;
+        foreach (ConcurrentSpeechFrame frame in frames)
+        {
+            if (frame.StartSample > next)
+            {
+                ranges.Add((next, frame.StartSample));
+            }
+
+            next = frame.EndSample;
+        }
+
+        if (next < sourceSamples)
+        {
+            ranges.Add((next, sourceSamples));
+        }
+
+        return ranges;
     }
 }

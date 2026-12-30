@@ -379,7 +379,8 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         SendRequestAsync<WorkerSpeechAnalysisRequest<TRequest>, WorkerSpeechAnalysisResult<TResult>>(
             InferenceWorkerProtocol.SpeechAnalysis,
             new WorkerSpeechAnalysisRequest<TRequest>(request, WorkerPlan.From(plan)),
-            cancellationToken);
+            cancellationToken,
+            new SendOptions(null, SeparationCancelGrace));
 
     public Task<ExecutionProviderSmokeTestResult> SmokeTestSpeechAnalysisAsync(
         ExecutionProviderSmokeTestRequest request,
@@ -435,12 +436,14 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private async Task<TResponse> SendRequestAsync<TRequest, TResponse>(
         string messageKind,
         TRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        SendOptions? options = null)
     {
         WorkerMessage response = await SendAsync(
             messageKind,
             InferenceWorkerProtocol.ToPayload(request),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            options).ConfigureAwait(false);
         return InferenceWorkerProtocol.FromPayload<TResponse>(response.Payload);
     }
 
