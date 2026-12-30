@@ -139,9 +139,9 @@ public sealed class LipSynthesisExportRecompositionTests
         var scenario = new RecompositionScenario(3);
         StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
         StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierC = scenario.AddTake(earlierRun, 2, scenario.Now);
         scenario.AddTake(earlierRun, 0, scenario.Now);
         ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
-        ProjectArtifact earlierC = scenario.AddTake(earlierRun, 2, scenario.Now);
         ProjectArtifact rerunA = scenario.AddTake(targetedRun, 0, scenario.Now.AddHours(1));
 
         VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
@@ -149,6 +149,7 @@ public sealed class LipSynthesisExportRecompositionTests
             scenario.ArtifactStore);
 
         Assert.NotNull(plan);
+        Assert.Equal(scenario.TurnIds, plan.PatchedTurns.Select(static turn => turn.SegmentId).ToArray());
         IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
         Assert.Equal(3, turns.Count);
         Assert.Equal(rerunA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
@@ -260,6 +261,41 @@ public sealed class LipSynthesisExportRecompositionTests
         Assert.Equal(latestA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
     }
 
+    [Fact]
+    public void Missing_newer_take_file_falls_back_to_earlier_existing_take()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddTake(targetedRun, 0, scenario.Now.AddHours(1), seed: false);
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Equal(2, turns.Count);
+        Assert.Equal(earlierA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.Equal(earlierB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+    }
+
+    [Fact]
+    public void Failed_run_takes_are_not_used_when_no_qualifying_run_exists()
+    {
+        var scenario = new RecompositionScenario(1);
+        StageRunRecord failedRun = scenario.AddFailedRun(scenario.Now);
+        scenario.AddTake(failedRun, 0, scenario.Now);
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.Null(plan);
+    }
+
     private static IReadOnlyDictionary<Guid, RecomposedTurn> GetTurnsBySegment(VideoRecompositionPlan plan)
     {
         Assert.Equal(
@@ -294,7 +330,7 @@ public sealed class LipSynthesisExportRecompositionTests
 
             for (int i = 0; i < turnCount; i++)
             {
-                double startSeconds = (i * 3) + 1;
+                double startSeconds = (i * 3.0d) + 1.0d;
                 Guid turnId = Guid.NewGuid();
                 TurnIds.Add(turnId);
                 Turns.Add(SpeakerTurn.Create(ProjectId, speakerId, startSeconds, startSeconds + 2) with { Id = turnId });
@@ -339,6 +375,14 @@ public sealed class LipSynthesisExportRecompositionTests
         {
             StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
                 .Skip(startedAtUtc.AddMinutes(1), "All speaker turns skipped during lip-synthesis.");
+            StageRuns.Add(run);
+            return run;
+        }
+
+        public StageRunRecord AddFailedRun(DateTimeOffset startedAtUtc)
+        {
+            StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
+                .Fail(startedAtUtc.AddMinutes(1), "Lip synthesis failed mid-run.");
             StageRuns.Add(run);
             return run;
         }
