@@ -205,9 +205,11 @@ the lane fails with that reason.
 The ggml runtimes leave out GPUs without 16-bit storage and second drivers for one GPU (for example RADV next
 to AMDVLK), and Trackdub repeats those rules to get the same numbers. Trackdub deliberately does not reproduce
 ggml's last-resort software/virtual-device fallback: with no usable GPU the lane must fail rather than run on a
-CPU-emulated Vulkan device. If the numbers still differ, execution stops
-with a message that names the lane's device override variable. Two cards with the same name are the exception:
-a wrong number between them is not noticed.
+CPU-emulated Vulkan device. For SAM-Audio, if the numbers still differ, execution stops with a message that names
+the lane's device override variable; two cards with the same name are the exception, because a wrong number between
+them is not noticed. For Whisper, whisper.cpp exposes only the initialized `Vulkan{index}` backend name, so Trackdub
+refuses initialization failures, non-Vulkan backends, and a mismatched index, but cannot compare the physical GPU
+name: a numbering mismatch that still selects the expected `Vulkan{index}` is not detected.
 
 `TRACKDUB_AUDIOCPP_DEVICE` and `TRACKDUB_WHISPERCPP_DEVICE` override the planned GPU for their own engine only.
 They do not override an exclusion. `GGML_VK_VISIBLE_DEVICES` is honored because ggml honors it, but changing
