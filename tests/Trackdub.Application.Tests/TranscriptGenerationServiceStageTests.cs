@@ -505,9 +505,9 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             revision.Id,
             TestContext.Current.CancellationToken);
         Assert.Single(saved);
-        Guid? assignedSpeakerId = Assert.Single(saved.Select(segment => segment.SpeakerId).Distinct());
-        Assert.NotNull(assignedSpeakerId);
-        Guid assignedSpeaker = assignedSpeakerId.Value;
+        Guid assignedSpeaker = Assert.Single(
+            saved.Select(static segment => segment.SpeakerId ?? Guid.Empty).Distinct());
+        Assert.NotEqual(Guid.Empty, assignedSpeaker);
         Assert.NotEqual(speakerOne.Id, assignedSpeaker);
         Assert.NotEqual(speakerTwo.Id, assignedSpeaker);
     }
