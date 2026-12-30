@@ -651,7 +651,7 @@ actor FluidAudioService {
         try await ensurePinnedNotice(in: directory, cacheRoot: cacheRoot, maxCacheBytes: maxCacheBytes)
     }
 
-    private static let pinnedNoticeSha256 = "d8e53d399c5345cabc4763732ba096e7e18ff42c861d57b73edb73b0c9ce9356"
+    private static let pinnedNoticeSha256 = "0964a66893fa5c3a574758257d30d2944669f44eeed5784b30ec3bab902012b3"
 
     private func validatePinnedNotice(bundlePaths: [String]) -> String? {
         guard let firstBundle = bundlePaths.first else {
@@ -680,7 +680,7 @@ actor FluidAudioService {
             }
             return
         }
-        guard let url = URL(string: "https://huggingface.co/\(AppleWorkerConstants.fluidAudioModelRepo)/resolve/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md") else {
+        guard let url = URL(string: "https://huggingface.co/\(AppleWorkerConstants.fluidAudioModelRepo)/resolve/\(AppleWorkerConstants.fluidAudioModelRevision)/NOTICE.md") else {
             throw NSError(domain: "TrackdubFluidAudio", code: 7, userInfo: [NSLocalizedDescriptionKey: "Invalid FluidAudio notice URL."])
         }
         let (data, response) = try await URLSession.shared.data(from: url)

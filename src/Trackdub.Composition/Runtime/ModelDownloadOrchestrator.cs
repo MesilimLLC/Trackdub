@@ -539,6 +539,8 @@ public sealed partial class ModelDownloadOrchestrator(
         IReadOnlyList<string> requiredFiles,
         CancellationToken cancellationToken)
     {
+        // Hash-anchor stays on the manifest benchmark entry even when a variant-only install omits
+        // the default ONNX name; cache identity still comes from entry.Sha256 / the anchor path.
         string benchmarkRelativePath = NormalizeRelativePath(
             Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath));
         var candidates = new List<RequiredModelFileHashVerifier.Candidate>();
@@ -697,6 +699,12 @@ public sealed partial class ModelDownloadOrchestrator(
                 : await downloader
                     .DownloadAsync(single.HuggingFaceModelId!, relativePath, destinationPath, progress, cancellationToken, single.Revision)
                     .ConfigureAwait(false);
+            if (ok)
+            {
+                logger?.LogInformation(
+                    $"Downloaded '{relativePath}' from '{single.Description}'.");
+            }
+
             return (ok, false, ok ? null : $"Download failed for '{relativePath}' from '{single.Description}'.");
         }
 
@@ -763,6 +771,8 @@ public sealed partial class ModelDownloadOrchestrator(
 
             File.Move(stagedPath, destinationPath, overwrite: true);
             TryDeleteStagedArtifacts(stagedPath);
+            logger?.LogInformation(
+                $"Downloaded '{relativePath}' from '{candidate.Description}'.");
             return (true, false, null);
         }
 

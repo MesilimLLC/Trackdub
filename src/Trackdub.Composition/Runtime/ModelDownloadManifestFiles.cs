@@ -38,7 +38,10 @@ internal static class ModelDownloadManifestFiles
                 AddFiles(files, [Path.GetRelativePath(entry.RootDirectory, variant.EntryPath)]);
             }
 
-            AddFiles(files, [Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath)]);
+            if (ManifestBenchmarkEntrySelection.ShouldRequireDefaultBenchmarkEntry(entry))
+            {
+                AddFiles(files, [Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath)]);
+            }
 
             return files
                 .Select(NormalizeRelativePath)
@@ -187,13 +190,8 @@ internal static class ModelDownloadManifestFiles
     /// </summary>
     public static string ResolveCacheIdentitySha256(
         BundledModelManifestEntry entry,
-        string? verifiedFileSha256 = null)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        return string.IsNullOrWhiteSpace(entry.Sha256)
-            ? verifiedFileSha256 ?? string.Empty
-            : entry.Sha256;
-    }
+        string? verifiedFileSha256 = null) =>
+        ManifestBenchmarkEntrySelection.ResolveCacheIdentitySha256(entry, verifiedFileSha256);
 
     public static bool TryResolveExternalDownloadSource(
         BundledModelManifestEntry entry,

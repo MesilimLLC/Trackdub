@@ -18,7 +18,7 @@ public static class FluidAudioModelSpec
     public const string PackageRevision = AppleWorkerConstants.FluidAudioPackageRevision;
     public const string ModelRepo = AppleWorkerConstants.FluidAudioModelRepo;
     public const string ModelRevision = AppleWorkerConstants.FluidAudioModelRevision;
-    public const string ProvenanceUrl = "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md";
+    public const string ProvenanceUrl = "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/df2625ac79a7ac6b65ad868fee6d80f320da4232/NOTICE.md";
 
     /// <summary>
     /// Unknown-license model components remain blocked and must never be shipped or qualified.

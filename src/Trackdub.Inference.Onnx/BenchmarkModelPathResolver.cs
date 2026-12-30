@@ -1,4 +1,5 @@
 using Trackdub.Inference.Runtime.ModelManifest;
+using static Trackdub.Inference.Runtime.ModelManifest.ManifestBenchmarkEntrySelection;
 
 namespace Trackdub.Inference.Onnx;
 
@@ -251,7 +252,7 @@ public sealed class BenchmarkModelPathResolver(
         string? defaultCandidateKey = candidates.Any(candidate =>
                 candidate.CandidateKey.Equals("variant:default", StringComparison.OrdinalIgnoreCase))
             ? "variant:default"
-            : SelectDefaultCandidateKey(candidates);
+            : SelectDefaultCandidateKey(entry, candidates);
 
         return new BenchmarkModelResolutionResult(
             reference,
@@ -424,7 +425,7 @@ public sealed class BenchmarkModelPathResolver(
             candidates,
             candidates.Any(candidate => candidate.CandidateKey.Equals("variant:default", StringComparison.OrdinalIgnoreCase))
                 ? "variant:default"
-                : SelectDefaultCandidateKey(candidates));
+                : SelectDefaultCandidateKey(defaultResolution.Entry, candidates));
         return true;
     }
 
@@ -486,15 +487,17 @@ public sealed class BenchmarkModelPathResolver(
             ApplyManifestVariantAliases(cacheDiscovery.Candidates, entry),
             manifestCandidates);
 
+        string? defaultCandidateKey = mergedCandidates.Any(candidate =>
+                candidate.CandidateKey.Equals("variant:default", StringComparison.OrdinalIgnoreCase))
+            ? "variant:default"
+            : SelectDefaultCandidateKey(entry, mergedCandidates) ?? cacheDiscovery.DefaultCandidateKey;
+
         return cacheDiscovery with
         {
             ScopeKey = $"cache:{alias}",
             Candidates = mergedCandidates,
             Error = null,
-            DefaultCandidateKey = mergedCandidates.Any(candidate =>
-                    candidate.CandidateKey.Equals("variant:default", StringComparison.OrdinalIgnoreCase))
-                ? "variant:default"
-                : cacheDiscovery.DefaultCandidateKey,
+            DefaultCandidateKey = defaultCandidateKey,
         };
     }
 
@@ -756,21 +759,19 @@ public sealed class BenchmarkModelPathResolver(
         return allFiles;
     }
 
-    private static string? SelectDefaultCandidateKey(IReadOnlyList<BenchmarkModelCandidate> candidates)
-    {
-        foreach (string preferredFileName in PreferredEntryFileNames)
-        {
-            BenchmarkModelCandidate? preferredCandidate = candidates.FirstOrDefault(
-                candidate => Path.GetFileName(candidate.ModelPath).Equals(preferredFileName, StringComparison.OrdinalIgnoreCase));
+    private static string? SelectDefaultCandidateKey(IReadOnlyList<BenchmarkModelCandidate> candidates) =>
+        candidates.Count == 1 ? candidates[0].CandidateKey : null;
 
-            if (preferredCandidate is not null)
-            {
-                return preferredCandidate.CandidateKey;
-            }
-        }
-
-        return candidates.Count == 1 ? candidates[0].CandidateKey : null;
-    }
+    private static string? SelectDefaultCandidateKey(
+        BundledModelManifestEntry entry,
+        IReadOnlyList<BenchmarkModelCandidate> candidates) =>
+        SelectPreferredCandidateKey(
+            entry,
+            candidates.Select(candidate => new BenchmarkModelCandidateSelection(
+                candidate.CandidateKey,
+                candidate.ModelPath,
+                candidate.VariantAlias)).ToArray())
+        ?? SelectDefaultCandidateKey(candidates);
 
     private static string? InferVariantAlias(string modelPath)
     {

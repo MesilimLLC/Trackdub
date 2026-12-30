@@ -18,13 +18,13 @@
       "commercial_use_verified": true,
       "source_url": "https://huggingface.co/onnx-community/silero-vad",
       "revision": "e71cae966052b992a7eca6b17738916ce0eca4ec",
-      "sha256": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
+      "sha256": "90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776",
       "aliases": [
         "silero-vad",
         "silero"
       ],
       "root_path": "../../../../models/silero-vad",
-      "benchmark_entry": "onnx/model.onnx",
+      "benchmark_entry": "onnx/model_int8.onnx",
       "download_file_sources": {
         "onnx/model_fp16.onnx": "https://huggingface.co/tonythethompson/trackdub-silero-vad-fp16/resolve/main/onnx/model_fp16.onnx",
         "onnx/model_int8.onnx": "https://huggingface.co/tonythethompson/trackdub-silero-vad-int8/resolve/main/onnx/model_int8.onnx",
@@ -2407,13 +2407,13 @@
       "commercial_use_verified": true,
       "source_url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
       "revision": "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
-      "sha256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+      "sha256": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a",
       "aliases": [
         "kokoro-onnx",
         "kokoro"
       ],
       "root_path": "../../../../models/kokoro-onnx",
-      "benchmark_entry": "onnx/model.onnx",
+      "benchmark_entry": "onnx/model_fp16.onnx",
       "download_files": [
         "tokenizer.json",
         "voices/af.bin",
@@ -2493,7 +2493,7 @@
       "variants": [
         {
           "alias": "default",
-          "entry_path": "onnx/model.onnx",
+          "entry_path": "onnx/model_fp16.onnx",
           "is_default": true,
           "supported_providers": [
             "cpu",
@@ -10926,8 +10926,12 @@
       "revision": "df2625ac79a7ac6b65ad868fee6d80f320da4232",
       "root_path": "../../../../models/apple-native/fluid-audio",
       "benchmark_entry": "pyannote_segmentation.mlmodelc/weights/weight.bin",
-      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md",
+      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/df2625ac79a7ac6b65ad868fee6d80f320da4232/NOTICE.md",
+      "download_file_sources": {
+        "NOTICE.md": "https://huggingface.co/FluidInference/speaker-diarization-coreml/resolve/df2625ac79a7ac6b65ad868fee6d80f320da4232/NOTICE.md"
+      },
       "download_file_hashes": {
+        "NOTICE.md": "0964a66893fa5c3a574758257d30d2944669f44eeed5784b30ec3bab902012b3",
         "pyannote_segmentation.mlmodelc/analytics/coremldata.bin": "b379db0541b35344a34bb7540783ae704c11599bbed5aa8bbbda11c20ad215ee",
         "pyannote_segmentation.mlmodelc/coremldata.bin": "4a450ea1b053b9eb7eef0cab6971018076600840c7e246d064e7c5387f456c98",
         "pyannote_segmentation.mlmodelc/metadata.json": "44e1fa36d6abafacf688beccad99f7569394248d8bb41545829997c67668c08c",

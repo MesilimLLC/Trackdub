@@ -662,6 +662,80 @@ public sealed class ModelInventoryServiceTests : IDisposable
         Assert.Contains(entry.LanguagePairs, pair => pair.SourceLanguage == "en" && pair.TargetLanguage == "es");
     }
 
+    [Fact]
+    public async Task Inventory_reports_installed_when_only_published_variant_onnx_is_present()
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestPath = Path.Join(storagePaths.ModelCacheDirectory, "_inventory", "variant-only.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        File.WriteAllText(
+            manifestPath,
+            """
+            {
+              "models": [
+                {
+                  "model_id": "example/kokoro-variant-only",
+                  "task": "tts",
+                  "engine_family": "kokoro",
+                  "capabilities": [ "tts" ],
+                  "language_coverage": { "target_languages": [ "en" ] },
+                  "tier": "balanced",
+                  "license": "Apache-2.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": true,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+                  "revision": "main",
+                  "sha256": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a",
+                  "aliases": [ "kokoro-variant-only" ],
+                  "root_path": "../example-kokoro-variant-only",
+                  "benchmark_entry": "onnx/model_fp16.onnx",
+                  "download_file_hashes": {
+                    "onnx/model_fp16.onnx": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a"
+                  },
+                  "variants": [
+                    {
+                      "alias": "default",
+                      "entry_path": "onnx/model_fp16.onnx",
+                      "is_default": true
+                    },
+                    {
+                      "alias": "fp16",
+                      "entry_path": "onnx/model_fp16.onnx"
+                    }
+                  ]
+                }
+              ]
+            }
+            """);
+        BundledModelManifestRegistry registry = ClearedManifestRegistry.Load(manifestPath);
+        string rootPath = Path.Join(storagePaths.ModelCacheDirectory, "example-kokoro-variant-only", "onnx");
+        Directory.CreateDirectory(rootPath);
+        await File.WriteAllBytesAsync(
+            Path.Join(rootPath, "model_fp16.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "example/kokoro-variant-only",
+                    Path.GetDirectoryName(rootPath)!,
+                    "main",
+                    "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a",
+                    DateTimeOffset.UtcNow)
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry, store, storagePaths);
+
+        ModelInventoryEntry entry = Assert.Single(await service.GetAllAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ModelCacheState.Installed, entry.State);
+        Assert.Null(entry.FailureReason);
+    }
+
     private async Task<LocalModelCacheRecordStore> InstallModelAsync(
         TrackdubStoragePaths storagePaths,
         params string[] relativeFiles)

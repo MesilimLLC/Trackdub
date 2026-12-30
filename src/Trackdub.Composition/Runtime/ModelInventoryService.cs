@@ -814,17 +814,41 @@ public sealed class ModelInventoryService(
         }
     }
 
-    private static bool HasManifestHashMismatch(BundledModelManifestEntry manifest, LocalModelCacheRecord record) =>
-        !string.IsNullOrWhiteSpace(manifest.Sha256) && !string.IsNullOrWhiteSpace(record.Sha256) &&
-        !string.Equals(manifest.Sha256, record.Sha256, StringComparison.OrdinalIgnoreCase);
+    private static bool HasManifestHashMismatch(BundledModelManifestEntry manifest, LocalModelCacheRecord record)
+    {
+        string expectedIdentitySha256 = ModelDownloadManifestFiles.ResolveCacheIdentitySha256(manifest);
+        return !string.IsNullOrWhiteSpace(expectedIdentitySha256) &&
+               !string.IsNullOrWhiteSpace(record.Sha256) &&
+               !string.Equals(expectedIdentitySha256, record.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string ResolveCachedBenchmarkEntryPath(
         BundledModelManifestEntry manifest,
-        LocalModelCacheRecord cacheRecord) =>
-        ModelDownloadPathGuard.ResolveCachedManifestPath(
+        LocalModelCacheRecord cacheRecord)
+    {
+        string? installedRelativePath = ManifestBenchmarkEntrySelection.TryResolveInstalledBenchmarkRelativePath(
             manifest,
-            cacheRecord.RootPath,
-            manifest.DefaultBenchmarkEntryPath);
+            cacheRecord.RootPath);
+        if (installedRelativePath is null)
+        {
+            return ModelDownloadPathGuard.ResolveCachedManifestPath(
+                manifest,
+                cacheRecord.RootPath,
+                manifest.DefaultBenchmarkEntryPath);
+        }
+
+        if (!ModelDownloadPathGuard.TryGetSecureDownloadDestination(
+                cacheRecord.RootPath,
+                installedRelativePath,
+                cacheRecord.RootPath,
+                out string installedEntryPath,
+                out string? pathError))
+        {
+            throw new InvalidOperationException(pathError ?? "Resolved model path is invalid.");
+        }
+
+        return installedEntryPath;
+    }
 
     private static long? TryGetFileSize(string path)
     {
