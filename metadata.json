@@ -1,0 +1,38 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB278FHSDG7R8CMR9GGW3D52",
+  "strategy": "manual-commit",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Composition/CompositionRoot.Application.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 5112,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 174008,
+    "output_tokens": 238,
+    "api_call_count": 2
+  },
+  "redaction": {
+    "replacements": 21,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 19,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
