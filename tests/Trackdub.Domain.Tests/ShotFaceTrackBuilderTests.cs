@@ -77,4 +77,21 @@ public sealed class ShotFaceTrackBuilderTests
         Assert.Throws<ArgumentException>(() => ShotFaceTrackBuilder.Build(source, [shot],
             [new(4, [Box(4, .1)]), new(0, [Box(0, .1)])], "pinned-test", 4, .5, .3));
     }
+
+    [Fact]
+    public void IdenticalBoxesAtIoUOneTrackAcrossFramesAndRejectSameFrameDuplicates()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var tracked = ShotFaceTrackBuilder.Build(source, [shot],
+            [new(0, [Box(0, .7)]), new(4, [Box(4, .7)])], "pinned-test", 4, .5, 1.0);
+        Assert.Single(tracked.Tracks);
+        Assert.Equal(2, tracked.Tracks[0].Observations.Length);
+        Assert.Empty(tracked.Issues);
+
+        var duplicated = ShotFaceTrackBuilder.Build(source, [shot],
+            [new(0, [Box(0, .7), Box(0, .7)]), new(4, [Box(4, .7)])], "pinned-test", 4, .5, 1.0);
+        Assert.Single(duplicated.Tracks);
+        Assert.Equal(4, Assert.Single(duplicated.Tracks[0].Observations).Pts);
+        Assert.Contains(duplicated.Issues, i => i.Kind == FaceTrackIssueKind.AmbiguousAssociation && i.Pts == 0);
+    }
 }
