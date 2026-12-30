@@ -97,14 +97,14 @@ public sealed class PinnedSourceFaceCandidateDetector(
             cancellationToken.ThrowIfCancellationRequested();
             for (int y = 0; y < side; y++)
             {
-                Buffer.BlockCopy(frame.Pixels, (y * frame.Width + start) * 4, pixels, y * side * 4, side * 4);
+                Buffer.BlockCopy(frame.Pixels, ((y * frame.Width) + start) * 4, pixels, y * side * 4, side * 4);
             }
             var candidates = await detector.DetectCandidatesCoreAsync(new TurnFrame(pixels, side, side),
                 path, cancellationToken, strictOutput: true).ConfigureAwait(false);
             var tile = new SourceRgbaFrame(frame.Pts, side, side, pixels);
             foreach (var face in Normalize(tile, candidates))
             {
-                all.Add(face with { X = (start + face.X * side) / frame.Width, Width = face.Width * side / frame.Width });
+                all.Add(face with { X = (start + (face.X * side)) / frame.Width, Width = face.Width * side / frame.Width });
             }
         }
         return SuppressDuplicates(all);
@@ -128,7 +128,7 @@ public sealed class PinnedSourceFaceCandidateDetector(
         double width = Math.Max(0, Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X));
         double height = Math.Max(0, Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y));
         double area = width * height;
-        return area / (a.Width * a.Height + b.Width * b.Height - area);
+        return area / ((a.Width * a.Height) + (b.Width * b.Height) - area);
     }
 
     internal static ImmutableArray<VisualObservation> Normalize(SourceRgbaFrame frame,

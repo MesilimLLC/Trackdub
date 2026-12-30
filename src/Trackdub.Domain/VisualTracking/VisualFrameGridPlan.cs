@@ -93,7 +93,7 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         for (int index = 0; index < Cells.Length; index++)
         {
             var cell = Cells[index];
-            long target = checked(Range.Start + index * step);
+            long target = checked(Range.Start + (index * step));
             if (cell.TargetRange != new VisualInterval(target, checked(target + step)))
             {
                 throw new ArgumentException("Resampling target grid is shifted or incomplete.");

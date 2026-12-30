@@ -184,7 +184,7 @@ public sealed class PinnedTrackedMouthCropProvider(
         }
 
         double dx = right.X - left.X, dy = right.Y - left.Y;
-        double width = Math.Sqrt(dx * dx + dy * dy);
+        double width = Math.Sqrt((dx * dx) + (dy * dy));
         double side = width * 2.2;
         double angle = Math.Atan2(dy, dx);
         if (double.IsNaN(side) || side < 16 || Math.Abs(angle) > Math.PI / 4)
@@ -210,10 +210,10 @@ public sealed class PinnedTrackedMouthCropProvider(
         for (int y = 0; y < Size; y++)
             for (int x = 0; x < Size; x++)
             {
-                double localX = ((x + .5) / Size - .5) * side, localY = ((y + .5) / Size - .5) * side;
-                frame.SampleRgb((float)(centerX + localX * cos - localY * sin),
-                    (float)(centerY + localX * sin + localY * cos), rgb);
-                crop[y * Size + x] = (byte)Math.Clamp(Math.Round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]), 0, 255);
+                double localX = (((x + .5) / Size) - .5) * side, localY = (((y + .5) / Size) - .5) * side;
+                frame.SampleRgb((float)(centerX + (localX * cos) - (localY * sin)),
+                    (float)(centerY + (localX * sin) + (localY * cos)), rgb);
+                crop[(y * Size) + x] = (byte)Math.Clamp(Math.Round((.299 * rgb[0]) + (.587 * rgb[1]) + (.114 * rgb[2])), 0, 255);
             }
         // MediaPipe inner upper and lower lip landmarks, from the same observed face as the crop.
         var upper = points[13];

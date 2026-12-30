@@ -132,7 +132,7 @@ public static class SpeechSynchrony
         int count = end - start;
         for (int i = start; i < end; i++)
         {
-            int j = track.StartFrame + (i + shift) % track.Apertures.Count;
+            int j = track.StartFrame + ((i + shift) % track.Apertures.Count);
             double a = track.Apertures[i];
             double b = Math.Sqrt(channel.Rms[j]);
             if (difference != 0)
@@ -147,14 +147,14 @@ public static class SpeechSynchrony
             xy += a * b;
         }
 
-        double vx = xx - x * x / count;
-        double vy = yy - y * y / count;
+        double vx = xx - (x * x / count);
+        double vy = yy - (y * y / count);
         if (vx <= count * .0004 || vy <= 1e-9)
         {
             return 0;
         }
 
-        double correlation = (xy - x * y / count) / Math.Sqrt(vx * vy);
+        double correlation = (xy - (x * y / count)) / Math.Sqrt(vx * vy);
         return double.IsFinite(correlation) ? Math.Clamp(correlation, -1, 1) : 0;
     }
 }
