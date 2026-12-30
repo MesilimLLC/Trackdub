@@ -132,7 +132,7 @@ internal static class TalkNetMfccExtractor
             double scale = Math.Sqrt((k == 0 ? 1.0 : 2.0) / FilterCount);
             for (int band = 0; band < FilterCount; band++)
             {
-                result[k, band] = scale * Math.Cos(Math.PI * k * (2 * band + 1) / (2 * FilterCount));
+                result[k, band] = scale * Math.Cos(Math.PI * k * (2.0 * band + 1.0) / (2.0 * FilterCount));
             }
         }
         return result;
