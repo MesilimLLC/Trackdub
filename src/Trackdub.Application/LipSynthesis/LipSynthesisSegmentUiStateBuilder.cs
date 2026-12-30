@@ -18,17 +18,14 @@ public static class LipSynthesisSegmentUiStateBuilder
         }
 
         // A targeted rerun writes SkippedTargetNotSelected rows for turns whose earlier
-        // Synthesized take is still carried forward in export. Prefer the most informative
-        // status across history (newest on ties) so an earlier successful repair is not
-        // hidden by a later skip row.
+        // Synthesized take is still carried forward in export. Keep a successful repair
+        // (newest if several exist) visible over later non-synthesized rows; when the turn
+        // has never synthesized, show the latest outcome instead of ranking stale history.
         Dictionary<Guid, LipSynthesisSegment> lipByTurnId = segments
             .GroupBy(static segment => segment.SegmentId)
             .ToDictionary(
                 static group => group.Key,
-                static group => group
-                    .OrderByDescending(static segment => Rank(segment.Status))
-                    .ThenByDescending(static segment => segment.CreatedAtUtc)
-                    .First());
+                static group => SelectSegment(group));
 
         var results = new List<LipSynthesisSegmentUiState>();
         foreach (TranscriptSegment segment in transcriptSegments)
@@ -71,8 +68,26 @@ public static class LipSynthesisSegmentUiStateBuilder
     private static bool Overlaps(double segStart, double segEnd, double turnStart, double turnEnd) =>
         segStart < turnEnd && turnStart < segEnd;
 
-    private static LipSynthesisSegment PickMoreInformative(LipSynthesisSegment current, LipSynthesisSegment candidate) =>
-        Rank(candidate.Status) > Rank(current.Status) ? candidate : current;
+    private static LipSynthesisSegment SelectSegment(IEnumerable<LipSynthesisSegment> history)
+    {
+        LipSynthesisSegment[] rows = [.. history];
+        LipSynthesisSegment? synthesized = rows
+            .Where(static segment => segment.Status == LipSynthesisSegmentStatus.Synthesized)
+            .OrderByDescending(static segment => segment.CreatedAtUtc)
+            .FirstOrDefault();
+        return synthesized ?? rows.OrderByDescending(static segment => segment.CreatedAtUtc).First();
+    }
+
+    private static LipSynthesisSegment PickMoreInformative(LipSynthesisSegment current, LipSynthesisSegment candidate)
+    {
+        int rankComparison = Rank(candidate.Status).CompareTo(Rank(current.Status));
+        if (rankComparison != 0)
+        {
+            return rankComparison > 0 ? candidate : current;
+        }
+
+        return candidate.CreatedAtUtc > current.CreatedAtUtc ? candidate : current;
+    }
 
     private static int Rank(LipSynthesisSegmentStatus status) =>
         status switch

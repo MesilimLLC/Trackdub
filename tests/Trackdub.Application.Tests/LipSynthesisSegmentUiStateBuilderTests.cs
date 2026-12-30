@@ -100,7 +100,69 @@ public sealed class LipSynthesisSegmentUiStateBuilderTests
         Assert.Equal(LipSynthesisSegmentStatus.SkippedTargetNotSelected, Assert.Single(uiStates!).Status);
     }
 
-    private static LipSynthesisSegment Segment(Guid turnId, LipSynthesisSegmentStatus status, DateTimeOffset createdAtUtc) =>
+    [Fact]
+    public void Build_shows_latest_outcome_when_no_synthesized_repair_exists()
+    {
+        Guid turnId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var segments = new[]
+        {
+            Segment(turnId, LipSynthesisSegmentStatus.Failed, now.AddMinutes(-2), failureReason: "old failure"),
+            Segment(turnId, LipSynthesisSegmentStatus.SkippedNoFace, now, skipReason: "current skip")
+        };
+        var transcriptSegments = new[]
+        {
+            TranscriptSegment.Create(Guid.NewGuid(), 0, 1.5, 2.5, "hello", Guid.NewGuid())
+        };
+        var speakerTurns = new[]
+        {
+            new SpeakerTurn(turnId, Guid.NewGuid(), Guid.NewGuid(), 1.0, 3.0)
+        };
+
+        IReadOnlyList<LipSynthesisSegmentUiState>? uiStates = LipSynthesisSegmentUiStateBuilder.Build(
+            segments, transcriptSegments, speakerTurns);
+
+        LipSynthesisSegmentUiState uiState = Assert.Single(uiStates!);
+        Assert.Equal(LipSynthesisSegmentStatus.SkippedNoFace, uiState.Status);
+        Assert.Equal("current skip", uiState.SkipReason);
+        Assert.Null(uiState.FailureReason);
+    }
+
+    [Fact]
+    public void Build_breaks_equal_rank_overlapping_turn_ties_by_newest()
+    {
+        Guid olderTurnId = Guid.NewGuid();
+        Guid newerTurnId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var segments = new[]
+        {
+            Segment(olderTurnId, LipSynthesisSegmentStatus.SkippedOccluded, now.AddMinutes(-2), skipReason: "older"),
+            Segment(newerTurnId, LipSynthesisSegmentStatus.SkippedNoFace, now, skipReason: "newer")
+        };
+        var transcriptSegments = new[]
+        {
+            TranscriptSegment.Create(Guid.NewGuid(), 0, 2.0, 4.0, "hello", Guid.NewGuid())
+        };
+        var speakerTurns = new[]
+        {
+            new SpeakerTurn(olderTurnId, Guid.NewGuid(), Guid.NewGuid(), 1.0, 3.0),
+            new SpeakerTurn(newerTurnId, Guid.NewGuid(), Guid.NewGuid(), 3.0, 5.0)
+        };
+
+        IReadOnlyList<LipSynthesisSegmentUiState>? uiStates = LipSynthesisSegmentUiStateBuilder.Build(
+            segments, transcriptSegments, speakerTurns);
+
+        LipSynthesisSegmentUiState uiState = Assert.Single(uiStates!);
+        Assert.Equal(LipSynthesisSegmentStatus.SkippedNoFace, uiState.Status);
+        Assert.Equal("newer", uiState.SkipReason);
+    }
+
+    private static LipSynthesisSegment Segment(
+        Guid turnId,
+        LipSynthesisSegmentStatus status,
+        DateTimeOffset createdAtUtc,
+        string? skipReason = null,
+        string? failureReason = null) =>
         new(turnId, status, "spk-1", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3),
-            null, null, null, null, null, null, false, createdAtUtc);
+            null, null, skipReason, failureReason, null, null, false, createdAtUtc);
 }
