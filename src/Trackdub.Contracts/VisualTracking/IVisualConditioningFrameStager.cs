@@ -21,6 +21,12 @@ public interface IVisualConditioningFrameLease : IAsyncDisposable
     /// <summary>Creates the existing SAM-Audio TV prompt while this lease owns the frame paths.
     /// Keep the lease alive through inference; this is not a separation result.</summary>
     StemSeparationVideoPrompt CreateSamTvPrompt();
+
+    /// <summary>Creates a mouth-conditioned overlap target for the exact speaker and track selected
+    /// when this lease was staged. Rechecks the current revision before handing off. Keep the lease
+    /// alive through inference; the caller must still verify audio/source alignment. This target is
+    /// not proof that a model output belongs to that speaker or authorization for video edits.</summary>
+    Task<OverlapRescueTarget> CreateMouthOverlapTargetAsync(CancellationToken cancellationToken);
 }
 
 public interface IVisualConditioningFrameStager

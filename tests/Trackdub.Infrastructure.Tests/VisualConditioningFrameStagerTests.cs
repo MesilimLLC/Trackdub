@@ -104,6 +104,48 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
     }
 
     [Fact]
+    public async Task MouthOverlapTargetUsesReviewedSpeakerAndTrackAndVerifiedFrames()
+    {
+        var test = await MakeAsync(VisualConditioningKind.MouthFrames, new byte[96 * 96], 4,
+            VisualConditioningFrameStager.MouthRecipe);
+        var lease = await test.Stager.StageAsync(test.Request, Token);
+        try
+        {
+            var target = await lease.CreateMouthOverlapTargetAsync(Token);
+            Assert.Equal(test.Request.SpeakerId, target.SpeakerId);
+            Assert.Equal(lease.TrackId, target.VisualTrackId);
+            Assert.Equal(lease.Frames.Select(f => (f.RegionTimestampSeconds, f.Path, f.Sha256)),
+                target.MouthFrames!.Select(f => (f.TimestampSeconds, f.PixelsPath, f.Sha256)));
+            Assert.Null(target.EnrollmentAudioPath);
+            Assert.Null(target.MaskedVideo);
+        }
+        finally
+        {
+            await lease.DisposeAsync();
+        }
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => lease.CreateMouthOverlapTargetAsync(Token));
+    }
+
+    [Fact]
+    public async Task MouthOverlapTargetRejectsRevisionChangedAfterStaging()
+    {
+        var test = await MakeAsync(VisualConditioningKind.MouthFrames, new byte[96 * 96], 4,
+            VisualConditioningFrameStager.MouthRecipe);
+        await using var lease = await test.Stager.StageAsync(test.Request, Token);
+        test.Maps.Revision = test.Maps.Revision with { Id = Guid.NewGuid() };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => lease.CreateMouthOverlapTargetAsync(Token));
+    }
+
+    [Fact]
+    public async Task MaskLeaseCannotCreateMouthOverlapTarget()
+    {
+        var test = await MakeAsync(VisualConditioningKind.SegmentationMasks, new byte[3 * 336 * 336 * 4],
+            25, VisualConditioningFrameStager.SamTvRecipe);
+        await using var lease = await test.Stager.StageAsync(test.Request, Token);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => lease.CreateMouthOverlapTargetAsync(Token));
+    }
+
+    [Fact]
     public async Task RejectsNonFiniteMaskWithMatchingHashes()
     {
         byte[] pixels = new byte[3 * 336 * 336 * 4];
