@@ -1,0 +1,45 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB24V871H8MWHGETCCC4ARVW",
+  "session_id": "85aa9a57-98ec-4e40-943d-f2e23de0911c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T00:15:54.2079753Z",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/FaceAnalysis/PinnedTrackedMouthCropProvider.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/PinnedTrackedMouthCropProviderTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-hydrogen-medium",
+  "turn_id": "10694dfe1495",
+  "checkpoint_transcript_start": 504,
+  "transcript_lines_at_start": 504,
+  "token_usage": {
+    "input_tokens": 31836,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1583272,
+    "output_tokens": 3190,
+    "api_call_count": 10
+  },
+  "session_token_usage": {
+    "input_tokens": 1242645,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 26303071,
+    "output_tokens": 84204,
+    "api_call_count": 184
+  },
+  "redaction": {
+    "replacements": 20,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 1,
+      "credentialed_uri": 0,
+      "entropy": 19,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
