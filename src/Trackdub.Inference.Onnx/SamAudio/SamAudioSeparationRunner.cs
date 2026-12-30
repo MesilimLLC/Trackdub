@@ -3,9 +3,10 @@ using Trackdub.Contracts.Pipeline;
 namespace Trackdub.Inference.Onnx.SamAudio;
 
 /// <summary>
-/// Separates every channel in overlapping 30 s windows and crossfades the windows back together. Work runs in three passes
-/// (encode every window, run the flow on every window, decode every window) so a caller that leases one graph at a time
-/// holds a single lease per pass instead of all three at once. Windows are cut from the source on the fly and decoded
+/// Separates the single official mono input stream in overlapping 30 s windows and crossfades the windows back
+/// together. Work runs in three passes (encode every window, run the flow on every window, decode every window)
+/// so a caller that leases one graph at a time holds a single lease per pass instead of all three at once. Windows
+/// are cut from the source on the fly and decoded
 /// windows are accumulated straight into the output, so memory stays near the size of the input and output rather than
 /// holding every window and piece as well.
 /// </summary>
@@ -22,7 +23,14 @@ internal static class SamAudioSeparationRunner
     {
         ArgumentNullException.ThrowIfNull(channels);
         ArgumentNullException.ThrowIfNull(graphs);
-        int length = channels.Length > 0 ? channels[0].Length : 0;
+        if (channels.Length != 1)
+        {
+            throw new ArgumentException(
+                "Official SAM-Audio runs one mono stream; mix input channels before calling the runner.",
+                nameof(channels));
+        }
+
+        int length = channels[0].Length;
         if (length == 0 || channels.Any(channel => channel.Length != length))
         {
             throw new ArgumentException("Channels must be non-empty and equal in length.", nameof(channels));
@@ -45,7 +53,7 @@ internal static class SamAudioSeparationRunner
     {
         private int done;
 
-        /// <summary>Features of every window, channel-major: index = channel * windowCount + window.</summary>
+        /// <summary>Features of every window in window order for the single mono stream.</summary>
         public float[][] Encode(float[][] channels, WindowLayout layout)
         {
             ReportStart();

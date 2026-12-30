@@ -55,6 +55,18 @@ public sealed class SeparationEvalRunnerTests
         Assert.Equal("spleeter", options.Model);
         Assert.Equal("m", options.ModelDirectory);
         Assert.Equal("c", options.ModelCacheDirectory);
+        Assert.False(options.AllowNativeCudaWindows);
+    }
+
+    [Fact]
+    public void TryParse_AllowNativeCudaWindows_IsExplicitOptIn()
+    {
+        bool ok = SeparationEvalOptions.TryParse(
+            ["--jobs", "j.jsonl", "--results", "r.jsonl", "--provider", "cuda", "--allow-native-cuda-windows"],
+            TextWriter.Null, out SeparationEvalOptions options);
+
+        Assert.True(ok);
+        Assert.True(options.AllowNativeCudaWindows);
     }
 
     [Theory]
@@ -126,6 +138,10 @@ public sealed class SeparationEvalRunnerTests
         Assert.Equal("cpu", engine.Requests[0].PreferredExecutionProvider);
         Assert.True(engine.Requests[0].RequirePreferredExecutionProvider);
         Assert.Equal("spleeter", engine.Requests[0].PreferredModelAlias);
+        Assert.Equal(44100, results[0].SampleRate);
+        Assert.Equal(1, results[0].ChannelCount);
+        Assert.Equal("spleeter", results[0].EngineFamily);
+        Assert.Equal("spleeter", results[0].SelectedModel);
 
         string[] written = lines.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(3, written.Length);
@@ -133,6 +149,64 @@ public sealed class SeparationEvalRunnerTests
         Assert.Equal("ok1", first.RootElement.GetProperty("id").GetString());
         Assert.True(first.RootElement.TryGetProperty("wall_ms", out _));
         Assert.True(first.RootElement.TryGetProperty("peak_working_set_bytes", out _));
+    }
+
+    [Fact]
+    public async Task RunJobsAsync_RecordsProcessGpuMemoryIndependently()
+    {
+        var engine = new FakeEngine();
+        var gpu = new SequenceGpuReader(100, 150, 200);
+
+        IReadOnlyList<SeparationEvalResult> results = await SeparationEvalRunner.RunJobsAsync(
+            [new SeparationEvalJob("gpu", "a.wav", Out("gpu-v"), Out("gpu-b"))],
+            engine, new SequenceSampler(1), "sam-audio", "cuda", TextWriter.Null,
+            CancellationToken.None, new WarningMonitorFactory("working-set"), gpu);
+
+        SeparationEvalResult result = Assert.Single(results);
+        Assert.Equal(100, result.PreRunGpuDedicatedBytes);
+        Assert.True(result.PeakGpuDedicatedBytes >= 150);
+        Assert.Equal(result.PeakGpuDedicatedBytes - result.PreRunGpuDedicatedBytes,
+            result.IncrementalGpuDedicatedBytes);
+        Assert.Null(result.GpuMemorySamplingWarning);
+    }
+
+    [Fact]
+    public async Task RunJobsAsync_FailedJobRetainsProcessGpuMemory()
+    {
+        var engine = new FakeEngine { FailOn = "b.wav" };
+        var gpu = new SequenceGpuReader(100, 150, 200);
+
+        IReadOnlyList<SeparationEvalResult> results = await SeparationEvalRunner.RunJobsAsync(
+            [new SeparationEvalJob("gpu", "b.wav", Out("failed-v"), Out("failed-b"))],
+            engine, new SequenceSampler(1), "sam-audio", "cuda", TextWriter.Null,
+            CancellationToken.None, new WarningMonitorFactory("working-set"), gpu);
+
+        SeparationEvalResult result = Assert.Single(results);
+        Assert.False(result.Ok);
+        Assert.Equal(100, result.PreRunGpuDedicatedBytes);
+        Assert.True(result.PeakGpuDedicatedBytes >= 150);
+        Assert.Equal(result.PeakGpuDedicatedBytes - result.PreRunGpuDedicatedBytes,
+            result.IncrementalGpuDedicatedBytes);
+        Assert.Null(result.GpuMemorySamplingWarning);
+    }
+
+    [Fact]
+    public async Task RunJobsAsync_FailedJobRetainsGpuSamplingWarning()
+    {
+        var engine = new FakeEngine { FailOn = "b.wav" };
+
+        IReadOnlyList<SeparationEvalResult> results = await SeparationEvalRunner.RunJobsAsync(
+            [new SeparationEvalJob("gpu", "b.wav", Out("failed-v"), Out("failed-b"))],
+            engine, new SequenceSampler(1), "sam-audio", "cuda", TextWriter.Null,
+            CancellationToken.None, new WarningMonitorFactory("working-set"), new ThrowingGpuReader());
+
+        SeparationEvalResult result = Assert.Single(results);
+        Assert.False(result.Ok);
+        Assert.Null(result.PreRunGpuDedicatedBytes);
+        Assert.Null(result.PeakGpuDedicatedBytes);
+        Assert.Null(result.IncrementalGpuDedicatedBytes);
+        Assert.Equal("Continuous process-GPU sampling unavailable (InvalidOperationException).",
+            result.GpuMemorySamplingWarning);
     }
 
     [Fact]
@@ -271,6 +345,22 @@ public sealed class SeparationEvalRunnerTests
         public long CaptureWorkingSetBytes() => values[Math.Min(next++, values.Length - 1)];
     }
 
+    private sealed class SequenceGpuReader(params long[] values) : IProcessGpuMemoryReader
+    {
+        private int next;
+
+        public long? ReadDedicatedGpuMemoryBytes() => values[Math.Min(next++, values.Length - 1)];
+
+        public string UnavailableReason => "test reader";
+    }
+
+    private sealed class ThrowingGpuReader : IProcessGpuMemoryReader
+    {
+        public long? ReadDedicatedGpuMemoryBytes() => throw new InvalidOperationException("GPU telemetry unavailable");
+
+        public string UnavailableReason => "test reader";
+    }
+
     private sealed class FakeEngine : IStemSeparationEngineAdapter, IStageRuntimeExecutionReporter
     {
         public string? FailOn { get; init; }
@@ -299,8 +389,9 @@ public sealed class SeparationEvalRunnerTests
                 throw new InvalidOperationException("boom");
             }
 
-            LastExecutionSummary = new StageRuntimeExecutionSummary("Cpu", "Cpu");
-            return Task.FromResult(new StemSeparationResult(12.0, 44100, 1));
+            LastExecutionSummary = new StageRuntimeExecutionSummary("Cpu", "Cpu", "spleeter-id", "spleeter");
+            return Task.FromResult(new StemSeparationResult(
+                12.0, 44100, 1, new Dictionary<string, string> { ["engine_family"] = "spleeter" }));
         }
 
         public Task<StemSeparationResult> SeparateAsync(

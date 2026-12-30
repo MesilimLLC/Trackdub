@@ -92,23 +92,23 @@ public sealed class SamAudioRunnerTests
     }
 
     [Fact]
-    public void Runner_separates_every_window_of_every_channel_and_keeps_gain_through_the_crossfade()
+    public void Runner_separates_every_window_of_one_mono_stream_and_keeps_gain_through_the_crossfade()
     {
         FakeGraphs graphs = new();
         int length = 65 * SamAudioModelConstants.SampleRate;
-        float[][] channels = [new float[length], new float[length]];
+        float[][] channels = [new float[length]];
         List<StemSeparationProgress> reports = [];
 
         SamAudioSeparation result = SamAudioSeparationRunner.Run(channels, graphs, new Progress(reports.Add), CancellationToken.None);
 
         Assert.Equal(3, result.WindowCount);
-        Assert.Equal(6 * 6, graphs.Decodes); // 2 channels x 3 windows x 6 decode chunks per 30 s window
-        Assert.Equal(2, result.Speech.Length);
+        Assert.Equal(3 * 6, graphs.Decodes); // one stream x 3 windows x 6 decode chunks per 30 s window
+        Assert.Single(result.Speech);
         Assert.All(result.Speech, speech => Assert.All(speech.Where((_, i) => i % 9973 == 0), v => Assert.Equal(1f, v, 1e-5f)));
         Assert.All(result.Bed, bed => Assert.All(bed.Where((_, i) => i % 9973 == 0), v => Assert.Equal(0.5f, v, 1e-5f)));
-        Assert.Equal(19, reports.Count);
-        Assert.Equal(18, reports[^1].CompletedChunks);
-        Assert.Equal(18, reports[^1].TotalChunks);
+        Assert.Equal(10, reports.Count);
+        Assert.Equal(9, reports[^1].CompletedChunks);
+        Assert.Equal(9, reports[^1].TotalChunks);
     }
 
     /// <summary>First latent channel of the frame each sample belongs to: a signal that differs from sample to sample.</summary>
@@ -202,10 +202,11 @@ public sealed class SamAudioRunnerTests
     }
 
     [Fact]
-    public void Runner_rejects_empty_or_ragged_channels()
+    public void Runner_rejects_empty_ragged_or_stereo_input()
     {
         Assert.Throws<ArgumentException>(() => SamAudioSeparationRunner.Run([Array.Empty<float>()], new FakeGraphs(), null, CancellationToken.None));
         Assert.Throws<ArgumentException>(() => SamAudioSeparationRunner.Run([new float[10], new float[11]], new FakeGraphs(), null, CancellationToken.None));
+        Assert.Throws<ArgumentException>(() => SamAudioSeparationRunner.Run([new float[10], new float[10]], new FakeGraphs(), null, CancellationToken.None));
     }
 
     [Fact]

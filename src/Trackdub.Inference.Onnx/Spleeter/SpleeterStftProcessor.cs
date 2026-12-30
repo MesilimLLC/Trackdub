@@ -22,11 +22,16 @@ internal sealed class SpleeterStftProcessor
         }
     }
 
+    /// <summary>Real STFT frames before the model-only 512-frame padding.</summary>
+    internal int GetReconstructionFrameCount(int sampleCount)
+    {
+        return sampleCount >= N_Fft ? 1 + ((sampleCount - N_Fft) / Hop) : 1;
+    }
+
     /// <summary>Total padded frame count for a mono input of <paramref name="sampleCount"/>.</summary>
     internal int GetTargetFrameCount(int sampleCount)
     {
-        int baseFrames = sampleCount >= N_Fft ? 1 + ((sampleCount - N_Fft) / Hop) : 1;
-        return SpleeterModelConstants.PadTimeFrames(baseFrames);
+        return SpleeterModelConstants.PadTimeFrames(GetReconstructionFrameCount(sampleCount));
     }
 
     /// <summary>
@@ -87,38 +92,50 @@ internal sealed class SpleeterStftProcessor
 
     /// <summary>
     /// Applies per-element soft masks to a block's magnitudes/phases, inverse-transforms each
-    /// frame/channel, and overlap-adds the channel average directly into the full-length mono
-    /// outputs. <paramref name="windowSum"/> accumulates the squared window once per output
-    /// sample per frame (shared by both channels and stems, so the average of the two
-    /// normalized channels equals the normalized average).
+    /// frame/channel, and overlap-adds both channels independently into planar stereo outputs
+    /// laid out as [left samples, right samples]. Only <paramref name="validFrameCount"/> real
+    /// frames are reconstructed: the model's zero-padded frames are excluded exactly as in
+    /// separate_onnx.py. <paramref name="windowSum"/> accumulates the squared window once per
+    /// output sample per valid frame and is shared by both channels and stems.
     /// </summary>
     internal void OverlapAddMaskedBlock(
         SpleeterStftBlock block,
         ReadOnlySpan<float> vocalsMask,
         ReadOnlySpan<float> accompanimentMask,
-        float[] vocalsMono,
-        float[] accompanimentMono,
+        float[] vocalsStereo,
+        float[] accompanimentStereo,
         float[] windowSum,
+        int validFrameCount,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(block);
+        if (validFrameCount < 0 || validFrameCount > block.FrameCount)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(validFrameCount),
+                $"Valid frame count must be between 0 and the block's {block.FrameCount} frames.");
+        }
+
         int expected = 2 * block.FrameCount * MaxFreqs;
         if (vocalsMask.Length != expected || accompanimentMask.Length != expected)
         {
             throw new ArgumentException(
                 $"Masks must contain {expected} elements (2 * {block.FrameCount} * {MaxFreqs}).");
         }
-        if (vocalsMono.Length != accompanimentMono.Length || vocalsMono.Length != windowSum.Length)
+        if (vocalsStereo.Length != accompanimentStereo.Length ||
+            vocalsStereo.Length != 2 * windowSum.Length)
         {
-            throw new ArgumentException("Output and window-sum arrays must have identical lengths.");
+            throw new ArgumentException(
+                "Stereo output arrays must be twice the window-sum length (planar left/right).");
         }
 
         Complex[] vocalsBuffer = new Complex[N_Fft];
         Complex[] accBuffer = new Complex[N_Fft];
         ReadOnlySpan<float> magnitudes = block.Magnitudes.Span;
         ReadOnlySpan<float> phases = block.Phases.Span;
+        int sampleCount = windowSum.Length;
 
-        for (int frame = 0; frame < block.FrameCount; frame++)
+        for (int frame = 0; frame < validFrameCount; frame++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             int startSample = (block.StartFrame + frame) * Hop;
@@ -140,17 +157,18 @@ internal sealed class SpleeterStftProcessor
                 MirrorAndInvert(vocalsBuffer);
                 MirrorAndInvert(accBuffer);
 
+                int channelOffset = channel * sampleCount;
                 for (int i = 0; i < N_Fft; i++)
                 {
                     long sampleIndex = (long)startSample + i;
-                    if (sampleIndex >= vocalsMono.Length)
+                    if (sampleIndex >= sampleCount)
                     {
                         break;
                     }
 
                     float w = window[i];
-                    vocalsMono[sampleIndex] += (float)(vocalsBuffer[i].Real / N_Fft) * w * 0.5f;
-                    accompanimentMono[sampleIndex] += (float)(accBuffer[i].Real / N_Fft) * w * 0.5f;
+                    vocalsStereo[channelOffset + sampleIndex] += (float)(vocalsBuffer[i].Real / N_Fft) * w;
+                    accompanimentStereo[channelOffset + sampleIndex] += (float)(accBuffer[i].Real / N_Fft) * w;
                     if (channel == 0)
                     {
                         windowSum[sampleIndex] += w * w;
@@ -160,16 +178,35 @@ internal sealed class SpleeterStftProcessor
         }
     }
 
-    /// <summary>Divides overlap-added outputs by the shared window-sum, matching legacy Inverse.</summary>
-    internal static void NormalizeOverlapAdd(float[] vocalsMono, float[] accompanimentMono, float[] windowSum)
+    /// <summary>Divides both planar stereo channels by the shared window-sum, matching legacy Inverse.</summary>
+    internal static void NormalizeOverlapAdd(float[] vocalsStereo, float[] accompanimentStereo, float[] windowSum)
     {
-        for (int i = 0; i < windowSum.Length; i++)
+        int sampleCount = windowSum.Length;
+        if (vocalsStereo.Length != 2 * sampleCount || accompanimentStereo.Length != 2 * sampleCount)
+        {
+            throw new ArgumentException(
+                "Stereo output arrays must be twice the window-sum length (planar left/right).");
+        }
+
+        for (int i = 0; i < sampleCount; i++)
         {
             float w = windowSum[i];
+            // Kaldi divides at every non-zero denominator, but float32 STFT/mask values make the
+            // extreme Hann-edge samples unstable (the denominator falls below 1e-12 there).
+            // Leave those inaudible edge samples at zero instead of amplifying quantization noise.
             if (w > 1e-7f)
             {
-                vocalsMono[i] /= w;
-                accompanimentMono[i] /= w;
+                vocalsStereo[i] /= w;
+                accompanimentStereo[i] /= w;
+                vocalsStereo[sampleCount + i] /= w;
+                accompanimentStereo[sampleCount + i] /= w;
+            }
+            else
+            {
+                vocalsStereo[i] = 0f;
+                accompanimentStereo[i] = 0f;
+                vocalsStereo[sampleCount + i] = 0f;
+                accompanimentStereo[sampleCount + i] = 0f;
             }
         }
     }
@@ -266,7 +303,7 @@ internal sealed class SpleeterStftProcessor
         for (int i = 0; i < originalLength; i++)
         {
             float w = windowSum[i];
-            trimmed[i] = w > 1e-7f ? output[i] / w : output[i];
+            trimmed[i] = w > 1e-7f ? output[i] / w : 0f;
         }
 
         return trimmed;

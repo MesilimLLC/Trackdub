@@ -12,8 +12,8 @@ namespace Trackdub.Inference.Onnx.SamAudio;
 
 /// <summary>
 /// Speech/bed separation with SAM-Audio small, shared by every runtime that can run the model. Speech is the model's
-/// text-prompted target; the bed is its own residual output, not mix-minus-speech. Speech is mono and the bed keeps the
-/// source's channels (stereo for a stereo source), at the model's 48 kHz.
+/// text-prompted target; the bed is its own native residual output, not mix-minus-speech. As in the official processor,
+/// all input channels are averaged to one mono 48 kHz stream before one separation run, so both stems are mono.
 /// </summary>
 public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAdapter, IStageRuntimeExecutionReporter
 {
@@ -88,9 +88,9 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
                 return hosted.Result;
             }
 
-            (float[][] channels, double durationSeconds) = await ReadChannelsAsync(request.SourceAudioPath, cancellationToken).ConfigureAwait(false);
+            (float[] mono, double durationSeconds) = await ReadMonoAsync(request.SourceAudioPath, cancellationToken).ConfigureAwait(false);
             SamAudioSeparation separated = await separator
-                .SeparateAsync(new SamAudioSeparatorRequest(modelRootPath, plan, channels, request.Prompt), progress, cancellationToken)
+                .SeparateAsync(new SamAudioSeparatorRequest(modelRootPath, plan, [mono], request.Prompt), progress, cancellationToken)
                 .ConfigureAwait(false);
 
             await WriteOutputsAsync(request, separated, cancellationToken).ConfigureAwait(false);
@@ -101,13 +101,16 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
                 metadata.TryGetValue("selected_provider", out string? selected) ? selected : FormatProvider(plan),
                 metadata.TryGetValue("bootstrap_detail", out string? detail) ? detail : $"{lane.DisplayName} separation completed.");
 
-            // Speech is mono; the bed keeps the source's channels, so the stems differ in layout.
+            // Official processor semantics: wav.mean(0) -> one mono model input, one target and one residual.
             return new StemSeparationResult(durationSeconds, SamAudioModelConstants.SampleRate, ChannelCount: 1, metadata)
             {
                 StemChannelCounts = new Dictionary<string, int>(StringComparer.Ordinal)
                 {
-                    ["ambiance"] = separated.Bed.Length,
-                    ["music"] = separated.Bed.Length,
+                    ["vocals"] = 1,
+                    ["ambiance"] = 1,
+                    ["music"] = 1,
+                    ["raw-vocals"] = 1,
+                    ["raw-other"] = 1,
                 },
             };
         }
@@ -158,30 +161,55 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
             : throw new FileNotFoundException("SAM-Audio model directory unavailable.");
     }
 
-    private static async Task<(float[][] Channels, double DurationSeconds)> ReadChannelsAsync(
+    /// <summary>
+    /// Official SAMAudioProcessor semantics: average every input channel (wav.mean(0)) before
+    /// resampling to the model's 48 kHz rate. Resampling after the mean is mathematically the same
+    /// linear operation as the official loader's resample/mean order, and avoids extra channel buffers.
+    /// </summary>
+    private static async Task<(float[] Mono, double DurationSeconds)> ReadMonoAsync(
         string sourceAudioPath,
         CancellationToken cancellationToken)
     {
         using IAudioChannelSamples source = await WaveAudioReader.ReadPcm16Async(sourceAudioPath, cancellationToken).ConfigureAwait(false);
         int frames = checked((int)source.SampleFrameCount);
-        int channelCount = source.ChannelCount <= 1 ? 1 : 2;
-        float[][] channels = new float[channelCount][];
+        int channelCount = source.ChannelCount;
+        float[] mono = new float[frames];
+        float[] channel = new float[frames];
         for (int c = 0; c < channelCount; c++)
         {
-            float[] samples = new float[frames];
-            source.ReadChannelSamples(0, c, samples);
-            channels[c] = source.SampleRate == SamAudioModelConstants.SampleRate
-                ? samples
-                : AudioResampler.Resample(samples, source.SampleRate, SamAudioModelConstants.SampleRate);
+            source.ReadChannelSamples(0, c, channel);
+            for (int i = 0; i < mono.Length; i++)
+            {
+                mono[i] += channel[i];
+            }
         }
 
-        return (channels, frames / (double)source.SampleRate);
+        if (channelCount > 1)
+        {
+            for (int i = 0; i < mono.Length; i++)
+            {
+                mono[i] /= channelCount;
+            }
+        }
+
+        if (source.SampleRate != SamAudioModelConstants.SampleRate)
+        {
+            mono = AudioResampler.Resample(mono, source.SampleRate, SamAudioModelConstants.SampleRate);
+        }
+
+        return (mono, frames / (double)source.SampleRate);
     }
 
     private static async Task WriteOutputsAsync(StemSeparationRequest request, SamAudioSeparation separated, CancellationToken cancellationToken)
     {
-        float[] speech = SamAudioStemOutputs.DownmixToMono(separated.Speech);
-        await SamAudioStemOutputs.WriteAsync(request, speech, separated.Bed, cancellationToken).ConfigureAwait(false);
+        if (separated.Speech.Length != 1 || separated.Bed.Length != 1)
+        {
+            throw new InvalidOperationException(
+                $"Official SAM-Audio separation must produce one mono target/residual pair, but got {separated.Speech.Length}/{separated.Bed.Length} channels.");
+        }
+
+        await SamAudioStemOutputs.WriteAsync(
+            request, separated.Speech[0], separated.Bed[0], cancellationToken).ConfigureAwait(false);
     }
 
     private Dictionary<string, string> BuildMetadata(StageRuntimePlan plan, string modelRootPath, SamAudioSeparation separated)
@@ -196,6 +224,9 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
             ["variant"] = plan.Variant ?? "default",
             ["chunk_count"] = separated.WindowCount.ToString(CultureInfo.InvariantCulture),
             ["bed"] = "native-residual",
+            ["residual_semantics"] = "native-residual",
+            ["channel_layout"] = "mono",
+            ["input_channel_mixing"] = "mean-all-channels",
             ["raw_stems"] = "vocals,other",
         };
 

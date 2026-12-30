@@ -66,6 +66,9 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
         Dictionary<string, string> metadata = new(StringComparer.Ordinal)
         {
             ["selected_provider"] = leases.SelectedProvider ?? string.Empty,
+            ["window_seconds"] = "30",
+            ["window_overlap_seconds"] = "5",
+            ["window_semantics"] = "official-model-card-30s-5s",
         };
         if (!string.IsNullOrWhiteSpace(leases.BootstrapDetail))
         {

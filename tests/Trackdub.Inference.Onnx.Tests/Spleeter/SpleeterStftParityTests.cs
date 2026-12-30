@@ -242,12 +242,15 @@ public sealed class SpleeterStftParityTests
         float[] right = MakeSine(n, 660, 0.3);
 
         int targetFrames = processor.GetTargetFrameCount(n);
+        int actualFrames = processor.GetReconstructionFrameCount(n);
+        int officialLength = ((actualFrames - 1) * Hop) + Nfft;
         Assert.Equal(ExpectedTargetFrames(n), targetFrames);
         int numSplits = targetFrames / PadTo;
         Assert.True(numSplits > 1);
 
-        // Global legacy reference: full Forward per channel, deterministic mask function
-        // of global (channel, frame, bin), soft masks, per-channel Inverse, mono average.
+        // Global reference: full Forward per channel, deterministic mask function of global
+        // (channel, frame, bin), soft masks, and independent per-channel Inverse. This is the
+        // same channel-preserving reconstruction separate_onnx.py performs before sf.write.
         (float[] leftMag, float[] leftPhase, int leftFrames) = processor.Forward(left);
         (float[] rightMag, float[] rightPhase, int _) = processor.Forward(right);
         Assert.Equal(targetFrames, leftFrames);
@@ -278,22 +281,15 @@ public sealed class SpleeterStftParityTests
             }
         }
 
-        float[] refVocalsL = processor.Inverse(vocalsLeftMasked, leftPhase, targetFrames, n);
-        float[] refVocalsR = processor.Inverse(vocalsRightMasked, rightPhase, targetFrames, n);
-        float[] refAccL = processor.Inverse(accLeftMasked, leftPhase, targetFrames, n);
-        float[] refAccR = processor.Inverse(accRightMasked, rightPhase, targetFrames, n);
-        var refVocalsMono = new float[n];
-        var refAccMono = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            refVocalsMono[i] = (refVocalsL[i] + refVocalsR[i]) * 0.5f;
-            refAccMono[i] = (refAccL[i] + refAccR[i]) * 0.5f;
-        }
+        float[] refVocalsL = processor.Inverse(vocalsLeftMasked, leftPhase, actualFrames, officialLength);
+        float[] refVocalsR = processor.Inverse(vocalsRightMasked, rightPhase, actualFrames, officialLength);
+        float[] refAccL = processor.Inverse(accLeftMasked, leftPhase, actualFrames, officialLength);
+        float[] refAccR = processor.Inverse(accRightMasked, rightPhase, actualFrames, officialLength);
 
         // New block path: one pad-block at a time, block-local mask slices of the same
-        // global function, overlap-add, then shared normalization.
-        var vocalsMono = new float[n];
-        var accMono = new float[n];
+        // global function, independent stereo overlap-add, then shared normalization.
+        var vocalsStereo = new float[2 * n];
+        var accStereo = new float[2 * n];
         var windowSum = new float[n];
         for (int split = 0; split < numSplits; split++)
         {
@@ -317,18 +313,21 @@ public sealed class SpleeterStftParityTests
                 }
             }
 
+            int validFrames = Math.Clamp(actualFrames - (split * PadTo), 0, PadTo);
             processor.OverlapAddMaskedBlock(
-                block, vocalsMask, accMask, vocalsMono, accMono, windowSum,
-                TestContext.Current.CancellationToken);
+                block, vocalsMask, accMask, vocalsStereo, accStereo, windowSum,
+                validFrames, TestContext.Current.CancellationToken);
         }
 
-        SpleeterStftProcessor.NormalizeOverlapAdd(vocalsMono, accMono, windowSum);
+        SpleeterStftProcessor.NormalizeOverlapAdd(vocalsStereo, accStereo, windowSum);
 
         float maxDiff = 0f;
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < officialLength; i++)
         {
-            maxDiff = Math.Max(maxDiff, Math.Abs(refVocalsMono[i] - vocalsMono[i]));
-            maxDiff = Math.Max(maxDiff, Math.Abs(refAccMono[i] - accMono[i]));
+            maxDiff = Math.Max(maxDiff, Math.Abs(refVocalsL[i] - vocalsStereo[i]));
+            maxDiff = Math.Max(maxDiff, Math.Abs(refVocalsR[i] - vocalsStereo[n + i]));
+            maxDiff = Math.Max(maxDiff, Math.Abs(refAccL[i] - accStereo[i]));
+            maxDiff = Math.Max(maxDiff, Math.Abs(refAccR[i] - accStereo[n + i]));
         }
 
         Assert.True(maxDiff < 1e-5f, $"block overlap-add drifted {maxDiff} from legacy pipeline");
@@ -373,17 +372,142 @@ public sealed class SpleeterStftParityTests
         using SpleeterStftBlock block = processor.ForwardBlock(mono, mono, 0, PadTo);
         int blockElems = 2 * PadTo * MaxFreqs;
         var mask = new float[blockElems];
-        var outBuf = new float[mono.Length];
+        var outBuf = new float[2 * mono.Length];
         var winSum = new float[mono.Length];
 
         Assert.Throws<ArgumentException>(() =>
             processor.OverlapAddMaskedBlock(
                 block, new float[4], mask, outBuf, outBuf, winSum,
-                TestContext.Current.CancellationToken));
+                PadTo, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() =>
             processor.OverlapAddMaskedBlock(
                 block, mask, mask, outBuf, outBuf, new float[4],
-                TestContext.Current.CancellationToken));
+                PadTo, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            processor.OverlapAddMaskedBlock(
+                block, mask, mask, outBuf, outBuf, winSum,
+                PadTo + 1, TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentOutOfRangeException>(() => processor.ForwardBlock(mono, mono, -1, PadTo));
+    }
+
+    [Fact]
+    public void OverlapAddMaskedBlock_preserves_a_left_only_signal_without_channel_averaging()
+    {
+        // sherpa-onnx separate_onnx.py reconstructs and writes both channels independently.
+        // Averaging them (or applying a 0.5 channel scale) changes the product stem.
+        int n = Nfft + Hop;
+        var processor = new SpleeterStftProcessor();
+        float[] left = MakeSine(n, 440, 0.5);
+        float[] right = new float[n];
+        using SpleeterStftBlock block = processor.ForwardBlock(left, right, 0, PadTo);
+        int blockElems = 2 * PadTo * MaxFreqs;
+        var vocalsMask = new float[blockElems];
+        var accMask = new float[blockElems];
+        for (int i = 0; i < blockElems; i++)
+        {
+            vocalsMask[i] = 1f;
+            accMask[i] = 0f;
+        }
+
+        var vocals = new float[2 * n];
+        var accompaniment = new float[2 * n];
+        var windowSum = new float[n];
+        processor.OverlapAddMaskedBlock(
+            block, vocalsMask, accMask, vocals, accompaniment, windowSum,
+            validFrameCount: 2, TestContext.Current.CancellationToken);
+        SpleeterStftProcessor.NormalizeOverlapAdd(vocals, accompaniment, windowSum);
+
+        int start = Hop * 2;
+        double signalEnergy = 0;
+        double errorEnergy = 0;
+        for (int i = start; i < n; i++)
+        {
+            signalEnergy += (double)left[i] * left[i];
+            double error = left[i] - vocals[i];
+            errorEnergy += error * error;
+            Assert.Equal(0f, vocals[n + i]);
+        }
+
+        Assert.True(signalEnergy > 0);
+        Assert.True(errorEnergy < 0.01 * signalEnergy,
+            $"Left-channel reconstruction error {errorEnergy} was not negligible against signal energy {signalEnergy}.");
+    }
+
+    [Fact]
+    public void BlockPipeline_excludes_model_padding_frames_from_reconstruction()
+    {
+        // separate_onnx.py pads only the model input to 512 frames, then trims the masks back to the
+        // real STFT frame count before ISTFT. Those padding frames must not alter the stems.
+        int n = Nfft + Hop + 500;
+        int actualFrames = 1 + ((n - Nfft) / Hop);
+        Assert.Equal(2, actualFrames);
+        int targetFrames = ExpectedTargetFrames(n);
+        Assert.Equal(PadTo, targetFrames);
+        var processor = new SpleeterStftProcessor();
+        float[] left = MakeSine(n, 440, 0.4);
+        float[] right = MakeSine(n, 660, 0.3);
+        (float[] leftMag, float[] leftPhase, _) = processor.Forward(left);
+        (float[] rightMag, float[] rightPhase, _) = processor.Forward(right);
+        int channelStride = targetFrames * MaxFreqs;
+
+        float MaskVocals(int ch, int f, int k) => 0.2f + (0.6f * (((ch * 7) + (f * 3) + k) % 11) / 11f);
+        float MaskAcc(int ch, int f, int k) => 0.1f + (0.8f * (((ch * 13) + (f * 5) + k) % 17) / 17f);
+        var vocalsLeftMasked = new float[channelStride];
+        var accLeftMasked = new float[channelStride];
+        var vocalsRightMasked = new float[channelStride];
+        var accRightMasked = new float[channelStride];
+        for (int f = 0; f < targetFrames; f++)
+        {
+            for (int k = 0; k < MaxFreqs; k++)
+            {
+                int i = (f * MaxFreqs) + k;
+                SpleeterModelConstants.ComputeSoftMasks(MaskVocals(0, f, k), MaskAcc(0, f, k), out float vl, out float al);
+                SpleeterModelConstants.ComputeSoftMasks(MaskVocals(1, f, k), MaskAcc(1, f, k), out float vr, out float ar);
+                vocalsLeftMasked[i] = leftMag[i] * vl;
+                accLeftMasked[i] = leftMag[i] * al;
+                vocalsRightMasked[i] = rightMag[i] * vr;
+                accRightMasked[i] = rightMag[i] * ar;
+            }
+        }
+
+        int officialLength = ((actualFrames - 1) * Hop) + Nfft;
+        float[] refVocalsL = processor.Inverse(vocalsLeftMasked, leftPhase, actualFrames, officialLength);
+        float[] refVocalsR = processor.Inverse(vocalsRightMasked, rightPhase, actualFrames, officialLength);
+        float[] refAccL = processor.Inverse(accLeftMasked, leftPhase, actualFrames, officialLength);
+        float[] refAccR = processor.Inverse(accRightMasked, rightPhase, actualFrames, officialLength);
+
+        using SpleeterStftBlock block = processor.ForwardBlock(left, right, 0, PadTo);
+        var vocalsMask = new float[2 * PadTo * MaxFreqs];
+        var accMask = new float[2 * PadTo * MaxFreqs];
+        for (int ch = 0; ch < 2; ch++)
+        {
+            for (int f = 0; f < PadTo; f++)
+            {
+                for (int k = 0; k < MaxFreqs; k++)
+                {
+                    int index = (((ch * PadTo) + f) * MaxFreqs) + k;
+                    vocalsMask[index] = MaskVocals(ch, f, k);
+                    accMask[index] = MaskAcc(ch, f, k);
+                }
+            }
+        }
+
+        var vocals = new float[2 * n];
+        var accompaniment = new float[2 * n];
+        var windowSum = new float[n];
+        processor.OverlapAddMaskedBlock(block, vocalsMask, accMask, vocals, accompaniment, windowSum,
+            actualFrames, TestContext.Current.CancellationToken);
+        SpleeterStftProcessor.NormalizeOverlapAdd(vocals, accompaniment, windowSum);
+
+        float maxDiff = 0f;
+        for (int i = 0; i < officialLength; i++)
+        {
+            maxDiff = Math.Max(maxDiff, Math.Abs(refVocalsL[i] - vocals[i]));
+            maxDiff = Math.Max(maxDiff, Math.Abs(refVocalsR[i] - vocals[n + i]));
+            maxDiff = Math.Max(maxDiff, Math.Abs(refAccL[i] - accompaniment[i]));
+            maxDiff = Math.Max(maxDiff, Math.Abs(refAccR[i] - accompaniment[n + i]));
+        }
+
+        Assert.True(maxDiff < 1e-5f, $"model padding frames leaked into reconstruction: {maxDiff}");
     }
 }

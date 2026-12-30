@@ -4,9 +4,10 @@ using Trackdub.Inference.Onnx.AudioCpp;
 namespace Trackdub.Inference.Onnx.SamAudio;
 
 /// <summary>
-/// Runs SAM-Audio on audio.cpp's Vulkan backend, with the same crossfade, prompt and step count as the ONNX lane but
-/// shorter windows. The model downmixes its input, so each channel is separated on its own to keep a stereo bed. The model is
-/// loaded for one job and freed afterwards, because it is outside the ONNX session pool and its memory accounting.
+/// Runs SAM-Audio on audio.cpp's Vulkan backend with the same official mono target/native-residual semantics, prompt and
+/// step count as the ONNX lane, but shorter windows: 8 s with 2 s overlap, not the ONNX model card's 30 s/5 s. That
+/// adaptation keeps audio.cpp decode memory within consumer-GPU limits and is reported explicitly as non-official
+/// windowing. The model is loaded for one job and freed afterwards because it is outside the ONNX session pool.
 /// </summary>
 internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISamAudioSeparator
 {
@@ -38,6 +39,13 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
     {
         string modelPath = request.Plan.ModelEntryPath ?? throw new FileNotFoundException("SAM-Audio model file unavailable.");
         float[][] channels = request.Channels;
+        if (channels.Length != 1)
+        {
+            throw new ArgumentException(
+                "Official SAM-Audio runs one mono stream; mix input channels before calling the Vulkan separator.",
+                nameof(request));
+        }
+
         WindowLayout layout = new(channels[0].Length, WindowSamples, OverlapSamples);
         int[] starts = layout.Starts();
         int total = channels.Length * starts.Length;
@@ -70,6 +78,9 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
                 ["selected_provider"] = "vulkan",
                 ["bootstrap_detail"] = $"audio.cpp {session.LibraryVersion} on {session.DeviceDescription}.",
                 ["device"] = session.DeviceDescription,
+                ["window_seconds"] = "8",
+                ["window_overlap_seconds"] = "2",
+                ["window_semantics"] = "audiocpp-memory-adapted-not-official-model-card",
             });
     }
 
