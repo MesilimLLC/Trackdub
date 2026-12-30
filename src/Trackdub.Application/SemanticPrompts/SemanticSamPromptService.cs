@@ -61,10 +61,34 @@ public sealed class SemanticSamPromptService(IVisualConditioningFrameStager stag
         return new(seed.Left * width, seed.Top * height, seed.Right * width, seed.Bottom * height);
     }
 
+    /// <summary>Combines a reviewed visual prompt with positive source-clock anchors. The audio derivative must
+    /// cover the very same source range as the staged masks. The runtime verifies its file hash again.</summary>
+    public async Task<SemanticSamPromptLease> StageReviewedWithAnchorsAsync(SemanticTargetDescription suggestion,
+        Guid reviewedSeedTrackId, VisualConditioningStagingRequest request, VisualMapRevision revision,
+        string audioSha256, long sampleCount48Khz, IReadOnlyList<SourceSpeakerActivity> speakerEvidence,
+        IReadOnlyList<VisualInterval> speechEvidence, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(revision);
+        if (revision.Id != request.RevisionId || request.RegionAudioOriginPts != request.Range.Start)
+        {
+            throw new ArgumentException("Audio anchors and visual conditioning must use the same exact review revision and audio origin.");
+        }
+        var temporal = SemanticTemporalAnchorPlanner.Plan(revision, request.Source, request.SpeakerId, request.Range,
+            audioSha256, sampleCount48Khz, speakerEvidence, speechEvidence);
+        return await StageReviewedCoreAsync(suggestion, reviewedSeedTrackId, request,
+            temporal.Spans.Count == 0 ? null : temporal, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Only the existing reviewed identity/activity/mask stager may supply visual conditioning.
     /// A semantic caption never substitutes for the selected, independently mapped track.</summary>
-    public async Task<SemanticSamPromptLease> StageReviewedAsync(SemanticTargetDescription suggestion,
-        Guid reviewedSeedTrackId, VisualConditioningStagingRequest request, CancellationToken cancellationToken)
+    public Task<SemanticSamPromptLease> StageReviewedAsync(SemanticTargetDescription suggestion,
+        Guid reviewedSeedTrackId, VisualConditioningStagingRequest request, CancellationToken cancellationToken) =>
+        StageReviewedCoreAsync(suggestion, reviewedSeedTrackId, request, null, cancellationToken);
+
+    private async Task<SemanticSamPromptLease> StageReviewedCoreAsync(SemanticTargetDescription suggestion,
+        Guid reviewedSeedTrackId, VisualConditioningStagingRequest request, StemSeparationTemporalPrompt? temporal,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(suggestion);
         ArgumentNullException.ThrowIfNull(request);
@@ -96,7 +120,7 @@ public sealed class SemanticSamPromptService(IVisualConditioningFrameStager stag
                 suggestion.AudioInputSha256 is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit) &&
                 suggestion.AudioSourceRange is VisualInterval range && range.Contains(request.Range)
                     ? suggestion.Description : "speech";
-            return new(frames, new(description, video));
+            return new(frames, new(description, video, temporal));
         }
         catch
         {

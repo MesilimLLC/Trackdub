@@ -1,3 +1,4 @@
+using Trackdub.Contracts.Pipeline;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Inference.Onnx.Pool;
@@ -8,12 +9,18 @@ namespace Trackdub.Inference.Onnx.SamAudio;
 internal sealed class OrtSamAudioGraphs(
     Func<SamAudioGraph, InferenceSession> open,
     SamAudioPrompt prompt,
-    SamAudioTvConditioning? conditioning = null) : ISamAudioGraphs
+    SamAudioTvConditioning? conditioning = null, StemSeparationTemporalPrompt? temporal = null) : ISamAudioGraphs
 {
     private float[]? windowVideo;
+    private SamAudioAnchorTensors? windowAnchors;
+    private int windowFrames;
 
-    public void PrepareWindow(int startSample, int frames) =>
+    public void PrepareWindow(int startSample, int frames, int windowLength)
+    {
         windowVideo = conditioning?.AlignVideo(startSample, frames);
+        windowAnchors = SamAudioTemporalAnchors.Align(temporal, startSample, windowLength, frames);
+        windowFrames = frames;
+    }
 
     public float[] Encode(float[] paddedWave, CancellationToken cancellationToken) =>
         RunSingle(open(SamAudioGraph.Encoder), cancellationToken, Input("wav", paddedWave, 1, 1, paddedWave.Length));
@@ -36,7 +43,27 @@ internal sealed class OrtSamAudioGraphs(
                 SamAudioTvConditioning.VideoChannels, frames));
         }
 
-        return RunSingle(open(SamAudioGraph.Flow), cancellationToken, [.. inputs]);
+        InferenceSession flow = open(SamAudioGraph.Flow);
+        bool hasIds = flow.InputMetadata.ContainsKey("anchor_ids");
+        bool hasAlignment = flow.InputMetadata.ContainsKey("anchor_alignment");
+        if (hasIds != hasAlignment || (!hasIds && temporal is not null))
+        {
+            throw new InvalidOperationException("Selected SAM-Audio flow graph does not support temporal anchors.");
+        }
+        if (hasIds)
+        {
+            // The anchors must describe the window being evaluated. A missing or mismatched
+            // window is never silently reused from an earlier one.
+            if (windowAnchors is null || windowFrames != frames)
+            {
+                throw new InvalidOperationException("Temporal anchors were not aligned to the current window.");
+            }
+
+            inputs.Add(NamedOnnxValue.CreateFromTensor("anchor_ids", new DenseTensor<long>(windowAnchors.Ids, [1, windowAnchors.Ids.Length])));
+            inputs.Add(NamedOnnxValue.CreateFromTensor("anchor_alignment", new DenseTensor<long>(windowAnchors.Alignment, [1, frames])));
+        }
+
+        return RunSingle(flow, cancellationToken, [.. inputs]);
     }
 
     public (float[] Target, float[] Residual) Decode(float[] latent, int frames, float[] message, CancellationToken cancellationToken)

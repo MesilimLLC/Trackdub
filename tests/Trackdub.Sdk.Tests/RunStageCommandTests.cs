@@ -16,6 +16,13 @@ public sealed class RunStageCommandTests
     private readonly RootCommand _rootCommand = Program.BuildRootCommand();
 
     [Fact]
+    public void RunStageCommand_AcceptsAnchorEvidenceForSeparation()
+    {
+        var parseResult = _rootCommand.Parse("run-stage --project ./some-dir --stage separation --model sam-audio-small-tv-onnx --anchor-evidence ./verified.json");
+        Assert.Empty(parseResult.Errors);
+    }
+
+    [Fact]
     public void RunStageCommand_RequiresProjectArgument()
     {
         var parseResult = _rootCommand.Parse("run-stage --stage vad");

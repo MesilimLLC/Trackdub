@@ -92,8 +92,11 @@ public static class VisualConditioningResolver
         return new(revision.Id, speakerId, selectedTrack, range, VisualConditioningSelectionStatus.EvidenceSelected, artifacts);
     }
 
-    private static bool Covers(IEnumerable<VisualInterval> intervals, VisualInterval range)
+    /// <summary>True when the intervals together cover the whole range. Adjacent
+    /// intervals are valid coverage; a gap is not.</summary>
+    public static bool Covers(IEnumerable<VisualInterval> intervals, VisualInterval range)
     {
+        ArgumentNullException.ThrowIfNull(intervals);
         long end = range.Start;
         foreach (var interval in intervals.OrderBy(i => i.Start))
         {

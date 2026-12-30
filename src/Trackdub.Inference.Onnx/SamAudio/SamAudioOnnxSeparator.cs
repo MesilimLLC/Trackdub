@@ -31,7 +31,13 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
         ArgumentNullException.ThrowIfNull(request);
         PooledProviderRequest providerRequest = PooledProviderRequest.ForPlan(request.Plan);
         bool isSmallTv = File.Exists(Path.Join(request.ModelRootPath, SamAudioGraphInfo.FileName(SamAudioGraph.Vision)));
-        if (!isSmallTv && request.Prompt is not null)
+        if (request.Prompt?.Temporal is { } temporal)
+        {
+            SamAudioTemporalAnchors.Validate(temporal, request.Channels.Single().Length);
+        }
+        if (!isSmallTv && request.Prompt is not null &&
+            (request.Prompt.Temporal is null || request.Prompt.Video is not null ||
+                request.Prompt.Text is not (null or "speech")))
         {
             throw new InvalidOperationException("This SAM-Audio model does not support custom separation prompts.");
         }
@@ -53,12 +59,18 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
                     ? SamAudioTvConditioning.Load(request.ModelRootPath, request.Prompt, request.Channels.Single().Length, leases.Open, cancellationToken)
                     : null;
                 SamAudioPrompt prompt = conditioning?.Text ?? SamAudioPrompt.Load(request.ModelRootPath);
-                OrtSamAudioGraphs graphs = new(leases.Open, prompt, conditioning);
+                OrtSamAudioGraphs graphs = new(leases.Open, prompt, conditioning, request.Prompt?.Temporal);
                 return SamAudioSeparationRunner.Run(request.Channels, graphs, progress, cancellationToken);
             }, cancellationToken)
             .ConfigureAwait(false);
 
-        return separation with { Metadata = BuildMetadata(leases) };
+        var metadata = BuildMetadata(leases);
+        if (request.Prompt?.Temporal is { } anchors)
+        {
+            metadata["temporal_anchor_count"] = anchors.Spans.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            metadata["temporal_anchor_clock"] = "48000hz-source-audio";
+        }
+        return separation with { Metadata = metadata };
     }
 
     private static Dictionary<string, string> BuildMetadata(SamAudioSessionLeases leases)

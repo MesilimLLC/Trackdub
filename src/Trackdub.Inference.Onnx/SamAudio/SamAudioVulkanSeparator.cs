@@ -29,6 +29,10 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (request.Prompt is not null)
+        {
+            throw new NotSupportedException("The Vulkan SAM-Audio runtime does not support custom or temporal prompts.");
+        }
         return Task.Run(() => SeparateCoreAsync(request, progress, cancellationToken), cancellationToken);
     }
 
