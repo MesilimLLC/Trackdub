@@ -104,7 +104,6 @@ public sealed class VisualConditioningFrameStager(
         }
     }
 
-
     private static void Cleanup(string directory)
     {
         // Only a randomly named directory created by this stage is passed here.

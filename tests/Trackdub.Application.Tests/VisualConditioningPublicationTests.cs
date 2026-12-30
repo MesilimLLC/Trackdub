@@ -154,7 +154,6 @@ public sealed class VisualConditioningPublicationTests : IDisposable
         Assert.Equal(VisualConditioningGapReason.Missing, Assert.Single(updated.Map.ConditioningGaps).Reason);
     }
 
-
     private (VisualMap Map, VisualTrack Track, VisualFrameGridPlan Plan) Create()
     {
         var shot = new VisualShot(Guid.NewGuid(), new(0, 1000));

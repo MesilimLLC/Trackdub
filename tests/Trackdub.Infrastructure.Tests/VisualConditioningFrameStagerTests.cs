@@ -199,7 +199,6 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
         Assert.Equal(0, old.ReadByte());
     }
 
-
     public void Dispose()
     {
         if (Directory.Exists(root))

@@ -133,5 +133,4 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
             throw new InvalidOperationException("Visual map changed. Reload before publishing conditioning.");
         }
     }
-
 }
