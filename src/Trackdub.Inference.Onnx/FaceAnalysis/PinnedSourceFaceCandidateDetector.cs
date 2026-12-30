@@ -104,7 +104,13 @@ public sealed class PinnedSourceFaceCandidateDetector(
             var tile = new SourceRgbaFrame(frame.Pts, side, side, pixels);
             foreach (var face in Normalize(tile, candidates))
             {
-                all.Add(face with { X = (start + (face.X * side)) / frame.Width, Width = face.Width * side / frame.Width });
+                double left = Math.Clamp((start + (face.X * side)) / frame.Width, 0, 1);
+                double right = Math.Clamp((start + ((face.X + face.Width) * side)) / frame.Width, 0, 1);
+                double width = Math.Min(right - left, 1.0 - left);
+                if (width > 0)
+                {
+                    all.Add(face with { X = left, Width = width });
+                }
             }
         }
         return SuppressDuplicates(all);
@@ -113,12 +119,10 @@ public sealed class PinnedSourceFaceCandidateDetector(
     internal static ImmutableArray<VisualObservation> SuppressDuplicates(IEnumerable<VisualObservation> candidates)
     {
         var kept = ImmutableArray.CreateBuilder<VisualObservation>();
-        foreach (var face in candidates.OrderByDescending(f => f.Confidence))
+        foreach (var face in candidates.OrderByDescending(f => f.Confidence)
+            .Where(face => !kept.Any(other => Overlap(face, other) > .4)))
         {
-            if (!kept.Any(other => Overlap(face, other) > .4))
-            {
-                kept.Add(face);
-            }
+            kept.Add(face);
         }
         return kept.ToImmutable();
     }
@@ -128,7 +132,8 @@ public sealed class PinnedSourceFaceCandidateDetector(
         double width = Math.Max(0, Math.Min(a.X + a.Width, b.X + b.Width) - Math.Max(a.X, b.X));
         double height = Math.Max(0, Math.Min(a.Y + a.Height, b.Y + b.Height) - Math.Max(a.Y, b.Y));
         double area = width * height;
-        return area / ((a.Width * a.Height) + (b.Width * b.Height) - area);
+        double union = (a.Width * a.Height) + (b.Width * b.Height) - area;
+        return union > 0 ? area / union : 0;
     }
 
     internal static ImmutableArray<VisualObservation> Normalize(SourceRgbaFrame frame,

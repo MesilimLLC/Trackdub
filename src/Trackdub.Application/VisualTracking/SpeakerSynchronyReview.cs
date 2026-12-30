@@ -22,8 +22,15 @@ public sealed class SpeakerSynchronyReview(ITrackedMouthCropProvider crops)
         IReadOnlyList<TrackSpeakingEvidence> speaking, IAsyncEnumerable<SourceRgbaFrame> frames,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(revision);
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(enrollment);
+        ArgumentNullException.ThrowIfNull(activity);
+        ArgumentNullException.ThrowIfNull(speaking);
+        ArgumentNullException.ThrowIfNull(frames);
         cancellationToken.ThrowIfCancellationRequested();
         var map = revision.Map;
+        map.Validate();
         var turn = enrollment.Turn;
         if (revision.Id == Guid.Empty || revision.Id != enrollment.RevisionId || map.Source != enrollment.Source ||
             turn.Range != plan.Range || plan.FrameRate != 25 || !activity.Contains(turn))
@@ -31,7 +38,9 @@ public sealed class SpeakerSynchronyReview(ITrackedMouthCropProvider crops)
             throw new ArgumentException("Expected a matching revision, source and complete 25 Hz enrollment turn.");
         }
 
-        plan.Validate(map.Source, map.Shots.Single(s => s.Id == plan.ShotId));
+        var shot = map.Shots.SingleOrDefault(s => s.Id == plan.ShotId)
+            ?? throw new ArgumentException($"Shot {plan.ShotId} was not found in the visual map.", nameof(plan));
+        plan.Validate(map.Source, shot);
         if (plan.Cells.Length is < 75 or > 2500 || enrollment.Confidence is not (>= .8 and <= 1) ||
             activity.Any(a => a.Range.Intersects(turn.Range) && (a.HasOverlap || a.SpeakerId != turn.SpeakerId)))
         {
@@ -84,8 +93,8 @@ public sealed class SpeakerSynchronyReview(ITrackedMouthCropProvider crops)
         var binding = candidate.Binding;
         var evidence = binding.AssociationEvidence!;
         var duration = plan.Range.End - plan.Range.Start;
-        var audioHashes = evidence.AudioEvidenceSha256.Add(enrollment.PcmSha256);
-        var visualHashes = evidence.VisualEvidenceSha256.Add(plan.OriginalPtsSha256);
+        var audioHashes = AddDistinct(evidence.AudioEvidenceSha256, enrollment.PcmSha256);
+        var visualHashes = AddDistinct(evidence.VisualEvidenceSha256, plan.OriginalPtsSha256);
         var reviewed = candidate with
         {
             SupportPts = duration,
@@ -99,13 +108,17 @@ public sealed class SpeakerSynchronyReview(ITrackedMouthCropProvider crops)
                     SupportPts = duration,
                     AudioEvidenceSha256 = audioHashes,
                     VisualEvidenceSha256 = visualHashes,
-                    VisualProducerVersions = evidence.VisualProducerVersions.Add(batch.ProducerVersion),
+                    VisualProducerVersions = AddDistinct(evidence.VisualProducerVersions, batch.ProducerVersion),
                     PolicyVersion = evidence.PolicyVersion + ";isolated-synchrony-v1"
                 }
             }
         };
         return new(revision.Id, reviewed, match.Outcome, match, batch);
     }
+
+    private static System.Collections.Immutable.ImmutableArray<string> AddDistinct(
+        System.Collections.Immutable.ImmutableArray<string> items, string value) =>
+        items.Contains(value, StringComparer.Ordinal) ? items : items.Add(value);
 
     private static SpeechEnvelope Measure(SpeakerEnrollment enrollment, int count)
     {

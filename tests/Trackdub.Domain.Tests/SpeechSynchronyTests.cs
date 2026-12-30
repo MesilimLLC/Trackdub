@@ -42,10 +42,10 @@ public sealed class SpeechSynchronyTests
     {
         double[] periodic = [.. Enumerable.Range(0, 96).Select(i => (i % 6) / 20d)];
         double[] oneSided = [.. Movement.Take(40), .. new double[40]];
-        foreach (var values in new[] { periodic, oneSided })
+        foreach (var match in new[] { periodic, oneSided }.Select(values =>
+            SpeechSynchrony.CheckIsolatedTurn([new("face", 0, values)],
+                new("voice", [.. values.Select(x => x * x)]))))
         {
-            var match = SpeechSynchrony.CheckIsolatedTurn([new("face", 0, values)],
-                new("voice", [.. values.Select(x => x * x)]));
             Assert.Equal(1, match.Correlation, 6);
             Assert.Null(match.ProposedTrack);
             Assert.Equal("InconsistentMotion", match.Outcome);
