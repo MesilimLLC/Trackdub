@@ -428,12 +428,9 @@ public sealed class TranscriptArtifactWriter(
             .ListMergedSpeakersAsync(projectId, cancellationToken)
             .ConfigureAwait(false);
         HashSet<Guid> resolvableIds = [.. activeIds];
-        foreach (MergedSpeakerEntry entry in mergedSpeakers)
+        foreach (MergedSpeakerEntry entry in mergedSpeakers.Where(entry => activeIds.Contains(entry.MergedIntoSpeakerId)))
         {
-            if (activeIds.Contains(entry.MergedIntoSpeakerId))
-            {
-                resolvableIds.Add(entry.Speaker.Id);
-            }
+            resolvableIds.Add(entry.Speaker.Id);
         }
 
         return resolvableIds;
