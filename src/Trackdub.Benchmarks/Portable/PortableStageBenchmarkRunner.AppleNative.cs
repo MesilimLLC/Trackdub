@@ -393,7 +393,8 @@ public sealed partial class PortableStageBenchmarkRunner
         bool passed = outcome == PortableBenchmarkOutcomes.Pass;
         string? unavailableAcceleration = AppleNativeExecutionReporting.TryBuildUnavailableAccelerationCaveat(
             options.RequestedAcceleration,
-            accel?.Planned);
+            accel?.Planned,
+            verificationLevel);
         if (unavailableAcceleration is not null)
         {
             caveats.Add(unavailableAcceleration);
@@ -512,7 +513,11 @@ public sealed partial class PortableStageBenchmarkRunner
                 ActualProvider = AppleNativeExecutionReporting.ResolveActualProvider(
                     passed,
                     options.RequestedAcceleration,
-                    accel),
+                    accel,
+                    cpuOnlyConfigurationEnforced: string.Equals(
+                        options.RequestedAcceleration,
+                        "cpu",
+                        StringComparison.OrdinalIgnoreCase)),
                 RequestedAcceleration = options.RequestedAcceleration,
                 PlannedAcceleration = accel?.Planned,
                 VerifiedAcceleration = verifiedAccel,

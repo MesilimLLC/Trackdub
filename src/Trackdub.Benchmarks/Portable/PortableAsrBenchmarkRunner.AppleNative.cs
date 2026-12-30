@@ -355,7 +355,8 @@ public sealed partial class PortableAsrBenchmarkRunner
         bool passed = outcome == PortableBenchmarkOutcomes.Pass;
         string? unavailableAcceleration = AppleNativeExecutionReporting.TryBuildUnavailableAccelerationCaveat(
             options.RequestedAcceleration,
-            accel?.Planned);
+            accel?.Planned,
+            verificationLevel);
         if (unavailableAcceleration is not null)
         {
             caveats.Add(unavailableAcceleration);

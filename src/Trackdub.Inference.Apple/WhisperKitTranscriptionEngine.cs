@@ -169,14 +169,17 @@ public sealed class WhisperKitTranscriptionEngine(
             ? AppleNativeNextWaveModelSpecs.ParsePlannedAcceleration(accel?.Verified)
             : null;
 
+        string requestedAcceleration = accel?.Requested
+            ?? AppleNativeNextWaveModelSpecs.MapRequestedAcceleration(plan.PlannedAcceleration);
         string? selectedProvider = AppleNativeExecutionReporting.ResolveActualProvider(
             inferenceSucceeded: response.Ok,
-            requestedAcceleration: accel?.Requested ?? AppleNativeNextWaveModelSpecs.MapRequestedAcceleration(plan.PlannedAcceleration),
-            accel: accel);
+            requestedAcceleration: requestedAcceleration,
+            accel: accel,
+            cpuOnlyConfigurationEnforced: string.Equals(requestedAcceleration, "cpu", StringComparison.OrdinalIgnoreCase));
 
         return new StageRuntimeExecutionSummary(
             RequestedProvider: accel?.Requested ?? "automatic",
-            SelectedProvider: selectedProvider ?? "cpu",
+            SelectedProvider: selectedProvider ?? "automatic",
             ModelId: plan.ModelId ?? AppleWorkerConstants.WhisperKitModelId,
             ModelAlias: plan.ModelAlias ?? EngineFamily,
             ModelVariant: resolvedVariant,

@@ -24,7 +24,8 @@ public static class AppleNativeExecutionReporting
     public static string? ResolveActualProvider(
         bool inferenceSucceeded,
         string? requestedAcceleration,
-        AppleWorkerAccelerationEvidence? accel)
+        AppleWorkerAccelerationEvidence? accel,
+        bool cpuOnlyConfigurationEnforced = false)
     {
         if (!inferenceSucceeded)
         {
@@ -38,20 +39,20 @@ public static class AppleNativeExecutionReporting
             return PrimaryAccelerationToken(accel.Verified);
         }
 
-        string? planned = accel?.Planned;
-        if (string.IsNullOrWhiteSpace(planned))
+        string? requested = NormalizeAccelerationToken(requestedAcceleration);
+        if (cpuOnlyConfigurationEnforced && requested is "cpu")
         {
             return "cpu";
         }
 
-        if (accel is not null &&
-            RuntimeExecutionVerificationLevels.IsPlanOnlyEvidence(accel.VerificationLevel))
+        string? planned = accel?.Planned;
+        if (string.IsNullOrWhiteSpace(planned) ||
+            RuntimeExecutionVerificationLevels.IsPlanOnlyEvidence(accel?.VerificationLevel))
         {
-            return ResolvePlanOnlyActualProvider(planned);
+            return null;
         }
 
-        string? requested = NormalizeAccelerationToken(requestedAcceleration);
-        if (requested is "gpu" or "ane" or "npu")
+        if (requested is "gpu" or "ane")
         {
             return ContainsAccelerationToken(planned, requested)
                 ? requested
@@ -63,33 +64,15 @@ public static class AppleNativeExecutionReporting
         return PrimaryAccelerationToken(planned);
     }
 
-    /// <summary>
-    /// Under compile-plan or asset-metadata verification, accelerator routes are not proof of execution.
-    /// Prefer the planned CPU fallback when present; otherwise report CPU without implying GPU/ANE ran.
-    /// </summary>
-    public static string ResolvePlanOnlyActualProvider(string plannedAcceleration)
-    {
-        if (ContainsAccelerationToken(plannedAcceleration, "cpu"))
-        {
-            return "cpu";
-        }
-
-        return "cpu";
-    }
-
     public static string? TryBuildUnavailableAccelerationCaveat(
         string? requestedAcceleration,
-        string? plannedAcceleration)
+        string? plannedAcceleration,
+        string? verificationLevel = null)
     {
         string? requested = NormalizeAccelerationToken(requestedAcceleration);
-        if (requested is not ("gpu" or "ane" or "npu"))
+        if (requested is not ("gpu" or "ane"))
         {
             return null;
-        }
-
-        if (string.IsNullOrWhiteSpace(plannedAcceleration))
-        {
-            return $"Requested {requested} acceleration is unavailable on this host; compile-plan inspection returned no supported devices.";
         }
 
         if (ContainsAccelerationToken(plannedAcceleration, requested))
@@ -97,7 +80,23 @@ public static class AppleNativeExecutionReporting
             return null;
         }
 
-        return $"Requested {requested} acceleration is unavailable on this host; MLComputePlan planned devices are '{plannedAcceleration}' (CompilePlanOnly, not runtime-verified).";
+        if (string.IsNullOrWhiteSpace(plannedAcceleration))
+        {
+            return $"Requested {requested} acceleration could not be checked; acceleration evidence was unavailable.";
+        }
+
+        if (string.Equals(
+                verificationLevel,
+                RuntimeExecutionVerificationLevels.AssetMetadataOnly,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string evidenceKind = string.IsNullOrWhiteSpace(verificationLevel)
+            ? RuntimeExecutionVerificationLevels.CompilePlanOnly
+            : verificationLevel.Trim();
+        return $"Requested {requested} acceleration is unavailable on this host; planned devices are '{plannedAcceleration}' ({evidenceKind}, not runtime-verified).";
     }
 
     public static string? PrimaryAccelerationToken(string? plannedOrVerified)
@@ -140,9 +139,16 @@ public static class AppleNativeExecutionReporting
         };
     }
 
-    private static bool ContainsAccelerationToken(string haystack, string token)
+    private static bool ContainsAccelerationToken(string? haystack, string token)
     {
-        foreach (string part in haystack.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        if (string.IsNullOrWhiteSpace(haystack))
+        {
+            return false;
+        }
+
+        foreach (string part in haystack.Split(
+                     ['+', '_'],
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (string.Equals(part, token, StringComparison.OrdinalIgnoreCase))
             {

@@ -25,6 +25,23 @@ public sealed class PortableWorkloadFingerprintTests : IDisposable
         Assert.Equal(Fingerprint(Options("vad")), Fingerprint(Options("vad") with { TargetLanguage = "de" }));
     }
 
+    [Theory]
+    [InlineData("translation")]
+    [InlineData("text-refinement")]
+    [InlineData("tts")]
+    [InlineData("forced-alignment")]
+    public void TextStages_HashTheEffectiveEnglishDefault(string stage)
+    {
+        PortableStageBenchmarkOptions omitted = Options(stage);
+        PortableStageBenchmarkOptions explicitEnglish = omitted with { SourceLanguage = "en" };
+        PortableStageBenchmarkOptions spanish = omitted with { SourceLanguage = "es" };
+
+        Assert.Null(omitted.SourceLanguage);
+        Assert.Equal("en", omitted.TextStageSourceLanguage);
+        Assert.Equal(Fingerprint(omitted), Fingerprint(explicitEnglish));
+        Assert.NotEqual(Fingerprint(omitted), Fingerprint(spanish));
+    }
+
     [Fact]
     public void Asr_DependsOnTheResolvedTranscriptButNotOnWhereItCameFrom()
     {
