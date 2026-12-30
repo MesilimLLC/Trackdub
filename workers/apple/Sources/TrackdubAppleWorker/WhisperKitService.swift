@@ -436,12 +436,15 @@ actor WhisperKitService {
                 sourceLanguage: request.sourceLanguage,
                 locale: request.locale
             )
-            let decodeOptions = DecodingOptions(language: langCode)
+            let decodeOptions = langCode == nil
+                ? DecodingOptions(language: nil, detectLanguage: true)
+                : DecodingOptions(language: langCode)
             let inferStart = Date()
             let results = try await pipe.transcribe(audioPath: audioPath, decodeOptions: decodeOptions)
             let inferMs = Date().timeIntervalSince(inferStart) * 1000.0
             let wasCancelled = cancelled
             resetCancel()
+            let detectedLanguage = langCode == nil ? results.first?.language : nil
 
             var segments: [TranscriptSegmentPayload] = []
             for res in results {
@@ -478,7 +481,7 @@ actor WhisperKitService {
                 locale: Self.reportedLocale(
                     sourceLanguage: request.sourceLanguage,
                     locale: request.locale,
-                    detectedLanguage: results.first?.language
+                    detectedLanguage: detectedLanguage
                 ),
                 audioDurationSeconds: audioDurationSeconds,
                 audioSampleRateHz: sampleRateHz,
