@@ -1,6 +1,7 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.LipSynthesis;
+using Trackdub.Domain.VisualTracking;
 using Trackdub.Inference.Onnx.FaceAnalysis;
 
 namespace Trackdub.Inference.Onnx.Tests;
@@ -38,5 +39,49 @@ public sealed class PinnedTrackedMouthCropProviderTests
             [new FaceRegion(60, 50, 30, 30)]);
         Assert.Equal(TrackedMouthCropStatus.CompetingFace, competing.Status);
         Assert.Null(competing.Pixels);
+    }
+    [Fact]
+    public async Task MappedSourceFramesPreserveOriginalClockAndGaps()
+    {
+        var cells = System.Collections.Immutable.ImmutableArray.Create(
+            new VisualMappedFrame(new(0, 1200), 0),
+            new VisualMappedFrame(new(1200, 2400), null),
+            new VisualMappedFrame(new(2400, 3600), 2500));
+        var actual = new List<(VisualMappedFrame Mapping, SourceRgbaFrame? Frame)>();
+        await foreach (var pair in PinnedTrackedMouthCropProvider.ReadMappedFramesAsync(cells, Frames(0, 2500), TestContext.Current.CancellationToken))
+        {
+            actual.Add(pair);
+        }
+        Assert.Equal(3, actual.Count);
+        Assert.Equal(0L, actual[0].Frame!.Pts);
+        Assert.Null(actual[1].Frame);
+        Assert.Equal(2500L, actual[2].Frame!.Pts);
+        Assert.Equal(2400L, actual[2].Mapping.TargetRange.Start);
+    }
+
+    [Theory]
+    [InlineData(1, 2500, false)]
+    [InlineData(0, 2400, false)]
+    [InlineData(0, 2500, true)]
+    public async Task MappedSourceFramesRejectShiftAndExtra(long first, long second, bool extra)
+    {
+        var cells = System.Collections.Immutable.ImmutableArray.Create(
+            new VisualMappedFrame(new(0, 1200), 0),
+            new VisualMappedFrame(new(1200, 2400), null),
+            new VisualMappedFrame(new(2400, 3600), 2500));
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            await foreach (var _ in PinnedTrackedMouthCropProvider.ReadMappedFramesAsync(
+                cells, extra ? Frames(first, second, 3000) : Frames(first, second), TestContext.Current.CancellationToken)) { }
+        });
+    }
+
+    private static async IAsyncEnumerable<SourceRgbaFrame> Frames(params long[] timestamps)
+    {
+        foreach (long timestamp in timestamps)
+        {
+            await Task.Yield();
+            yield return new(timestamp, 1, 1, new byte[4]);
+        }
     }
 }
