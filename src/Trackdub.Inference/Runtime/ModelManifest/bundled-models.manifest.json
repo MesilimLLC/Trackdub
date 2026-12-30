@@ -5262,6 +5262,109 @@
       }
     },
     {
+      "model_id": "onnx-community/Florence-2-base",
+      "display_name": "Florence-2 Base (ONNX visual captioning)",
+      "task": "visual-captioning",
+      "engine_family": "florence-2",
+      "capabilities": [
+        "image-captioning",
+        "object-detection"
+      ],
+      "language_coverage": {
+        "target_languages": [
+          "en"
+        ]
+      },
+      "tier": "balanced",
+      "lane": "commercial",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "commercial_license_evidence_url": "https://huggingface.co/microsoft/Florence-2-base/resolve/5ca5edf5bd017b9919c05d08aebef5e4c7ac3bac/LICENSE",
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "audit_notes": "Owner confirmed commercial use 2026-12-29. Microsoft upstream MIT LICENSE verified at revision 5ca5edf5bd017b9919c05d08aebef5e4c7ac3bac; ONNX Community model card explicitly identifies the Microsoft source and MIT license. FP32 graph and ancillary files verified against pinned upstream hashes. Include Microsoft copyright and MIT notice with redistribution. Standalone native CPU inference proven; application routing and production provider qualification are separate follow-ups. No auto-selection.",
+      "source_url": "https://huggingface.co/onnx-community/Florence-2-base",
+      "revision": "d59e079711c57174f29265539fb4cc9f0f335916",
+      "sha256": "2c7464fce495ea43b415b48afe7dbe84a9ebbe0cfe3c31fdd81c6dd66b39ff75",
+      "aliases": [
+        "florence-2-base",
+        "florence-2",
+        "microsoft/Florence-2-base"
+      ],
+      "root_path": "../../../../models/florence-2-base",
+      "benchmark_entry": "onnx/vision_encoder.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "README.md",
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "onnx/decoder_model_merged.onnx",
+        "onnx/embed_tokens.onnx",
+        "onnx/encoder_model.onnx",
+        "onnx/vision_encoder.onnx",
+        "preprocessor_config.json",
+        "processor_config.json",
+        "special_tokens_map.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "LICENSE.microsoft"
+      ],
+      "download_file_hashes": {
+        "README.md": "7288a264befa84b4123f259fec85c0a5b03c676f6897c1dd9aed2bb22d7d4f48",
+        "added_tokens.json": "ba67457c577895525996e7a42d7da60a05856506ea4fd25ff9a023a64662f74b",
+        "config.json": "74efbe2299e13cfcc9e083861eae4a943d76f784ddd595d85e779d189cf0a574",
+        "generation_config.json": "25dc666f44506e0a63f5de2d191e5809b251527b282ff4951fad9840556407b3",
+        "merges.txt": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5",
+        "onnx/decoder_model_merged.onnx": "6d6e1266d7f94f5d4ec9cc07d9c1f7b3e47049c9b0de7bbe82a91e62dfd152af",
+        "onnx/embed_tokens.onnx": "fec0fd20276af861afb6a23a11544bf1378c05e2a41001b610cc281e244c4b20",
+        "onnx/encoder_model.onnx": "b155b5a0e56a4244c62060751bb1b70dfe481015d0dbfa6d19b1912d9e58da0d",
+        "onnx/vision_encoder.onnx": "2c7464fce495ea43b415b48afe7dbe84a9ebbe0cfe3c31fdd81c6dd66b39ff75",
+        "preprocessor_config.json": "c892857e34a7082284983a7717717d39c9bf7e574f1f41d80d4c918c97502efa",
+        "processor_config.json": "6eb1a2e487fa8b7521691a3382b5afd92a78e8ea34b385f8824fa07563e92245",
+        "special_tokens_map.json": "72ff172dc769bc1551b1b4211628ce3271643bc60379e4da45d85a9be9332c39",
+        "tokenizer.json": "d69dcdb2323e124ac4f800cb9863ddccea0d7bb11e16125e8df3bd60f2f8aeac",
+        "tokenizer_config.json": "d8e64607233cb53b619fb46664f6cad08176c26e0e8735b2d30d888364f19600",
+        "vocab.json": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e",
+        "LICENSE.microsoft": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+      },
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/README.md",
+        "added_tokens.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/added_tokens.json",
+        "config.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/config.json",
+        "generation_config.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/generation_config.json",
+        "merges.txt": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/merges.txt",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/onnx/decoder_model_merged.onnx",
+        "onnx/embed_tokens.onnx": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/onnx/embed_tokens.onnx",
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/onnx/encoder_model.onnx",
+        "onnx/vision_encoder.onnx": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/onnx/vision_encoder.onnx",
+        "preprocessor_config.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/preprocessor_config.json",
+        "processor_config.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/processor_config.json",
+        "special_tokens_map.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/special_tokens_map.json",
+        "tokenizer.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/tokenizer.json",
+        "tokenizer_config.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/tokenizer_config.json",
+        "vocab.json": "https://huggingface.co/onnx-community/Florence-2-base/resolve/d59e079711c57174f29265539fb4cc9f0f335916/vocab.json",
+        "LICENSE.microsoft": "https://huggingface.co/microsoft/Florence-2-base/resolve/5ca5edf5bd017b9919c05d08aebef5e4c7ac3bac/LICENSE"
+      },
+      "variants": [
+        {
+          "alias": "fp32",
+          "entry_path": "onnx/vision_encoder.onnx",
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ]
+    },
+    {
       "model_id": "MediaPipe/blaze-face-full-range",
       "display_name": "MediaPipe BlazeFace full-range (face detection)",
       "task": "face-detection",
