@@ -38,7 +38,6 @@ public sealed partial class ModelManifestLoaderTests
         Assert.NotNull(model.CommercialLicenseEvidenceUrl);
     }
 
-
     private const string ValidSha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     [Theory]
