@@ -3,7 +3,17 @@ name: Release Restore & Shipping Guard
 on:
   push:
     branches: [main]
+  # Pull requests that change only docs or repository metadata cannot change what restores or ships;
+  # the list matches ci.yml's pull_request paths-ignore.
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+      - 'LICENSE*'
+      - '.gitignore'
+      - '.editorconfig'
   workflow_dispatch:
 
 concurrency:
