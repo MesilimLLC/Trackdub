@@ -314,6 +314,21 @@ public sealed class SpeakerDiarizationStageTests
     }
 
     [Fact]
+    public async Task Editor_keeps_original_expectation_when_another_writer_commits_after_preflight()
+    {
+        var state = BuildRerunDiarizationState();
+        var segment = Assert.Single(state.TranscriptSegments);
+        var newer = TranscriptRevision.Create(projectId, null, 2, DateTimeOffset.UtcNow);
+        transcriptRepository.BeforeConditionalSave = () => transcriptRepository.Seed(newer, []);
+        var editor = new SegmentEditingService(transcriptRepository, ttsTakeRepository, BuildArtifactWriter());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => editor.SaveEditsAsync(state,
+            new SaveTranscriptEditsRequest(state.CurrentTranscriptRevision!.Id, [new EditedTranscriptSegment(segment.Id, "Edited")]),
+            TestContext.Current.CancellationToken));
+        Assert.Equal(newer, transcriptRepository.Revisions.Last());
+        Assert.Equal(2, transcriptRepository.Revisions.Count);
+    }
+
+    [Fact]
     public async Task Stale_editor_cannot_restore_speaker_assignment_from_before_in_place_merge()
     {
         TranscriptProjectState state = BuildRerunDiarizationState();

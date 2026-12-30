@@ -116,7 +116,10 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
         }
 
         PipelineProgressReporter.Phase(progress, StageName, "Persisting transcript", $"Saving {segments.Length} transcript segment(s).");
-        await transcriptRepository.SaveRevisionAsync(revision, segments, cancellationToken).ConfigureAwait(false);
+        var expected = context.WriteExpectation ?? (context.ProjectState is { } state
+            ? TranscriptCommitGate.Expectation(state)
+            : new TranscriptWriteExpectation(null, []));
+        await transcriptRepository.SaveRevisionIfCurrentAsync(revision, segments, expected, cancellationToken).ConfigureAwait(false);
         await PersistRawAsrArtifactAsync(context, asrResult, cancellationToken).ConfigureAwait(false);
         await artifactWriter.WriteTranscriptArtifactAsync(
             projectId,

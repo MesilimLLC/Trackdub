@@ -136,6 +136,9 @@ public sealed class TranscriptGenerationService(
         {
             ExecutionSnapshot = executionSnapshot,
             ProjectState = resumeState,
+            WriteExpectation = resumeState is null
+                ? await TranscriptCommitGate.ReadExpectationAsync(transcriptRepository, project.Id, cancellationToken).ConfigureAwait(false)
+                : TranscriptCommitGate.Expectation(resumeState),
             ProjectRootPath = projectRootPath,
             ForceRerun = forceRerun
         };
@@ -192,7 +195,12 @@ public sealed class TranscriptGenerationService(
             audioRoutingPlan,
             enableSpeakerDiarization,
             sourceLanguage,
-            modelPreferences);
+            modelPreferences)
+        {
+            WriteExpectation = stages.Contains(speakerAssignmentAndPersistenceStage)
+                ? await TranscriptCommitGate.ReadExpectationAsync(transcriptRepository, project.Id, cancellationToken).ConfigureAwait(false)
+                : null
+        };
 
         TranscriptGenerationPipeline singleStagePipeline = CreateSingleStagePipeline(stages);
 
@@ -644,7 +652,8 @@ public sealed class TranscriptGenerationService(
             revision.Id);
 
         MediaAsset mediaAsset = TranscriptWorkflowUtilities.GetRequiredMediaAsset(currentState);
-        await transcriptRepository.SaveRevisionAsync(revision, revisedSegmentArray, cancellationToken).ConfigureAwait(false);
+        await transcriptRepository.SaveRevisionIfCurrentAsync(revision, revisedSegmentArray,
+            TranscriptCommitGate.Expectation(currentState), cancellationToken).ConfigureAwait(false);
         await artifactWriter.WriteTranscriptArtifactAsync(
             projectId,
             mediaAsset,

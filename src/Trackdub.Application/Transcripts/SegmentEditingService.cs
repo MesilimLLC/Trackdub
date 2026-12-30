@@ -680,7 +680,8 @@ public sealed class SegmentEditingService(
                 segment.SpeakerAssignmentOrigin))
             .ToArray();
 
-        await transcriptRepository.SaveRevisionAsync(editedRevision, revisedSegments, cancellationToken).ConfigureAwait(false);
+        await transcriptRepository.SaveRevisionIfCurrentAsync(editedRevision, revisedSegments,
+            TranscriptCommitGate.Expectation(currentState), cancellationToken).ConfigureAwait(false);
         await artifactWriter.WriteTranscriptArtifactAsync(
             currentState.ProjectState.Project.Id,
             TranscriptWorkflowUtilities.GetRequiredMediaAsset(currentState),

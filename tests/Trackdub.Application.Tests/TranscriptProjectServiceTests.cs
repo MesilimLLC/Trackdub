@@ -801,6 +801,10 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
             return Task.CompletedTask;
         }
 
+        public Task SaveRevisionIfCurrentAsync(TranscriptRevision revision, IReadOnlyList<TranscriptSegment> segments,
+            TranscriptWriteExpectation expected, CancellationToken cancellationToken) =>
+            SaveRevisionAsync(revision, segments, cancellationToken);
+
         public Task ReassignSpeakerAsync(Guid projectId, Guid sourceSpeakerId, Guid targetSpeakerId, CancellationToken cancellationToken)
         {
             foreach (TranscriptRevision revision in Revisions.Where(revision => revision.ProjectId == projectId))
