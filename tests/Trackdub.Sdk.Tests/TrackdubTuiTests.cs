@@ -504,6 +504,8 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.Equal(region, stagedRegionalRange);
         Assert.Equal("cpu", regionalEngine.LastPreferredExecutionProvider);
         Assert.True(regionalEngine.LastRequirePreferredExecutionProvider);
+        Assert.Equal(string.Empty, regionalEngine.LastPrompt?.Text);
+        Assert.NotNull(regionalEngine.LastPrompt?.Video);
         Assert.Null(regional.PromptText);
         Assert.Null(regional.TemporalPrompt);
         Assert.Equal(12000, regional.Audio.SampleCount48Khz);

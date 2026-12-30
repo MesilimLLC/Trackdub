@@ -114,8 +114,9 @@ public sealed partial class TrackdubSession
             string residualHash = await decoder.VerifyRegionWaveAsync(residualPath, audio.SampleCount48Khz, cancellationToken).ConfigureAwait(false);
             await VerifyRegionalEvidenceAsync(staged, inputPath, audio, decoder, cancellationToken).ConfigureAwait(false);
 
+            string? resultPromptText = request.Conditioning is RegionalSeparationConditioning.VisualOnly ? null : prompt.Text;
             var receipt = new RegionalSeparationResult(output, request, source, RecordHash(staged.Revision),
-                RecordHash(track), staged.Masks, staged.Inputs, audio, prompt.Text, prompt.Temporal, staged.Target,
+                RecordHash(track), staged.Masks, staged.Inputs, audio, resultPromptText, prompt.Temporal, staged.Target,
                 staged.FallbackReasons, modelHash, runtime,
                 metadata, new(inputName, audio.Sha256), new(targetName, targetHash), new(residualName, residualHash), elapsed);
             await File.WriteAllBytesAsync(Path.Join(pending, "receipt.json"),
@@ -148,7 +149,7 @@ public sealed partial class TrackdubSession
     {
         var prompt = staged.Prompt;
         if (request.Conditioning is RegionalSeparationConditioning.GenericText) return new("speech");
-        if (request.Conditioning is RegionalSeparationConditioning.VisualOnly) return new(Video: prompt.Video);
+        if (request.Conditioning is RegionalSeparationConditioning.VisualOnly) return new(Text: string.Empty, Video: prompt.Video);
 
         if (staged.Target is null || string.IsNullOrWhiteSpace(prompt.Text) || prompt.Text == "speech")
             throw new InvalidOperationException("Aligned Florence/CED text is unavailable: " + string.Join(", ", staged.FallbackReasons));
