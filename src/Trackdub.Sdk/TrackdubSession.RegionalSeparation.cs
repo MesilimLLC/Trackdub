@@ -88,7 +88,7 @@ public sealed partial class TrackdubSession
                 !modelHash.All(char.IsAsciiHexDigit) ||
                 !metadata.TryGetValue("residual_semantics", out string? residual) || residual != "native-residual" ||
                 result.SampleRate != 48000 || result.ChannelCount != 1 ||
-                Math.Abs(result.DurationSeconds - audio.SampleCount48Khz / 48000d) > 1e-9d)
+                Math.Abs(result.DurationSeconds - (audio.SampleCount48Khz / 48000d)) > 1e-9d)
                 throw new InvalidDataException("The separation result lacks verified Small TV execution or exact residual evidence.");
 
             string targetHash = await decoder.VerifyRegionWaveAsync(targetPath, audio.SampleCount48Khz, cancellationToken).ConfigureAwait(false);
