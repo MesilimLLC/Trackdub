@@ -106,16 +106,16 @@ public sealed class TrackedAsdFaceCropProvider : ITrackedAsdFaceCropProvider
     {
         TrackedAsdFaceCrop Gap(TrackedAsdFaceCropStatus status) => new(range, sourcePts, status, null);
         double bs = Math.Max(face.Width, face.Height) / 2;
-        double cx = face.X + face.Width / 2, cy = face.Y + face.Height / 2;
+        double cx = face.X + (face.Width / 2), cy = face.Y + (face.Height / 2);
         if (!double.IsFinite(bs) || bs < 8 || !double.IsFinite(cx) || !double.IsFinite(cy))
         {
             return Gap(TrackedAsdFaceCropStatus.UnsafeBounds);
         }
         // Original 224x224 framing, then its central 112x112. Round outer bounds once.
-        double left = Math.Floor(cx - 1.4 * bs), right = Math.Ceiling(cx + 1.4 * bs);
-        double top = Math.Floor(cy - bs), bottom = Math.Ceiling(cy + 1.8 * bs);
+        double left = Math.Floor(cx - (1.4 * bs)), right = Math.Ceiling(cx + (1.4 * bs));
+        double top = Math.Floor(cy - bs), bottom = Math.Ceiling(cy + (1.8 * bs));
         double width = (right - left) / 2, height = (bottom - top) / 2;
-        double x0 = left + width / 2, y0 = top + height / 2;
+        double x0 = left + (width / 2), y0 = top + (height / 2);
         double x1 = x0 + width, y1 = y0 + height;
         double validWidth = Math.Max(0, Math.Min(x1, frame.Width) - Math.Max(x0, 0));
         double validHeight = Math.Max(0, Math.Min(y1, frame.Height) - Math.Max(y0, 0));
@@ -135,15 +135,15 @@ public sealed class TrackedAsdFaceCropProvider : ITrackedAsdFaceCropProvider
         for (int y = 0; y < Size; y++)
             for (int x = 0; x < Size; x++)
             {
-                double sx = x0 + (x + .5) * width / Size - .5;
-                double sy = y0 + (y + .5) * height / Size - .5;
+                double sx = x0 + ((x + .5) * width / Size) - .5;
+                double sy = y0 + ((y + .5) * height / Size) - .5;
                 if (sx < 0 || sy < 0 || sx > frame.Width - 1 || sy > frame.Height - 1)
                 {
-                    crop[y * Size + x] = Neutral;
+                    crop[(y * Size) + x] = Neutral;
                     continue;
                 }
                 frame.SampleRgb((float)sx, (float)sy, rgb);
-                crop[y * Size + x] = (byte)Math.Clamp(Math.Round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]), 0, 255);
+                crop[(y * Size) + x] = (byte)Math.Clamp(Math.Round((.299 * rgb[0]) + (.587 * rgb[1]) + (.114 * rgb[2])), 0, 255);
             }
         return new(range, sourcePts, TrackedAsdFaceCropStatus.Ready, crop);
     }
