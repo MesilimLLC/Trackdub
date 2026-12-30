@@ -314,6 +314,29 @@ public sealed class SpeakerDiarizationStageTests
     }
 
     [Fact]
+    public async Task Cached_diarization_resolves_merge_chains_without_mutating_the_original()
+    {
+        var source = ProjectSpeaker.Create(projectId, "Source", DateTimeOffset.UtcNow);
+        var middle = ProjectSpeaker.Create(projectId, "Middle", DateTimeOffset.UtcNow);
+        var survivor = ProjectSpeaker.Create(projectId, "Current", DateTimeOffset.UtcNow);
+        speakerRepository.Seed([source, middle, survivor]);
+        speakerRepository.SeedReferences(mergedSpeakerTargets: new Dictionary<Guid, Guid>
+        {
+            [source.Id] = middle.Id,
+            [middle.Id] = survivor.Id
+        });
+        var turn = SpeakerTurn.Create(projectId, source.Id, 0, 1);
+        var cached = new SpeakerAssignmentResult([source, middle], [turn], new Dictionary<int, Guid> { [0] = source.Id });
+        var resolved = await BuildSpeakerAssignmentService().ResolveMergedSpeakersAsync(
+            projectId, cached, TestContext.Current.CancellationToken);
+
+        Assert.Equal(survivor, Assert.Single(resolved.Speakers));
+        Assert.Equal(turn with { SpeakerId = survivor.Id }, Assert.Single(resolved.Turns));
+        Assert.Equal(survivor.Id, resolved.SegmentSpeakerIdsByIndex[0]);
+        Assert.Equal(source.Id, cached.SegmentSpeakerIdsByIndex[0]);
+    }
+
+    [Fact]
     public async Task Editor_keeps_original_expectation_when_another_writer_commits_after_preflight()
     {
         var state = BuildRerunDiarizationState();

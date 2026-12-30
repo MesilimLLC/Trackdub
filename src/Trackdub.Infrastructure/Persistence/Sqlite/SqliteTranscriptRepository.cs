@@ -367,6 +367,11 @@ public sealed class SqliteTranscriptRepository(
             return;
         }
 
+        if (expected.RevisionId is null && expected.Assignments.Count != 0)
+        {
+            throw new ArgumentException("An empty transcript history cannot have assignments.", nameof(expected));
+        }
+
         var remaining = expected.Assignments.ToDictionary(a => a.Id);
         if (current is Guid id)
         {

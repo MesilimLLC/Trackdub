@@ -70,6 +70,8 @@ public sealed class SqliteTranscriptRepositoryTests
             var first = new SqliteTranscriptRepository(db);
             var second = new SqliteTranscriptRepository(new SqliteProjectDatabase(root));
             var winner = TranscriptRevision.Create(project.Id, null, 1, now);
+            var invalid = new TranscriptWriteExpectation(null, [(Guid.NewGuid(), null, SpeakerAssignmentOrigin.Automatic)]);
+            await Assert.ThrowsAsync<ArgumentException>(() => first.SaveRevisionIfCurrentAsync(winner, [], invalid, ct));
             await first.SaveRevisionIfCurrentAsync(winner, [], new(null, []), ct);
             var loser = TranscriptRevision.Create(project.Id, null, 1, now);
             await Assert.ThrowsAsync<InvalidOperationException>(() => second.SaveRevisionAsync(loser, [], ct));

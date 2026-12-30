@@ -78,6 +78,12 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
                 asrResult.Segments,
                 cancellationToken).ConfigureAwait(false);
 
+        if (context.DiarizationResult is not null)
+        {
+            speakerAssignment = await speakerAssignmentService
+                .ResolveMergedSpeakersAsync(projectId, speakerAssignment, cancellationToken).ConfigureAwait(false);
+        }
+
         int revisionNumber = await transcriptRepository.GetNextRevisionNumberAsync(projectId, cancellationToken).ConfigureAwait(false);
         Guid revisionStageRunId = TextRefinementSegmentResolution.ResolveRevisionStageRunId(
             asrResult,
