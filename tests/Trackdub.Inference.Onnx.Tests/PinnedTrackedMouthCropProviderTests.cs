@@ -12,6 +12,8 @@ public sealed class PinnedTrackedMouthCropProviderTests
     private static FaceLandmarkResult Mesh(float x, float y, bool occluded = false)
     {
         var pts = new (float X, float Y)[478];
+        pts[13] = (x, y - 2);
+        pts[14] = (x, y + 2);
         pts[FaceMeshTopology.MouthCornerLeft] = (x - 10, y);
         pts[FaceMeshTopology.MouthCornerRight] = (x + 10, y);
         return new(true, true, occluded, 478, pts);
@@ -22,6 +24,7 @@ public sealed class PinnedTrackedMouthCropProviderTests
     {
         var crop = PinnedTrackedMouthCropProvider.Crop(Frame(), new(0, 4), new FaceRegion(10, 10, 80, 80), Mesh(50, 60), []);
         Assert.Equal(TrackedMouthCropStatus.Ready, crop.Status);
+        Assert.Equal(.2, crop.Aperture!.Value, 6);
         Assert.Equal(96 * 96, crop.Pixels!.Length);
         Assert.All(crop.Pixels, p => Assert.Equal((byte)128, p));
     }

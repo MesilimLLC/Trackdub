@@ -7,7 +7,11 @@ public enum TrackedMouthCropStatus { Ready, MissingObservation, UnusableLandmark
 
 /// <summary>One exact source-grid cell. Null pixels are explicit gaps, never a replacement face.</summary>
 public sealed record TrackedMouthCrop(VisualInterval Range, TrackedMouthCropStatus Status, byte[]? Pixels,
-    long? SourceObservationPts = null);
+    long? SourceObservationPts = null)
+{
+    /// <summary>Inner lip distance divided by mouth width. Null when unavailable, never gap-filled.</summary>
+    public double? Aperture { get; init; }
+}
 
 public sealed record TrackedMouthCropBatch(VisualSourceKey Source, Guid TrackId, string ProducerVersion,
     string Recipe, ImmutableArray<TrackedMouthCrop> Frames, VisualFrameGridPlan? Mapping = null);

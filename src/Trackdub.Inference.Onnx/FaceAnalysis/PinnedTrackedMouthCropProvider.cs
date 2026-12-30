@@ -215,6 +215,14 @@ public sealed class PinnedTrackedMouthCropProvider(
                     (float)(centerY + localX * sin + localY * cos), rgb);
                 crop[y * Size + x] = (byte)Math.Clamp(Math.Round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]), 0, 255);
             }
-        return new(range, TrackedMouthCropStatus.Ready, crop);
+        // MediaPipe inner upper and lower lip landmarks, from the same observed face as the crop.
+        var upper = points[13];
+        var lower = points[14];
+        return new(range, TrackedMouthCropStatus.Ready, crop)
+        {
+            Aperture = Inside(upper) && Inside(lower)
+                ? double.Hypot(upper.X - lower.X, upper.Y - lower.Y) / width
+                : null
+        };
     }
 }

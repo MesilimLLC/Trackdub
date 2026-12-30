@@ -44,6 +44,14 @@ public sealed class FaceAnalysisLicensingTests
             provider.GetRequiredService<ILipSynthesisFaceTargetDiscovery>());
     }
 
+    [Fact]
+    public void Register_ResolvesReviewWithoutLoadingModels()
+    {
+        using var cache = new TemporaryModelCache();
+        using var provider = BuildProvider(cache.Path);
+        Assert.NotNull(provider.GetRequiredService<Trackdub.Application.VisualTracking.SpeakerSynchronyReview>());
+    }
+
     private static ServiceProvider BuildProvider(string modelCache)
     {
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
