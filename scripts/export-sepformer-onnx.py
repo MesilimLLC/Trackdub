@@ -164,7 +164,7 @@ def export_osd():
     osd_model.eval()
 
     # pyannote segmentation: [1, T] → [1, frames, num_classes]
-    # class index 3 = overlap (non-speech=0, spk1=1, spk2=2, overlap=3)
+    # Powerset log probabilities: 0=silence, 1..3=single, 4..6=pair overlap.
     # Native window is 10 seconds; use dynamic axes for variable-length audio.
     dummy_osd = torch.zeros(1, SR * 10)
 
@@ -196,12 +196,9 @@ def export_osd():
     print(f"OSD validation OK: segmentation={seg[0].shape}")
 
     num_classes = seg[0].shape[2]
-    if num_classes < 4:
-        print(f"WARNING: expected >=4 classes for overlap at index 3, got {num_classes}")
-        print("  Verify overlap class index in C# SepFormerOnnxSeparator.cs")
-    else:
-        print(f"Overlap class index 3 OK (num_classes={num_classes})")
-
+    if num_classes != 7 or not np.allclose(np.exp(seg[0]).sum(axis=-1), 1.0, atol=0.01):
+        raise RuntimeError("Unexpected OSD graph: expected seven normalized powerset log probabilities")
+    print("OSD powerset log-probability contract verified; overlap is sum(exp(classes 4..6))")
 
 def upload_to_hf():
     from huggingface_hub import HfApi
