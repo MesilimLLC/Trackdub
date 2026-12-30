@@ -24,5 +24,4 @@ public sealed class SemanticPromptRegistrationTests
         Assert.Equal(typeof(Trackdub.Inference.Onnx.Ced.CedAudioTagger), registration.ImplementationType);
     }
 
-
 }
