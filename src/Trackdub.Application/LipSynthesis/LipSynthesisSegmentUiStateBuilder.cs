@@ -1,4 +1,5 @@
 using Trackdub.Application.Transcripts;
+using Trackdub.Contracts;
 using Trackdub.Domain.LipSynthesis;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.Transcript;
@@ -8,29 +9,31 @@ namespace Trackdub.Application.LipSynthesis;
 public static class LipSynthesisSegmentUiStateBuilder
 {
     public static IReadOnlyList<LipSynthesisSegmentUiState>? Build(
-        IReadOnlyList<LipSynthesisSegment> segments,
-        IReadOnlyList<TranscriptSegment> transcriptSegments,
-        IReadOnlyList<SpeakerTurn> speakerTurns)
+        TranscriptProjectState state,
+        IArtifactStore artifactStore)
     {
-        if (segments.Count == 0 || transcriptSegments.Count == 0 || speakerTurns.Count == 0)
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(artifactStore);
+
+        IReadOnlyList<TranscriptSegment> transcriptSegments = state.TranscriptSegments;
+        IReadOnlyList<SpeakerTurn> speakerTurns = state.SpeakerTurns;
+        if (transcriptSegments.Count == 0 || speakerTurns.Count == 0)
         {
             return null;
         }
 
-        // A targeted rerun writes SkippedTargetNotSelected rows for turns whose earlier
-        // Synthesized take is still carried forward in export. Only those skip rows are
-        // transparent; any other newer outcome stays visible instead of masking it with
-        // older repair history.
-        Dictionary<Guid, LipSynthesisSegment> lipByTurnId = segments
-            .GroupBy(static segment => segment.SegmentId)
-            .ToDictionary(
-                static group => group.Key,
-                static group => SelectSegment(group));
+        IReadOnlyDictionary<Guid, LipSynthesisCarryForwardSelection.TurnOutcome> outcomesByTurn =
+            LipSynthesisCarryForwardSelection.Resolve(state, artifactStore).OutcomesByTurn;
+
+        if (outcomesByTurn.Count == 0)
+        {
+            return null;
+        }
 
         var results = new List<LipSynthesisSegmentUiState>();
         foreach (TranscriptSegment segment in transcriptSegments)
         {
-            LipSynthesisSegment? selected = null;
+            LipSynthesisCarryForwardSelection.TurnOutcome? selected = null;
             foreach (SpeakerTurn turn in speakerTurns)
             {
                 if (!Overlaps(segment.StartSeconds, segment.EndSeconds, turn.StartSeconds, turn.EndSeconds))
@@ -38,28 +41,32 @@ public static class LipSynthesisSegmentUiStateBuilder
                     continue;
                 }
 
-                if (!lipByTurnId.TryGetValue(turn.Id, out LipSynthesisSegment? candidate))
+                if (!outcomesByTurn.ContainsKey(turn.Id))
                 {
                     continue;
                 }
 
-                selected = selected is null ? candidate : PickMoreInformative(selected, candidate);
+                LipSynthesisCarryForwardSelection.TurnOutcome outcome = outcomesByTurn[turn.Id];
+                selected = selected is { } current
+                    ? PickMoreInformative(current, outcome)
+                    : outcome;
             }
 
-            if (selected is null || selected.Status is LipSynthesisSegmentStatus.NotRun)
+            if (selected is null || selected.EffectiveStatus is LipSynthesisSegmentStatus.NotRun)
             {
                 continue;
             }
 
+            LipSynthesisSegment? source = selected.SourceSegment;
             results.Add(new LipSynthesisSegmentUiState(
                 segment.SegmentIndex,
-                selected.Status,
-                selected.FaceConfidence,
-                selected.SkipReason,
-                selected.FailureReason,
-                selected.ProviderId,
-                selected.ModelId,
-                selected.UsedExperimentalProvider));
+                selected.EffectiveStatus,
+                source?.FaceConfidence,
+                source?.SkipReason,
+                source?.FailureReason,
+                source?.ProviderId,
+                source?.ModelId,
+                source?.UsedExperimentalProvider ?? false));
         }
 
         return results.Count == 0 ? null : results;
@@ -68,27 +75,19 @@ public static class LipSynthesisSegmentUiStateBuilder
     private static bool Overlaps(double segStart, double segEnd, double turnStart, double turnEnd) =>
         segStart < turnEnd && turnStart < segEnd;
 
-    private static LipSynthesisSegment SelectSegment(IEnumerable<LipSynthesisSegment> history)
+    private static LipSynthesisCarryForwardSelection.TurnOutcome PickMoreInformative(
+        LipSynthesisCarryForwardSelection.TurnOutcome current,
+        LipSynthesisCarryForwardSelection.TurnOutcome candidate)
     {
-        LipSynthesisSegment[] rows = [.. history];
-        // Only SkippedTargetNotSelected is transparent carry-forward history. Any other newer
-        // outcome (failure, no face, etc.) stops carry-forward in export, so keep it visible.
-        LipSynthesisSegment? latestMeaningful = rows
-            .Where(static segment => segment.Status != LipSynthesisSegmentStatus.SkippedTargetNotSelected)
-            .OrderByDescending(static segment => segment.CreatedAtUtc)
-            .FirstOrDefault();
-        return latestMeaningful ?? rows.OrderByDescending(static segment => segment.CreatedAtUtc).First();
-    }
-
-    private static LipSynthesisSegment PickMoreInformative(LipSynthesisSegment current, LipSynthesisSegment candidate)
-    {
-        int rankComparison = Rank(candidate.Status).CompareTo(Rank(current.Status));
+        int rankComparison = Rank(candidate.EffectiveStatus).CompareTo(Rank(current.EffectiveStatus));
         if (rankComparison != 0)
         {
             return rankComparison > 0 ? candidate : current;
         }
 
-        return candidate.CreatedAtUtc > current.CreatedAtUtc ? candidate : current;
+        DateTimeOffset currentTime = current.SourceSegment?.CreatedAtUtc ?? DateTimeOffset.MinValue;
+        DateTimeOffset candidateTime = candidate.SourceSegment?.CreatedAtUtc ?? DateTimeOffset.MinValue;
+        return candidateTime > currentTime ? candidate : current;
     }
 
     private static int Rank(LipSynthesisSegmentStatus status) =>

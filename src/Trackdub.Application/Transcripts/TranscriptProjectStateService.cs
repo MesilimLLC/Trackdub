@@ -210,19 +210,11 @@ public sealed class TranscriptProjectStateService(
                 translatedSegments,
                 cancellationToken).ConfigureAwait(false)
             : null;
-        IReadOnlyList<Domain.LipSynthesis.LipSynthesisSegment>? lipSynthesisSegments = null;
-        if (profile.IncludeLipSynthesisStates)
-        {
-            lipSynthesisSegments = await LoadLipSynthesisSegmentsAsync(
-                openResult.Project.Id,
-                cancellationToken).ConfigureAwait(false);
-        }
+        IReadOnlyList<Domain.LipSynthesis.LipSynthesisSegment>? lipSynthesisSegments = await LoadLipSynthesisSegmentsAsync(
+            openResult.Project.Id,
+            cancellationToken).ConfigureAwait(false);
 
-        IReadOnlyList<LipSynthesisSegmentUiState>? lipSynthesisSegmentStates = lipSynthesisSegments is null
-            ? null
-            : LipSynthesisSegmentUiStateBuilder.Build(lipSynthesisSegments, segments, speakerTurns);
-
-        return new TranscriptProjectState(
+        var projectStateWithoutUiLipStates = new TranscriptProjectState(
             openResult,
             currentRevision,
             segments,
@@ -254,7 +246,7 @@ public sealed class TranscriptProjectStateService(
             openResult.UiSettings,
             candidateGroups,
             lipSyncSegmentStates,
-            lipSynthesisSegmentStates)
+            LipSynthesisSegmentStates: null)
         {
             PersistedSpeakerAssignments = TranscriptCommitGate.AssignmentSnapshot(storedSegments),
             VisualMapRevisionId = visualMaps is not null && openResult.MediaAsset is { HasVideo: true } video
@@ -262,6 +254,12 @@ public sealed class TranscriptProjectStateService(
                 : null,
             LipSynthesisSegments = lipSynthesisSegments
         };
+
+        IReadOnlyList<LipSynthesisSegmentUiState>? lipSynthesisSegmentStates = profile.IncludeLipSynthesisStates
+            ? LipSynthesisSegmentUiStateBuilder.Build(projectStateWithoutUiLipStates, artifactStore)
+            : null;
+
+        return projectStateWithoutUiLipStates with { LipSynthesisSegmentStates = lipSynthesisSegmentStates };
     }
 
     /// <summary>
@@ -326,8 +324,8 @@ public sealed class TranscriptProjectStateService(
 
         StemAudioRoute stemAudioRoute = TranscriptWorkflowUtilities.BuildStemAudioRoute(artifacts, stageRuns);
 
-        IReadOnlyList<Domain.LipSynthesis.LipSynthesisSegment>? lipSynthesisSegments = existingState.LipSynthesisSegments is null
-            ? null
+        IReadOnlyList<Domain.LipSynthesis.LipSynthesisSegment>? lipSynthesisSegments = lipSynthesisSegmentRepository is null
+            ? existingState.LipSynthesisSegments
             : await LoadLipSynthesisSegmentsAsync(projectId, cancellationToken).ConfigureAwait(false);
 
         return existingState with

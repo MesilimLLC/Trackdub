@@ -370,6 +370,68 @@ public sealed class LipSynthesisExportRecompositionTests
     }
 
     [Fact]
+    public void Loaded_segment_rows_block_carry_forward_when_segments_would_be_missing_from_shell_open()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        scenario.AddTake(earlierRun, 0, scenario.Now);
+        scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(earlierRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        ProjectArtifact replacementB = scenario.AddTake(targetedRun, 1, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 0, LipSynthesisSegmentStatus.SkippedNoFace, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now.AddHours(1));
+
+        TranscriptProjectState loaded = scenario.State() with { LipSynthesisSegmentStates = null };
+        TranscriptProjectState unloaded = scenario.State() with
+        {
+            LipSynthesisSegments = null,
+            LipSynthesisSegmentStates = null
+        };
+
+        VideoRecompositionPlan? planWithSegments = LipSynthesisExportRecomposition.TryBuildPlan(
+            loaded,
+            scenario.ArtifactStore);
+        VideoRecompositionPlan? planWithoutSegments = LipSynthesisExportRecomposition.TryBuildPlan(
+            unloaded,
+            scenario.ArtifactStore);
+
+        Assert.NotNull(planWithSegments);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(planWithSegments);
+        RecomposedTurn onlyTurn = Assert.Single(turns.Values);
+        Assert.Equal(replacementB.RelativePath, onlyTurn.PatchedClipRelativePath);
+        Assert.Equal(scenario.TurnIds[1], onlyTurn.SegmentId);
+
+        Assert.NotNull(planWithoutSegments);
+        Assert.Contains(scenario.TurnIds[0], GetTurnsBySegment(planWithoutSegments).Keys);
+    }
+
+    [Fact]
+    public void Canceled_run_with_only_some_segment_rows_written_still_carries_earlier_takes()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord canceledRun = scenario.AddCanceledRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(earlierRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddTake(canceledRun, 0, scenario.Now.AddHours(1));
+        scenario.AddSegment(canceledRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Equal(2, turns.Count);
+        Assert.Equal(earlierA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.Equal(earlierB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+    }
+
+    [Fact]
     public void Canceled_run_synthesized_clips_are_ignored_but_earlier_qualifying_takes_remain()
     {
         var scenario = new RecompositionScenario(2);
