@@ -402,8 +402,9 @@ public static class SeparationEvalRunner
             System.ComponentModel.Win32Exception or
             System.Security.SecurityException)
         {
-            gpuMonitor?.Stop();
-            return CreateFailedResult(job, index, provider, before, clock, monitor, ex);
+            long? gpuPeak = gpuMonitor?.Stop();
+            string? gpuWarning = gpuMonitor?.UnavailableReason;
+            return CreateFailedResult(job, index, provider, before, clock, monitor, gpuBefore, gpuPeak, gpuWarning, ex);
         }
         finally
         {
@@ -423,14 +424,7 @@ public static class SeparationEvalRunner
         {
             return reader.ReadDedicatedGpuMemoryBytes();
         }
-        catch (Exception exception) when (
-            exception is ObjectDisposedException or
-                         InvalidOperationException or
-                         NotSupportedException or
-                         System.ComponentModel.Win32Exception or
-                         UnauthorizedAccessException or
-                         System.Security.SecurityException or
-                         DllNotFoundException or EntryPointNotFoundException)
+        catch (Exception exception) when (TelemetryExceptionFilters.IsProcessGpuSamplingFailure(exception))
         {
             return null;
         }
@@ -443,6 +437,9 @@ public static class SeparationEvalRunner
         long before,
         Stopwatch clock,
         IWorkingSetPeakMonitor? monitor,
+        long? gpuBefore,
+        long? gpuPeak,
+        string? gpuWarning,
         Exception exception)
     {
         clock.Stop();
@@ -453,6 +450,12 @@ public static class SeparationEvalRunner
             BootstrapDetail: null, Metadata: null)
         {
             PeakWorkingSetSamplingWarning = monitor?.SamplingWarning,
+            PreRunGpuDedicatedBytes = gpuBefore,
+            PeakGpuDedicatedBytes = gpuPeak,
+            IncrementalGpuDedicatedBytes = gpuBefore is >= 0 && gpuPeak is >= 0
+                ? Math.Max(0, gpuPeak.Value - gpuBefore.Value)
+                : null,
+            GpuMemorySamplingWarning = gpuWarning,
         };
     }
 

@@ -178,24 +178,9 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
         for (int c = 0; c < channelCount; c++)
         {
             source.ReadChannelSamples(0, c, channel);
-            float[] samples = source.SampleRate == SamAudioModelConstants.SampleRate
-                ? channel
-                : AudioResampler.Resample(channel, source.SampleRate, SamAudioModelConstants.SampleRate);
-            if (mono.Length != samples.Length)
-            {
-                if (c == 0)
-                {
-                    mono = new float[samples.Length];
-                }
-                else
-                {
-                    throw new InvalidOperationException("Resampled channel lengths differ.");
-                }
-            }
-
             for (int i = 0; i < mono.Length; i++)
             {
-                mono[i] += samples[i];
+                mono[i] += channel[i];
             }
         }
 
@@ -205,6 +190,11 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
             {
                 mono[i] /= channelCount;
             }
+        }
+
+        if (source.SampleRate != SamAudioModelConstants.SampleRate)
+        {
+            mono = AudioResampler.Resample(mono, source.SampleRate, SamAudioModelConstants.SampleRate);
         }
 
         return (mono, frames / (double)source.SampleRate);

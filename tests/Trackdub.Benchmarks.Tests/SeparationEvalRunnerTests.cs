@@ -198,14 +198,15 @@ public sealed class SeparationEvalRunnerTests
         IReadOnlyList<SeparationEvalResult> results = await SeparationEvalRunner.RunJobsAsync(
             [new SeparationEvalJob("gpu", "b.wav", Out("failed-v"), Out("failed-b"))],
             engine, new SequenceSampler(1), "sam-audio", "cuda", TextWriter.Null,
-            CancellationToken.None, new WarningMonitorFactory("working-set"), new UnavailableGpuReader());
+            CancellationToken.None, new WarningMonitorFactory("working-set"), new ThrowingGpuReader());
 
         SeparationEvalResult result = Assert.Single(results);
         Assert.False(result.Ok);
         Assert.Null(result.PreRunGpuDedicatedBytes);
         Assert.Null(result.PeakGpuDedicatedBytes);
         Assert.Null(result.IncrementalGpuDedicatedBytes);
-        Assert.Equal("No process-GPU interval sample was readable.", result.GpuMemorySamplingWarning);
+        Assert.Equal("Continuous process-GPU sampling unavailable (InvalidOperationException).",
+            result.GpuMemorySamplingWarning);
     }
 
     [Fact]
@@ -353,9 +354,9 @@ public sealed class SeparationEvalRunnerTests
         public string UnavailableReason => "test reader";
     }
 
-    private sealed class UnavailableGpuReader : IProcessGpuMemoryReader
+    private sealed class ThrowingGpuReader : IProcessGpuMemoryReader
     {
-        public long? ReadDedicatedGpuMemoryBytes() => null;
+        public long? ReadDedicatedGpuMemoryBytes() => throw new InvalidOperationException("GPU telemetry unavailable");
 
         public string UnavailableReason => "test reader";
     }

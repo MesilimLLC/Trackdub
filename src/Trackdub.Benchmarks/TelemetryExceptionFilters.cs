@@ -41,4 +41,17 @@ internal static class TelemetryExceptionFilters
         System.ComponentModel.Win32Exception or
         NotSupportedException or
         InvalidOperationException;
+
+    /// <summary>
+    /// Failures the continuous process-GPU sampler treats as unavailable
+    /// (previously inline in <see cref="GpuPeakMonitor"/> and separation-eval endpoint reads).
+    /// </summary>
+    public static bool IsProcessGpuSamplingFailure(Exception exception) => exception is
+        ObjectDisposedException or
+        InvalidOperationException or
+        NotSupportedException or
+        System.ComponentModel.Win32Exception or
+        UnauthorizedAccessException or
+        System.Security.SecurityException or
+        DllNotFoundException or EntryPointNotFoundException;
 }

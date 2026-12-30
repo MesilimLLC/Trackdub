@@ -60,10 +60,10 @@ are not duplicated across call sites. Preserve them when extending the harness:
   `ResourceTelemetry` checks and `ResourceDistribution`. There is no string-keyed memory
   map: add a typed field rather than reintroducing key/value memory dictionaries.
 - **Telemetry exception filters** — `TelemetryExceptionFilters` names the swallowed
-  exception sets for continuous working-set sampling, stage-boundary collection, and the
-  process snapshot probe. These sets differ on purpose: each boundary has its own
-  supported OS and plugin failures, so add a named predicate per boundary
-  rather than merging or widening an existing one.
+  exception sets for continuous working-set sampling, stage-boundary collection, the
+  process snapshot probe, and process-GPU sampling. These sets differ on purpose: each
+  boundary has its own supported OS and plugin failures, so add a named predicate per
+  boundary rather than merging or widening an existing one.
   `tests/Trackdub.Benchmarks.Tests/Metrics/TelemetryExceptionFiltersTests` locks each
   accept/reject boundary.
 - **Sampling dilation warnings** — `WorkingSetPeakMonitor` measures inter-tick gaps and
