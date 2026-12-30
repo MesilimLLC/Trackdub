@@ -3,6 +3,7 @@ using Trackdub.Application.Transcripts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
+using Trackdub.Domain.LipSynthesis;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Projects;
 using Trackdub.Domain.Speakers;
@@ -130,6 +131,298 @@ public sealed class LipSynthesisExportRecompositionTests
         string? warning = LipSynthesisExportRecomposition.BuildExportCompositingWarning(state, artifactStore);
 
         Assert.Null(warning);
+    }
+
+    [Fact]
+    public void Targeted_rerun_keeps_earlier_repairs_of_unselected_turns_in_export_plan()
+    {
+        var scenario = new RecompositionScenario(3);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierC = scenario.AddTake(earlierRun, 2, scenario.Now);
+        scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        ProjectArtifact rerunA = scenario.AddTake(targetedRun, 0, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        Assert.Equal(scenario.TurnIds, plan.PatchedTurns.Select(static turn => turn.SegmentId).ToArray());
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Equal(3, turns.Count);
+        Assert.Equal(rerunA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.Equal(earlierB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+        Assert.Equal(earlierC.RelativePath, turns[scenario.TurnIds[2]].PatchedClipRelativePath);
+        Assert.Equal(TimeSpan.FromSeconds(4), turns[scenario.TurnIds[1]].Start);
+        Assert.Equal(TimeSpan.FromSeconds(6), turns[scenario.TurnIds[1]].End);
+    }
+
+    [Fact]
+    public void Newer_run_replaces_only_the_turn_it_synthesized()
+    {
+        var scenario = new RecompositionScenario(3);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
+        scenario.AddTake(earlierRun, 1, scenario.Now);
+        ProjectArtifact earlierC = scenario.AddTake(earlierRun, 2, scenario.Now);
+        ProjectArtifact replacementB = scenario.AddTake(targetedRun, 1, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Equal(3, turns.Count);
+        Assert.Equal(earlierA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.Equal(replacementB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+        Assert.Equal(earlierC.RelativePath, turns[scenario.TurnIds[2]].PatchedClipRelativePath);
+    }
+
+    [Fact]
+    public void All_skipped_targeted_run_still_uses_earlier_completed_takes()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        scenario.AddSkippedRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Equal(2, turns.Count);
+        Assert.Equal(earlierA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.Equal(earlierB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+    }
+
+    [Fact]
+    public void Missing_earlier_take_file_is_skipped_without_crashing()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        scenario.AddTake(earlierRun, 0, scenario.Now);
+        scenario.AddTake(earlierRun, 1, scenario.Now, seed: false);
+        ProjectArtifact rerunA = scenario.AddTake(targetedRun, 0, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Single(turns);
+        Assert.Equal(rerunA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.DoesNotContain(scenario.TurnIds[1], turns.Keys);
+    }
+
+    [Fact]
+    public void Unknown_segment_and_mismatched_project_or_media_takes_are_ignored()
+    {
+        var scenario = new RecompositionScenario(1);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        ProjectArtifact validA = scenario.AddTake(earlierRun, 0, scenario.Now);
+        scenario.AddTake(earlierRun, 0, scenario.Now.AddMinutes(2), segmentId: Guid.NewGuid());
+        scenario.AddTake(earlierRun, 0, scenario.Now.AddMinutes(3), mediaAssetId: Guid.NewGuid());
+        scenario.AddTake(earlierRun, 0, scenario.Now.AddMinutes(4), projectId: Guid.NewGuid());
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Single(turns);
+        Assert.Equal(validA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+    }
+
+    [Fact]
+    public void Duplicate_takes_for_the_same_segment_emit_one_turn()
+    {
+        var scenario = new RecompositionScenario(1);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact latestA = scenario.AddTake(earlierRun, 0, scenario.Now.AddMinutes(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Single(turns);
+        Assert.Equal(latestA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+    }
+
+    [Fact]
+    public void Missing_newer_take_file_falls_back_to_earlier_existing_take()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddTake(targetedRun, 0, scenario.Now.AddHours(1), seed: false);
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Equal(2, turns.Count);
+        Assert.Equal(earlierA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.Equal(earlierB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+    }
+
+    [Fact]
+    public void Failed_run_takes_are_not_used_when_no_qualifying_run_exists()
+    {
+        var scenario = new RecompositionScenario(1);
+        StageRunRecord failedRun = scenario.AddFailedRun(scenario.Now);
+        scenario.AddTake(failedRun, 0, scenario.Now);
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.Null(plan);
+    }
+
+    private static IReadOnlyDictionary<Guid, RecomposedTurn> GetTurnsBySegment(VideoRecompositionPlan plan)
+    {
+        Assert.Equal(
+            plan.PatchedTurns.Count,
+            plan.PatchedTurns.Select(static turn => turn.SegmentId).Distinct().Count());
+        return plan.PatchedTurns.ToDictionary(static turn => turn.SegmentId);
+    }
+
+    private sealed class RecompositionScenario
+    {
+        private readonly Guid speakerId = Guid.NewGuid();
+
+        public RecompositionScenario(int turnCount)
+        {
+            ProjectId = Guid.NewGuid();
+            MediaAssetId = Guid.NewGuid();
+            Now = DateTimeOffset.UtcNow;
+            ArtifactStore = new FakeArtifactStore(Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
+            MediaAsset = new MediaAsset(
+                MediaAssetId,
+                ProjectId,
+                @"C:\media\source.mp4",
+                "source.mp4",
+                "hash",
+                100,
+                Now,
+                "mp4",
+                30.0d,
+                HasAudio: true,
+                HasVideo: true,
+                Now);
+
+            for (int i = 0; i < turnCount; i++)
+            {
+                double startSeconds = (i * 3.0d) + 1.0d;
+                Guid turnId = Guid.NewGuid();
+                TurnIds.Add(turnId);
+                Turns.Add(SpeakerTurn.Create(ProjectId, speakerId, startSeconds, startSeconds + 2) with { Id = turnId });
+            }
+        }
+
+        public Guid ProjectId { get; }
+
+        public Guid MediaAssetId { get; }
+
+        public DateTimeOffset Now { get; }
+
+        public FakeArtifactStore ArtifactStore { get; }
+
+        public MediaAsset MediaAsset { get; }
+
+        public List<Guid> TurnIds { get; } = [];
+
+        public List<SpeakerTurn> Turns { get; } = [];
+
+        public List<ProjectArtifact> Artifacts { get; } = [];
+
+        public List<StageRunRecord> StageRuns { get; } = [];
+
+        public StageRunRecord AddCompletedRun(DateTimeOffset startedAtUtc)
+        {
+            StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
+                .Complete(startedAtUtc.AddMinutes(1));
+            StageRuns.Add(run);
+            return run;
+        }
+
+        public StageRunRecord AddPartiallyCompletedRun(DateTimeOffset startedAtUtc)
+        {
+            StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
+                .PartiallyComplete(startedAtUtc.AddMinutes(1), "1 synthesized, 2 skipped.");
+            StageRuns.Add(run);
+            return run;
+        }
+
+        public StageRunRecord AddSkippedRun(DateTimeOffset startedAtUtc)
+        {
+            StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
+                .Skip(startedAtUtc.AddMinutes(1), "All speaker turns skipped during lip-synthesis.");
+            StageRuns.Add(run);
+            return run;
+        }
+
+        public StageRunRecord AddFailedRun(DateTimeOffset startedAtUtc)
+        {
+            StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
+                .Fail(startedAtUtc.AddMinutes(1), "Lip synthesis failed mid-run.");
+            StageRuns.Add(run);
+            return run;
+        }
+
+        public ProjectArtifact AddTake(
+            StageRunRecord run,
+            int turnIndex,
+            DateTimeOffset createdAtUtc,
+            bool seed = true,
+            Guid? projectId = null,
+            Guid? mediaAssetId = null,
+            Guid? segmentId = null)
+        {
+            Guid turnId = segmentId ?? TurnIds[turnIndex];
+            string relativePath = $"artifacts/lipsynthesis/{run.Id:D}/{turnId:D}.mp4";
+            if (seed)
+            {
+                ArtifactStore.Seed(relativePath, [0, 0, 0, 12]);
+            }
+
+            var artifact = new ProjectArtifact(
+                Guid.NewGuid(),
+                projectId ?? ProjectId,
+                mediaAssetId ?? MediaAssetId,
+                ArtifactKind.LipSynthesisTake,
+                relativePath,
+                "hash",
+                12,
+                2.0d,
+                null,
+                null,
+                createdAtUtc,
+                StageRunId: run.Id,
+                Provenance: $"lipsynthesis:turn:{turnId:N}");
+            Artifacts.Add(artifact);
+            return artifact;
+        }
+
+        public TranscriptProjectState State() =>
+            CreateState(ProjectId, MediaAsset, Artifacts, StageRuns, Turns);
     }
 
     private static TranscriptProjectState CreateState(
