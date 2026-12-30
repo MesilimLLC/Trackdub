@@ -76,6 +76,10 @@ class ScopeTests(unittest.TestCase):
                      "tests/Fixtures/quality-eval/README.md"):
             self.assert_tiers([path], "skip", "skip", "skip")
 
+    def test_lookalike_of_a_file_tests_read_is_unknown(self):
+        self.assertIsNone(policy.kind("agents.md.bak"))
+        self.assert_tiers(["AGENTS.md.bak"], "full", "full", "full")
+
     def test_ci_workflow_itself_runs_everything(self):
         self.assert_tiers([".github/workflows/ci.yml"], "full", "full", "full")
 

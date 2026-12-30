@@ -25,7 +25,8 @@ WORKFLOWS_READ_BY_TESTS = frozenset((
     ".github/workflows/resnet-walkthrough.yml", ".github/workflows/trt-rtx-smoke.yml",
 ))
 # Prose that tests read; it only needs the primary Windows and Linux runs.
-DOCS_READ_BY_TESTS = ("agents.md", "docs/legal/", "docs/benchmarks/evidence/")
+DOCS_READ_BY_TESTS = ("docs/legal/", "docs/benchmarks/evidence/")
+FILES_READ_BY_TESTS = frozenset(("agents.md",))
 SOURCE_ROOTS = ("src/", "tests/", "tools/", "workers/", "runtime/", "resources/", "assets/", "build/")
 
 MARKERS = {
@@ -42,7 +43,7 @@ def normalize(path: str) -> str:
 
 def kind(path: str) -> str | None:
     """Return "neutral", "baseline" (read by x64 tests only) or None for a normalized path."""
-    if path.startswith(DOCS_READ_BY_TESTS) or path in WORKFLOWS_READ_BY_TESTS:
+    if path.startswith(DOCS_READ_BY_TESTS) or path in FILES_READ_BY_TESTS or path in WORKFLOWS_READ_BY_TESTS:
         return "baseline"
     if path.endswith(".md"):
         return "baseline" if path.startswith(SOURCE_ROOTS) else "neutral"
