@@ -142,9 +142,16 @@ public static class SemanticPromptPlanner
     public static bool IsSupportedTargetDescription(SemanticTargetDescription suggestion)
     {
         ArgumentNullException.ThrowIfNull(suggestion);
-        _ = DescribeSelectedTarget(suggestion.Seed, null, null);
-        suggestion.AudioOrigin?.Validate();
-        suggestion.CropCaptionOrigin?.Validate();
+        try
+        {
+            _ = DescribeSelectedTarget(suggestion.Seed, null, null);
+            suggestion.AudioOrigin?.Validate();
+            suggestion.CropCaptionOrigin?.Validate();
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
         if ((suggestion.CropCaptionOrigin is not null) != IsHash(suggestion.CropSha256))
         {
             return false;
@@ -190,9 +197,8 @@ public static class SemanticPromptPlanner
         string words = " " + Normalize(caption) + " ";
         foreach (string garment in Clothing)
         {
-            foreach (string color in Colors)
+            foreach (string phrase in Colors.Select(color => color + " " + garment))
             {
-                string phrase = color + " " + garment;
                 if (words.Contains(" " + phrase + " ", StringComparison.Ordinal))
                 {
                     return phrase;
@@ -252,8 +258,8 @@ public static class SemanticPromptPlanner
         // This is conservative: foreground boxes containing several nearby faces also abstain.
         candidates.RemoveAll(candidate => faces.Count(face =>
         {
-            double x = (face.Left + face.Right) / (2 * visual.FrameWidth);
-            double y = (face.Top + face.Bottom) / (2 * visual.FrameHeight);
+            double x = (face.Left + face.Right) / (2d * visual.FrameWidth);
+            double y = (face.Top + face.Bottom) / (2d * visual.FrameHeight);
             return candidate.Left <= x && x <= candidate.Right && candidate.Top <= y && y <= candidate.Bottom;
         }) > 1);
 
@@ -315,7 +321,7 @@ public static class SemanticPromptPlanner
     }
 
     internal static bool IsHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
-    private static bool ValidCaption(string? value) => value is not null && value.Length <= 4096;
+    private static bool ValidCaption(string? value) => value is not null && value.Length > 0 && value.Length <= 4096;
     private static string Normalize(string value) =>
         string.Join(' ', new string(value.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : ' ')
             .ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));

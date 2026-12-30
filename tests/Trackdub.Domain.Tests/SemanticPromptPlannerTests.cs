@@ -113,6 +113,32 @@ public sealed class SemanticPromptPlannerTests
                 new("man", 0, 0, 640, 360), new("man", 20, 10, 180, 350),
                 new("woman", 400, 10, 620, 350)));
         Assert.Equal(2, plan.PersonSeeds.Length);
-        Assert.DoesNotContain(plan.PersonSeeds, s => s.Left == 0 && s.Right == 1);
+        Assert.DoesNotContain(plan.PersonSeeds,
+            s => Math.Abs(s.Left) < 1e-9 && Math.Abs(s.Right - 1d) < 1e-9);
+    }
+    [Fact]
+    public void RejectsEmptyCaptions()
+    {
+        Assert.Throws<ArgumentException>(() => SemanticPromptPlanner.Plan(Source.Sha256, Audio("", "Speech"), null));
+        var seed = Assert.Single(SemanticPromptPlanner.Plan(Source.Sha256, null,
+            Frame(new SemanticDetection("man", 120, 20, 500, 350))).PersonSeeds);
+        var crop = new SemanticTargetCaption(seed, new string('e', 64), "", VisualOrigin);
+        Assert.Throws<ArgumentException>(() => SemanticPromptPlanner.DescribeSelectedTarget(seed, crop, null));
+    }
+    [Fact]
+    public void RejectsCorruptedPersistedSuggestionWithoutThrowing()
+    {
+        var seed = Assert.Single(SemanticPromptPlanner.Plan(Source.Sha256, null,
+            Frame(new SemanticDetection("man", 120, 20, 500, 350))).PersonSeeds);
+        var suggestion = SemanticPromptPlanner.DescribeSelectedTarget(seed, null, null);
+        Assert.True(SemanticPromptPlanner.IsSupportedTargetDescription(suggestion));
+        Assert.False(SemanticPromptPlanner.IsSupportedTargetDescription(suggestion with
+        {
+            Seed = seed with { FrameWidth = 0 }
+        }));
+        Assert.False(SemanticPromptPlanner.IsSupportedTargetDescription(suggestion with
+        {
+            Seed = seed with { Origin = new SemanticEvidenceOrigin("", "r1", new string('c', 64)) }
+        }));
     }
 }
