@@ -58,6 +58,28 @@ public sealed class PortableStageBenchmarkTests
     }
 
     [Fact]
+    public void TryParse_SourceLanguageDefaultsToNullUnlessSpecified()
+    {
+        using var err = new StringWriter();
+        Assert.True(PortableStageBenchmarkOptions.TryParse(
+            ["--stage", "face-detection", "--model", "blaze-face-short-range", "--output", "out.json", "--fixture", "source.wav"],
+            err,
+            out PortableStageBenchmarkOptions? opts),
+            err.ToString());
+        Assert.NotNull(opts);
+        Assert.Null(opts.SourceLanguage);
+
+        using var errEs = new StringWriter();
+        Assert.True(PortableStageBenchmarkOptions.TryParse(
+            ["--stage", "face-detection", "--model", "blaze-face-short-range", "--output", "out.json", "--fixture", "source.wav", "--source-language", "es"],
+            errEs,
+            out PortableStageBenchmarkOptions? esOpts),
+            errEs.ToString());
+        Assert.NotNull(esOpts);
+        Assert.Equal("es", esOpts.SourceLanguage);
+    }
+
+    [Fact]
     public void TryParse_VoiceCloningConsentDefaultsFalseAndOptsInExplicitly()
     {
         using var err1 = new StringWriter();

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Trackdub.Benchmarks.Metrics;
 using Trackdub.Benchmarks.Portable;
 using Trackdub.Benchmarks.Portable.Quality;
+using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Xunit;
 
@@ -119,6 +120,52 @@ public sealed class QualityCorpusTests
         QualityValidationResult result = QualityCorpusValidator.ValidateEvalSet(evalSet);
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.Contains("Split leakage", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ScoreReport_CarriesProviderAccelerationAndVerificationEvidence()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) = CreateFixtureHarness();
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            DurationMs = 10_000,
+            ReferenceTranscript = "The train leaves at noon.",
+        };
+
+        QualityScoreReport report = QualityStageScorer.Score(
+            "asr",
+            evalSet,
+            evalSha,
+            entry,
+            rubric,
+            rubricSha,
+            annotation,
+            FakeShaC,
+            new QualityCandidateOutput
+            {
+                Transcript = "the train leaves at noon",
+                ModelId = "whisper-medium",
+                ModelRevision = "r1",
+                RequestedProvider = "automatic",
+                PlannedAcceleration = "cpu",
+                ActualProvider = "cpu",
+                ExecutionVerificationLevel = RuntimeExecutionVerificationLevels.CompilePlanOnly,
+            });
+
+        Assert.Equal("automatic", report.RequestedProvider);
+        Assert.Equal("cpu", report.PlannedAcceleration);
+        Assert.Equal("cpu", report.ActualProvider);
+        Assert.Equal(RuntimeExecutionVerificationLevels.CompilePlanOnly, report.ExecutionVerificationLevel);
+
+        string json = JsonSerializer.Serialize(report, QualityCorpusJson.Options);
+        Assert.Contains("\"plannedAcceleration\": \"cpu\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"executionVerificationLevel\": \"CompilePlanOnly\"", json, StringComparison.Ordinal);
     }
 
     [Fact]

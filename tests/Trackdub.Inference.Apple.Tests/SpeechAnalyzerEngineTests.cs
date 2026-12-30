@@ -576,6 +576,15 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.Equal(expected, SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(input));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void TryNormalizeLocale_ReturnsNullForMissing(string? input)
+    {
+        Assert.Null(SpeechAnalyzerAudioTranscriptionEngine.TryNormalizeLocale(input));
+    }
+
     [Fact]
     public void AppleNativeEngineFamilyPolicyContributor_DoesNotOverrideAutomaticStageRequirements()
     {
