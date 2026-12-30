@@ -55,6 +55,18 @@ public sealed class SeparationEvalRunnerTests
         Assert.Equal("spleeter", options.Model);
         Assert.Equal("m", options.ModelDirectory);
         Assert.Equal("c", options.ModelCacheDirectory);
+        Assert.False(options.AllowNativeCudaWindows);
+    }
+
+    [Fact]
+    public void TryParse_AllowNativeCudaWindows_IsExplicitOptIn()
+    {
+        bool ok = SeparationEvalOptions.TryParse(
+            ["--jobs", "j.jsonl", "--results", "r.jsonl", "--provider", "cuda", "--allow-native-cuda-windows"],
+            TextWriter.Null, out SeparationEvalOptions options);
+
+        Assert.True(ok);
+        Assert.True(options.AllowNativeCudaWindows);
     }
 
     [Theory]
@@ -126,6 +138,10 @@ public sealed class SeparationEvalRunnerTests
         Assert.Equal("cpu", engine.Requests[0].PreferredExecutionProvider);
         Assert.True(engine.Requests[0].RequirePreferredExecutionProvider);
         Assert.Equal("spleeter", engine.Requests[0].PreferredModelAlias);
+        Assert.Equal(44100, results[0].SampleRate);
+        Assert.Equal(1, results[0].ChannelCount);
+        Assert.Equal("spleeter", results[0].EngineFamily);
+        Assert.Equal("spleeter", results[0].SelectedModel);
 
         string[] written = lines.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(3, written.Length);
@@ -299,8 +315,9 @@ public sealed class SeparationEvalRunnerTests
                 throw new InvalidOperationException("boom");
             }
 
-            LastExecutionSummary = new StageRuntimeExecutionSummary("Cpu", "Cpu");
-            return Task.FromResult(new StemSeparationResult(12.0, 44100, 1));
+            LastExecutionSummary = new StageRuntimeExecutionSummary("Cpu", "Cpu", "spleeter-id", "spleeter");
+            return Task.FromResult(new StemSeparationResult(
+                12.0, 44100, 1, new Dictionary<string, string> { ["engine_family"] = "spleeter" }));
         }
 
         public Task<StemSeparationResult> SeparateAsync(
