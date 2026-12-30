@@ -9,6 +9,86 @@ namespace Trackdub.Infrastructure.Tests;
 public sealed class SqliteTranscriptRepositoryTests
 {
     [Fact]
+    public async Task Independent_writer_cannot_restore_a_merged_speaker_and_can_retry_after_reload()
+    {
+        string root = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"), "Race.trackdub");
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var db = new SqliteProjectDatabase(root);
+            var now = DateTimeOffset.UtcNow;
+            var project = new TrackdubProject(Guid.NewGuid(), "Race", now, now);
+            await new SqliteProjectRepository(db).InitializeAsync(project, ct);
+            var speakers = new SqliteSpeakerRepository(db);
+            var source = await speakers.EnsureDefaultSpeakerAsync(project.Id, ct);
+            var survivor = await speakers.CreateSpeakerAsync(project.Id, ct);
+            var editor = new SqliteTranscriptRepository(db);
+            var other = new SqliteTranscriptRepository(new SqliteProjectDatabase(root));
+            var first = TranscriptRevision.Create(project.Id, null, 1, now);
+            var original = TranscriptSegment.Create(first.Id, 0, 0, 1, "First", source.Id);
+            await editor.SaveRevisionIfCurrentAsync(first, [original], new(null, []), ct);
+
+            var edit = TranscriptRevision.Create(project.Id, null, await editor.GetNextRevisionNumberAsync(project.Id, ct), now);
+            var segment = TranscriptSegment.Create(edit.Id, 0, 0, 1, "Edited", survivor.Id);
+            var stale = new TranscriptWriteExpectation(first.Id, [(original.Id, source.Id, original.SpeakerAssignmentOrigin)]);
+            await other.ReassignAndMergeSpeakersAsync(project.Id, source.Id, survivor.Id, ct);
+
+            // The edited target itself is active. Only the persisted snapshot exposes this race.
+            await Assert.ThrowsAsync<InvalidOperationException>(() => editor.SaveRevisionIfCurrentAsync(edit, [segment], stale, ct));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => editor.SaveRevisionAsync(edit, [segment with { SpeakerId = source.Id }], ct));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => editor.ReassignSpeakerAsync(project.Id, survivor.Id, source.Id, ct));
+            var wrongOrigin = new TranscriptWriteExpectation(first.Id, [(original.Id, survivor.Id, SpeakerAssignmentOrigin.Automatic)]);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => editor.SaveRevisionIfCurrentAsync(edit, [segment], wrongOrigin, ct));
+            await Assert.ThrowsAsync<ArgumentException>(() => editor.SaveRevisionAsync(edit, [original], ct));
+            Assert.Null(await other.GetRevisionAsync(edit.Id, ct));
+            Assert.Empty(await other.GetSegmentsAsync(edit.Id, ct));
+
+            var current = Assert.Single(await editor.GetSegmentsAsync(first.Id, ct));
+            Assert.Equal(survivor.Id, current.SpeakerId);
+            var refreshed = new TranscriptWriteExpectation(first.Id, [(current.Id, current.SpeakerId, current.SpeakerAssignmentOrigin)]);
+            await editor.SaveRevisionIfCurrentAsync(edit, [segment], refreshed, ct);
+            Assert.Equal(edit.Id, (await other.GetCurrentRevisionAsync(project.Id, ct))!.Id);
+            Assert.Equal("Edited", Assert.Single(await other.GetSegmentsAsync(edit.Id, ct)).Text);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Competing_revision_invalidates_even_a_freshly_allocated_number()
+    {
+        string root = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"), "Head.trackdub");
+        try
+        {
+            var ct = TestContext.Current.CancellationToken;
+            var db = new SqliteProjectDatabase(root);
+            var now = DateTimeOffset.UtcNow;
+            var project = new TrackdubProject(Guid.NewGuid(), "Head", now, now);
+            await new SqliteProjectRepository(db).InitializeAsync(project, ct);
+            var first = new SqliteTranscriptRepository(db);
+            var second = new SqliteTranscriptRepository(new SqliteProjectDatabase(root));
+            var winner = TranscriptRevision.Create(project.Id, null, 1, now);
+            var invalid = new TranscriptWriteExpectation(null, [(Guid.NewGuid(), null, SpeakerAssignmentOrigin.Automatic)]);
+            await Assert.ThrowsAsync<ArgumentException>(() => first.SaveRevisionIfCurrentAsync(winner, [], invalid, ct));
+            await first.SaveRevisionIfCurrentAsync(winner, [], new(null, []), ct);
+            var loser = TranscriptRevision.Create(project.Id, null, 1, now);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => second.SaveRevisionAsync(loser, [], ct));
+            var next = loser with { RevisionNumber = await second.GetNextRevisionNumberAsync(project.Id, ct) };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => second.SaveRevisionIfCurrentAsync(next, [], new(null, []), ct));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => second.SaveRevisionIfCurrentAsync(next, [], new(Guid.NewGuid(), []), ct));
+            Assert.Equal(winner.Id, (await first.GetCurrentRevisionAsync(project.Id, ct))!.Id);
+            await second.SaveRevisionIfCurrentAsync(next, [], new(winner.Id, []), ct);
+            Assert.Equal(next.Id, (await first.GetCurrentRevisionAsync(project.Id, ct))!.Id);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Merging_speakers_preserves_take_history_and_target_voice()
     {
         string root = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"), "Merge.trackdub");

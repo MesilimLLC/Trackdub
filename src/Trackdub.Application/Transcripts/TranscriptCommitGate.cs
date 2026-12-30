@@ -22,6 +22,23 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
         IReadOnlyList<TranscriptSegment> segments) => segments.OrderBy(s => s.Id)
             .Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin)).ToArray();
 
+    internal static TranscriptWriteExpectation Expectation(TranscriptProjectState state) =>
+        new(state.CurrentTranscriptRevision?.Id,
+            state.PersistedSpeakerAssignments ?? AssignmentSnapshot(state.TranscriptSegments));
+
+    internal static async Task<TranscriptWriteExpectation> ReadExpectationAsync(
+        ITranscriptRepository repository, Guid projectId, CancellationToken cancellationToken)
+    {
+        var revision = await repository.GetCurrentRevisionAsync(projectId, cancellationToken).ConfigureAwait(false);
+        if (revision is null)
+        {
+            return new(null, []);
+        }
+
+        var segments = await repository.GetSegmentsAsync(revision.Id, cancellationToken).ConfigureAwait(false);
+        return new(revision.Id, AssignmentSnapshot(segments));
+    }
+
     internal static async Task EnsureCurrentAsync(
         ITranscriptRepository repository, TranscriptProjectState state, CancellationToken cancellationToken)
     {
@@ -36,7 +53,7 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
             // Merges can rewrite speaker assignments in the same revision. Comparing only the
             // revision ID would let a stale edit restore an archived speaker and its old origin.
             var persisted = await repository.GetSegmentsAsync(latest.Id, cancellationToken).ConfigureAwait(false);
-            var expected = state.PersistedSpeakerAssignments ?? AssignmentSnapshot(state.TranscriptSegments);
+            var expected = Expectation(state).Assignments;
             if (!AssignmentSnapshot(persisted).SequenceEqual(expected))
             {
                 throw new InvalidOperationException("Transcript speaker assignments changed. Reload before saving.");

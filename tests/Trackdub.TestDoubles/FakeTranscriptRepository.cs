@@ -80,6 +80,22 @@ public sealed class FakeTranscriptRepository : ITranscriptRepository
         return Task.CompletedTask;
     }
 
+    public Action? BeforeConditionalSave { get; set; }
+
+    public Task SaveRevisionIfCurrentAsync(TranscriptRevision revision, IReadOnlyList<TranscriptSegment> segments,
+        TranscriptWriteExpectation expected, CancellationToken cancellationToken)
+    {
+        BeforeConditionalSave?.Invoke();
+        var current = revisions.Where(r => r.ProjectId == revision.ProjectId).MaxBy(r => r.RevisionNumber);
+        if (current?.Id != expected.RevisionId ||
+            (current is not null && !segmentsByRevision[current.Id].OrderBy(s => s.Id)
+                .Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin)).SequenceEqual(expected.Assignments)))
+        {
+            throw new InvalidOperationException("Transcript changed.");
+        }
+        return SaveRevisionAsync(revision, segments, cancellationToken);
+    }
+
     public Task ReassignSpeakerAsync(
         Guid projectId,
         Guid sourceSpeakerId,
