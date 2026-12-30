@@ -5,6 +5,7 @@ using Trackdub.Application.Transcripts;
 using Trackdub.Application.Transcripts.Pipeline;
 using Trackdub.Application.Transcripts.Stages;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.AudioQuality;
@@ -13,9 +14,8 @@ using Trackdub.Domain.Projects;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
-using Trackdub.Contracts.VisualTracking;
-using Trackdub.Domain.VisualTracking;
 using Trackdub.Domain.Tts;
+using Trackdub.Domain.VisualTracking;
 using Trackdub.Infrastructure.Persistence.Sqlite;
 using Trackdub.TestDoubles;
 
@@ -32,6 +32,7 @@ public sealed class SpeakerDiarizationStageTests
     private readonly FakeTranscriptRepository transcriptRepository = new();
     private readonly FakeTtsTakeRepository ttsTakeRepository = new();
     private readonly FakeVoiceAssignmentRepository voiceAssignmentRepository = new();
+    private readonly FakeSpeakerConsentService speakerConsentService = new();
     private readonly FakeReferenceClipAnalyzer referenceClipAnalyzer = new();
     private readonly FakeReferenceClipTrimmer referenceClipTrimmer = new();
 
@@ -71,8 +72,8 @@ public sealed class SpeakerDiarizationStageTests
                 new WritingModelDownloader(),
                 modelCacheRoot: Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N")),
                 expectedSha256: SortFormerTestFixtures.ExpectedSha256),
-            speakerConsentService: consents,
-            voiceAssignmentRepository: voices,
+            speakerConsentService: consents ?? speakerConsentService,
+            voiceAssignmentRepository: voices ?? voiceAssignmentRepository,
             visualMapRepository: visualMaps);
 
     private TranscriptArtifactWriter BuildArtifactWriter() =>
@@ -723,6 +724,36 @@ public sealed class SpeakerDiarizationStageTests
         Assert.DoesNotContain(result.Turns, turn => turn.SpeakerId == existing.Id);
     }
 
+    [Fact]
+    public async Task CreateDiarizationAsync_waits_for_the_commit_gate_before_reusing_speakers()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var diarized = new TaskCompletionSource();
+        var engine = new HookedDiarizationEngine(diarizationEngine)
+        {
+            DuringDiarization = () =>
+            {
+                diarized.SetResult();
+                return Task.CompletedTask;
+            }
+        };
+        Task<DiarizationResult?> identification;
+        using (var writer = new TranscriptCommitGate(projectId))
+        {
+            await writer.EnterAsync(token);
+            identification = BuildSpeakerAssignmentService(engine: engine).CreateDiarizationAsync(projectId, mediaAssetId, "audio.wav", 30,
+                [new SpeechRegion(0, 0, 12)], null, null, false, null, token);
+
+            await diarized.Task.WaitAsync(token);
+            // Publication follows inference within milliseconds unless the gate holds it back.
+            Assert.NotSame(identification, await Task.WhenAny(identification, Task.Delay(TimeSpan.FromSeconds(1), token)));
+            Assert.Empty(speakerRepository.Turns);
+        }
+
+        Assert.NotNull(await identification);
+        Assert.NotEmpty(speakerRepository.Turns);
+    }
+
     private sealed class HookedDiarizationEngine(ISpeakerDiarizationEngine inner) : ISpeakerDiarizationEngine
     {
         public Func<Task>? DuringDiarization { get; set; }
@@ -771,6 +802,123 @@ public sealed class SpeakerDiarizationStageTests
                 new DiarizedSpeakerTurn("spk_0", 0.0, 5.8, Confidence: 0.9, HasOverlap: false),
                 new DiarizedSpeakerTurn("spk_1", 6.0, 11.8, Confidence: 0.9, HasOverlap: false),
             ]);
+    }
+
+    private async Task<TranscriptProjectState> BuildAutomaticPlaceholderStateAsync(CancellationToken cancellationToken)
+    {
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        TranscriptSegment segment = Assert.Single(state.TranscriptSegments) with
+        {
+            SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Automatic,
+        };
+        state = state with { TranscriptSegments = [segment] };
+        await transcriptRepository.SaveRevisionAsync(
+            state.CurrentTranscriptRevision!,
+            state.TranscriptSegments,
+            cancellationToken);
+        speakerRepository.Seed(state.Speakers, []);
+        return state;
+    }
+
+    [Fact]
+    public async Task RerunDiarizationAsync_does_not_reuse_placeholder_when_voice_assignment_was_saved_after_snapshot()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        ProjectSpeaker placeholder = Assert.Single(state.Speakers);
+        var engine = new VoiceAssigningDiarizationEngine(voiceAssignmentRepository, projectId, placeholder.Id);
+
+        await BuildSpeakerAssignmentService(engine: engine).RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        Assert.DoesNotContain(speakerRepository.Turns, turn => turn.SpeakerId == placeholder.Id);
+        Assert.Equal(3, speakerRepository.Speakers.Count(speaker => speaker.ProjectId == projectId));
+    }
+
+    [Fact]
+    public async Task RerunDiarizationAsync_does_not_reuse_placeholder_with_voice_clone_consent()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        ProjectSpeaker placeholder = Assert.Single(state.Speakers);
+        speakerConsentService.GrantConsent(projectId, placeholder.Id);
+
+        await BuildSpeakerAssignmentService().RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        Assert.DoesNotContain(speakerRepository.Turns, turn => turn.SpeakerId == placeholder.Id);
+        Assert.Equal(3, speakerRepository.Speakers.Count(speaker => speaker.ProjectId == projectId));
+    }
+
+    [Theory]
+    [InlineData(BindingStatus.Confirmed, false)]
+    [InlineData(BindingStatus.Rejected, false)]
+    [InlineData(BindingStatus.Stale, false)]
+    [InlineData(BindingStatus.Proposed, true)]
+    public async Task RerunDiarizationAsync_reuses_placeholder_only_when_visual_binding_is_unreviewed(
+        BindingStatus status,
+        bool expectedReuse)
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        ProjectSpeaker placeholder = Assert.Single(state.Speakers);
+        var visualMaps = new StubVisualMapRepository { Current = CreateVisualMapRevision(placeholder.Id, status) };
+
+        await BuildSpeakerAssignmentService(visualMaps: visualMaps)
+            .RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        SpeakerTurn firstTurn = speakerRepository.Turns.MinBy(turn => turn.StartSeconds)!;
+        Assert.Equal(expectedReuse, firstTurn.SpeakerId == placeholder.Id);
+        Assert.Equal(expectedReuse ? 2 : 3, speakerRepository.Speakers.Count(speaker => speaker.ProjectId == projectId));
+    }
+
+    private sealed class VoiceAssigningDiarizationEngine(
+        FakeVoiceAssignmentRepository voiceAssignments,
+        Guid projectId,
+        Guid speakerId) : ISpeakerDiarizationEngine
+    {
+        public async Task<IReadOnlyList<DiarizedSpeakerTurn>> DiarizeAsync(
+            string normalizedAudioPath,
+            double durationSeconds,
+            IReadOnlyList<SpeechRegion> speechRegions,
+            CancellationToken cancellationToken)
+        {
+            await voiceAssignments.SaveAsync(
+                VoiceAssignment.Create(projectId, speakerId, "test-voice-model", "test-voice"),
+                cancellationToken);
+            return
+            [
+                new DiarizedSpeakerTurn("spk_0", 0.0, 5.8, Confidence: 0.9, HasOverlap: false),
+                new DiarizedSpeakerTurn("spk_1", 6.0, 11.8, Confidence: 0.9, HasOverlap: false),
+            ];
+        }
+    }
+
+    private VisualMapRevision CreateVisualMapRevision(Guid speakerId, BindingStatus status)
+    {
+        var source = new VisualSourceKey(
+            projectId,
+            mediaAssetId,
+            new string('a', 64),
+            0,
+            1,
+            90000,
+            0,
+            900000,
+            1920,
+            1080,
+            0,
+            1,
+            1,
+            "test-visual-source");
+        var shot = new VisualShot(Guid.NewGuid(), new VisualInterval(0, 100));
+        var track = new VisualTrack(
+            Guid.NewGuid(),
+            shot.Id,
+            "face",
+            "test",
+            [new VisualObservation(10, 0.5, 0.5, 0.25, 0.25, 0.99)]);
+        var binding = new SpeakerVisualBinding(speakerId, track.Id, shot.Range, status);
+        var map = new VisualMap(source, [shot], [track], [binding], []);
+        return new VisualMapRevision(Guid.NewGuid(), null, DateTimeOffset.UtcNow, map);
     }
 
     [Theory]

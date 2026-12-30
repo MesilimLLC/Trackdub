@@ -18,6 +18,36 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
         held = gate;
     }
 
+    /// <summary>For writes keyed by speaker ID. Diarization can hand an ID to another voice while the write
+    /// waits, so the speaker's turns must still be the ones the caller was looking at.</summary>
+    internal static async Task<TranscriptCommitGate> EnterForSpeakerAsync(
+        TranscriptProjectState shown,
+        Guid speakerId,
+        Func<CancellationToken, Task<TranscriptProjectState>> reopen,
+        CancellationToken cancellationToken)
+    {
+        var commit = new TranscriptCommitGate(shown.ProjectState.Project.Id);
+        try
+        {
+            await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+            TranscriptProjectState latest = await reopen(cancellationToken).ConfigureAwait(false);
+            if (!TurnIds(shown, speakerId).SequenceEqual(TurnIds(latest, speakerId)))
+            {
+                throw new InvalidOperationException("The speaker changed. Reload before saving.");
+            }
+
+            return commit;
+        }
+        catch
+        {
+            commit.Dispose();
+            throw;
+        }
+
+        static IEnumerable<Guid> TurnIds(TranscriptProjectState state, Guid id) =>
+            state.SpeakerTurns.Where(turn => turn.SpeakerId == id).Select(turn => turn.Id).Order();
+    }
+
     internal static (Guid Id, Guid? SpeakerId, SpeakerAssignmentOrigin Origin)[] AssignmentSnapshot(
         IReadOnlyList<TranscriptSegment> segments) => segments.OrderBy(s => s.Id)
             .Select(s => (s.Id, s.SpeakerId, s.SpeakerAssignmentOrigin)).ToArray();

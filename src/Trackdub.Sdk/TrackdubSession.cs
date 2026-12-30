@@ -141,6 +141,8 @@ public sealed partial class TrackdubSession : IDubbingSession
         var revision = await VisualMaps.ReadAsync(project.Project.Id, media.Id, revisionId, cancellationToken)
             .ConfigureAwait(false) ?? throw new InvalidOperationException("Missing visual map revision.");
         var edited = revision.Map.ReviewBinding(index, decision);
+        using var commit = await TranscriptCommitGate.EnterForSpeakerAsync(
+            state, revision.Map.Bindings[index].SpeakerId, Workspace.Project.OpenAsync, cancellationToken).ConfigureAwait(false);
         return await VisualMaps.PublishAsync(edited, revision.Id, cancellationToken).ConfigureAwait(false);
     }
 

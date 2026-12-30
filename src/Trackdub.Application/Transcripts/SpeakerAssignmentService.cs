@@ -436,6 +436,14 @@ public sealed class SpeakerAssignmentService(
                 return null;
             }
 
+            // Reusing a speaker ID must not interleave with writes keyed by it, from the eligibility checks
+            // through turn replacement. A rerun brings its own lease and keeps it through publication.
+            using var ownCommit = new TranscriptCommitGate(projectId);
+            if (rerun is null)
+            {
+                await ownCommit.EnterAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             if (rerun is { } replay)
             {
                 await replay.Commit.EnterAsync(cancellationToken).ConfigureAwait(false);

@@ -14,7 +14,11 @@ public sealed class SpeakerWorkflow(
         CancellationToken cancellationToken)
     {
         TranscriptProjectState currentState = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await speakerAssignmentService.RenameSpeakerAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        using (await TranscriptCommitGate.EnterForSpeakerAsync(currentState, request.SpeakerId, OpenAsync, cancellationToken).ConfigureAwait(false))
+        {
+            await speakerAssignmentService.RenameSpeakerAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        }
+
         return await ReloadAsync(currentState.SelectedTranslationTargetLanguage, cancellationToken).ConfigureAwait(false);
     }
 
@@ -84,7 +88,11 @@ public sealed class SpeakerWorkflow(
         CancellationToken cancellationToken)
     {
         TranscriptProjectState currentState = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await speakerAssignmentService.ExtractReferenceClipAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        using (await TranscriptCommitGate.EnterForSpeakerAsync(currentState, request.SpeakerId, OpenAsync, cancellationToken).ConfigureAwait(false))
+        {
+            await speakerAssignmentService.ExtractReferenceClipAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        }
+
         return await ReloadAsync(currentState.SelectedTranslationTargetLanguage, cancellationToken).ConfigureAwait(false);
     }
 
@@ -93,7 +101,11 @@ public sealed class SpeakerWorkflow(
         CancellationToken cancellationToken)
     {
         TranscriptProjectState currentState = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await speakerAssignmentService.ImportReferenceClipAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        using (await TranscriptCommitGate.EnterForSpeakerAsync(currentState, request.SpeakerId, OpenAsync, cancellationToken).ConfigureAwait(false))
+        {
+            await speakerAssignmentService.ImportReferenceClipAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        }
+
         return await ReloadAsync(currentState.SelectedTranslationTargetLanguage, cancellationToken).ConfigureAwait(false);
     }
 
