@@ -63,8 +63,14 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Contracts",
         "Trackdub.Domain",
     ],
+    "Trackdub.Inference.Ggml": [
+        "Trackdub.Inference",
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+    ],
     "Trackdub.Inference.Onnx": [
         "Trackdub.Inference",
+        "Trackdub.Inference.Ggml",
         "Trackdub.Contracts",
         "Trackdub.Domain",
     ],
@@ -133,6 +139,12 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Domain",
         "Trackdub.Inference",
         "Trackdub.Inference.Apple",
+    ],
+    "Trackdub.Inference.Ggml.Tests": [
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+        "Trackdub.Inference",
+        "Trackdub.Inference.Ggml",
     ],
     "Trackdub.Inference.OpenVino.Tests": [
         "Trackdub.Contracts",
