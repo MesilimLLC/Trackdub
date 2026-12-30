@@ -57,7 +57,12 @@ internal static class TalkNetCandidateScorer
         cancellationToken.ThrowIfCancellationRequested();
         using var output = session.Run(inputs);
         cancellationToken.ThrowIfCancellationRequested();
-        var raw = output.Single(o => o.Name == "scores").AsTensor<float>();
+        var rawValue = output.FirstOrDefault(o => o.Name == "scores");
+        if (rawValue is null)
+        {
+            throw new InvalidDataException("TalkNet score output is missing.");
+        }
+        var raw = rawValue.AsTensor<float>();
         if (raw.Rank != 1 || raw.Length != mfcc.UsableVideoFrames)
         {
             throw new InvalidDataException("TalkNet score count does not match the usable source grid.");

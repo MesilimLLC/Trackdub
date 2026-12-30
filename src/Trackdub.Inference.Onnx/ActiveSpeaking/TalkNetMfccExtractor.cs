@@ -106,13 +106,19 @@ internal static class TalkNetMfccExtractor
         for (int i = 0; i < FilterCount; i++)
         {
             int left = bins[i], mid = bins[i + 1], right = bins[i + 2];
-            for (int k = left; k < mid; k++)
+            if (mid > left)
             {
-                result[i, k] = (double)(k - left) / (mid - left);
+                for (int k = left; k < mid; k++)
+                {
+                    result[i, k] = (double)(k - left) / (mid - left);
+                }
             }
-            for (int k = mid; k < right; k++)
+            if (right > mid)
             {
-                result[i, k] = (double)(right - k) / (right - mid);
+                for (int k = mid; k < right; k++)
+                {
+                    result[i, k] = (double)(right - k) / (right - mid);
+                }
             }
         }
         return result;
