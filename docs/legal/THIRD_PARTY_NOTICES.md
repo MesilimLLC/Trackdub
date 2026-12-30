@@ -616,3 +616,14 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - All three are commercial-use permitted, explicit-selection-only, and neither
   mirrored nor redistributed by Trackdub. Model files are not asserted to be
   hash-verified by Trackdub. Retain upstream notices where required.
+
+## Xiaomi CED Small ONNX audio tagging
+
+- name: Xiaomi MiLM Plus / Hugging Face CED Small, `mispeech/ced-small`
+- revision: `06bb40c5ec089e96867ebc5246be02441f4a71e4` (ONNX graph SHA-256 `18fa4fa30c1872c322c6b08f2824c9dd6f7fe149b8aa21320ddceb77007cff75`)
+- source: <https://huggingface.co/mispeech/ced-small/tree/06bb40c5ec089e96867ebc5246be02441f4a71e4>
+- license: Apache-2.0, verified by model card and the pinned modeling source's header: Copyright 2023 Xiaomi Corporation and The HuggingFace Inc. team. All rights reserved.
+- commercial use allowed? yes; owner confirmed 2026-12-29, model card license and exact artifact hashes checked.
+- redistribution allowed? yes for the Apache-licensed checkpoint, preserving copyright and the [complete Apache-2.0 license](CED-APACHE-2.0.txt). The downloadable model package also includes the same verified Apache license text, pinned model card and configuration.
+- attribution: AudioSet dataset annotations/features by Google Inc. CC BY 4.0 and the AudioSet ontology CC BY-SA 4.0. <https://research.google.com/audioset/download.html>; <https://github.com/audioset/ontology>; <https://creativecommons.org/licenses/by/4.0/>; <https://creativecommons.org/licenses/by-sa/4.0/>. The published `config.json` includes the 527-label mapping; distributed unmodified, its ontology-derived mapping remains under the applicable CC BY-SA terms. No claim that those terms attach to other model weights or application code. Underlying third-party media rights and unitemized teacher model provenance remain distinct from checkpoint license.
+- implementation: native .NET ONNX inference only, no Python code or `trust_remote_code`. Original RicherMans/CED source repository is GPL-3.0 and is not included or linked by the application. Candidate scores and time ranges are not calibrated ground truth, and do not authorize identity assignment or automatic separation.

@@ -440,6 +440,7 @@ public static partial class CompositionRoot
         services.TryAddSingleton<PlaybackService>();
 
         services.TryAddScoped<Trackdub.Application.SemanticPrompts.SemanticSamPromptService>();
+        services.TryAddScoped<Trackdub.Contracts.SemanticPrompts.IAudioEventTagger, Trackdub.Inference.Onnx.Ced.CedAudioTagger>();
         services.TryAddScoped<TranscriptWorkspaceContext>();
         services.TryAddScoped<ITranscriptWorkspaceContext>(sp => sp.GetRequiredService<TranscriptWorkspaceContext>());
         services.TryAddScoped<SqliteProjectDatabase>(sp =>

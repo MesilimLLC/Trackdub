@@ -233,7 +233,8 @@ public enum ModelTask
     OverlapRescue,
     LipSynthesis,
     FaceDetection,
-    FaceLandmarks
+    FaceLandmarks,
+    AudioTagging
 }
 
 public enum ModelLane
@@ -275,6 +276,7 @@ internal static class ModelManifestText
             ModelTask.LipSynthesis => "lip-synthesis",
             ModelTask.FaceDetection => "face-detection",
             ModelTask.FaceLandmarks => "face-landmarks",
+            ModelTask.AudioTagging => "audio-tagging",
             _ => throw new ArgumentOutOfRangeException(nameof(task), task, "Unknown model task.")
         };
 
@@ -322,6 +324,7 @@ internal static class ModelManifestText
             "lip-synthesis" => ModelTask.LipSynthesis,
             "face-detection" => ModelTask.FaceDetection,
             "face-landmarks" => ModelTask.FaceLandmarks,
+            "audio-tagging" => ModelTask.AudioTagging,
             _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown model task.")
         };
     }
