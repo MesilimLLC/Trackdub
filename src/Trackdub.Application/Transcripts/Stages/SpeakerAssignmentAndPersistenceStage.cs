@@ -70,9 +70,7 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
             ? new SpeakerAssignmentResult(
                 context.DiarizationResult.Speakers,
                 context.DiarizationResult.Turns,
-                regionPlan.SpeakerIdsBySegmentIndex.Count > 0
-                    ? regionPlan.SpeakerIdsBySegmentIndex
-                    : SpeakerAssignmentService.AssignTranscriptSegmentsToSpeakers(asrResult.Segments, context.DiarizationResult.Speakers, context.DiarizationResult.Turns))
+                ResolveDiarizedSpeakerIdsBySegmentIndex(asrResult.Segments, regionPlan, context.DiarizationResult))
             : await speakerAssignmentService.CreateDefaultSpeakerAssignmentAsync(
                 projectId,
                 asrResult.Segments,
@@ -174,6 +172,32 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
         await SeedAsrSegmentStageRunsAsync(context, revision.Id, segments, cancellationToken).ConfigureAwait(false);
 
         return speakerAssignment;
+    }
+
+    /// <summary>
+    /// Region-plan speaker maps are keyed by diarization region index (one ASR region per turn).
+    /// Engines such as WhisperKit transcribe the full file and emit finer segments with sequential
+    /// indices, so turn overlap is authoritative whenever turns exist.
+    /// </summary>
+    internal static IReadOnlyDictionary<int, Guid> ResolveDiarizedSpeakerIdsBySegmentIndex(
+        IReadOnlyList<RecognizedTranscriptSegment> asrSegments,
+        TranscriptRegionPlan regionPlan,
+        DiarizationResult diarizationResult)
+    {
+        if (diarizationResult.Turns.Count > 0)
+        {
+            return SpeakerAssignmentService.AssignTranscriptSegmentsToSpeakers(
+                asrSegments,
+                diarizationResult.Speakers,
+                diarizationResult.Turns);
+        }
+
+        return regionPlan.SpeakerIdsBySegmentIndex.Count > 0
+            ? regionPlan.SpeakerIdsBySegmentIndex
+            : SpeakerAssignmentService.AssignTranscriptSegmentsToSpeakers(
+                asrSegments,
+                diarizationResult.Speakers,
+                diarizationResult.Turns);
     }
 
     private Task PersistRawAsrArtifactAsync(

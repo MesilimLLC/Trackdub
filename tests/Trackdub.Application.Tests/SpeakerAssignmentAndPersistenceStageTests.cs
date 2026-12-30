@@ -9,6 +9,7 @@ using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.AudioQuality;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Projects;
+using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
 using Trackdub.Contracts.Licensing;
@@ -139,6 +140,94 @@ public sealed class SpeakerAssignmentAndPersistenceStageTests
         Assert.Equal(saved[0].SegmentIndex, output.ItemIndex);
         Assert.Equal(revision.Id, output.RevisionId);
         Assert.Equal(saved[0].Id, output.SegmentId);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_assigns_speakers_by_turn_overlap_when_asr_has_more_segments_than_regions()
+    {
+        var artifactStore = new FakeArtifactStore();
+        var transcriptRepository = new FakeTranscriptRepository();
+        var mediaAssetRepository = new FakeMediaAssetRepository();
+        var fingerprintService = new FakeFileFingerprintService();
+        var artifactWriter = new TranscriptArtifactWriter(artifactStore, fingerprintService, mediaAssetRepository);
+        var speakerAssignmentService = new SpeakerAssignmentService(
+            new FakeSpeakerRepository(),
+            transcriptRepository,
+            new SegmentEditingService(transcriptRepository, new FakeTtsTakeRepository(), artifactWriter),
+            artifactStore,
+            new FakeProjectStageRunStore(),
+            new FakeDiarizationEngine(),
+            new SpeakerReferenceClipService(
+                artifactStore,
+                new FakeAudioClipExtractor(),
+                fingerprintService,
+                mediaAssetRepository,
+                new FakeVoiceAssignmentRepository(),
+                new FakeTtsTakeRepository(),
+                new FakeReferenceClipAnalyzer(),
+                new FakeReferenceClipTrimmer()),
+            artifactWriter,
+            new DiarizationStageHandler(
+                new FakeDiarizationEngine(),
+                new WritingModelDownloader(),
+                modelCacheRoot: Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N")),
+                expectedSha256: SortFormerTestFixtures.ExpectedSha256));
+        var stage = new SpeakerAssignmentAndPersistenceStage(
+            speakerAssignmentService,
+            transcriptRepository,
+            artifactWriter,
+            artifactStore,
+            new FakeProjectStageRunStore());
+
+        Guid projectId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var speakerOne = ProjectSpeaker.Create(projectId, "Speaker 1", now);
+        var speakerTwo = ProjectSpeaker.Create(projectId, "Speaker 2", now.AddMilliseconds(1));
+        var diarization = new DiarizationResult(
+            [speakerOne, speakerTwo],
+            [
+                SpeakerTurn.Create(projectId, speakerOne.Id, 0.319d, 7.418d),
+                SpeakerTurn.Create(projectId, speakerTwo.Id, 7.737d, 13.002d),
+                SpeakerTurn.Create(projectId, speakerTwo.Id, 13.799d, 24.328d),
+            ]);
+        TranscriptRegionPlan regionPlan = TranscriptWorkflowUtilities.BuildTranscriptRegionPlan(
+            [new SpeechRegion(0, 0.0d, 24.5d)],
+            diarization,
+            durationSeconds: 24.5d);
+
+        TranscriptGenerationContext context = CreateContext(
+        [
+            new RecognizedTranscriptSegment(0, 0.354d, 0.766d, "¿Qué es esto?"),
+            new RecognizedTranscriptSegment(1, 1.0d, 2.5d, "Hola"),
+            new RecognizedTranscriptSegment(2, 4.0d, 6.5d, "amiga"),
+            new RecognizedTranscriptSegment(3, 8.0d, 10.0d, "Segunda voz"),
+            new RecognizedTranscriptSegment(4, 11.0d, 12.5d, "continúa"),
+            new RecognizedTranscriptSegment(5, 14.5d, 18.0d, "otra vez"),
+        ]) with
+        {
+            DiarizationResult = diarization,
+            RegionPlan = regionPlan,
+        };
+
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            ProjectManifest.FromProject(context.Project),
+            TestContext.Current.CancellationToken);
+
+        TranscriptGenerationContext result = await stage.ExecuteAsync(
+            context,
+            TestContext.Current.CancellationToken);
+
+        TranscriptRevision revision = Assert.Single(transcriptRepository.Revisions);
+        IReadOnlyList<TranscriptSegment> saved = await transcriptRepository.GetSegmentsAsync(
+            revision.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(6, saved.Count);
+        Assert.All(saved.Take(3), segment => Assert.Equal(speakerOne.Id, segment.SpeakerId));
+        Assert.All(saved.Skip(3), segment => Assert.Equal(speakerTwo.Id, segment.SpeakerId));
+        Assert.Contains(saved, segment => segment.SpeakerId == speakerTwo.Id);
+        Assert.False(saved.All(segment => segment.SpeakerId == speakerOne.Id));
+        Assert.NotNull(result.SpeakerAssignment);
     }
 
     [Fact]
