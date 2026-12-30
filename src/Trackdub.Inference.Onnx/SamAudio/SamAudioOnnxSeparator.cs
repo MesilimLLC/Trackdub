@@ -79,19 +79,36 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
         SamAudioSeparatorRequest request, bool isSmallTv, SamAudioSessionLeases leases,
         IProgress<StemSeparationProgress>? progress, CancellationToken cancellationToken)
     {
-        return SeparateWithVisualFallback(request.Prompt, isSmallTv, prompt =>
-        {
-            SamAudioTvConditioning? conditioning = isSmallTv
-                ? SamAudioTvConditioning.Load(request.ModelRootPath, prompt, request.Channels.Single().Length, leases.Open, cancellationToken)
-                : null;
-            SamAudioPrompt text = conditioning?.Text ?? SamAudioPrompt.Load(request.ModelRootPath);
-            OrtSamAudioGraphs graphs = new(leases.Open, text, conditioning, prompt?.Temporal);
-            return SamAudioSeparationRunner.Run(request.Channels, graphs, progress, cancellationToken);
-        });
+        bool hasVisual = isSmallTv && request.Prompt?.Video is { Frames.Count: > 0 };
+        // The visual path can use the bounded seed retry plus one text-only fallback attempt.
+        int totalAttempts = hasVisual
+            ? SamAudioSeparationRunner.MaxAttempts + 1
+            : SamAudioSeparationRunner.MaxAttempts;
+        SamAudioProgressTracker tracker = new(
+            progress,
+            SamAudioSeparationRunner.StepsPerAttempt(request.Channels),
+            totalAttempts);
+        (SamAudioSeparation Separation, Dictionary<string, string> PromptMetadata) outcome = SeparateWithVisualFallback(
+            request.Prompt, isSmallTv, (prompt, maxAttempts) =>
+            {
+                SamAudioTvConditioning? conditioning = isSmallTv
+                    ? SamAudioTvConditioning.Load(request.ModelRootPath, prompt, request.Channels.Single().Length, leases.Open, cancellationToken)
+                    : null;
+                SamAudioPrompt text = conditioning?.Text ?? SamAudioPrompt.Load(request.ModelRootPath);
+                OrtSamAudioGraphs graphs = new(leases.Open, text, conditioning, prompt?.Temporal);
+                return SamAudioSeparationRunner.RunWithProgress(
+                    request.Channels, graphs, tracker, maxAttempts, cancellationToken);
+            });
+        tracker.Complete();
+        return outcome;
     }
 
     internal static (SamAudioSeparation Separation, Dictionary<string, string> PromptMetadata) SeparateWithVisualFallback(
-        StemSeparationPrompt? requestPrompt, bool isSmallTv, Func<StemSeparationPrompt?, SamAudioSeparation> runPrompt)
+        StemSeparationPrompt? requestPrompt, bool isSmallTv, Func<StemSeparationPrompt?, SamAudioSeparation> runPrompt) =>
+        SeparateWithVisualFallback(requestPrompt, isSmallTv, (prompt, _) => runPrompt(prompt));
+
+    internal static (SamAudioSeparation Separation, Dictionary<string, string> PromptMetadata) SeparateWithVisualFallback(
+        StemSeparationPrompt? requestPrompt, bool isSmallTv, Func<StemSeparationPrompt?, int, SamAudioSeparation> runPrompt)
     {
         bool hasVisual = isSmallTv && requestPrompt?.Video is { Frames.Count: > 0 };
         string resolvedText = SamAudioTvConditioning.ResolveText(requestPrompt);
@@ -102,7 +119,7 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
                 : "text-only",
         };
 
-        SamAudioSeparation primary = runPrompt(requestPrompt);
+        SamAudioSeparation primary = runPrompt(requestPrompt, SamAudioSeparationRunner.MaxAttempts);
         if (!hasVisual || !SamAudioResidualHealth.IsAnomalouslySilent(primary) ||
             SamAudioVisualFallback.CreateTextOnly(requestPrompt) is not { } fallbackPrompt)
         {
@@ -110,8 +127,9 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
         }
 
         // The visual run already used the bounded seed retry. A persistent collapse is a conditioning
-        // failure, not a reason to keep rerolling noise; retry the same generic description without video.
-        SamAudioSeparation fallback = runPrompt(fallbackPrompt);
+        // failure, not a reason to keep rerolling noise; retry the same generic description without video
+        // once, so a collapsed visual run never costs more than MaxAttempts + 1 passes.
+        SamAudioSeparation fallback = runPrompt(fallbackPrompt, 1);
         promptMetadata["sam_audio_visual_seed"] =
             primary.Metadata?.GetValueOrDefault(SamAudioSeparationRunner.SeedMetadataKey) ?? string.Empty;
         promptMetadata["sam_audio_visual_residual_rms_dbfs"] =

@@ -121,4 +121,60 @@ public sealed class SamAudioVisualFallbackTests
 
         Assert.Equal("visual-only", metadata["sam_audio_prompt_mode"]);
     }
+
+    [Fact]
+    public void Collapsed_visual_run_and_text_fallback_stay_within_three_passes_with_monotonic_progress()
+    {
+        var prompt = new StemSeparationPrompt(null, new StemSeparationVideoPrompt([new(0d, "unused")]));
+        float[][] channels = [new float[30 * SamAudioModelConstants.SampleRate]];
+        int stepsPerAttempt = SamAudioSeparationRunner.StepsPerAttempt(channels);
+        List<StemSeparationProgress> reports = [];
+        SamAudioProgressTracker tracker = new(
+            new InlineProgress(reports.Add), stepsPerAttempt, SamAudioSeparationRunner.MaxAttempts + 1);
+        CollapsingGraphs graphs = new();
+        List<int> attemptBudgets = [];
+
+        (SamAudioSeparation separation, Dictionary<string, string> metadata) =
+            SamAudioOnnxSeparator.SeparateWithVisualFallback(prompt, isSmallTv: true, (p, maxAttempts) =>
+            {
+                attemptBudgets.Add(maxAttempts);
+                return SamAudioSeparationRunner.RunWithProgress(
+                    channels, graphs, tracker, maxAttempts, CancellationToken.None);
+            });
+        tracker.Complete();
+
+        Assert.Equal([SamAudioSeparationRunner.MaxAttempts, 1], attemptBudgets);
+        Assert.Equal(18, graphs.Decodes); // three attempts x six decoder chunks, never four attempts
+        Assert.Equal(0f, separation.Bed[0][0]);
+        Assert.Equal("text+visual", metadata["sam_audio_prompt_mode"]);
+        Assert.Equal("text-only-also-collapsed", metadata["sam_audio_visual_fallback"]);
+        SamAudioRunnerTests.AssertMonotonic(reports);
+        Assert.Equal(stepsPerAttempt * (SamAudioSeparationRunner.MaxAttempts + 1), reports[^1].TotalChunks);
+        Assert.Equal(reports[^1].TotalChunks, reports[^1].CompletedChunks);
+        Assert.DoesNotContain(reports.Skip(1), report => report.CompletedChunks == 0);
+    }
+
+    private sealed class InlineProgress(Action<StemSeparationProgress> report) : IProgress<StemSeparationProgress>
+    {
+        public void Report(StemSeparationProgress value) => report(value);
+    }
+
+    private sealed class CollapsingGraphs : ISamAudioGraphs
+    {
+        public int Decodes { get; private set; }
+
+        public float[] Encode(float[] paddedWave, CancellationToken cancellationToken) =>
+            new float[paddedWave.Length / SamAudioModelConstants.HopLength * SamAudioModelConstants.FeatureChannels];
+
+        public float[] Velocity(float time, float[] noisy, float[] features, CancellationToken cancellationToken) =>
+            new float[noisy.Length];
+
+        public (float[] Target, float[] Residual) Decode(
+            float[] latent, int frames, float[] message, CancellationToken cancellationToken)
+        {
+            Decodes++;
+            int samples = frames * SamAudioModelConstants.HopLength;
+            return ([.. Enumerable.Repeat(1f, samples)], [.. Enumerable.Repeat(0f, samples)]);
+        }
+    }
 }

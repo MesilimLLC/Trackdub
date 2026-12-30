@@ -23,7 +23,7 @@ internal static class SamAudioSeparationRunner
     public const int RetrySeed = 2026;
 
     /// <summary>One initial attempt plus one bounded retry. A persistent collapse is handled by the caller's
-    /// text-only fallback, not by unbounded rerolling.</summary>
+    /// single-attempt text-only fallback, not by unbounded rerolling.</summary>
     public const int MaxAttempts = 2;
 
     public static SamAudioSeparation Run(
@@ -32,8 +32,77 @@ internal static class SamAudioSeparationRunner
         IProgress<StemSeparationProgress>? progress,
         CancellationToken cancellationToken)
     {
+        ValidateInputs(channels, graphs);
+        WindowLayout layout = CreateLayout(channels);
+        int stepsPerAttempt = StepsPerAttempt(channels, layout);
+        SamAudioProgressTracker tracker = new(progress, stepsPerAttempt, MaxAttempts);
+        SamAudioSeparation separation = RunAttempts(channels, layout, graphs, tracker, MaxAttempts, cancellationToken);
+        tracker.Complete();
+        return separation;
+    }
+
+    /// <summary>Number of progress steps one separation attempt reports for this mono input.</summary>
+    internal static int StepsPerAttempt(float[][] channels)
+    {
+        ArgumentNullException.ThrowIfNull(channels);
+        ValidateChannels(channels);
+        WindowLayout layout = CreateLayout(channels);
+        return StepsPerAttempt(channels, layout);
+    }
+
+    /// <summary>Runs this prompt's bounded attempts while sharing one progress range with any fallback call.</summary>
+    internal static SamAudioSeparation RunWithProgress(
+        float[][] channels,
+        ISamAudioGraphs graphs,
+        SamAudioProgressTracker progress,
+        int maxAttempts,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        ValidateInputs(channels, graphs);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxAttempts);
+        WindowLayout layout = CreateLayout(channels);
+        return RunAttempts(channels, layout, graphs, progress, maxAttempts, cancellationToken);
+    }
+
+    private static SamAudioSeparation RunAttempts(
+        float[][] channels,
+        WindowLayout layout,
+        ISamAudioGraphs graphs,
+        SamAudioProgressTracker progress,
+        int maxAttempts,
+        CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            int seed = attempt == 0 ? Seed : RetrySeed;
+            // Every attempt owns a fixed slice of the shared progress range, so a retry resumes
+            // above the previous attempt's progress instead of restarting at 0%.
+            progress.BeginAttempt();
+            Passes passes = new(graphs, progress, cancellationToken);
+            float[][] features = passes.Encode(channels, layout);
+            float[][] latents = passes.Flow(features, layout, new SamAudioRandom(seed));
+            SamAudioSeparation separation = passes.Decode(latents, layout, new SamAudioRandom(seed + 1));
+            bool collapsed = SamAudioResidualHealth.IsAnomalouslySilent(separation);
+            if (!collapsed || attempt == maxAttempts - 1)
+            {
+                return separation with { Metadata = AttemptMetadata(separation, seed, attempt, collapsed) };
+            }
+        }
+
+        throw new InvalidOperationException("SAM-Audio separation did not complete an attempt.");
+    }
+
+    private static void ValidateInputs(float[][] channels, ISamAudioGraphs graphs)
+    {
         ArgumentNullException.ThrowIfNull(channels);
         ArgumentNullException.ThrowIfNull(graphs);
+        ValidateChannels(channels);
+    }
+
+    private static void ValidateChannels(float[][] channels)
+    {
         if (channels.Length != 1)
         {
             throw new ArgumentException(
@@ -46,29 +115,13 @@ internal static class SamAudioSeparationRunner
         {
             throw new ArgumentException("Channels must be non-empty and equal in length.", nameof(channels));
         }
-
-        WindowLayout layout = new(length, SamAudioModelConstants.WindowSamples, SamAudioModelConstants.OverlapSamples);
-        int windowCount = layout.Starts().Length;
-        int stepsPerAttempt = channels.Length * windowCount * 3;
-        for (int attempt = 0; attempt < MaxAttempts; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            int seed = attempt == 0 ? Seed : RetrySeed;
-            // Each bounded attempt reports its own 0..100% progress. Inflating the total on a retry
-            // would cap a successful retry at 50% and move progress backwards from the first attempt.
-            Passes passes = new(graphs, progress, cancellationToken, totalSteps: stepsPerAttempt);
-            float[][] features = passes.Encode(channels, layout);
-            float[][] latents = passes.Flow(features, layout, new SamAudioRandom(seed));
-            SamAudioSeparation separation = passes.Decode(latents, layout, new SamAudioRandom(seed + 1));
-            bool collapsed = SamAudioResidualHealth.IsAnomalouslySilent(separation);
-            if (!collapsed || attempt == MaxAttempts - 1)
-            {
-                return separation with { Metadata = AttemptMetadata(separation, seed, attempt, collapsed) };
-            }
-        }
-
-        throw new InvalidOperationException("SAM-Audio separation did not complete an attempt.");
     }
+
+    private static WindowLayout CreateLayout(float[][] channels) =>
+        new(channels[0].Length, SamAudioModelConstants.WindowSamples, SamAudioModelConstants.OverlapSamples);
+
+    private static int StepsPerAttempt(float[][] channels, WindowLayout layout) =>
+        channels.Length * layout.Starts().Length * 3;
 
     private static Dictionary<string, string> AttemptMetadata(
         SamAudioSeparation separation, int seed, int attempt, bool collapsed)
@@ -90,23 +143,19 @@ internal static class SamAudioSeparationRunner
 
     private sealed class Passes(
         ISamAudioGraphs graphs,
-        IProgress<StemSeparationProgress>? progress,
-        CancellationToken cancellationToken,
-        int totalSteps)
+        SamAudioProgressTracker progress,
+        CancellationToken cancellationToken)
     {
-        private int done;
-
         /// <summary>Features of every window in window order for the single mono stream.</summary>
         public float[][] Encode(float[][] channels, WindowLayout layout)
         {
-            ReportStart();
             int[] starts = layout.Starts();
             float[][] features = new float[channels.Length * starts.Length][];
             for (int i = 0; i < features.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 features[i] = SamAudioWindowSeparator.Encode(CutWindow(channels, layout, starts, i), graphs, cancellationToken);
-                ReportStep();
+                progress.ReportStep();
             }
 
             return features;
@@ -128,7 +177,7 @@ internal static class SamAudioSeparationRunner
                 latents[i] = SamAudioWindowSeparator.Flow(
                     features[i], random.Gaussian(frames * SamAudioModelConstants.LatentChannels), graphs, cancellationToken);
                 features[i] = [];
-                ReportStep();
+                progress.ReportStep();
             }
 
             return latents;
@@ -150,7 +199,7 @@ internal static class SamAudioSeparationRunner
                 latents[i] = [];
                 speech[channel].Add(windowSpeech, starts[window], window, starts.Length);
                 bed[channel].Add(windowBed, starts[window], window, starts.Length);
-                ReportStep();
+                progress.ReportStep();
             }
 
             return new SamAudioSeparation(
@@ -165,11 +214,5 @@ internal static class SamAudioSeparationRunner
             int start = starts[index % starts.Length];
             return channels[channel].AsSpan(start, Math.Min(layout.Window, layout.Length - start)).ToArray();
         }
-
-        private void ReportStart() => progress?.Report(new StemSeparationProgress(
-            done, totalSteps, totalSteps == 0 ? 0d : (double)done / totalSteps, 1d));
-
-        private void ReportStep() =>
-            progress?.Report(new StemSeparationProgress(++done, totalSteps, (double)done / totalSteps, 1d));
     }
 }
