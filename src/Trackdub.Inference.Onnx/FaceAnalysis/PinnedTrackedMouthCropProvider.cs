@@ -152,13 +152,13 @@ public sealed class PinnedTrackedMouthCropProvider(
         byte[] crop = new byte[Size * Size];
         Span<float> rgb = stackalloc float[3];
         for (int y = 0; y < Size; y++)
-        for (int x = 0; x < Size; x++)
-        {
-            double localX = ((x + .5) / Size - .5) * side, localY = ((y + .5) / Size - .5) * side;
-            frame.SampleRgb((float)(centerX + localX * cos - localY * sin),
-                (float)(centerY + localX * sin + localY * cos), rgb);
-            crop[y * Size + x] = (byte)Math.Clamp(Math.Round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]), 0, 255);
-        }
+            for (int x = 0; x < Size; x++)
+            {
+                double localX = ((x + .5) / Size - .5) * side, localY = ((y + .5) / Size - .5) * side;
+                frame.SampleRgb((float)(centerX + localX * cos - localY * sin),
+                    (float)(centerY + localX * sin + localY * cos), rgb);
+                crop[y * Size + x] = (byte)Math.Clamp(Math.Round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]), 0, 255);
+            }
         return new(range, TrackedMouthCropStatus.Ready, crop);
     }
 }
