@@ -5,6 +5,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Runtime.Routing;
 
@@ -14,12 +15,13 @@ namespace Trackdub.Inference.Onnx.OverlapRescue;
 /// Native fixed-window overlap rescue adapters. The planner must resolve a verified manifest
 /// entry before these graph contracts can be used; neither candidate is selected automatically.
 /// </summary>
-public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapter, IStageRuntimeExecutionReporter
+public abstract class FixedWindowOverlapRescueEngine(IInferenceWorkerClient? workerClient = null) : IOverlapRescueEngineAdapter, IStageRuntimeExecutionReporter
 {
     public abstract string EngineFamily { get; }
     protected abstract int SampleRate { get; }
     protected abstract int WindowSamples { get; }
     protected abstract bool Targeted { get; }
+    protected virtual bool UsesFalconMouthLayout => false;
     public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
 
     public Task<OverlapRescueResult> RescueAsync(OverlapRescueRequest request,
@@ -52,6 +54,23 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
             throw new IOException("Overlap rescue output paths must be new.");
         }
 
+        if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
+        {
+            OverlapRescueRequest workerRequest = WithFullPaths(request, sources);
+            WorkerSpeechAnalysisResult<OverlapRescueResult> result = await workerClient!
+                .RunSpeechAnalysisAsync<OverlapRescueRequest, OverlapRescueResult>(workerRequest, plan, cancellationToken)
+                .ConfigureAwait(false);
+            _ = result.Result.GetCandidateOutcomes(sources);
+            LastExecutionSummary = result.ExecutionSummary;
+            if (!string.Equals(LastExecutionSummary?.SelectedProvider, "cuda", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("The CUDA overlap worker did not report CUDA execution.");
+            }
+
+            progress?.Report(new(1, 1, 0, request.RegionStartSeconds, request.RegionEndSeconds));
+            return result.Result;
+        }
+
         using IAudioSamples region = await WaveAudioReader
             .ReadMonoPcm16Async(request.RegionAudioPath, cancellationToken).ConfigureAwait(false);
         int sampleCount = checked((int)region.SampleFrameCount);
@@ -82,13 +101,13 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         {
             if (Targeted)
             {
-                float inputPeak = Math.Max(1e-6f, samples.Max(static sample => MathF.Abs(sample)));
+                float inputPeak = UsesFalconMouthLayout ? 1f : Math.Max(1e-6f, samples.Max(static sample => MathF.Abs(sample)));
                 float[] normalized = samples.Select(sample => sample / inputPeak).ToArray();
                 foreach (OverlapRescueSourceRequest source in sources)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     if (!OverlapMouthFrames.TryRead(source.Target!, samples.Length, SampleRate,
-                            out float[]? video, out string reason))
+                            out float[]? video, out string reason, UsesFalconMouthLayout))
                     {
                         results.Add(new(source.CandidateIndex, OverlapRescueCandidateStatus.Skipped, reason));
                         continue;
@@ -97,7 +116,7 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
                     float[][] stems = FixedWindowOverlapStitcher.Run(normalized, WindowSamples, SampleRate,
                         1, (audio, start) =>
                         {
-                            float[] frames = OverlapMouthFrames.Window(video!, start, WindowSamples, SampleRate);
+                            float[] frames = OverlapMouthFrames.Window(video!, start, WindowSamples, SampleRate, UsesFalconMouthLayout);
                             return RunGraph(lease, audio, frames, 1, cancellationToken);
                         }, false, cancellationToken, out _);
                     float[] restored = stems[0].Select(sample => sample * inputPeak).ToArray();
@@ -166,6 +185,38 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         }
     }
 
+    internal static OverlapRescueRequest WithFullPaths(
+        OverlapRescueRequest request, IReadOnlyList<OverlapRescueSourceRequest> sources) =>
+        request with
+        {
+            RegionAudioPath = Path.GetFullPath(request.RegionAudioPath),
+            SourceCandidate0OutputPath = Path.GetFullPath(request.SourceCandidate0OutputPath),
+            SourceCandidate1OutputPath = sources.Count > 1 ? Path.GetFullPath(request.SourceCandidate1OutputPath) : string.Empty,
+            Sources = sources.Select(source => source with
+            {
+                OutputPath = Path.GetFullPath(source.OutputPath),
+                Target = source.Target is { } target ? target with
+                {
+                    EnrollmentAudioPath = string.IsNullOrWhiteSpace(target.EnrollmentAudioPath)
+                        ? null
+                        : Path.GetFullPath(target.EnrollmentAudioPath),
+                    MouthFrames = target.MouthFrames?.Select(frame => frame with
+                    {
+                        PixelsPath = string.IsNullOrWhiteSpace(frame.PixelsPath)
+                            ? frame.PixelsPath
+                            : Path.GetFullPath(frame.PixelsPath)
+                    }).ToArray(),
+                    MaskedVideo = target.MaskedVideo is { } video ? new StemSeparationVideoPrompt(
+                        video.Frames.Select(frame => frame with
+                        {
+                            PixelsPath = string.IsNullOrWhiteSpace(frame.PixelsPath)
+                                ? frame.PixelsPath
+                                : Path.GetFullPath(frame.PixelsPath)
+                        }).ToArray()) : null
+                } : null
+            }).ToArray()
+        };
+
     private static bool HasSignal(float[] track) => track.Any(static sample => MathF.Abs(sample) > 1f / 32768f);
 
     private static void LimitPeaks(float[][] tracks)
@@ -198,7 +249,7 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
     }
 
-    private static float[][] RunGraph(OnnxExecutionSessionFactory.SingleSessionLease lease,
+    private float[][] RunGraph(OnnxExecutionSessionFactory.SingleSessionLease lease,
         float[] audio, float[]? video, int count, CancellationToken cancellationToken)
     {
         var inputs = new List<NamedOnnxValue>
@@ -207,17 +258,21 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
         };
         if (video is not null)
         {
-            if (video.Length == 0 || video.Length % OverlapMouthFrames.FrameValues != 0)
+            int frameValues = OverlapMouthFrames.ValuesPerFrame(UsesFalconMouthLayout);
+            if (video.Length == 0 || video.Length % frameValues != 0)
             {
                 throw new ArgumentException(
-                    $"Mouth video tensor length {video.Length} must be a positive multiple of {OverlapMouthFrames.FrameValues}.",
+                    $"Mouth video tensor length {video.Length} must be a positive multiple of {frameValues}.",
                     nameof(video));
             }
 
-            int frameCount = video.Length / OverlapMouthFrames.FrameValues;
+            int frameCount = video.Length / frameValues;
+            int[] dimensions = UsesFalconMouthLayout
+                ? [1, 1, frameCount, OverlapMouthFrames.FalconSize, OverlapMouthFrames.FalconSize]
+                : [1, frameCount, OverlapMouthFrames.ModelSize, OverlapMouthFrames.ModelSize];
             inputs.Add(NamedOnnxValue.CreateFromTensor(
                 "mouth",
-                new DenseTensor<float>(video, [1, frameCount, OverlapMouthFrames.ModelSize, OverlapMouthFrames.ModelSize])));
+                new DenseTensor<float>(video, dimensions)));
         }
 
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =
@@ -233,7 +288,7 @@ public abstract class FixedWindowOverlapRescueEngine : IOverlapRescueEngineAdapt
     }
 }
 
-public sealed class Libri3MixOverlapRescueEngine : FixedWindowOverlapRescueEngine
+public sealed class Libri3MixOverlapRescueEngine(IInferenceWorkerClient? workerClient = null) : FixedWindowOverlapRescueEngine(workerClient)
 {
     public const string EngineFamilyName = "sepformer-libri3mix";
     public override string EngineFamily => EngineFamilyName;
@@ -242,11 +297,21 @@ public sealed class Libri3MixOverlapRescueEngine : FixedWindowOverlapRescueEngin
     protected override bool Targeted => false;
 }
 
-public sealed class AvMossFormerOverlapRescueEngine : FixedWindowOverlapRescueEngine
+public sealed class AvMossFormerOverlapRescueEngine(IInferenceWorkerClient? workerClient = null) : FixedWindowOverlapRescueEngine(workerClient)
 {
     public const string EngineFamilyName = "av-mossformer2-tse";
     public override string EngineFamily => EngineFamilyName;
     protected override int SampleRate => 16000;
     protected override int WindowSamples => 48000;
     protected override bool Targeted => true;
+}
+
+public sealed class FalconOverlapRescueEngine(IInferenceWorkerClient? workerClient = null) : FixedWindowOverlapRescueEngine(workerClient)
+{
+    public const string EngineFamilyName = "falcon-av-tse";
+    public override string EngineFamily => EngineFamilyName;
+    protected override int SampleRate => 16000;
+    protected override int WindowSamples => 32000;
+    protected override bool Targeted => true;
+    protected override bool UsesFalconMouthLayout => true;
 }

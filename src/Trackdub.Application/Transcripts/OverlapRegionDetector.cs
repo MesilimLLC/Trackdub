@@ -8,7 +8,7 @@ public sealed record OverlapRegion(
     double EndSeconds,
     string DetectionSource = "diarization")
 {
-    /// <summary>Explicit source count from an upstream overlap plan. The default is legacy two-source separation.</summary>
+    /// <summary>Requested output slot count, not the detected concurrent speaker count. The default is legacy two-source blind separation.</summary>
     public int RequestedSourceCount { get; init; } = 2;
 
     /// <summary>Optional identity-bound target evidence; null means blind source separation.</summary>

@@ -66,6 +66,8 @@ public sealed class PinnedSourceFaceCandidateDetector(
                 : Normalize(frame, await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken,
                     strictOutput: true).ConfigureAwait(false));
             result.Add(new(frame.Pts, observations));
+            var candidates = await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken, strictOutput: true).ConfigureAwait(false);
+            result.Add(new(frame.Pts, Normalize(frame, candidates)));
             previousPts = frame.Pts;
         }
         if (result.Count == 0)
