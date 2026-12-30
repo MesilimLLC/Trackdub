@@ -105,9 +105,11 @@ public sealed class SepFormerOverlapRescueEngineTests : IDisposable
             new SepFormerSeparation(src0, src1, 16000, 1)));
         var plan = new StageRuntimePlan
         {
-            Stage = RuntimeStage.OverlapRescue, Status = StageRuntimePlanStatus.Ready,
+            Stage = RuntimeStage.OverlapRescue,
+            Status = StageRuntimePlanStatus.Ready,
             EngineFamily = SepFormerOverlapRescueEngine.EngineFamilyName,
-            ModelEntryPath = Path.Join(tempDir, "sepformer.onnx"), ExecutionProvider = ExecutionProviderKind.Cpu
+            ModelEntryPath = Path.Join(tempDir, "sepformer.onnx"),
+            ExecutionProvider = ExecutionProviderKind.Cpu
         };
         var result = await engine.RescueAsync(new OverlapRescueRequest(region, path0, path1, 0, 4d / 16000), plan, null, CancellationToken.None);
         Assert.True(result.Metadata!.ContainsKey("pcm16_output_gain"));
