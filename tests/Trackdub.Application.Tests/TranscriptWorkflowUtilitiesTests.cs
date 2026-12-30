@@ -46,13 +46,52 @@ public sealed class TranscriptWorkflowUtilitiesTests
 
         // The outer 0-20s turn is padded to 20.5s; nested turns must carve out their
         // spans without dropping the outer turn's remaining coverage.
-        Assert.Equal(0d, plan.Regions[0].StartSeconds, 6);
-        Assert.Equal(5.5d, plan.Regions[^1].StartSeconds, 6);
-        Assert.Equal(20.5d, plan.Regions[^1].EndSeconds, 6);
+        Assert.Equal(5, plan.Regions.Count);
+        Assert.Equal((0d, 0.5d), (plan.Regions[0].StartSeconds, plan.Regions[0].EndSeconds));
+        Assert.Equal((0.5d, 1.5d), (plan.Regions[1].StartSeconds, plan.Regions[1].EndSeconds));
+        Assert.Equal((1.5d, 3.5d), (plan.Regions[2].StartSeconds, plan.Regions[2].EndSeconds));
+        Assert.Equal((3.5d, 5.5d), (plan.Regions[3].StartSeconds, plan.Regions[3].EndSeconds));
+        Assert.Equal((5.5d, 20.5d), (plan.Regions[4].StartSeconds, plan.Regions[4].EndSeconds));
+        Assert.Equal(speakerOne.Id, plan.SpeakerIdsBySegmentIndex[0]);
+        Assert.Equal(speakerTwo.Id, plan.SpeakerIdsBySegmentIndex[1]);
+        Assert.Equal(speakerThree.Id, plan.SpeakerIdsBySegmentIndex[2]);
+        Assert.Equal(speakerTwo.Id, plan.SpeakerIdsBySegmentIndex[3]);
+        Assert.Equal(speakerOne.Id, plan.SpeakerIdsBySegmentIndex[4]);
         Assert.Equal(
             20.5d,
             plan.Regions.Sum(static region => region.EndSeconds - region.StartSeconds),
             6);
+    }
+
+    [Fact]
+    public void BuildTranscriptRegionPlan_partial_overlap_then_earlier_nested_turn_does_not_throw()
+    {
+        Guid projectId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        ProjectSpeaker speakerOne = ProjectSpeaker.Create(projectId, "Speaker 1", now);
+        ProjectSpeaker speakerTwo = ProjectSpeaker.Create(projectId, "Speaker 2", now.AddMilliseconds(1));
+        var diarization = new DiarizationResult(
+            [speakerOne, speakerTwo],
+            [
+                SpeakerTurn.Create(projectId, speakerOne.Id, 0d, 10d),
+                SpeakerTurn.Create(projectId, speakerTwo.Id, 4d, 20d),
+                SpeakerTurn.Create(projectId, speakerOne.Id, 5d, 6d),
+            ]);
+
+        TranscriptRegionPlan plan = TranscriptWorkflowUtilities.BuildTranscriptRegionPlan(
+            [new SpeechRegion(0, 0d, 20d)],
+            diarization,
+            durationSeconds: 30d);
+
+        Assert.NotEmpty(plan.Regions);
+        Assert.All(plan.Regions, region => Assert.True(region.EndSeconds > region.StartSeconds));
+        for (int index = 1; index < plan.Regions.Count; index++)
+        {
+            Assert.True(plan.Regions[index].StartSeconds >= plan.Regions[index - 1].EndSeconds);
+        }
+
+        Assert.Equal(0d, plan.Regions[0].StartSeconds, 6);
+        Assert.True(plan.Regions[^1].EndSeconds >= 20d);
     }
 
     [Fact]

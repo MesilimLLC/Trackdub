@@ -1082,6 +1082,9 @@ public static class TranscriptWorkflowUtilities
                 {
                     StartSeconds = Math.Max(current.StartSeconds, boundary)
                 };
+                // A split can move this draft past the next one. Restore start order so the
+                // following scan does not clamp an inverted range.
+                expandedDrafts.Sort(static (left, right) => left.StartSeconds.CompareTo(right.StartSeconds));
                 overlapResolved = true;
                 break;
             }

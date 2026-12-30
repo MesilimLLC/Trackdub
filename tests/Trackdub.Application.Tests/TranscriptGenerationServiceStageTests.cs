@@ -807,6 +807,45 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         Assert.Equal(0.3d, received.EndSeconds, 6);
     }
 
+    [Fact]
+    public async Task TryReadSpeechRegionsSnapshotForStageRunAsync_rejects_document_from_another_run()
+    {
+        var artifactStore = new FakeArtifactStore();
+        var mediaRepository = new FakeMediaAssetRepository();
+        var writer = new TranscriptArtifactWriter(
+            artifactStore,
+            new FakeFileFingerprintService(new FileFingerprint("hash", 1, DateTimeOffset.UtcNow)),
+            mediaRepository);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        SpeechRegion[] regions = [new(0, 0.1d, 0.9d)];
+        StageRunRecord vadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                vadRun,
+                context.NormalizedAudioArtifact),
+            TestContext.Current.CancellationToken);
+        artifactStore.Seed(
+            ProjectArtifactPaths.GetSpeechRegionsRelativePath(vadRun.Id),
+            System.Text.Encoding.UTF8.GetBytes(
+                $$"""
+                {"StageRunId":"{{Guid.NewGuid()}}","Regions":[{"Index":0,"StartSeconds":0.1,"EndSeconds":0.9}],"GeneratedAtUtc":"{{now:O}}"}
+                """));
+
+        SpeechRegionsArtifactSnapshot? snapshot = await writer.TryReadSpeechRegionsSnapshotForStageRunAsync(
+            context.Project.Id,
+            vadRun.Id,
+            context.NormalizedAudioArtifact,
+            TestContext.Current.CancellationToken);
+
+        Assert.Null(snapshot);
+    }
+
     private static Task SetArtifactCreatedAtAsync(
         FakeMediaAssetRepository mediaRepository,
         ArtifactKind kind,

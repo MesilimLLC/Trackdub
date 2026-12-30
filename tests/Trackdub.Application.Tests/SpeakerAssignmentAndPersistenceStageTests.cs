@@ -231,6 +231,89 @@ public sealed class SpeakerAssignmentAndPersistenceStageTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_keeps_planned_speaker_when_asr_preserves_region_boundaries()
+    {
+        var artifactStore = new FakeArtifactStore();
+        var transcriptRepository = new FakeTranscriptRepository();
+        var mediaAssetRepository = new FakeMediaAssetRepository();
+        var fingerprintService = new FakeFileFingerprintService();
+        var artifactWriter = new TranscriptArtifactWriter(artifactStore, fingerprintService, mediaAssetRepository);
+        var speakerAssignmentService = new SpeakerAssignmentService(
+            new FakeSpeakerRepository(),
+            transcriptRepository,
+            new SegmentEditingService(transcriptRepository, new FakeTtsTakeRepository(), artifactWriter),
+            artifactStore,
+            new FakeProjectStageRunStore(),
+            new FakeDiarizationEngine(),
+            new SpeakerReferenceClipService(
+                artifactStore,
+                new FakeAudioClipExtractor(),
+                fingerprintService,
+                mediaAssetRepository,
+                new FakeVoiceAssignmentRepository(),
+                new FakeTtsTakeRepository(),
+                new FakeReferenceClipAnalyzer(),
+                new FakeReferenceClipTrimmer()),
+            artifactWriter,
+            new DiarizationStageHandler(
+                new FakeDiarizationEngine(),
+                new WritingModelDownloader(),
+                modelCacheRoot: Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N")),
+                expectedSha256: SortFormerTestFixtures.ExpectedSha256));
+        var stage = new SpeakerAssignmentAndPersistenceStage(
+            speakerAssignmentService,
+            transcriptRepository,
+            artifactWriter,
+            artifactStore,
+            new FakeProjectStageRunStore());
+
+        Guid projectId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var speakerA = ProjectSpeaker.Create(projectId, "Speaker A", now);
+        var speakerB = ProjectSpeaker.Create(projectId, "Speaker B", now.AddMilliseconds(1));
+        var speakerC = ProjectSpeaker.Create(projectId, "Speaker C", now.AddMilliseconds(2));
+        var diarization = new DiarizationResult(
+            [speakerA, speakerB, speakerC],
+            [
+                SpeakerTurn.Create(projectId, speakerA.Id, 0d, 10d),
+                SpeakerTurn.Create(projectId, speakerB.Id, 4d, 12d),
+                SpeakerTurn.Create(projectId, speakerC.Id, 5d, 14d),
+            ]);
+        TranscriptRegionPlan regionPlan = TranscriptWorkflowUtilities.BuildTranscriptRegionPlan(
+            [new SpeechRegion(0, 0.0d, 14.5d)],
+            diarization,
+            durationSeconds: 30d);
+        SpeechRegion middleRegion = Assert.Single(regionPlan.Regions, region => region.Index == 1);
+        Assert.Equal(speakerB.Id, regionPlan.SpeakerIdsBySegmentIndex[1]);
+
+        TranscriptGenerationContext context = CreateContext(
+        [
+            new RecognizedTranscriptSegment(regionPlan.Regions[0].Index, regionPlan.Regions[0].StartSeconds, regionPlan.Regions[0].EndSeconds, "first"),
+            new RecognizedTranscriptSegment(middleRegion.Index, middleRegion.StartSeconds, middleRegion.EndSeconds, "middle"),
+            new RecognizedTranscriptSegment(regionPlan.Regions[2].Index, regionPlan.Regions[2].StartSeconds, regionPlan.Regions[2].EndSeconds, "last"),
+        ]) with
+        {
+            DiarizationResult = diarization,
+            RegionPlan = regionPlan,
+        };
+
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            ProjectManifest.FromProject(context.Project),
+            TestContext.Current.CancellationToken);
+
+        await stage.ExecuteAsync(
+            context,
+            TestContext.Current.CancellationToken);
+
+        TranscriptRevision revision = Assert.Single(transcriptRepository.Revisions);
+        IReadOnlyList<TranscriptSegment> saved = await transcriptRepository.GetSegmentsAsync(
+            revision.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(speakerB.Id, Assert.Single(saved, segment => segment.SegmentIndex == middleRegion.Index).SpeakerId);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_emits_no_persisted_output_when_transcript_artifact_write_fails()
     {
         var artifactStore = new FakeArtifactStore

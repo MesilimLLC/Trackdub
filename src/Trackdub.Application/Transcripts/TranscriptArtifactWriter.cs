@@ -261,7 +261,7 @@ public sealed class TranscriptArtifactWriter(
         SpeechRegionsArtifactDocument? document = await TryReadSpeechRegionsDocumentAsync(
             artifact,
             cancellationToken).ConfigureAwait(false);
-        return document is null
+        return document is null || document.StageRunId != vadStageRunId
             ? null
             : new SpeechRegionsArtifactSnapshot(document.Regions, document.StageRunId);
     }

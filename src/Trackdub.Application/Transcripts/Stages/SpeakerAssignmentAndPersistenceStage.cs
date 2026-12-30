@@ -175,30 +175,60 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
     }
 
     /// <summary>
-    /// Region-plan speaker maps are keyed by diarization region index (one ASR region per turn).
-    /// Engines such as WhisperKit transcribe the full file and emit finer segments with sequential
-    /// indices, so turn overlap is authoritative whenever turns exist.
+    /// Region-plan speaker maps are keyed by diarization region index. Region-based engines keep
+    /// those indices and boundaries, so a matching segment keeps the planned speaker. Engines such
+    /// as WhisperKit transcribe the full file and emit independent segments, which still use turn
+    /// overlap.
     /// </summary>
     internal static IReadOnlyDictionary<int, Guid> ResolveDiarizedSpeakerIdsBySegmentIndex(
         IReadOnlyList<RecognizedTranscriptSegment> asrSegments,
         TranscriptRegionPlan regionPlan,
         DiarizationResult diarizationResult)
     {
-        if (diarizationResult.Turns.Count > 0)
-        {
-            return SpeakerAssignmentService.AssignTranscriptSegmentsToSpeakers(
+        Dictionary<int, Guid> overlapSpeakerIds = diarizationResult.Turns.Count > 0
+            ? SpeakerAssignmentService.AssignTranscriptSegmentsToSpeakers(
                 asrSegments,
                 diarizationResult.Speakers,
-                diarizationResult.Turns);
+                diarizationResult.Turns)
+            : [];
+        if (regionPlan.SpeakerIdsBySegmentIndex.Count == 0)
+        {
+            return overlapSpeakerIds.Count > 0
+                ? overlapSpeakerIds
+                : SpeakerAssignmentService.AssignTranscriptSegmentsToSpeakers(
+                    asrSegments,
+                    diarizationResult.Speakers,
+                    diarizationResult.Turns);
         }
 
-        return regionPlan.SpeakerIdsBySegmentIndex.Count > 0
-            ? regionPlan.SpeakerIdsBySegmentIndex
-            : SpeakerAssignmentService.AssignTranscriptSegmentsToSpeakers(
-                asrSegments,
-                diarizationResult.Speakers,
-                diarizationResult.Turns);
+        Dictionary<int, SpeechRegion> regionsByIndex = regionPlan.Regions.ToDictionary(static region => region.Index);
+        var speakerIdsBySegmentIndex = new Dictionary<int, Guid>();
+        foreach (RecognizedTranscriptSegment segment in asrSegments)
+        {
+            if (regionPlan.SpeakerIdsBySegmentIndex.TryGetValue(segment.Index, out Guid plannedSpeakerId) &&
+                regionsByIndex.TryGetValue(segment.Index, out SpeechRegion? plannedRegion) &&
+                SegmentMatchesPlanRegion(segment, plannedRegion))
+            {
+                speakerIdsBySegmentIndex[segment.Index] = plannedSpeakerId;
+                continue;
+            }
+
+            if (overlapSpeakerIds.TryGetValue(segment.Index, out Guid overlapSpeakerId))
+            {
+                speakerIdsBySegmentIndex[segment.Index] = overlapSpeakerId;
+            }
+        }
+
+        return speakerIdsBySegmentIndex.Count > 0
+            ? speakerIdsBySegmentIndex
+            : regionPlan.SpeakerIdsBySegmentIndex;
     }
+
+    private static bool SegmentMatchesPlanRegion(
+        RecognizedTranscriptSegment segment,
+        SpeechRegion region) =>
+        Math.Abs(segment.StartSeconds - region.StartSeconds) <= 0.01d &&
+        Math.Abs(segment.EndSeconds - region.EndSeconds) <= 0.01d;
 
     private Task PersistRawAsrArtifactAsync(
         TranscriptGenerationContext context,
