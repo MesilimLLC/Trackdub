@@ -1,0 +1,43 @@
+Resolve Conflicts with CLI
+Use the [gh stack](https://gh.io/stacks) CLI to resolve conflicts within your stack of branches.
+Step 1 Checkout the stack of branches locally.
+gh stack checkout 982
+Step 2 Rebase the stack with changes from the base branch.
+gh stack rebase
+Step 3 Fix any conflicts and commit the result.
+See [Resolving a merge conflict](https://gh.io/stacks-resolving-conflicts) for step-by-step instructions on resolving merge conflicts.
+Step 4 Push the changes.
+gh stack push
+
+---
+
+ok then try rebasing this stack
+
+---
+
+@[Trackdub#983:Add native active-speaker candidate scoring and MFCC parity] ci fail
+
+---
+
+https://github.com/MesilimLLC/Trackdub/actions/runs/52658826756/job/162964863727 ci test fail
+
+---
+
+/autopilot fix all conflicting branches in stacks
+
+---
+
+not the stacvk with 997
+
+---
+
+try rebasing this stack 
+Stack #982
+
+---
+
+its so fucking irritating when you blow me off telling you about a merge conflict only for you to  magically see the conflict once i tekk you to rebase the stack. why the fuck isnt that your step 1
+
+---
+
+yes
