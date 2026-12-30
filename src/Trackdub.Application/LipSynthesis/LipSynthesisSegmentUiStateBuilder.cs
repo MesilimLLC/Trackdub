@@ -41,12 +41,11 @@ public static class LipSynthesisSegmentUiStateBuilder
                     continue;
                 }
 
-                if (!outcomesByTurn.ContainsKey(turn.Id))
+                if (!outcomesByTurn.TryGetValue(turn.Id, out LipSynthesisCarryForwardSelection.TurnOutcome? outcome) ||
+                    outcome is null)
                 {
                     continue;
                 }
-
-                LipSynthesisCarryForwardSelection.TurnOutcome outcome = outcomesByTurn[turn.Id];
                 selected = selected is { } current
                     ? PickMoreInformative(current, outcome)
                     : outcome;

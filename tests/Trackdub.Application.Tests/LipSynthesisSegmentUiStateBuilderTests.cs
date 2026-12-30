@@ -111,10 +111,14 @@ public sealed class LipSynthesisSegmentUiStateBuilderTests
     public void Build_breaks_equal_rank_overlapping_turn_ties_by_newest()
     {
         var scenario = new UiScenario(2);
-        StageRunRecord earlierRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddMinutes(-2));
-        StageRunRecord newerRun = scenario.AddPartiallyCompletedRun(scenario.Now);
-        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.SkippedOccluded, scenario.Now.AddMinutes(-2), skipReason: "older");
-        scenario.AddSegment(newerRun, 1, LipSynthesisSegmentStatus.SkippedNoFace, scenario.Now, skipReason: "newer");
+        scenario.Turns[1] = scenario.Turns[1] with { StartSeconds = 3.0, EndSeconds = 5.0 };
+        scenario.TranscriptSegments.Clear();
+        scenario.TranscriptSegments.Add(
+            TranscriptSegment.Create(Guid.NewGuid(), 0, 2.0, 4.0, "hello", Guid.NewGuid()));
+
+        StageRunRecord run = scenario.AddPartiallyCompletedRun(scenario.Now);
+        scenario.AddSegment(run, 0, LipSynthesisSegmentStatus.SkippedOccluded, scenario.Now.AddMinutes(-2), skipReason: "older");
+        scenario.AddSegment(run, 1, LipSynthesisSegmentStatus.SkippedNoFace, scenario.Now, skipReason: "newer");
 
         LipSynthesisSegmentUiState uiState = Assert.Single(BuildUi(scenario)!);
         Assert.Equal(LipSynthesisSegmentStatus.SkippedNoFace, uiState.Status);
