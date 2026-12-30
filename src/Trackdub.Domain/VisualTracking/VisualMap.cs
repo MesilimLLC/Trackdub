@@ -96,6 +96,9 @@ public sealed record VisualMap(
     VisualSourceKey Source, ImmutableArray<VisualShot> Shots, ImmutableArray<VisualTrack> Tracks,
     ImmutableArray<SpeakerVisualBinding> Bindings, ImmutableArray<ActiveSpeakerSpan> Activity)
 {
+    public ImmutableArray<VisualConditioningArtifact> ConditioningArtifacts { get; init; } = [];
+    public ImmutableArray<VisualConditioningGap> ConditioningGaps { get; init; } = [];
+
     public VisualMap ReviewBinding(int index, BindingStatus decision)
     {
         if (index < 0 || index >= Bindings.Length)
@@ -125,13 +128,16 @@ public sealed record VisualMap(
     }
 
     public IEnumerable<Guid> ReferencedSpeakers() => Bindings.Select(b => b.SpeakerId)
-        .Concat(Activity.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value)).Distinct();
+        .Concat(Activity.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value))
+        .Concat(ConditioningArtifacts.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value))
+        .Concat(ConditioningGaps.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value)).Distinct();
 
     public void Validate()
     {
         ArgumentNullException.ThrowIfNull(Source);
         Source.Validate();
-        if (Shots.IsDefault || Tracks.IsDefault || Bindings.IsDefault || Activity.IsDefault)
+        if (Shots.IsDefault || Tracks.IsDefault || Bindings.IsDefault || Activity.IsDefault ||
+            ConditioningArtifacts.IsDefault || ConditioningGaps.IsDefault)
         {
             throw new ArgumentException("Missing visual map collection.");
         }
@@ -162,6 +168,7 @@ public sealed record VisualMap(
 
         bool WithinTrack(Guid id, VisualInterval range) =>
             tracks.TryGetValue(id, out var track) && shots[track.ShotId].Range.Contains(range);
+        ValidateConditioning(media, WithinTrack);
         foreach (var binding in Bindings)
         {
             if (binding.SpeakerId == Guid.Empty || !Enum.IsDefined(binding.Status) ||
@@ -192,6 +199,59 @@ public sealed record VisualMap(
                 (span.TrackId is Guid trackId && !WithinTrack(trackId, span.Range)))
             {
                 throw new ArgumentException("Invalid speaking activity.");
+            }
+        }
+    }
+
+    private void ValidateConditioning(VisualInterval media, Func<Guid, VisualInterval, bool> withinTrack)
+    {
+        static bool IsHash(string? hash) => hash is { Length: 64 } && hash.All(char.IsAsciiHexDigit);
+
+        bool ValidScope(VisualConditioningKind kind, Guid? track, Guid? speaker, VisualInterval range) =>
+            Enum.IsDefined(kind) && media.Contains(range) &&
+            (kind == VisualConditioningKind.SpeakerEnrollment
+                ? track is null && speaker is Guid speakerId && speakerId != Guid.Empty
+                : speaker is null && track is Guid trackId && withinTrack(trackId, range));
+
+        foreach (var artifact in ConditioningArtifacts)
+        {
+            if (!ValidScope(artifact.Kind, artifact.TrackId, artifact.SpeakerId, artifact.Range) ||
+                !IsHash(artifact.Sha256) || artifact.ByteCount <= 0 ||
+                string.IsNullOrWhiteSpace(artifact.ProducerVersion) || string.IsNullOrWhiteSpace(artifact.Recipe) ||
+                (artifact.ModelSha256 is not null && !IsHash(artifact.ModelSha256)))
+            {
+                throw new ArgumentException("Invalid conditioning artifact scope or provenance.");
+            }
+        }
+
+        // A content hash identifies one immutable byte sequence, regardless of range or target.
+        if (ConditioningArtifacts.GroupBy(a => a.RelativePath)
+            .Any(g => g.Select(a => a.ByteCount).Distinct().Skip(1).Any()))
+        {
+            throw new ArgumentException("Conditioning references disagree on the length of the same content.");
+        }
+
+        foreach (var gap in ConditioningGaps)
+        {
+            if (!ValidScope(gap.Kind, gap.TrackId, gap.SpeakerId, gap.Range) || !Enum.IsDefined(gap.Reason))
+            {
+                throw new ArgumentException("Invalid conditioning gap.");
+            }
+        }
+
+        // A revision has one coverage state per kind and target. Adjacent intervals are allowed.
+        var coverage = ConditioningArtifacts.Select(a => (a.Kind, a.TrackId, a.SpeakerId, a.Range))
+            .Concat(ConditioningGaps.Select(g => (g.Kind, g.TrackId, g.SpeakerId, g.Range)));
+        foreach (var group in coverage.GroupBy(a => (a.Kind, a.TrackId, a.SpeakerId)))
+        {
+            long end = media.Start;
+            foreach (var item in group.OrderBy(a => a.Range.Start))
+            {
+                if (item.Range.Start < end)
+                {
+                    throw new ArgumentException("Conditioning coverage overlaps another artifact or gap.");
+                }
+                end = item.Range.End;
             }
         }
     }
