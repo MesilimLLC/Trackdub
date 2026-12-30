@@ -119,8 +119,11 @@ public sealed class VisualConditioningPublicationTests : IDisposable
     public async Task RejectsPartialReplacementOfPriorPublishedCell()
     {
         var (map, track, plan) = Create();
-        map = map with { ConditioningGaps = [new(VisualConditioningKind.SegmentationMasks, track.Id, null,
-            new(250, 750), VisualConditioningGapReason.Missing)] };
+        map = map with
+        {
+            ConditioningGaps = [new(VisualConditioningKind.SegmentationMasks, track.Id, null,
+            new(250, 750), VisualConditioningGapReason.Missing)]
+        };
         var maps = new Maps(map);
         var store = new Artifacts();
         var (path, hash) = WriteMask();
