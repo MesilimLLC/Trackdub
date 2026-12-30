@@ -139,6 +139,10 @@ internal static class ProjectHandler
                 var evidence = await JsonSerializer.DeserializeAsync<Trackdub.Application.SemanticPrompts.SemanticAnchorAudioClockEvidence>(
                     stream, CliJsonOptions.Default, token).ConfigureAwait(false)
                     ?? throw new ArgumentException("Anchor evidence is missing.");
+                if (evidence.Turns is null || evidence.SpeechRegions is null ||
+                    evidence.Turns.Any(static turn => turn is null) ||
+                    evidence.SpeechRegions.Any(static region => region is null))
+                    throw new ArgumentException("Anchor evidence contains a null diarization turn or speech region.");
                 request = request with { AnchorEvidence = evidence };
             }
 
