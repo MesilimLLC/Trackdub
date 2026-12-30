@@ -31,7 +31,7 @@ public static class SemanticAudioEventHandoff
     {
         ArgumentNullException.ThrowIfNull(seed);
         var speech = AlignedCandidates(audio, derivativeRange, expectedAudioHash, seed.Source)
-            .SingleOrDefault(candidate => candidate.Prompt == "speech" &&
+            .FirstOrDefault(candidate => candidate.Prompt == "speech" &&
                 candidate.Range.Start <= seed.SourcePts && seed.SourcePts < candidate.Range.End);
         if (speech is null)
             return SemanticPromptPlanner.DescribeSelectedTarget(seed, crop, null);
@@ -42,9 +42,17 @@ public static class SemanticAudioEventHandoff
         // Hash sorted score rows, not arbitrary dictionary enumeration order.
         byte[] normalized = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            audio.SourceSha256, audio.AudioInputSha256, audio.ModelId, audio.Revision, audio.TotalSamples,
-            Windows = audio.Windows.Select(w => new { w.StartSample, w.EndSample,
-                Scores = w.Scores.OrderBy(p => p.Key, StringComparer.Ordinal) })
+            audio.SourceSha256,
+            audio.AudioInputSha256,
+            audio.ModelId,
+            audio.Revision,
+            audio.TotalSamples,
+            Windows = audio.Windows.Select(w => new
+            {
+                w.StartSample,
+                w.EndSample,
+                Scores = w.Scores.OrderBy(p => p.Key, StringComparer.Ordinal)
+            })
         });
         var origin = new SemanticEvidenceOrigin(audio.ModelId, audio.Revision,
             Convert.ToHexString(SHA256.HashData(normalized)));
@@ -63,10 +71,10 @@ public static class SemanticAudioEventHandoff
     {
         ArgumentNullException.ThrowIfNull(audio);
         ArgumentNullException.ThrowIfNull(source);
-        AudioEventCandidateSet candidates = AudioEventCandidatePlanner.Derive(audio);
         if (!string.Equals(audio.SourceSha256, source.Sha256, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(audio.AudioInputSha256, expectedAudioHash, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Audio event evidence does not match the source or exact derivative.");
+        AudioEventCandidateSet candidates = AudioEventCandidatePlanner.Derive(audio);
 
         // Validate the selected source interval using the existing exact rational sample clock.
         VisualSourceUnitRange covering = source.SampleRangeCovering(derivativeRange, AudioEventCandidatePlanner.SampleRate);

@@ -5281,7 +5281,7 @@
       "requires_user_consent": false,
       "voice_cloning": false,
       "explicit_selection_only": true,
-      "audit_notes": "Owner confirmed commercial clearance 2026-12-29. Pinned mispeech checkpoint is Apache-2.0 per model card; Apache-headed Xiaomi/Hugging Face modeling code supplies copyright notice. Independent native ONNX path, no GPL RicherMans/CED code or trust_remote_code. AudioSet dataset CC-BY-4.0; label ontology CC-BY-SA-4.0, retain attribution and share-alike for the unmodified label mapping in config.json; see docs/legal/THIRD_PARTY_NOTICES.md. Native CPU inference proven; no automatic pipeline activation or production calibration.",
+      "audit_notes": "Owner confirmed commercial clearance 2026-12-29. Pinned mispeech checkpoint is Apache-2.0 per model card; Apache-headed Xiaomi/Hugging Face modeling code supplies copyright notice. Independent native ONNX path, no copyleft RicherMans/CED code or trust_remote_code. AudioSet dataset CC-BY-4.0; label ontology CC-BY-SA-4.0, retain attribution and share-alike for the unmodified label mapping in config.json; see docs/legal/THIRD_PARTY_NOTICES.md. Native CPU inference proven; no automatic pipeline activation or production calibration.",
       "source_url": "https://huggingface.co/mispeech/ced-small",
       "revision": "06bb40c5ec089e96867ebc5246be02441f4a71e4",
       "sha256": "18fa4fa30c1872c322c6b08f2824c9dd6f7fe149b8aa21320ddceb77007cff75",
