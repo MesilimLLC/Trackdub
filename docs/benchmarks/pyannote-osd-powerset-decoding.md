@@ -11,8 +11,36 @@ Decode the sum of exponentiated pair classes; preserve the existing 0.5
 operating point pending independent calibration. Reject incompatible graph
 shapes or unnormalized scores. End the interval at the first negative frame
 start and exclude model-padding-only frames, before existing processing-window
-merging. Uniform 10 seconds/589 frame mapping remains approximate; do not use
-it as a verified exact source PTS or a count beyond the model's pair classes.
+merging. The original uniform 10 seconds/589 projection was approximate. The pinned
+graph's frontend center-cell clock is now used; see below. Neither projection
+proves an exact speech boundary or a count beyond the model's pair classes.
+
+## Pinned frontend frame clock
+
+The [upstream SincNet frontend](https://github.com/pyannote/pyannote-audio/blob/3.0.0/pyannote/audio/models/blocks/sincnet.py)
+and the exact ONNX graph named above give six convolution/pooling layers with
+kernel sizes 251, 3, 5, 3, 5, 3 and strides 10, 3, 1, 3, 1, 3. With no padding,
+the frontend support is 991 samples, the hop is 270 samples (16.875 ms at
+16 kHz), and the first center is sample 495 (30.9375 ms). This is **not** the
+full network receptive field: normalization and recurrent layers use broader
+context. The model emits 589 cells for 160,000 input samples.
+
+Project each frame onto its half-open center cell, from sample 360 to 630 for
+the first frame and ending at sample 159390 for the last full-window frame.
+Clip each cell to the valid source length, even when the input was padded for
+the fixed graph. The model still sees padded context. Do not stretch or repeat
+the scores to unobserved source edges. `ConcurrentSpeechResult` exposes these
+edges as `UnscoredSampleRanges`, distinct from a scored frame with an uncertain
+count or a prediction of silence. A source shorter than the first cell can
+have no scored frames.
+
+For longer streams, advance by 159030 input samples (589 hops); the 970-sample
+input overlap aligns contiguous cells across windows without duplicating any
+cell. Stop when the final input reaches the source end. Scores can still
+depend on window context; exact cell geometry does not establish calibrated
+speech boundaries. Reject an unverified graph hash or frame dimension instead
+of assuming a model with the same number of classes has this clock. Threshold
+and legacy processing-window merge policy are unchanged.
 
 ## Developer known-placement control
 

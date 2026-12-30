@@ -35,8 +35,25 @@ public sealed class ConcurrentSpeechDetectorTests
         var result = await ConcurrentSpeechDetector.DetectAsync(plan, samples, TestContext.Current.CancellationToken);
         Assert.NotEmpty(result.RawOverlapSamples);
         Assert.Contains(result.Frames, frame => frame.EstimatedSpeakerCount == 2);
+        Assert.Equal(360, result.Frames[0].StartSample);
         Assert.Equal(samples.Length, result.Frames[^1].EndSample);
+        Assert.All(result.Frames.Zip(result.Frames.Skip(1)), pair =>
+            Assert.Equal(pair.First.EndSample, pair.Second.StartSample));
+        Assert.Equal(new[] { (0, 360) }, result.UnscoredSampleRanges);
         Assert.False(string.IsNullOrWhiteSpace(result.SelectedProvider));
+
+        var full = await ConcurrentSpeechDetector.DetectAsync(plan, samples[..160000], TestContext.Current.CancellationToken);
+        Assert.Equal(159390, full.Frames[^1].EndSample);
+        Assert.Equal(new[] { (0, 360), (159390, 160000) }, full.UnscoredSampleRanges);
+
+        var shortResult = await ConcurrentSpeechDetector.DetectAsync(plan, samples[..700], TestContext.Current.CancellationToken);
+        Assert.Equal(new[] { (0, 360) }, shortResult.UnscoredSampleRanges);
+        Assert.Equal(700, shortResult.Frames[^1].EndSample);
+
+        var tooShort = await ConcurrentSpeechDetector.DetectAsync(plan, samples[..360], TestContext.Current.CancellationToken);
+        Assert.Empty(tooShort.Frames);
+        Assert.Empty(tooShort.RawOverlapSamples);
+        Assert.Equal(new[] { (0, 360) }, tooShort.UnscoredSampleRanges);
     }
 
     [Fact]
@@ -51,10 +68,17 @@ public sealed class ConcurrentSpeechDetectorTests
             0, 0, 0, 0, 1, 0, 0
         ];
         var frames = new List<ConcurrentSpeechFrame>();
-        var spans = PyannoteOverlapDecoder.DecodeWindow(Array.ConvertAll(probabilities, MathF.Log), 5, 100, 50, 37, .5f, frames);
+        var full = new float[589 * 7];
+        probabilities.CopyTo(full, 0);
+        for (int frame = 5; frame < 589; frame++)
+        {
+            full[frame * 7] = 1;
+        }
+
+        var spans = PyannoteOverlapDecoder.DecodeWindow(Array.ConvertAll(full, MathF.Log), 589, 100, 160000, 1300, .5f, frames);
         Assert.Equal(new int?[] { 0, 1, 2, null }, frames.Select(f => f.EstimatedSpeakerCount));
-        Assert.Equal(137, frames[^1].EndSample);
-        Assert.Equal((120, 130), Assert.Single(spans));
+        Assert.Equal(1400, frames[^1].EndSample);
+        Assert.Equal((1000, 1270), Assert.Single(spans));
         Assert.Equal(.7f, frames[2].OverlapProbability, 5);
     }
 }
