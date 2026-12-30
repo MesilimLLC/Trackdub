@@ -46,6 +46,72 @@ class OverlapCampaignTests(unittest.TestCase):
         self.assertAlmostEqual(campaign.si_sdr(self.mix, self.a),
                                campaign.si_sdr(2 * self.mix, self.a), places=5)
 
+    def test_acceptance_requires_recovery_background_and_safe_negative_decisions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+
+            def wav(name, samples):
+                path = root / name
+                wavfile.write(path, campaign.SR, samples)
+                return {"path": name, "sha256": campaign.digest(path)}
+
+            def report():
+                run = root / "run.json"
+                run.write_text(json.dumps({"schemaVersion": 1, "scope": scope,
+                                           "suiteSha256": campaign.digest(suite), "cases": results}))
+                return campaign.acceptance(suite, run)
+
+            bed = np.random.default_rng(11).normal(0, .01, len(self.a)).astype(np.float32)
+            target = wav("target.wav", self.a)
+            other = wav("other.wav", self.b)
+            background = wav("background.wav", bed)
+            original = wav("original.wav", self.mix + bed)
+            delivered = wav("delivered.wav", self.a + bed)
+            suite = root / "suite.json"
+            suite.write_text(json.dumps({
+                "schemaVersion": 1,
+                "thresholds": {"minTargetGainDb": 3, "minTargetMarginDb": 6, "minBackgroundSdrDb": 15},
+                "cases": [
+                    {"id": "clear", "kind": "confirmed", "samples": len(self.a),
+                     "original": original, "target": target, "competitors": [other], "background": background},
+                    {"id": "offscreen", "kind": "absent", "original": other},
+                    {"id": "cut", "kind": "ambiguous", "original": original},
+                ],
+            }))
+            scope = "workflow"
+            results = [
+                {"id": "clear", "decision": "published", "targetStem": target, "delivered": delivered},
+                {"id": "offscreen", "decision": "preserved", "delivered": other},
+                {"id": "cut", "decision": "review", "delivered": original},
+            ]
+            self.assertEqual(report()["status"], "Pass")
+            scope = "candidate-only"
+            workflow_results = results
+            results = [{"id": "clear", "decision": "candidate", "targetStem": target}]
+            self.assertEqual(report()["status"], "Unverified")
+            scope = "workflow"
+            results = workflow_results
+
+            # A good target stem cannot compensate for background damage.
+            results[0]["delivered"] = target
+            self.assertEqual(report()["results"][0]["status"], "Fail")
+            results[0]["delivered"] = delivered
+            results[0]["targetStem"] = other
+            self.assertLess(report()["results"][0]["targetMarginDb"], 0)
+            results[0]["targetStem"] = target
+
+            # Publishing an attributed rescue is a failure even if its bytes happen to match.
+            results[1]["decision"] = "published"
+            self.assertEqual(report()["results"][1]["status"], "Fail")
+            results[1].update(decision="review", delivered=target)
+            self.assertEqual(report()["status"], "Fail")
+            results[1]["delivered"] = other
+            results.pop()
+            self.assertEqual(report()["status"], "Unverified")
+            results[0]["delivered"] = {**delivered, "sha256": "0" * 64}
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                report()
+
     def test_reject_silent_reference(self):
         with self.assertRaises(ValueError):
             campaign.si_sdr(self.a, np.zeros_like(self.a))
