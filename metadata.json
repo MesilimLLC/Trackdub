@@ -3,7 +3,7 @@
   "checkpoint_id": "01MB36BDJMSPE6C519AHRHP0TW",
   "strategy": "manual-commit",
   "branch": "cc/vulkan-would-be-one-of",
-  "checkpoints_count": 40,
+  "checkpoints_count": 44,
   "files_touched": [
     "Dockerfile.benchmark-cpu",
     "Dockerfile.benchmark-cuda"
@@ -29,6 +29,13 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
@@ -39,15 +46,15 @@
     "api_call_count": 0
   },
   "redaction": {
-    "replacements": 3005,
+    "replacements": 3260,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 409,
+      "credential_value": 453,
       "credentialed_uri": 0,
-      "entropy": 3664,
-      "key_context": 192,
+      "entropy": 4126,
+      "key_context": 205,
       "provider_token": 0,
       "shell_stdin": 0
     }
