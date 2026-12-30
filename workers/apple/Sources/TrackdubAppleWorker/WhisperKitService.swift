@@ -475,7 +475,11 @@ actor WhisperKitService {
 
             let folderBytes = SystemTelemetry.directorySizeBytes(folder)
             let payload = TranscribePayload(
-                locale: Self.reportedLocale(sourceLanguage: request.sourceLanguage, locale: request.locale),
+                locale: Self.reportedLocale(
+                    sourceLanguage: request.sourceLanguage,
+                    locale: request.locale,
+                    detectedLanguage: results.first?.language
+                ),
                 audioDurationSeconds: audioDurationSeconds,
                 audioSampleRateHz: sampleRateHz,
                 audioChannels: channels,
@@ -555,11 +559,18 @@ actor WhisperKitService {
     }
     #endif
 
-    private static func reportedLocale(sourceLanguage: String?, locale: String?) -> String? {
+    private static func reportedLocale(
+        sourceLanguage: String?,
+        locale: String?,
+        detectedLanguage: String? = nil
+    ) -> String? {
         if let raw = sourceLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
             return raw
         }
         if let raw = locale?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            return raw
+        }
+        if let raw = detectedLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
             return raw
         }
         return nil

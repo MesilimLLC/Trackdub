@@ -77,7 +77,7 @@ public sealed class AppleNativeNextWaveEnginesTests
                     BackendId: RuntimeBackendIds.AppleNative,
                     Ok: true,
                     Transcribe: new AppleTranscribePayload(
-                        Locale: null,
+                        Locale: "es",
                         AudioDurationSeconds: 1.0,
                         AudioSampleRateHz: 16_000,
                         AudioChannels: 1,
@@ -98,7 +98,8 @@ public sealed class AppleNativeNextWaveEnginesTests
                 new AudioTranscriptionRequest(tempWav, [new SpeechRegion(0, 0.0, 1.0)]),
                 TestContext.Current.CancellationToken);
 
-            Assert.Single(segments);
+            RecognizedTranscriptSegment segment = Assert.Single(segments);
+            Assert.Equal("es", segment.DetectedLanguage);
             Assert.Null(fakeClient.LastTranscribeLocale);
             Assert.Null(fakeClient.LastTranscribeSourceLanguage);
         }
