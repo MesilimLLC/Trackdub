@@ -39,6 +39,9 @@ public sealed class TrackdubSession : IDubbingSession
     /// <summary>Project-scoped semantic prompt handoff; does not install models or confirm identities.</summary>
     public SemanticSamPromptService SemanticPrompts => Services.GetRequiredService<SemanticSamPromptService>();
 
+    /// <summary>Explicit optional audio event tagging; returns candidate evidence, not automatic separation.</summary>
+    public Trackdub.Contracts.SemanticPrompts.IAudioEventTagger AudioEvents => Services.GetRequiredService<Trackdub.Contracts.SemanticPrompts.IAudioEventTagger>();
+
     /// <summary>Review one proposal by its zero-based index in the exact revision displayed to the user.</summary>
     public async Task<VisualMapRevision> ReviewVisualBindingAsync(
         Guid revisionId, int index, BindingStatus decision, CancellationToken cancellationToken)

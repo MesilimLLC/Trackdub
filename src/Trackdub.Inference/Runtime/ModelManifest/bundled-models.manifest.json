@@ -5262,6 +5262,70 @@
       }
     },
     {
+      "model_id": "mispeech/ced-small",
+      "display_name": "CED Small (ONNX audio tagging)",
+      "task": "audio-tagging",
+      "engine_family": "ced-audio-tagging",
+      "capabilities": [
+        "sound-event-detection",
+        "audio-tagging"
+      ],
+      "tier": "fast",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "commercial_license_evidence_url": "https://huggingface.co/mispeech/ced-small/blob/06bb40c5ec089e96867ebc5246be02441f4a71e4/README.md",
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "audit_notes": "Owner confirmed commercial clearance 2026-12-29. Pinned mispeech checkpoint is Apache-2.0 per model card; Apache-headed Xiaomi/Hugging Face modeling code supplies copyright notice. Independent native ONNX path; no upstream source repository code or trust_remote_code. AudioSet dataset CC-BY-4.0; label ontology CC-BY-SA-4.0, retain attribution and share-alike for the unmodified label mapping in config.json; see docs/legal/THIRD_PARTY_NOTICES.md. Native CPU inference proven; no automatic pipeline activation or production calibration.",
+      "source_url": "https://huggingface.co/mispeech/ced-small",
+      "revision": "06bb40c5ec089e96867ebc5246be02441f4a71e4",
+      "sha256": "18fa4fa30c1872c322c6b08f2824c9dd6f7fe149b8aa21320ddceb77007cff75",
+      "aliases": [
+        "ced-small",
+        "ced-audio-tagging"
+      ],
+      "root_path": "../../../../models/ced-small",
+      "benchmark_entry": "model.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "model.onnx",
+        "config.json",
+        "preprocessor_config.json",
+        "README.md",
+        "LICENSE-APACHE-2.0.txt"
+      ],
+      "download_file_hashes": {
+        "model.onnx": "18fa4fa30c1872c322c6b08f2824c9dd6f7fe149b8aa21320ddceb77007cff75",
+        "config.json": "8b76f3ed8b7a443cbcc7d124d23c7faf222e690f338e4753920697282978cac9",
+        "preprocessor_config.json": "668fbf4f00f9e3915de04fc07a621434ef1746b933662840623a9701291ca55a",
+        "README.md": "abadd277170322483db97cb726a566b3e3290d58a4016ed08e0c61c93250c146",
+        "LICENSE-APACHE-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      "download_file_sources": {
+        "model.onnx": "https://huggingface.co/mispeech/ced-small/resolve/06bb40c5ec089e96867ebc5246be02441f4a71e4/model.onnx",
+        "config.json": "https://huggingface.co/mispeech/ced-small/resolve/06bb40c5ec089e96867ebc5246be02441f4a71e4/config.json",
+        "preprocessor_config.json": "https://huggingface.co/mispeech/ced-small/resolve/06bb40c5ec089e96867ebc5246be02441f4a71e4/preprocessor_config.json",
+        "README.md": "https://huggingface.co/mispeech/ced-small/resolve/06bb40c5ec089e96867ebc5246be02441f4a71e4/README.md",
+        "LICENSE-APACHE-2.0.txt": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "model.onnx",
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ]
+    },
+    {
       "model_id": "facebook/sam3",
       "display_name": "SAM 3 (preferred visual tracker, CUDA worker)",
       "task": "visual-tracking",

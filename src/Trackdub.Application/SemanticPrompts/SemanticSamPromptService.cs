@@ -36,6 +36,16 @@ public sealed class SemanticSamPromptLease : IAsyncDisposable
 /// This service cannot confirm a speaker, create missing visual artifacts or authorize video repair.</summary>
 public sealed class SemanticSamPromptService(IVisualConditioningFrameStager stager)
 {
+    /// <summary>Fuse positive CED sound proposals with the exact Florence frame; no speaker is confirmed.</summary>
+    public SemanticScenePromptPlan PlanFromAudioEvents(AudioEventTaggingEvidence audio, VisualInterval derivativeRange,
+        string expectedAudioHash, VisualSemanticEvidence visual) =>
+        SemanticAudioEventHandoff.PlanAtFrame(audio, derivativeRange, expectedAudioHash, visual);
+
+    /// <summary>Build a suggested target descriptor from a selected crop and source-aligned sound evidence.</summary>
+    public SemanticTargetDescription DescribeFromAudioEvents(AudioEventTaggingEvidence audio, VisualInterval derivativeRange,
+        string expectedAudioHash, SemanticPersonSeed seed, SemanticTargetCaption? crop) =>
+        SemanticAudioEventHandoff.DescribeTarget(audio, derivativeRange, expectedAudioHash, seed, crop);
+
     /// <summary>Converts a proposal for the exact same decoded pixels into a SAM3 XYXY box.</summary>
     public static SemanticTrackerPixelBox CreateTrackerBox(SemanticPersonSeed seed, VisualSourceKey source,
         long originalPts, string frameSha256, int width, int height)

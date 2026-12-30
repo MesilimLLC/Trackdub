@@ -1271,7 +1271,7 @@ public static class ModelManifestLoader
         TryParse(
             () => ModelManifestText.ParseTask(value),
             () => new ModelManifestValidationException(
-                $"Manifest '{sourceName}' field '{path}.task' value '{value}' is invalid. Expected asr, translation, tts, diarization, vad, separation, speech-enhancement, forced-alignment, text-refinement, overlap-rescue, lip-synthesis, face-detection, face-landmarks, visual-captioning, or visual-tracking."));
+                $"Manifest '{sourceName}' field '{path}.task' value '{value}' is invalid. Expected asr, translation, tts, diarization, vad, separation, speech-enhancement, forced-alignment, text-refinement, overlap-rescue, lip-synthesis, face-detection, face-landmarks, audio-tagging, visual-captioning, or visual-tracking."));
 
     private static ModelLicenseKind ParseLicense(string value, string path, string sourceName) =>
         TryParse(

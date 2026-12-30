@@ -1,2 +1,8 @@
 Trackdub
 Copyright 2026 Mesilim LLC
+
+Optional CED Small ONNX audio tagger (mispeech/ced-small)
+Copyright 2023 Xiaomi Corporation and The HuggingFace Inc. team. All rights reserved.
+Apache License, Version 2.0; complete text in LICENSE and docs/legal/CED-APACHE-2.0.txt.
+AudioSet dataset by Google Inc. (CC BY 4.0); ontology-derived label mapping CC BY-SA 4.0.
+https://research.google.com/audioset/download.html
