@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_path_policy as policy  # noqa: E402
 
 WINDOWS = frozenset(("win_x64", "win_arm64", "win_x64_winml", "win_arm64_winml", "win_x64_cuda"))
 LINUX = frozenset(("linux_x64", "linux_arm64", "linux_x64_cuda"))
@@ -12,9 +16,26 @@ MAC = frozenset(("osx_arm64",))
 DOCKER = frozenset(("docker_cpu", "docker_cuda"))
 ARCHIVES = WINDOWS | LINUX | MAC
 ALL = ARCHIVES | DOCKER
+CUDA = frozenset(("win_x64_cuda", "linux_x64_cuda", "docker_cuda"))
+# One Windows and one Linux archive prove a portable managed change; the other
+# lanes build only when the file names their platform.
+PRIMARY = frozenset(("win_x64", "linux_x64"))
+NAMED_LANES = (("windows", WINDOWS), ("linux", LINUX | DOCKER), ("macos", MAC), ("cuda", CUDA))
+# Projects the kit host references that carry no native provider of their own.
+PORTABLE = (
+    "src/Trackdub.Application/", "src/Trackdub.Benchmarks/", "src/Trackdub.Benchmarks.DevHost/",
+    "src/Trackdub.Domain/", "src/Trackdub.Contracts/", "src/Trackdub.Licensing/",
+    "src/Trackdub.AfxWorker/", "src/Trackdub.Analyzers/",
+)
+SHARED_NATIVE_CONTRACTS = (
+    "src/Trackdub.Contracts/Hardware/", "src/Trackdub.Contracts/Pipeline/",
+    "src/Trackdub.Contracts/ModelOptimization/", "src/Trackdub.Contracts/Transcripts/",
+    "src/Trackdub.Contracts/Benchmarking/", "src/Trackdub.Domain/Pipeline/",
+    "src/Trackdub.Domain/StageRuns/", "src/Trackdub.Domain/Benchmarking/",
+)
 
 
-def classify_path(path: str) -> frozenset[str]:
+def classify_path(path: str, read: policy.Reader = policy.read_repo_text) -> frozenset[str]:
     # Native-only source boundaries; project files/locks and cross-platform
     # inference glue deliberately fall through to ALL.
     if path.startswith("workers/apple/") or path == "scripts/benchmark-kit/build-apple-worker.sh":
@@ -38,9 +59,11 @@ def classify_path(path: str) -> frozenset[str]:
     if path.startswith("scripts/benchmark-kit/"):
         # Bootstrap/evidence scripts are copied to each portable archive.
         return ARCHIVES
-    # API and cloud worker modules are not referenced by the benchmark-kit host.
+    # API, cloud, CLI, SDK and desktop modules are not referenced by the benchmark-kit host.
     if path.startswith(("src/Trackdub.Api/", "src/Trackdub.Cloud/", "src/Trackdub.Cloud.Aws/",
-                        "src/Trackdub.CloudJobAdapter/", "deploy/aws/")):
+                        "src/Trackdub.CloudJobAdapter/", "deploy/aws/", "src/Trackdub.Cli/",
+                        "src/Trackdub.Sdk/", "src/Trackdub.Tools/", "src/Trackdub.Benchmarks.Micro/",
+                        "src/DubBench/", "src/DubBench.DevHost/")):
         return frozenset()
     if path.startswith("docs/") or (
         path.startswith("tests/") and not path.casefold().startswith("tests/fixtures/")
@@ -48,17 +71,26 @@ def classify_path(path: str) -> frozenset[str]:
         return frozenset()
     if path in ("AGENTS.md", "CLAUDE.md", "README.md", "CONTRIBUTING.md"):
         return frozenset()
-    if path.startswith(".github/workflows/") and path != ".github/workflows/portable-benchmark-kit.yml":
+    if path.startswith(".github/workflows/"):
+        return ALL if path == ".github/workflows/portable-benchmark-kit.yml" else frozenset()
+    if policy.kind(policy.normalize(path)) == "neutral":
         return frozenset()
+    if path.startswith(PORTABLE) and path.endswith(".cs") and not path.startswith(SHARED_NATIVE_CONTRACTS):
+        lanes = PRIMARY
+        for platform, named in NAMED_LANES:
+            if policy.mentions(path, platform, read):
+                lanes |= named
+        return lanes
     # Shared inference code, catalog data, dependencies, build configuration,
     # fixtures, unknown/new paths and the workflow/classifier itself: full matrix.
     return ALL
 
 
-def select(paths: list[str] | None, event: str) -> frozenset[str]:
+def select(paths: list[str] | None, event: str,
+           read: policy.Reader = policy.read_repo_text) -> frozenset[str]:
     if event != "pull_request" or not paths:
         return ALL
-    return frozenset().union(*(classify_path(path) for path in paths))
+    return frozenset().union(*(classify_path(path, read) for path in paths))
 
 
 def changed_paths(base: str) -> list[str] | None:

@@ -21,7 +21,16 @@ take the union of their lanes.
 - CPU or CUDA Dockerfile changes: matching Docker image.
 - Windows or POSIX kit-builder changes: archives produced by that script.
 - Shared bootstrap/evidence scripts: all portable archives.
-- Docs, test-only source changes (not packaged fixtures), and independent API/cloud source: no kit builds.
+- Portable C# in projects the kit host references (Application, Benchmarks,
+  Benchmarks.DevHost, Domain, Contracts outside the shared native contract
+  folders, Licensing, AfxWorker, Analyzers): the Windows x64 and Linux x64
+  archives, plus the Windows kits, the Linux kits and Docker images, the Apple
+  Silicon kit or the CUDA kits for each platform the file names
+  (`IsWindows`, `OSPlatform.Linux`, `IsMacOS`, `arm64`, `Cuda` and the like).
+  A deleted or unreadable file builds the full matrix.
+- Docs, repository tooling, test-only source changes (not packaged fixtures),
+  and source the kit host does not reference (API, cloud, CLI, SDK, Tools,
+  Benchmarks.Micro, DubBench): no kit builds.
 - Shared inference logic, model manifests, project/package pins, fixtures,
   workflow/classifier changes, and all unrecognized paths: full matrix.
 
