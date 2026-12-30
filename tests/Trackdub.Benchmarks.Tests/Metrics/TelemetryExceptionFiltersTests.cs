@@ -1,3 +1,4 @@
+using System.Reflection;
 using Trackdub.Benchmarks;
 
 namespace Trackdub.Benchmarks.Tests.Metrics;
@@ -48,6 +49,21 @@ public sealed class TelemetryExceptionFiltersTests
         { new ArgumentException(), false },
     };
 
+    public static TheoryData<Exception, bool> ProcessGpuCases => new()
+    {
+        { new ObjectDisposedException("gpu"), true },
+        { new InvalidOperationException(), true },
+        { new NotSupportedException(), true },
+        { new System.ComponentModel.Win32Exception(), true },
+        { new UnauthorizedAccessException(), true },
+        { new System.Security.SecurityException(), true },
+        { new DllNotFoundException(), true },
+        { new EntryPointNotFoundException(), true },
+        { new IOException(), false },
+        { new ArgumentException(), false },
+        { new OutOfMemoryException(), false },
+    };
+
     [Theory]
     [MemberData(nameof(WorkingSetCases))]
     public void Working_set_filter_matches_its_original_set(Exception exception, bool expected) =>
@@ -62,4 +78,13 @@ public sealed class TelemetryExceptionFiltersTests
     [MemberData(nameof(ProcessCaptureCases))]
     public void Process_capture_filter_matches_its_original_set(Exception exception, bool expected) =>
         Assert.Equal(expected, TelemetryExceptionFilters.IsProcessCaptureFailure(exception));
+
+    [Theory]
+    [MemberData(nameof(ProcessGpuCases))]
+    public void Process_gpu_filter_matches_its_original_set(Exception exception, bool expected)
+    {
+        MethodInfo? predicate = typeof(TelemetryExceptionFilters).GetMethod("IsProcessGpuSamplingFailure");
+        Assert.NotNull(predicate);
+        Assert.Equal(expected, predicate.Invoke(null, [exception]));
+    }
 }

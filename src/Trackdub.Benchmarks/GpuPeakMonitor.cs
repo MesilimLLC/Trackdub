@@ -123,17 +123,7 @@ internal sealed class GpuPeakMonitor
             }
             while (Interlocked.CompareExchange(ref peakBytes, sample.Value, observed) != observed);
         }
-        catch (Exception exception) when (
-            exception is ObjectDisposedException or
-                         InvalidOperationException or
-                         NotSupportedException or
-                         System.ComponentModel.Win32Exception or
-                         UnauthorizedAccessException or
-                         System.Security.SecurityException or
-                         // Native probes (PDH) surface an unusable host this way; the collector
-                         // degrades the same failures, and the monitor must not let them escape a
-                         // stage-start capture and fail the pipeline instead of telemetry.
-                         DllNotFoundException or EntryPointNotFoundException)
+        catch (Exception exception) when (TelemetryExceptionFilters.IsProcessGpuSamplingFailure(exception))
         {
             // Telemetry is best-effort: a plugin or OS failure must never change stage execution.
             Volatile.Write(ref unavailableReason,

@@ -143,7 +143,7 @@ public sealed class SpleeterStemSeparationEngine : IStemSeparationEngineAdapter,
             return new StemSeparationResult(
                 DurationSeconds: sampleCount / (double)separated.SampleRate,
                 SampleRate: separated.SampleRate,
-                ChannelCount: 1,
+                ChannelCount: 2,
                 Metadata: metadata);
         }
         catch (OperationCanceledException)
@@ -211,13 +211,13 @@ public sealed class SpleeterStemSeparationEngine : IStemSeparationEngineAdapter,
         SpleeterSeparation separated,
         CancellationToken cancellationToken)
     {
-        await WaveAudioWriter.WriteMonoPcm16Async(
+        await WaveAudioWriter.WritePcm16Async(
             request.VocalsOutputPath,
             separated.Vocals,
             separated.SampleRate,
             cancellationToken).ConfigureAwait(false);
 
-        await WaveAudioWriter.WriteMonoPcm16Async(
+        await WaveAudioWriter.WritePcm16Async(
             request.AmbianceOutputPath,
             separated.Accompaniment,
             separated.SampleRate,
@@ -225,7 +225,7 @@ public sealed class SpleeterStemSeparationEngine : IStemSeparationEngineAdapter,
 
         if (!string.IsNullOrWhiteSpace(request.MusicOutputPath))
         {
-            await WaveAudioWriter.WriteMonoPcm16Async(
+            await WaveAudioWriter.WritePcm16Async(
                 request.MusicOutputPath,
                 separated.Accompaniment,
                 separated.SampleRate,
@@ -249,12 +249,12 @@ public sealed class SpleeterStemSeparationEngine : IStemSeparationEngineAdapter,
     private static Task WriteRawStemAsync(
         IReadOnlyDictionary<string, string> rawStemOutputPaths,
         string stemName,
-        float[] samples,
+        float[][] channels,
         int sampleRate,
         CancellationToken cancellationToken)
     {
         return rawStemOutputPaths.TryGetValue(stemName, out string? outputPath)
-            ? WaveAudioWriter.WriteMonoPcm16Async(outputPath, samples, sampleRate, cancellationToken)
+            ? WaveAudioWriter.WritePcm16Async(outputPath, channels, sampleRate, cancellationToken)
             : Task.CompletedTask;
     }
 
@@ -271,7 +271,9 @@ public sealed class SpleeterStemSeparationEngine : IStemSeparationEngineAdapter,
             ["model_root"] = modelRootPath,
             ["selected_provider"] = FormatProvider(plan.ExecutionProvider ?? ExecutionProviderKind.Cpu),
             ["variant"] = plan.Variant ?? "default",
-            ["chunk_count"] = separated.ChunkCount.ToString(CultureInfo.InvariantCulture)
+            ["chunk_count"] = separated.ChunkCount.ToString(CultureInfo.InvariantCulture),
+            ["channel_layout"] = "stereo",
+            ["channel_semantics"] = "official-sherpa-onnx-independent-channels"
         };
 
         if (separated.Metadata is not null)

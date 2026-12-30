@@ -11,6 +11,7 @@ The portable benchmark kit runs Trackdub's actual inference implementations (`Tr
 | `stage-bench` | Runs isolated non-ASR stages (`translation`, `separation`, `tts`, `vad`, `diarization`, `text-refinement`, `speech-enhancement`, `overlap-rescue`, `forced-alignment`, `face-detection`, `face-landmarks`, `lip-synthesis`). |
 | `catalog-matrix` | Loads `bundled-models.manifest.json` and joins raw JSON reports, including report-only models such as OS-managed Apple assets, into one canonical `compatibility-matrix.json` and `compatibility-matrix.md` with separate `QualificationStatus` and `QualityStatus` dimensions. |
 | `quality-corpus` | Initializes versioned rubrics (`init-rubric`), validates immutable evalset/rubric/annotation manifests and leakage-free source-group splits (`validate`), and scores validated stages (`asr`, `vad`, `diarization`, `forced-alignment`, `translation`) deterministically against adjudicated gold references and frozen baselines (`score`). Translation supports multiple valid references, `gold-transcript`/`asr-output` input contracts, and independent bilingual semantic/critical-error evidence. |
+| `separation-eval` | Runs the routed product separation engine on a JSONL job list and records actual provider, model, native sample rate/channel layout, latency, and CPU/GPU memory. Supports `--allow-native-cuda-windows` for benchmark-only native CUDA discovery. |
 
 ## Benchmark Profiles
 
@@ -23,6 +24,8 @@ All missing/unavailable metrics serialize explicitly as `null` — never `0`. Fa
 ## Separation Reference-Stem Evaluation
 
 `tools/separation-eval` prepares 44.1 kHz inputs for the shipped Spleeter route, runs the real separator, and scores the stems in the clip's reference domain. It verifies reconstruction, bed leakage/damage, dialogue SI-SDR, and model hashes. For controlled fixtures with known isolated stems, the private r9 post-processor additionally reports SI-SDR improvement over the mixture, speech-preservation error/correlation, residual interference, and STOI/ESTOI deltas. Natural clips without isolated stems are never assigned reference SI-SDR or STOI scores; use subjective listening/non-reference diagnostics for those clips.
+
+Product `separation-eval` output keeps the engine-native layout that downstream ASR and listeners receive: Spleeter writes stereo PCM16 at 44.1 kHz, while SAM-Audio writes mono PCM16 at 48 kHz with its native residual. Spleeter excludes model-only STFT padding, zero-pads the final partial frame back to input duration, and zeroes only unstable extreme Hann-edge samples; SAM-Audio averages all input channels before one model stream. Downstream evaluation must consume these files directly rather than forcing the old mono/stereo-bed assumptions. The Python SAM candidate runner is a 44.1 kHz stereo compatibility profile and its custom `mix - target` bed is not the C# product result.
 
 ## Building Standalone Kits
 

@@ -15,21 +15,45 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     [Fact]
-    public async Task A_stereo_source_gives_mono_speech_and_a_stereo_bed_of_the_same_length()
+    public async Task A_stereo_source_is_downmixed_to_one_official_mono_model_stream()
     {
         FakeSamAudioCppRuntime runtime = new();
-        StemSeparationRequest request = Request(new float[4800], new float[4800]);
+        float[] left = [.. Enumerable.Repeat(1f, 4800)];
+        float[] right = new float[4800];
+        StemSeparationRequest request = Request(left, right);
 
         StemSeparationResult result = await SeparateAsync(runtime, request);
 
+        float[] modelInput = Assert.Single(runtime.Inputs);
+        Assert.Equal(4800, modelInput.Length);
+        Assert.All(modelInput, sample => Assert.Equal(0.5f, sample, 1e-4f));
         Assert.Equal((1, 4800), Shape(request.VocalsOutputPath));
-        Assert.Equal((2, 4800), Shape(request.AmbianceOutputPath));
+        Assert.Equal((1, 4800), Shape(request.AmbianceOutputPath));
+        Assert.Equal(1, result.ChannelCount);
+        Assert.Equal(1, result.ChannelCountOf("vocals"));
+        Assert.Equal(1, result.ChannelCountOf("ambiance"));
         Assert.Equal(48000, result.SampleRate);
         Assert.Equal("vulkan", result.Metadata!["selected_provider"]);
         Assert.Equal("audiocpp", result.Metadata["runner"]);
         Assert.Equal("Test Radeon", result.Metadata["device"]);
         Assert.Equal([ModelPath], runtime.OpenedModels);
         Assert.Equal(1, runtime.Disposed);
+    }
+
+    [Fact]
+    public async Task Stereo_44k_source_is_averaged_before_one_model_resample()
+    {
+        const int sourceRate = 44100;
+        float[] left = [.. Enumerable.Range(0, sourceRate / 10).Select(static i => MathF.Sin(i * 0.173f) * 0.8f)];
+        float[] right = [.. Enumerable.Range(0, sourceRate / 10).Select(static i => MathF.Cos(i * 0.097f) * 0.7f)];
+        FakeSamAudioCppRuntime runtime = new();
+
+        await SeparateAsync(runtime, Request(sourceRate, left, right));
+
+        float[] modelInput = Assert.Single(runtime.Inputs);
+        float[] sourceMean = left.Zip(right, static (l, r) => (Pcm16(l) + Pcm16(r)) * 0.5f).ToArray();
+        float[] expected = AudioResampler.Resample(sourceMean, sourceRate, SamAudioModelConstants.SampleRate);
+        Assert.Equal(expected, modelInput);
     }
 
     [Fact]
@@ -120,12 +144,18 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
         new SamAudioVulkanStemSeparationEngine(new SamAudioVulkanSeparator(runtime))
             .SeparateAsync(request, Plan(), null, cancellationToken ?? TestContext.Current.CancellationToken);
 
-    private StemSeparationRequest Request(params float[][] channels)
+    private StemSeparationRequest Request(params float[][] channels) =>
+        Request(SamAudioModelConstants.SampleRate, channels);
+
+    private StemSeparationRequest Request(int sampleRate, params float[][] channels)
     {
         string source = Path.Join(directory, "source.wav");
-        File.WriteAllBytes(source, WaveAudioWriter.EncodePcm16(channels, SamAudioModelConstants.SampleRate));
+        File.WriteAllBytes(source, WaveAudioWriter.EncodePcm16(channels, sampleRate));
         return new StemSeparationRequest(source, Path.Join(directory, "vocals.wav"), Path.Join(directory, "ambiance.wav"));
     }
+
+    private static float Pcm16(float value) =>
+        (short)Math.Clamp(value * 32767f, short.MinValue, short.MaxValue) / 32768f;
 
     /// <summary>Channel count and frames, from a canonical 44-byte 16-bit WAV header.</summary>
     private static (int Channels, int Frames) Shape(string path)

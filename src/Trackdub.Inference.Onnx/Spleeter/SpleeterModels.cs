@@ -10,9 +10,10 @@ internal sealed record SpleeterSeparatorRequest(
     float[] Right,
     int SampleRate);
 
+/// <summary>Official sherpa-onnx stereo stem layout: one [left, right] channel array per stem.</summary>
 internal sealed record SpleeterSeparation(
-    float[] Vocals,
-    float[] Accompaniment,
+    float[][] Vocals,
+    float[][] Accompaniment,
     int SampleRate,
     int ChunkCount,
     IReadOnlyDictionary<string, string>? Metadata = null);
