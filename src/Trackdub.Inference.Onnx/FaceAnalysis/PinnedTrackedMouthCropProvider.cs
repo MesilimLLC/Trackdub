@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Runtime.CompilerServices;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.LipSynthesis;
@@ -136,30 +135,10 @@ public sealed class PinnedTrackedMouthCropProvider(
         return new(source, track.Id, version, Recipe, result.ToImmutable(), plan);
     }
 
-    internal static async IAsyncEnumerable<(VisualMappedFrame Mapping, SourceRgbaFrame? Frame)> ReadMappedFramesAsync(
+    internal static IAsyncEnumerable<(VisualMappedFrame Mapping, SourceRgbaFrame? Frame)> ReadMappedFramesAsync(
         ImmutableArray<VisualMappedFrame> cells, IAsyncEnumerable<SourceRgbaFrame> frames,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        await using var decoded = frames.GetAsyncEnumerator(cancellationToken);
-        foreach (var cell in cells)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (cell.SourcePts is null)
-            {
-                yield return (cell, null);
-                continue;
-            }
-            if (!await decoded.MoveNextAsync().ConfigureAwait(false) || decoded.Current is null || decoded.Current.Pts != cell.SourcePts.Value)
-            {
-                throw new InvalidDataException("Mouth crop source frames are missing, shifted or not the planned original PTS.");
-            }
-            yield return (cell, decoded.Current);
-        }
-        if (await decoded.MoveNextAsync().ConfigureAwait(false))
-        {
-            throw new InvalidDataException("Unexpected extra decoded mouth crop frame.");
-        }
-    }
+        CancellationToken cancellationToken = default) =>
+        MappedSourceFrameReader.ReadAsync(cells, frames, cancellationToken);
 
     private static FaceRegion ToPixels(VisualObservation o, int width, int height) =>
         new(o.X * width, o.Y * height, o.Width * width, o.Height * height);
@@ -184,7 +163,7 @@ public sealed class PinnedTrackedMouthCropProvider(
         }
 
         double dx = right.X - left.X, dy = right.Y - left.Y;
-        double width = Math.Sqrt((dx * dx) + (dy * dy));
+        double width = Math.Sqrt(dx * dx + dy * dy);
         double side = width * 2.2;
         double angle = Math.Atan2(dy, dx);
         if (double.IsNaN(side) || side < 16 || Math.Abs(angle) > Math.PI / 4)
@@ -210,10 +189,10 @@ public sealed class PinnedTrackedMouthCropProvider(
         for (int y = 0; y < Size; y++)
             for (int x = 0; x < Size; x++)
             {
-                double localX = (((x + .5) / Size) - .5) * side, localY = (((y + .5) / Size) - .5) * side;
-                frame.SampleRgb((float)(centerX + (localX * cos) - (localY * sin)),
-                    (float)(centerY + (localX * sin) + (localY * cos)), rgb);
-                crop[(y * Size) + x] = (byte)Math.Clamp(Math.Round((.299 * rgb[0]) + (.587 * rgb[1]) + (.114 * rgb[2])), 0, 255);
+                double localX = ((x + .5) / Size - .5) * side, localY = ((y + .5) / Size - .5) * side;
+                frame.SampleRgb((float)(centerX + localX * cos - localY * sin),
+                    (float)(centerY + localX * sin + localY * cos), rgb);
+                crop[y * Size + x] = (byte)Math.Clamp(Math.Round(.299 * rgb[0] + .587 * rgb[1] + .114 * rgb[2]), 0, 255);
             }
         return new(range, TrackedMouthCropStatus.Ready, crop);
     }
