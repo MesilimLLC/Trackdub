@@ -57,4 +57,32 @@ public sealed class PinnedSourceFaceCandidateDetectorTests
         var tiny = mapped with { Width = double.Epsilon, Height = double.Epsilon };
         Assert.Equal(mapped, Assert.Single(PinnedSourceFaceCandidateDetector.SuppressDuplicates([tiny, mapped])));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DetectAsyncEmitsOneResultPerInputPtsInBothScanWideFramesModes(bool scanWideFrames)
+    {
+        var detector = new PinnedSourceFaceCandidateDetector(null!, null!, null!) { ScanWideFrames = scanWideFrames };
+        var source = new Trackdub.Domain.VisualTracking.VisualSourceKey(
+            Guid.NewGuid(), Guid.NewGuid(), new string('a', 64), 0, 1, 25, 0, 10, 200, 100, 0, 1, 1, "test");
+        byte[] rgba = new byte[200 * 100 * 4];
+        Array.Fill(rgba, (byte)255);
+
+        async IAsyncEnumerable<SourceRgbaFrame> Frames()
+        {
+            yield return new(0, 200, 100, rgba);
+            yield return new(2, 200, 100, rgba);
+            yield return new(5, 200, 100, rgba);
+            await Task.CompletedTask;
+        }
+
+        var result = await detector.DetectFramesAsync(source, "test-version", Frames(),
+            (pixels, _) => Task.FromResult<IReadOnlyList<FaceDetectionResult>>(
+                [new(true, .9, new FaceRegion(10, 10, 20, 20))]),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal([0L, 2L, 5L], result.Frames.Select(f => f.Pts).ToArray());
+        Assert.All(result.Frames, frame => Assert.NotEmpty(frame.Detections));
+    }
 }

@@ -43,6 +43,17 @@ public sealed class PinnedSourceFaceCandidateDetector(
             version += ":wide-squares-v1";
         }
         var detector = new BlazeFaceOnnxFaceDetector(extractor, () => path, null);
+        return await DetectFramesAsync(source, version, frames,
+            (pixels, ct) => detector.DetectCandidatesCoreAsync(pixels, path, ct, strictOutput: true),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<SourceFaceCandidates> DetectFramesAsync(VisualSourceKey source, string version,
+        IAsyncEnumerable<SourceRgbaFrame> frames,
+        Func<TurnFrame, CancellationToken, Task<IReadOnlyList<FaceDetectionResult>>> detectCandidates,
+        CancellationToken cancellationToken)
+    {
+        bool tiled = ScanWideFrames && source.Width >= 2L * source.Height;
         var result = ImmutableArray.CreateBuilder<VisualFaceFrame>();
         long? previousPts = null;
         await foreach (var frame in frames.WithCancellation(cancellationToken).ConfigureAwait(false))
@@ -62,12 +73,9 @@ public sealed class PinnedSourceFaceCandidateDetector(
 
             // Use the strict core method, not the preview API that converts a failed inference into no candidates.
             var observations = tiled
-                ? await ScanAsync(frame, detector, path, cancellationToken).ConfigureAwait(false)
-                : Normalize(frame, await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken,
-                    strictOutput: true).ConfigureAwait(false));
+                ? await ScanAsync(frame, detectCandidates, cancellationToken).ConfigureAwait(false)
+                : Normalize(frame, await detectCandidates(pixels, cancellationToken).ConfigureAwait(false));
             result.Add(new(frame.Pts, observations));
-            var candidates = await detector.DetectCandidatesCoreAsync(pixels, path, cancellationToken, strictOutput: true).ConfigureAwait(false);
-            result.Add(new(frame.Pts, Normalize(frame, candidates)));
             previousPts = frame.Pts;
         }
         if (result.Count == 0)
@@ -89,7 +97,8 @@ public sealed class PinnedSourceFaceCandidateDetector(
     }
 
     private static async Task<ImmutableArray<VisualObservation>> ScanAsync(SourceRgbaFrame frame,
-        BlazeFaceOnnxFaceDetector detector, string path, CancellationToken cancellationToken)
+        Func<TurnFrame, CancellationToken, Task<IReadOnlyList<FaceDetectionResult>>> detectCandidates,
+        CancellationToken cancellationToken)
     {
         int side = frame.Height;
         byte[] pixels = new byte[checked(side * side * 4)];
@@ -101,8 +110,8 @@ public sealed class PinnedSourceFaceCandidateDetector(
             {
                 Buffer.BlockCopy(frame.Pixels, ((y * frame.Width) + start) * 4, pixels, y * side * 4, side * 4);
             }
-            var candidates = await detector.DetectCandidatesCoreAsync(new TurnFrame(pixels, side, side),
-                path, cancellationToken, strictOutput: true).ConfigureAwait(false);
+            var candidates = await detectCandidates(new TurnFrame(pixels, side, side), cancellationToken)
+                .ConfigureAwait(false);
             var tile = new SourceRgbaFrame(frame.Pts, side, side, pixels);
             foreach (var face in Normalize(tile, candidates))
             {
