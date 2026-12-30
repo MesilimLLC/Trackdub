@@ -16,7 +16,9 @@ internal static class SamAudioSmokeInputs
     /// <summary>True for the SAM-Audio flow graph, recognised by its four named inputs.</summary>
     public static bool Matches(InferenceSession session) =>
         new HashSet<string>(FlowInputNames, StringComparer.Ordinal).SetEquals(session.InputMetadata.Keys) ||
-        new HashSet<string>(TvFlowInputNames, StringComparer.Ordinal).SetEquals(session.InputMetadata.Keys);
+                new HashSet<string>(TvFlowInputNames, StringComparer.Ordinal).SetEquals(session.InputMetadata.Keys) ||
+        new HashSet<string>([.. FlowInputNames, "anchor_ids", "anchor_alignment"], StringComparer.Ordinal).SetEquals(session.InputMetadata.Keys) ||
+        new HashSet<string>([.. TvFlowInputNames, "anchor_ids", "anchor_alignment"], StringComparer.Ordinal).SetEquals(session.InputMetadata.Keys);
 
     public static NamedOnnxValue[] Create(InferenceSession? session = null)
     {
@@ -27,10 +29,15 @@ internal static class SamAudioSmokeInputs
             Zeros("text", 1, PromptTokens, PromptChannels),
             Zeros("time", 1),
         ];
-        return session?.InputMetadata.ContainsKey("video") == true
+        inputs = session?.InputMetadata.ContainsKey("video") == true
             ? [.. inputs,
                 NamedOnnxValue.CreateFromTensor("attention_mask", new DenseTensor<long>(new long[] { 1, 1 }, [1, PromptTokens])),
                 Zeros("video", 1, SamAudioTvConditioning.VideoChannels, Frames)]
+            : inputs;
+        return session?.InputMetadata.ContainsKey("anchor_ids") == true
+            ? [.. inputs,
+                NamedOnnxValue.CreateFromTensor("anchor_ids", new DenseTensor<long>(new long[] { 0, 3 }, [1, 2])),
+                NamedOnnxValue.CreateFromTensor("anchor_alignment", new DenseTensor<long>(new long[Frames], [1, Frames]))]
             : inputs;
     }
 

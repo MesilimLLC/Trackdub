@@ -242,6 +242,10 @@ public sealed class StemSeparationStageHandler(
         string tempDirectory,
         CancellationToken cancellationToken)
     {
+        if (prompt?.Temporal is { } temporal)
+        {
+            prompt = prompt with { Temporal = temporal with { Spans = temporal.Spans.ToArray() } };
+        }
         if (prompt?.Video is not { } video)
         {
             return prompt;

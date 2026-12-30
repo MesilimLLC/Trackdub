@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Application.SemanticPrompts;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Sdk;
 
@@ -26,8 +27,16 @@ internal static class RunStageHandler
         string? modelAlias,
         IProgress<PipelineProgressEvent>? progress,
         TextWriter output,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? anchorEvidencePath = null)
     {
+        if (anchorEvidencePath is not null &&
+            (!string.Equals(stageName, StageNames.Separation, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(modelAlias)))
+        {
+            CliErrorReporter.ReportValidationError(ErrorCode.InvalidArgument,
+                "Anchor evidence requires the separation stage and an explicit SAM-Audio model.", "--anchor-evidence");
+            return Program.ExitArgumentError;
+        }
         string resolvedProjectPath = Path.GetFullPath(UserPathText.Normalize(projectPath));
         if (!Directory.Exists(resolvedProjectPath))
         {
@@ -101,6 +110,46 @@ internal static class RunStageHandler
             }
         }
 
+        StemSeparationPrompt? prompt = null;
+        if (anchorEvidencePath is not null)
+        {
+            try
+            {
+                var info = new FileInfo(Path.GetFullPath(anchorEvidencePath));
+                if (info.Length > 1024 * 1024)
+                {
+                    throw new ArgumentException("Anchor evidence JSON exceeds 1 MiB.");
+                }
+                await using var stream = info.OpenRead();
+                var evidence = await JsonSerializer.DeserializeAsync<SemanticAnchorAudioClockEvidence>(
+                    stream, CliJsonOptions.Default, cancellationToken).ConfigureAwait(false)
+                    ?? throw new ArgumentException("Anchor evidence is missing.");
+                await using var session = factory.CreateSession(resolvedProjectPath);
+                var state = await session.Workspace.Project.OpenAsync(cancellationToken).ConfigureAwait(false);
+                if (state.ProjectState.MediaAsset is not { } media ||
+                    evidence.Source is null || state.VisualMapRevisionId != evidence.RevisionId ||
+                    media.Id != evidence.Source.MediaAssetId || media.ProjectId != evidence.Source.ProjectId ||
+                    !string.Equals(media.FingerprintSha256, evidence.Source.Sha256, StringComparison.OrdinalIgnoreCase) ||
+                    !state.Speakers.Any(s => s.Id == evidence.SpeakerId))
+                {
+                    throw new ArgumentException("Anchor evidence is stale or belongs to a different project speaker/source.");
+                }
+                var revision = await session.VisualMaps.ReadAsync(media.ProjectId, media.Id, evidence.RevisionId, cancellationToken)
+                    .ConfigureAwait(false) ?? throw new ArgumentException("Visual map revision is missing.");
+                var temporal = SemanticTemporalAnchorPlanner.PlanFromAudioClock(revision, evidence);
+                if (temporal.Spans.Count == 0)
+                {
+                    throw new ArgumentException("No corroborated positive spans; leave temporal conditioning off rather than guessing.");
+                }
+                prompt = new StemSeparationPrompt("speech", Temporal: temporal);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or JsonException or OverflowException)
+            {
+                CliErrorReporter.ReportValidationError(ErrorCode.InvalidArgument, ex.Message, "--anchor-evidence");
+                return Program.ExitArgumentError;
+            }
+        }
+
         var engine = new TrackdubDubbingEngine(factory);
         var dubbingOptions = new DubbingSessionOptions
         {
@@ -110,6 +159,7 @@ internal static class RunStageHandler
             ModelPreferences = modelPreferences,
             StageFilter = [stageName],
             ForceRerun = true,
+            StemSeparationPrompt = prompt,
         };
 
         DubbingRunResult result;

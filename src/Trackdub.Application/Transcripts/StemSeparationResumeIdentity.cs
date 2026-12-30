@@ -45,6 +45,25 @@ internal static class StemSeparationResumeIdentity
             }
         }
 
+        if (prompt.Temporal is { } temporal)
+        {
+            hash.AppendData([0x54]); // Separate temporal conditioning from old unanchored identities.
+            hash.AppendData(SHA256.HashData(Encoding.UTF8.GetBytes(temporal.SourceAudioSha256)));
+            Span<byte> number = stackalloc byte[sizeof(long)];
+            BinaryPrimitives.WriteInt64LittleEndian(number, temporal.SampleCount48Khz);
+            hash.AppendData(number);
+            hash.AppendData(temporal.VisualMapRevisionId?.ToByteArray() ?? new byte[16]);
+            foreach (var span in temporal.Spans.OrderBy(s => s.StartSample48Khz))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                BinaryPrimitives.WriteInt64LittleEndian(number, span.StartSample48Khz);
+                hash.AppendData(number);
+                BinaryPrimitives.WriteInt64LittleEndian(number, span.EndSample48Khz);
+                hash.AppendData(number);
+                hash.AppendData([(byte)span.Kind]);
+            }
+        }
+
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 }

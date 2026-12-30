@@ -105,6 +105,20 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
     }
 
     [Fact]
+    public void TemporalPromptSurvivesWorkerProtocolAndPathNormalization()
+    {
+        var temporal = new StemSeparationTemporalPrompt(new string('a', 64), 48000,
+            [new(1920, 9600, StemSeparationAnchorKind.Include)], Guid.NewGuid());
+        var request = InferenceWorkerClient.WithFullPaths(Request() with { Prompt = new("speech", Temporal: temporal) });
+        var payload = InferenceWorkerProtocol.ToPayload(request);
+        var restored = InferenceWorkerProtocol.FromPayload<StemSeparationRequest>(payload);
+        Assert.Equal(temporal.SourceAudioSha256, restored.Prompt!.Temporal!.SourceAudioSha256);
+        Assert.Equal(temporal.SampleCount48Khz, restored.Prompt.Temporal.SampleCount48Khz);
+        Assert.Equal(temporal.VisualMapRevisionId, restored.Prompt.Temporal.VisualMapRevisionId);
+        Assert.Equal(temporal.Spans.ToArray(), restored.Prompt.Temporal.Spans.ToArray());
+    }
+
+    [Fact]
     public void WithFullPaths_leaves_requests_without_video_unchanged()
     {
         var prompt = new StemSeparationPrompt("footsteps");

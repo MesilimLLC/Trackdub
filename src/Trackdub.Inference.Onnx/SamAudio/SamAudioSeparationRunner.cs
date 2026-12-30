@@ -41,7 +41,7 @@ internal static class SamAudioSeparationRunner
         Passes passes = new(graphs, progress, cancellationToken, channels.Length * windowCount * 3);
 
         float[][] features = passes.Encode(channels, layout);
-        float[][] latents = passes.Flow(features, layout.Starts(), new SamAudioRandom(Seed));
+        float[][] latents = passes.Flow(features, layout, new SamAudioRandom(Seed));
         return passes.Decode(latents, layout, new SamAudioRandom(Seed + 1));
     }
 
@@ -69,8 +69,9 @@ internal static class SamAudioSeparationRunner
             return features;
         }
 
-        public float[][] Flow(float[][] features, int[] starts, SamAudioRandom random)
+        public float[][] Flow(float[][] features, WindowLayout layout, SamAudioRandom random)
         {
+            int[] starts = layout.Starts();
             float[][] latents = new float[features.Length][];
             for (int i = 0; i < features.Length; i++)
             {
@@ -78,7 +79,8 @@ internal static class SamAudioSeparationRunner
                 int frames = features[i].Length / SamAudioModelConstants.FeatureChannels;
                 if (graphs is OrtSamAudioGraphs onnxGraphs)
                 {
-                    onnxGraphs.PrepareWindow(starts[i % starts.Length], frames);
+                    int start = starts[i % starts.Length];
+                    onnxGraphs.PrepareWindow(start, frames, Math.Min(layout.Window, layout.Length - start));
                 }
                 latents[i] = SamAudioWindowSeparator.Flow(
                     features[i], random.Gaussian(frames * SamAudioModelConstants.LatentChannels), graphs, cancellationToken);

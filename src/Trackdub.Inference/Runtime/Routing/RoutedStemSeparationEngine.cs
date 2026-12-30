@@ -40,7 +40,7 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
             new StageRuntimePlanningRequest(
                 RuntimeStage.Separation,
                 request.PreferredModelAlias,
-                RequirePreferredModelAlias: IsSmallTvSelection(request.PreferredModelAlias),
+                RequirePreferredModelAlias: IsSmallTvSelection(request.PreferredModelAlias) || request.Prompt?.Temporal is not null,
                 PreferredExecutionProvider: ExecutionProviderRequest.ParsePreferredExecutionProvider(
                     request.PreferredExecutionProvider,
                     request.RequirePreferredExecutionProvider),
@@ -50,7 +50,9 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
             cancellationToken).ConfigureAwait(false);
 
         StageRuntimePlan plan = await runtimePlanner.PlanAsync(planningRequest, cancellationToken).ConfigureAwait(false);
-        if (request.Prompt is not null && plan.IsRunnable() && !IsSmallTvSelection(plan.ModelId ?? plan.ModelAlias))
+        if (request.Prompt is not null && plan.IsRunnable() && !IsSmallTvSelection(plan.ModelId ?? plan.ModelAlias) &&
+            !(request.Prompt.Temporal is not null && request.Prompt.Video is null &&
+                request.Prompt.Text is (null or "speech") && IsSmallOnnxSelection(plan.ModelId ?? plan.ModelAlias)))
         {
             throw new InvalidOperationException("The selected separation model does not support custom prompts. Select SAM-Audio Small TV.");
         }
@@ -58,6 +60,10 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
         IStemSeparationEngineAdapter adapter = InferenceEngineAdapterSelector.SelectForPlan(RuntimeStage.Separation, plan, adapters);
         return (adapter, plan);
     }
+
+    private static bool IsSmallOnnxSelection(string? selection) =>
+        string.Equals(selection?.Trim(), "sam-audio-small-onnx", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(selection?.Trim(), "tonythethompson/sam-audio-small-onnx", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsSmallTvSelection(string? selection)
     {

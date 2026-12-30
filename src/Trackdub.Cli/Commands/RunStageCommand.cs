@@ -46,6 +46,11 @@ internal static class RunStageCommand
             Description = "Model alias override for the target stage",
         };
 
+        var anchorEvidenceOption = new Option<string?>("--anchor-evidence")
+        {
+            Description = "Verified audio-clock evidence JSON for automatic SAM-Audio temporal anchor planning (separation only; explicit model required).",
+        };
+
         var command = new Command("run-stage", """
             Execute a single named pipeline stage against an existing project.
 
@@ -57,6 +62,7 @@ internal static class RunStageCommand
             projectOption,
             stageOption,
             modelOption,
+            anchorEvidenceOption,
         };
 
         command.SetAction(async (ParseResult parseResult, CancellationToken cancellationToken) =>
@@ -84,7 +90,7 @@ internal static class RunStageCommand
                         modelAlias,
                         progress,
                         Console.Out,
-                        ct).ConfigureAwait(false),
+                        ct, parseResult.GetValue(anchorEvidenceOption)).ConfigureAwait(false),
                     cancellationToken).ConfigureAwait(false);
             }
         });

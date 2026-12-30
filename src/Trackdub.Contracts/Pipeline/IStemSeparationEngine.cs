@@ -23,7 +23,18 @@ public sealed record StemSeparationRequest(
     StemSeparationPrompt? Prompt = null);
 
 /// <summary>Optional conditioning for a model that supports target prompts.</summary>
-public sealed record StemSeparationPrompt(string? Text = null, StemSeparationVideoPrompt? Video = null);
+public sealed record StemSeparationPrompt(string? Text = null, StemSeparationVideoPrompt? Video = null,
+    StemSeparationTemporalPrompt? Temporal = null);
+
+public enum StemSeparationAnchorKind { Include, Exclude }
+
+/// <summary>A half-open span on the exact resampled mono 48 kHz model-input clock.</summary>
+public sealed record StemSeparationAnchor(long StartSample48Khz, long EndSample48Khz, StemSeparationAnchorKind Kind);
+
+/// <summary>SourceAudioSha256 identifies the audio file before deterministic mono mixing and
+/// resampling. SampleCount48Khz identifies the resulting complete model-input timeline.</summary>
+public sealed record StemSeparationTemporalPrompt(string SourceAudioSha256, long SampleCount48Khz,
+    IReadOnlyList<StemSeparationAnchor> Spans, Guid? VisualMapRevisionId = null);
 
 /// <summary>Timestamped, masked source frames aligned to the extracted audio's time origin.</summary>
 public sealed record StemSeparationVideoPrompt(IReadOnlyList<StemSeparationVideoFrame> Frames);

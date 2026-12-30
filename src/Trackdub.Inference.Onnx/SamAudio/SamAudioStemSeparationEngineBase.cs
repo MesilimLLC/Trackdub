@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
@@ -75,6 +76,20 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
         ArgumentNullException.ThrowIfNull(plan);
         LastExecutionSummary = null;
         EnsurePlanReady(plan);
+        if (request.Prompt?.Temporal is { } temporal)
+        {
+            if (temporal.Spans is null)
+            {
+                throw new ArgumentException("Temporal span collection is missing.", nameof(request));
+            }
+            request = request with { Prompt = request.Prompt with { Temporal = temporal with { Spans = temporal.Spans.ToArray() } } };
+            await using var audio = File.OpenRead(request.SourceAudioPath);
+            string actual = Convert.ToHexString(await SHA256.HashDataAsync(audio, cancellationToken).ConfigureAwait(false));
+            if (!string.Equals(actual, temporal.SourceAudioSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Temporal anchors belong to a different audio derivative.", nameof(request));
+            }
+        }
 
         string modelRootPath = ResolveModelRootPath(plan);
         LastExecutionSummary = CreateExecutionSummary(plan, FormatProvider(plan), $"{lane.DisplayName} session creation pending.");
