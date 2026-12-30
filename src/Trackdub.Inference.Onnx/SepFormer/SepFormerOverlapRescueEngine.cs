@@ -170,7 +170,7 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
         }
     }
 
-    private static void EnsurePlanReady(StageRuntimePlan plan)
+    internal static void EnsurePlanReady(StageRuntimePlan plan)
     {
         if (!plan.IsRunnable())
         {
@@ -185,7 +185,7 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
         }
     }
 
-    private static string ResolveModelRootPath(StageRuntimePlan plan)
+    internal static string ResolveModelRootPath(StageRuntimePlan plan)
     {
         string? envModelPath = Environment.GetEnvironmentVariable("TRACKDUB_SEPFORMER_ONNX_PATH");
         if (!string.IsNullOrWhiteSpace(envModelPath) && Directory.Exists(envModelPath))
