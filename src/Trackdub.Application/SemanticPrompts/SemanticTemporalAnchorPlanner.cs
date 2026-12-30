@@ -125,7 +125,7 @@ public static class SemanticTemporalAnchorPlanner
                     }
 
                     // Inward rounding: never manufacture evidence outside the source interval.
-                    long first = checked((long)((((Int128)start - audioSourceRange.Start) * scale + divisor - 1) / divisor));
+                    long first = checked((long)(((((Int128)start - audioSourceRange.Start) * scale) + divisor - 1) / divisor));
                     long last = checked((long)((((Int128)end - audioSourceRange.Start) * scale) / divisor));
                     if (first < last)
                     {
