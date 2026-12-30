@@ -20,8 +20,8 @@ not an assertion that Trackdub owns or may distribute Apple system models.
 ## FluidAudio legacy diarization
 
 Asset revision: `df2625ac79a7ac6b65ad868fee6d80f320da4232`.
-Clarifying notice revision: `7eab74f3463c736418d0eb10296261ae581146c9`.
-[Upstream scoped notice](https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md)
+License notice revision: `df2625ac79a7ac6b65ad868fee6d80f320da4232` (pinned beside bundled assets).
+[Upstream scoped notice](https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/df2625ac79a7ac6b65ad868fee6d80f320da4232/NOTICE.md)
 identifies the two legacy models and their source checkpoints. On 2026-12-27 all
 10 files in the two exact directories were compared by Git blob and LFS object
 IDs between revisions; all matched. Each pinned file was downloaded separately,

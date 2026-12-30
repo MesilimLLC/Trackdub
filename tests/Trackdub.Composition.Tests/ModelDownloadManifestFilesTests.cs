@@ -6,6 +6,103 @@ namespace Trackdub.Composition.Tests;
 public sealed class ModelDownloadManifestFilesTests
 {
     [Fact]
+    public void ResolveRequiredFiles_for_bundled_silero_includes_default_onnx()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry silero = registry!.Entries.Single(entry =>
+            entry.ModelId.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(silero);
+
+        Assert.Contains("onnx/model.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.NotEmpty(files);
+    }
+
+    [Fact]
+    public void ResolveRequiredFilesForInstalledRoot_uses_present_variant_when_default_onnx_is_absent()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry silero = registry!.Entries.Single(entry =>
+            entry.ModelId.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase));
+        string modelRoot = Path.Join(Path.GetTempPath(), $"trackdub-silero-installed-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        File.WriteAllBytes(Path.Join(modelRoot, "onnx", "model_int8.onnx"), [0x4F, 0x4E, 0x4E, 0x58]);
+
+        try
+        {
+            IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFilesForInstalledRoot(silero, modelRoot);
+            Assert.Contains("onnx/model_int8.onnx", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("onnx/model.onnx", files, StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(modelRoot))
+            {
+                Directory.Delete(modelRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveRequiredFilesForInstalledRoot_does_not_substitute_unpinned_silero_q4()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry silero = registry!.Entries.Single(entry =>
+            entry.ModelId.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase));
+        string modelRoot = Path.Join(Path.GetTempPath(), $"trackdub-silero-q4-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        File.WriteAllBytes(Path.Join(modelRoot, "onnx", "model_q4.onnx"), [0x4F, 0x4E, 0x4E, 0x58]);
+
+        try
+        {
+            IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFilesForInstalledRoot(silero, modelRoot);
+            Assert.Contains("onnx/model.onnx", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("onnx/model_q4.onnx", files, StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(modelRoot))
+            {
+                Directory.Delete(modelRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveRequiredFilesForInstalledRoot_includes_windows_rtx_sidecar_for_installed_variant()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry silero = registry!.Entries.Single(entry =>
+            entry.ModelId.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase));
+        string modelRoot = Path.Join(Path.GetTempPath(), $"trackdub-silero-rtx-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        File.WriteAllBytes(Path.Join(modelRoot, "onnx", "model_windows_rtx.onnx"), [0x4F, 0x4E, 0x4E, 0x58]);
+
+        try
+        {
+            IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFilesForInstalledRoot(silero, modelRoot);
+            Assert.Contains("onnx/model_windows_rtx.onnx", files, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("windows-rtx/LICENSE.txt", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("onnx/model.onnx", files, StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(modelRoot))
+            {
+                Directory.Delete(modelRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void ResolveRequiredFiles_without_variant_uses_default_variant_only()
     {
         BundledModelManifestEntry entry = CreateEntry(

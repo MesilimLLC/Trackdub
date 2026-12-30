@@ -196,7 +196,9 @@ public sealed class FluidAudioEngineTests
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
         Assert.True(registry!.TryResolve(AppleWorkerConstants.FluidAudioModelRepo, out BundledModelManifestResolution? resolution));
         BundledModelManifestEntry entry = resolution!.Entry;
-        var bundles = entry.DownloadFileHashes.GroupBy(pair => pair.Key.Split('/')[0]).Select(group =>
+        var bundles = entry.DownloadFileHashes
+            .Where(static pair => pair.Key.Contains('/'))
+            .GroupBy(pair => pair.Key.Split('/')[0]).Select(group =>
         {
             string bundlePath = "/tmp/fluid/" + group.Key;
             AppleFluidAudioBundleFilePayload[] files = group.Select(pair => new AppleFluidAudioBundleFilePayload(

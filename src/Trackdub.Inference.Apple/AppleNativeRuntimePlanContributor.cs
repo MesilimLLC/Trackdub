@@ -238,9 +238,16 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
             }
         }
 
-        return actual.Count == entry.DownloadFileHashes.Count && entry.DownloadFileHashes.All(expected =>
-            actual.TryGetValue(expected.Key.Replace('\\', '/'), out string? hash) &&
-            string.Equals(hash, expected.Value, StringComparison.Ordinal));
+        // NOTICE.md is pinned for download and license evidence. The worker probe reports
+        // Core ML bundle files only, and validates the notice separately before install.
+        KeyValuePair<string, string>[] expectedBundleFiles = entry.DownloadFileHashes
+            .Where(static expected => expected.Key.Replace('\\', '/').Contains('/'))
+            .ToArray();
+        return expectedBundleFiles.Length > 0 &&
+            actual.Count == expectedBundleFiles.Length &&
+            expectedBundleFiles.All(expected =>
+                actual.TryGetValue(expected.Key.Replace('\\', '/'), out string? hash) &&
+                string.Equals(hash, expected.Value, StringComparison.Ordinal));
     }
 
     internal static string? EvaluateStageMetadata(BundledModelManifestEntry entry, RuntimeStage stage)

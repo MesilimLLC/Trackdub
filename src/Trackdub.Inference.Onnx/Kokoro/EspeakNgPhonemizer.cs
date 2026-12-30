@@ -52,10 +52,14 @@ public sealed partial class EspeakNgPhonemizer(string? configuredExecutablePath 
         // access-violates (0xC0000005) on startup unless ESPEAK_DATA_PATH points at the
         // directory containing espeak-ng-data. Honor a caller/environment-provided value;
         // otherwise wire the bundled data folder sitting next to the executable.
-        if (!psi.Environment.ContainsKey(EspeakDataPathVariableName) &&
-            TryGetBundledEspeakDataDirectory(executablePath) is { } bundledDataDirectory)
+        if (!psi.Environment.ContainsKey(EspeakDataPathVariableName))
         {
-            psi.Environment[EspeakDataPathVariableName] = bundledDataDirectory;
+            string? dataDirectory = TryGetBundledEspeakDataDirectory(executablePath)
+                ?? EspeakNgPathResolver.TryResolveMacOsEspeakDataDirectory(executablePath);
+            if (!string.IsNullOrWhiteSpace(dataDirectory))
+            {
+                psi.Environment[EspeakDataPathVariableName] = dataDirectory;
+            }
         }
 
         psi.ArgumentList.Add("-v");

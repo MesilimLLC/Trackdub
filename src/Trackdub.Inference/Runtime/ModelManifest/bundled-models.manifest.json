@@ -10976,8 +10976,12 @@
       "revision": "df2625ac79a7ac6b65ad868fee6d80f320da4232",
       "root_path": "../../../../models/apple-native/fluid-audio",
       "benchmark_entry": "pyannote_segmentation.mlmodelc/weights/weight.bin",
-      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md",
+      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/df2625ac79a7ac6b65ad868fee6d80f320da4232/NOTICE.md",
+      "download_file_sources": {
+        "NOTICE.md": "https://huggingface.co/FluidInference/speaker-diarization-coreml/resolve/df2625ac79a7ac6b65ad868fee6d80f320da4232/NOTICE.md"
+      },
       "download_file_hashes": {
+        "NOTICE.md": "0964a66893fa5c3a574758257d30d2944669f44eeed5784b30ec3bab902012b3",
         "pyannote_segmentation.mlmodelc/analytics/coremldata.bin": "b379db0541b35344a34bb7540783ae704c11599bbed5aa8bbbda11c20ad215ee",
         "pyannote_segmentation.mlmodelc/coremldata.bin": "4a450ea1b053b9eb7eef0cab6971018076600840c7e246d064e7c5387f456c98",
         "pyannote_segmentation.mlmodelc/metadata.json": "44e1fa36d6abafacf688beccad99f7569394248d8bb41545829997c67668c08c",

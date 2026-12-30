@@ -61,6 +61,17 @@ public static class EspeakNgPathResolver
             }
         }
 
+        if (OperatingSystem.IsMacOS())
+        {
+            foreach (string candidate in GetMacOsWellKnownCandidates())
+            {
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
         throw CreateUnavailableException(appBaseDirectory, currentDirectory);
     }
 
@@ -106,6 +117,67 @@ public static class EspeakNgPathResolver
         return candidates;
     }
 
+    public static IReadOnlyList<string> GetMacOsWellKnownCandidates()
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return [];
+        }
+
+        bool arm64 = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture
+            == System.Runtime.InteropServices.Architecture.Arm64;
+        string[] prefixes = arm64
+            ? ["/opt/homebrew", "/usr/local"]
+            : ["/usr/local", "/opt/homebrew"];
+        var candidates = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string prefix in prefixes)
+        {
+            string candidate = Path.Join(prefix, "bin", ExecutableName);
+            if (seen.Add(candidate))
+            {
+                candidates.Add(candidate);
+            }
+        }
+
+        return candidates;
+    }
+
+    internal static string? TryResolveMacOsEspeakDataDirectory(string executablePath)
+    {
+        if (!OperatingSystem.IsMacOS() || string.IsNullOrWhiteSpace(executablePath))
+        {
+            return null;
+        }
+
+        string? executableDirectory = Path.GetDirectoryName(executablePath);
+        if (!string.IsNullOrWhiteSpace(executableDirectory))
+        {
+            string siblingData = Path.Join(executableDirectory, "espeak-ng-data");
+            string parentShareData = Path.Join(executableDirectory, "..", "share", "espeak-ng-data");
+            if (Directory.Exists(siblingData))
+            {
+                return Path.GetFullPath(Path.Join(executableDirectory, "."));
+            }
+
+            if (Directory.Exists(parentShareData))
+            {
+                return Path.GetFullPath(Path.Join(executableDirectory, "..", "share"));
+            }
+        }
+
+        foreach (string prefix in new[] { "/opt/homebrew", "/usr/local" })
+        {
+            string shareData = Path.Join(prefix, "share", "espeak-ng-data");
+            if (Directory.Exists(shareData))
+            {
+                return Path.Join(prefix, "share");
+            }
+        }
+
+        return null;
+    }
+
     internal static InvalidOperationException CreateUnavailableException(
         string? baseDirectory = null,
         string? workingDirectory = null,
@@ -124,7 +196,10 @@ public static class EspeakNgPathResolver
         string message = string.Join(Environment.NewLine,
         [
             $"eSpeak-NG is required for Kokoro TTS phonemization, but Trackdub could not locate {exe}.",
-            $"Set {EnvironmentVariableName} to the full path of {exe}, install eSpeak-NG so it is on PATH, or place {exe} under one of these locations:",
+            OperatingSystem.IsMacOS()
+                ? "On macOS, install with Homebrew (`brew install espeak-ng`) or place a bundled copy under one of the locations below."
+                : "Install eSpeak-NG so it is on PATH, or place a bundled copy under one of the locations below.",
+            $"Set {EnvironmentVariableName} to the full path of {exe}, or use:",
             $"- tools{s}espeak-ng{s}{exe}",
             $"- runtimes{s}{rid}{s}native{s}espeak-ng{s}{exe}",
             $"- runtimes{s}{rid}{s}native{s}{exe}",
