@@ -104,20 +104,20 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
     }
 
     [Fact]
-    public async Task RejectsNonFiniteMaskAndWrongRecipeEvenWithMatchingHashes()
+    public async Task RejectsNonFiniteMaskWithMatchingHashes()
     {
         byte[] pixels = new byte[3 * 336 * 336 * 4];
         BinaryPrimitives.WriteSingleLittleEndian(pixels.AsSpan(0, 4), float.NaN);
         var test = await MakeAsync(VisualConditioningKind.SegmentationMasks, pixels, 25,
             VisualConditioningFrameStager.SamTvRecipe);
         await Assert.ThrowsAsync<InvalidDataException>(() => test.Stager.StageAsync(test.Request, Token));
+    }
 
-        // An alternate preprocessing recipe is not silently treated as the known mask profile.
-        var wrong = test.Maps.Revision.Map with
-        {
-            ConditioningArtifacts = [.. test.Maps.Revision.Map.ConditioningArtifacts.Select(a => a with { Recipe = "other-mask" })]
-        };
-        test.Maps.Revision = test.Maps.Revision with { Map = wrong };
+    [Fact]
+    public async Task RejectsWrongRecipeWithValidMaskAndMatchingHashes()
+    {
+        var test = await MakeAsync(VisualConditioningKind.SegmentationMasks, new byte[3 * 336 * 336 * 4],
+            25, "other-mask");
         await Assert.ThrowsAsync<InvalidDataException>(() => test.Stager.StageAsync(test.Request, Token));
     }
 
