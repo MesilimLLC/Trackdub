@@ -445,6 +445,60 @@ public partial class TranscriptProjectServiceTests
     }
 
     [Fact]
+    public async Task SingleSpeakerReadDefaultsPreserveIdsAndAllowSavingRawUnassignedRows()
+    {
+        var (scope, state) = await CreateWorkspaceProjectAsync(enableSpeakerDiarization: false);
+        var token = TestContext.Current.CancellationToken;
+        var revision = state.CurrentTranscriptRevision!;
+        var raw = state.TranscriptSegments.Select(s => s with
+        {
+            SpeakerId = null,
+            SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Unknown
+        }).ToArray();
+        scope.TranscriptRepository.SegmentsByRevisionId[revision.Id] = raw;
+        var reopened = await scope.Service.OpenAsync(token);
+        Assert.Equal(raw[0].Id, reopened.TranscriptSegments[0].Id);
+        Assert.Equal(state.Speakers.Single().Id, reopened.TranscriptSegments[0].SpeakerId);
+        var saved = await scope.Service.SaveEditsAsync(
+            new SaveTranscriptEditsRequest(revision.Id,
+                [new EditedTranscriptSegment(raw[0].Id, "Corrected text", state.Speakers.Single().Id)]), token);
+        Assert.Equal("Corrected text", saved.TranscriptSegments[0].Text);
+        Assert.Equal(state.Speakers.Single().Id, saved.TranscriptSegments[0].SpeakerId);
+    }
+
+    [Fact]
+    public async Task StaleHistoryRestoreDoesNotRenameSpeakerOrReplaceVoiceAssignments()
+    {
+        var (scope, state) = await CreateWorkspaceProjectAsync();
+        var speaker = state.Speakers.First();
+        var token = TestContext.Current.CancellationToken;
+        var originalVoices = scope.VoiceAssignmentRepository.Assignments.ToArray();
+        var snapshotRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<TranscriptProjectState> pending;
+        using (var gate = new TranscriptCommitGate(state.ProjectState.Project.Id))
+        {
+            await gate.EnterAsync(token);
+            try
+            {
+                scope.TranscriptRepository.AfterCurrentRevisionRead = () => snapshotRead.TrySetResult();
+                pending = scope.Workspace.EditingHistory.RestoreEditingStateAsync(
+                    new RestoreEditingStateRequest(null, state.TranscriptSegments, null,
+                        new Dictionary<Guid, string> { [speaker.Id] = "Stale rename" }, []), token);
+                await snapshotRead.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+                var newer = TranscriptRevision.Create(state.ProjectState.Project.Id, null,
+                    state.CurrentTranscriptRevision!.RevisionNumber + 1, DateTimeOffset.UtcNow);
+                await scope.TranscriptRepository.SaveRevisionAsync(newer, state.TranscriptSegments, token);
+            }
+            finally
+            {
+                scope.TranscriptRepository.AfterCurrentRevisionRead = null;
+            }
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(async () => await pending);
+        Assert.Equal(speaker.DisplayName, scope.SpeakerRepository.Speakers.Single(s => s.Id == speaker.Id).DisplayName);
+        Assert.Equal(originalVoices, scope.VoiceAssignmentRepository.Assignments.ToArray());
+    }
+    [Fact]
     public async Task RestoreEditingStateAsync_restores_previous_transcript_revision()
     {
         string tempDirectory = CreateTempDirectory();

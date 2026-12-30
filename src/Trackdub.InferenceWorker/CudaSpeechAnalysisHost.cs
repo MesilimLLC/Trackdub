@@ -38,6 +38,11 @@ internal static class CudaSpeechAnalysisHost
 
         var diarizer = new SortFormerDiarizationEngine(planner, pathResolver);
         var diarization = InferenceWorkerProtocol.FromPayload<SpeakerDiarizationRequest>(request.Request);
+        if (diarization.IncludeFrameActivity)
+        {
+            var evidence = await diarizer.DiarizeWithActivityAsync(diarization, plan, cancellationToken).ConfigureAwait(false);
+            return Respond(message.Id, evidence, diarizer.LastExecutionSummary);
+        }
         var turns = await diarizer.DiarizeAsync(diarization, plan, cancellationToken).ConfigureAwait(false);
         return Respond(message.Id, turns, diarizer.LastExecutionSummary);
     }

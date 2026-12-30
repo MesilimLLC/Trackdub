@@ -1,3 +1,4 @@
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain.Speakers;
 
 namespace Trackdub.Application.Transcripts;
@@ -5,7 +6,14 @@ namespace Trackdub.Application.Transcripts;
 public sealed record OverlapRegion(
     double StartSeconds,
     double EndSeconds,
-    string DetectionSource = "diarization");
+    string DetectionSource = "diarization")
+{
+    /// <summary>Explicit source count from an upstream overlap plan. The default is legacy two-source separation.</summary>
+    public int RequestedSourceCount { get; init; } = 2;
+
+    /// <summary>Optional identity-bound target evidence; null means blind source separation.</summary>
+    public IReadOnlyList<OverlapRescueTarget>? Targets { get; init; }
+}
 
 public sealed class OverlapRegionDetector
 {

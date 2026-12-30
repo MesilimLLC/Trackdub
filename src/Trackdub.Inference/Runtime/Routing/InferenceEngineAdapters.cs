@@ -30,6 +30,10 @@ public interface ISpeakerDiarizationEngineAdapter : IInferenceEngineAdapter, ISp
         SpeakerDiarizationRequest request,
         StageRuntimePlan plan,
         CancellationToken cancellationToken);
+
+    async Task<DiarizationWithActivity> DiarizeWithActivityAsync(
+        SpeakerDiarizationRequest request, StageRuntimePlan plan, CancellationToken cancellationToken) =>
+        new(await DiarizeAsync(request, plan, cancellationToken).ConfigureAwait(false), null);
 }
 
 public interface IStemSeparationEngineAdapter : IInferenceEngineAdapter, IStemSeparationEngine

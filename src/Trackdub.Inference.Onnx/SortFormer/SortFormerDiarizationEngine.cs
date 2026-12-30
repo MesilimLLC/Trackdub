@@ -105,6 +105,16 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         SpeakerDiarizationRequest request,
         CancellationToken cancellationToken)
     {
+        return (await DiarizeCoreAsync(request, includeActivity: false, cancellationToken).ConfigureAwait(false)).Turns;
+    }
+
+    public Task<DiarizationWithActivity> DiarizeWithActivityAsync(
+        SpeakerDiarizationRequest request, CancellationToken cancellationToken) =>
+        DiarizeCoreAsync(request, includeActivity: true, cancellationToken);
+
+    private async Task<DiarizationWithActivity> DiarizeCoreAsync(
+        SpeakerDiarizationRequest request, bool includeActivity, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(request);
         InferenceRequestOptions options = request.Options ?? InferenceRequestOptions.Default;
 
@@ -121,13 +131,23 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             cancellationToken),
             cancellationToken).ConfigureAwait(false);
 
-        return await DiarizeAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        return await DiarizeCoreAsync(request, plan, includeActivity, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<DiarizedSpeakerTurn>> DiarizeAsync(
         SpeakerDiarizationRequest request,
         StageRuntimePlan plan,
         CancellationToken cancellationToken)
+    {
+        return (await DiarizeCoreAsync(request, plan, includeActivity: false, cancellationToken).ConfigureAwait(false)).Turns;
+    }
+
+    public Task<DiarizationWithActivity> DiarizeWithActivityAsync(
+        SpeakerDiarizationRequest request, StageRuntimePlan plan, CancellationToken cancellationToken) =>
+        DiarizeCoreAsync(request, plan, includeActivity: true, cancellationToken);
+
+    private async Task<DiarizationWithActivity> DiarizeCoreAsync(
+        SpeakerDiarizationRequest request, StageRuntimePlan plan, bool includeActivity, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(plan);
@@ -136,11 +156,23 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
 
         if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
         {
+            var workerRequest = request with
+            {
+                NormalizedAudioPath = Path.GetFullPath(request.NormalizedAudioPath),
+                IncludeFrameActivity = includeActivity
+            };
+            if (includeActivity)
+            {
+                var evidence = await workerClient!.RunSpeechAnalysisAsync<SpeakerDiarizationRequest, DiarizationWithActivity>(
+                    workerRequest, plan, cancellationToken).ConfigureAwait(false);
+                LastExecutionSummary = evidence.ExecutionSummary;
+                return evidence.Result;
+            }
+
             var result = await workerClient!.RunSpeechAnalysisAsync<SpeakerDiarizationRequest, IReadOnlyList<DiarizedSpeakerTurn>>(
-                request with { NormalizedAudioPath = Path.GetFullPath(request.NormalizedAudioPath) },
-                plan, cancellationToken).ConfigureAwait(false);
+                workerRequest, plan, cancellationToken).ConfigureAwait(false);
             LastExecutionSummary = result.ExecutionSummary;
-            return result.Result;
+            return new(result.Result, null);
         }
 
         string modelPath = ResolvePlannedModelPath(plan);
@@ -166,6 +198,7 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         // Do not hard-mask diarization with VAD regions; VAD misses would permanently erase speech before speaker detection.
 
         IReadOnlyList<DiarizedSpeakerTurn> turns;
+        DiarizationFrameActivity? activity = null;
         if (preEncoder is not null || UsesStreamingFeatureInputs(sessionLease.Session))
         {
             Tensor<float> probabilityTensor = RunStreamingFeatureModel(
@@ -177,6 +210,10 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
                 out int boundChunkCount);
             LastBoundChunkCount = boundChunkCount;
             turns = DecodeTurns(probabilityTensor, request.DurationSeconds, plan.ModelAlias);
+            if (includeActivity)
+            {
+                activity = DecodeFrameActivity(probabilityTensor, request.DurationSeconds);
+            }
         }
         else
         {
@@ -194,6 +231,10 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             Tensor<float> probabilityTensor = ResolveProbabilityTensor(outputs);
             LastBoundChunkCount = 0;
             turns = DecodeTurns(probabilityTensor, request.DurationSeconds, plan.ModelAlias);
+            if (includeActivity)
+            {
+                activity = DecodeFrameActivity(probabilityTensor, request.DurationSeconds);
+            }
         }
 
         LastExecutionSummary = new StageRuntimeExecutionSummary(
@@ -205,7 +246,7 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             preEncoder is null
                 ? sessionLease.BootstrapDetail
                 : $"{sessionLease.BootstrapDetail} SortFormer pre-encoder: CPU. Tail: {sessionLease.SelectedProvider}.".TrimStart());
-        return turns;
+        return new(turns, activity);
     }
 
     private static bool UsesStreamingFeatureInputs(InferenceSession session) =>
@@ -688,6 +729,64 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         }
 
         return null;
+    }
+
+    internal static DiarizationFrameActivity? DecodeFrameActivity(Tensor<float> probabilities, double durationSeconds)
+    {
+        var (frames, slots, accessor) = CreateTensorAccessor(probabilities);
+        if (frames == 0 || !double.IsFinite(durationSeconds) || durationSeconds <= 0)
+        {
+            return null;
+        }
+        if (slots is <= 0 or > MaxSupportedSpeakers)
+        {
+            throw new InvalidOperationException("Unexpected SortFormer speaker slot count.");
+        }
+
+        // Same approximate duration-based grid as the legacy turn decoder, not original media PTS.
+        double step = durationSeconds / frames;
+        if (!double.IsFinite(step) || step <= 0)
+        {
+            return null;
+        }
+        var spans = new List<DiarizationSlotSpan>();
+        int currentMask = -1;
+        int start = 0;
+        void AddSpan(int end)
+        {
+            if (currentMask < 0 || end <= start)
+            {
+                return;
+            }
+            var active = Enumerable.Range(0, slots).Where(slot => (currentMask & (1 << slot)) != 0).ToArray();
+            spans.Add(new(start * step, end == frames ? durationSeconds : end * step, active));
+        }
+
+        for (int frame = 0; frame < frames; frame++)
+        {
+            int mask = 0;
+            for (int slot = 0; slot < slots; slot++)
+            {
+                float probability = accessor(frame, slot);
+                if (!float.IsFinite(probability) || probability is < 0 or > 1)
+                {
+                    throw new InvalidOperationException("Expected finite SortFormer probabilities.");
+                }
+                if (probability >= OverlapThreshold)
+                {
+                    mask |= 1 << slot;
+                }
+            }
+
+            if (mask != currentMask)
+            {
+                AddSpan(frame);
+                start = frame;
+                currentMask = mask;
+            }
+        }
+        AddSpan(frames);
+        return new(frames, slots, step, OverlapThreshold, spans);
     }
 
     private static IReadOnlyList<DiarizedSpeakerTurn> DecodeTurns(Tensor<float> probabilities, double durationSeconds, string? modelAlias)

@@ -68,14 +68,18 @@ public sealed class SqliteSpeakerRepositoryTests
 
         await db.ReplaceAsync([speaker], turns);
 
-        // A cached rerun or fixture can resupply the same speaker identity.
-        await db.ReplaceAsync([speaker], turns);
+        VoiceAssignment voice = VoiceAssignment.Create(db.Project.Id, speaker.Id, "kokoro-onnx", "af-heart");
+        await db.VoiceAssignments.SaveAsync(voice, TestContext.Current.CancellationToken);
+        await db.ReplaceAsync([speaker], [db.NewTurn(speaker, 0d)]);
 
         IReadOnlyList<ProjectSpeaker> speakers = await db.Speakers.ListSpeakersAsync(db.Project.Id, TestContext.Current.CancellationToken);
         IReadOnlyList<SpeakerTurn> reloadedTurns = await db.Speakers.ListTurnsAsync(db.Project.Id, TestContext.Current.CancellationToken);
         ProjectSpeaker onlySpeaker = Assert.Single(speakers);
         Assert.Equal(speaker.Id, onlySpeaker.Id);
-        Assert.Single(reloadedTurns);
+        SpeakerTurn replay = Assert.Single(reloadedTurns);
+        Assert.NotEqual(turns[0].Id, replay.Id);
+        AssertHistoryMatches(await db.VoiceAssignments.GetAsync(
+            db.Project.Id, replay.SpeakerId, TestContext.Current.CancellationToken), voice, speaker.Id);
     }
 
     [Fact]
