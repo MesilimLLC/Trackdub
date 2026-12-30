@@ -13,11 +13,25 @@ internal static class VisemeClassMapper
         {
             symbol = symbol.TrimEnd('0', '1', '2') switch
             {
-                "aa" or "ah" or "ao" => "ɑ", "ae" => "æ", "eh" => "ɛ",
-                "ih" or "iy" => "i", "uh" or "uw" => "u", "er" => "ɚ",
-                "b" => "b", "p" => "p", "m" => "m", "f" => "f", "v" => "v",
-                "th" => "θ", "dh" => "ð", "sh" => "ʃ", "ch" => "tʃ",
-                "jh" => "dʒ", "ng" => "ŋ", "y" => "j", "w" => "w",
+                "aa" or "ah" or "ao" => "ɑ",
+                "ae" => "æ",
+                "eh" => "ɛ",
+                "ih" or "iy" => "i",
+                "uh" or "uw" => "u",
+                "er" => "ɚ",
+                "b" => "b",
+                "p" => "p",
+                "m" => "m",
+                "f" => "f",
+                "v" => "v",
+                "th" => "θ",
+                "dh" => "ð",
+                "sh" => "ʃ",
+                "ch" => "tʃ",
+                "jh" => "dʒ",
+                "ng" => "ŋ",
+                "y" => "j",
+                "w" => "w",
                 _ => symbol,
             };
         }
