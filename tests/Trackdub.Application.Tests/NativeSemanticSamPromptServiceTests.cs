@@ -117,6 +117,21 @@ public sealed class NativeSemanticSamPromptServiceTests
         Assert.Contains("no-unique-person-proposal-for-reviewed-observation", result.FallbackReasons);
     }
 
+    [Fact]
+    public async Task CedFailureSkipsCropCaptioningAndStagesGenericSpeech()
+    {
+        List<string> calls = [];
+        var stager = new TestStager(calls);
+        var service = new NativeSemanticSamPromptService(new Audio(calls, missing: true), new Visual(calls), new(stager));
+        await using var result = await service.StageAsync(Revision(), Track, Request, Frame, FrameHash, Derivative,
+            Pcm, AudioHash, TestContext.Current.CancellationToken);
+        Assert.Equal(new[] { "ced", "florence-od", "stage" }, calls);
+        Assert.DoesNotContain("florence-crop", calls);
+        Assert.Equal("speech", result.Prompt.Text);
+        Assert.Contains("ced-unavailable-or-failed", result.FallbackReasons);
+        Assert.DoesNotContain("florence-crop-unavailable-or-failed", result.FallbackReasons);
+    }
+
     private sealed class Audio(List<string> calls, bool missing = false) : IAudioEventTagger
     {
         public Task<AudioEventTaggingEvidence> TagAsync(string sourceSha256, ReadOnlyMemory<float> pcm, CancellationToken cancellationToken)

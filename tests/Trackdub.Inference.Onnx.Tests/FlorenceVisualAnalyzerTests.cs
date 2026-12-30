@@ -35,7 +35,8 @@ public sealed class FlorenceVisualAnalyzerTests
         var source = Source();
         var frame = new SourceRgbaFrame(2000, 2, 2, rgba);
         var seed = new SemanticPersonSeed(source, frame.Pts, Hash(rgba), "person", .5, .5, 1, 1,
-            new("fixture", "revision", new string('b', 64))) { FrameWidth = 2, FrameHeight = 2 };
+            new("fixture", "revision", new string('b', 64)))
+        { FrameWidth = 2, FrameHeight = 2 };
         var crop = FlorenceImageEvidence.Crop(seed, frame, FlorenceImageEvidence.Snapshot(source, frame, seed.FrameSha256));
         Assert.Equal(1, crop.Width);
         Assert.Equal(1, crop.Height);
@@ -58,6 +59,28 @@ public sealed class FlorenceVisualAnalyzerTests
             Assert.Equal(result[channel * plane], result[((channel + 1) * plane) - 1]);
         }
         Assert.Throws<OperationCanceledException>(() => FlorenceImageEvidence.Preprocess([0, 0, 0, 255], 1, 1, new CancellationToken(true)));
+    }
+
+    [Fact]
+    public void PreprocessingDownsamplesAlternatingColumnsWithAntialiasedBicubic()
+    {
+        // 3072 alternating black/white columns at 4x downsampling must average to grey (~128),
+        // not sample only one color as unscaled cubic taps would.
+        const int width = 3072, height = 2;
+        byte[] rgba = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x += 2)
+            {
+                int i = ((y * width) + x) * 4;
+                rgba[i] = 255;
+                rgba[i + 3] = 255;
+            }
+        }
+        float[] result = FlorenceImageEvidence.Preprocess(rgba, width, height, CancellationToken.None);
+        float grey = (float)(((128d / 255) - .485) / .229);
+        Assert.Equal(grey, result[(384 * FlorenceImageEvidence.ImageSize) + 384], .01f);
+        Assert.Equal(grey, result[(100 * FlorenceImageEvidence.ImageSize) + 100], .01f);
     }
 
     [Fact]

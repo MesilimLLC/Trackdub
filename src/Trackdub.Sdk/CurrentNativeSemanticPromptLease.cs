@@ -32,8 +32,8 @@ public sealed class CurrentNativeSemanticPromptLease : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref inner, null) is { } owned)
         {
-            try { await owned.DisposeAsync().ConfigureAwait(false); }
-            finally { projectLock.Dispose(); }
+            using var _ = projectLock;
+            await owned.DisposeAsync().ConfigureAwait(false);
         }
     }
 }

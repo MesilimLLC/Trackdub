@@ -59,7 +59,7 @@ public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
             string nonce = Guid.NewGuid().ToString("N");
             string frameMarker = "semanticframe" + nonce, sourceMarker = "semanticsource" + nonce, derivativeMarker = "semanticderivative" + nonce;
             string vf = FormattableString.Invariant($"select=gte(pts\\,{framePts}),format=rgba,showinfo@{frameMarker}");
-            ProcessResult video = await Run(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "info", "-xerror",
+            ProcessResult video = await Run(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror",
                 "-copyts", "-filter_threads", "1", "-threads", "1", "-noautorotate", "-i", path, "-map", $"0:{source.StreamIndex}", "-an", "-sn", "-dn",
                 "-vf", vf, "-frames:v", "2", "-fps_mode", "passthrough", "-threads", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-y", rgba], cancellationToken).ConfigureAwait(false);
             long size = new FileInfo(rgba).Length;
@@ -73,7 +73,7 @@ public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
             // Native clock trimmed before resetting to derivative clock. Both pre- and post-resample
             // frame PTS/sample counts are checked; async resampling/padding/silence insertion is forbidden.
             string af = FormattableString.Invariant($"atrim=start_pts={audioStart}:end_pts={audioEnd},ashowinfo@{sourceMarker},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=16000:async=0,asettb=1/16000,ashowinfo@{derivativeMarker}");
-            ProcessResult audio = await Run(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "info", "-xerror",
+            ProcessResult audio = await Run(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror",
                 "-copyts", "-filter_threads", "1", "-threads", "1", "-i", path, "-map", $"0:{audioStream}", "-vn", "-sn", "-dn", "-af", af,
                 "-c:a", "pcm_f32le", "-f", "f32le", "-fs", ((count * sizeof(float)) + 4096).ToString(CultureInfo.InvariantCulture), "-y", pcm], cancellationToken).ConfigureAwait(false);
             ValidateAudioLog(audio.StandardError, sourceMarker, audioStart, audioEnd, audioRate);
@@ -108,7 +108,7 @@ public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
     {
         ArgumentNullException.ThrowIfNull(source);
         if (source.OriginPts != 0 || source.Rotation != 0 || source.SarNumerator != source.SarDenominator ||
-            (long)source.Width * source.Height > 4096L * 4096 || framePts < 0 || framePts >= ExactDoubleLimit ||
+            source.StreamIndex < 0 || (long)source.Width * source.Height > 4096L * 4096 || framePts < 0 || framePts >= ExactDoubleLimit ||
             !audioRange.Contains(new(framePts, checked(framePts + 1))))
             throw new NotSupportedException("Exact semantic decode requires zero-origin unrotated square-pixel source and frame within derivative.");
         source.SampleRangeCovering(audioRange, Rate); // domain range/source validation

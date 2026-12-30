@@ -133,9 +133,8 @@ public sealed class FlorenceVisualAnalyzer : IVisualSemanticAnalyzer
     private static async Task<Dictionary<int, string>> ReadVocabularyAsync(string root, CancellationToken ct)
     {
         var tokens = new Dictionary<int, string>();
-        foreach (string name in new[] { "vocab.json", "added_tokens.json" })
+        foreach (string path in new[] { "vocab.json", "added_tokens.json" }.Select(name => Path.Join(root, name)))
         {
-            string path = Path.Join(root, name);
             if (new FileInfo(path).Length > 1024 * 1024) throw new InvalidDataException("Florence vocabulary exceeds byte budget.");
             var map = JsonSerializer.Deserialize<Dictionary<string, int>>(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false))
                 ?? throw new InvalidDataException("Missing Florence vocabulary.");
@@ -156,8 +155,12 @@ public sealed class FlorenceVisualAnalyzer : IVisualSemanticAnalyzer
     {
         var lease = await OnnxExecutionSessionFactory.CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
         {
-            EngineFamily = EngineFamily, ModelId = ModelId, Provider = ExecutionProviderKind.Cpu,
-            HasExplicitProviderPreference = true, RequirePreferredExecutionProvider = true, CancellationToken = ct
+            EngineFamily = EngineFamily,
+            ModelId = ModelId,
+            Provider = ExecutionProviderKind.Cpu,
+            HasExplicitProviderPreference = true,
+            RequirePreferredExecutionProvider = true,
+            CancellationToken = ct
         }, Path.Join(root, path)).ConfigureAwait(false);
         if (!string.Equals(lease.SelectedProvider, "cpu", StringComparison.OrdinalIgnoreCase))
         {
@@ -201,9 +204,9 @@ public sealed class FlorenceVisualAnalyzer : IVisualSemanticAnalyzer
         var ids = new List<long> { 2 };
         var cache = new Dictionary<string, DenseTensor<float>>(StringComparer.Ordinal);
         for (int layer = 0; layer < 6; layer++)
-        foreach (string side in new[] { "decoder", "encoder" })
-        foreach (string kind in new[] { "key", "value" })
-            cache[$"past_key_values.{layer}.{side}.{kind}"] = new DenseTensor<float>([1, 12, 0, 64]);
+            foreach (string side in new[] { "decoder", "encoder" })
+                foreach (string kind in new[] { "key", "value" })
+                    cache[$"past_key_values.{layer}.{side}.{kind}"] = new DenseTensor<float>([1, 12, 0, 64]);
         for (int step = 0; step < MaxSteps; step++)
         {
             ct.ThrowIfCancellationRequested();
@@ -253,6 +256,7 @@ public sealed class FlorenceVisualAnalyzer : IVisualSemanticAnalyzer
     {
         if (logits.Length != VocabularySize || logits.Any(x => !float.IsFinite(x)))
             throw new InvalidDataException("Invalid Florence decoder logits.");
+        // Reference Florence-2 decoding starts each task output with BOS (<s> = token 0) after the prompt's </s>.
         if (step == 0) return 0;
         if (step == MaxSteps - 1) return 2;
         var banned = new HashSet<long>();

@@ -140,7 +140,10 @@ internal static class ProjectHandler
             {
                 operation = "semantic-prompt-preview",
                 separationRun = false,
-                revision, speaker, track, region,
+                revision,
+                speaker,
+                track,
+                region,
                 result.Inputs,
                 text = result.Prompt.Text,
                 maskFrameCount = result.Prompt.Video?.Frames.Count() ?? 0,

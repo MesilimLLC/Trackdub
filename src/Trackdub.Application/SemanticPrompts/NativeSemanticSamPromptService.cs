@@ -42,6 +42,64 @@ public sealed class NativeSemanticSamPromptService(
         string derivativeSha256, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        VisualTrack track = ValidateReview(revision, reviewedTrackId, request, frame, derivativeRange);
+        // Snapshot and independently verify both exact inputs before any model invocation.
+        byte[] pixels = SnapshotFrame(frame, frameSha256, request.Source);
+        var stableFrame = frame with { Pixels = pixels };
+        float[] samples = SnapshotAudio(request.Source, derivativeRange, normalizedMono16Khz, derivativeSha256, cancellationToken);
+        var reasons = ImmutableArray.CreateBuilder<string>();
+
+        AudioEventTaggingEvidence? audio = await TagAsync(request.Source.Sha256, samples, derivativeSha256,
+            reasons, cancellationToken).ConfigureAwait(false);
+        VisualSemanticEvidence? visual = await DetectAsync(request.Source, stableFrame, frameSha256,
+            reasons, cancellationToken).ConfigureAwait(false);
+        if (!SameHash(Convert.ToHexString(SHA256.HashData(pixels)), frameSha256))
+            throw new InvalidDataException("The visual model modified the caller-owned frame snapshot.");
+        if (visual is null)
+            return await GenericAsync(handoff, reviewedTrackId, request, reasons.ToImmutable(), null, cancellationToken).ConfigureAwait(false);
+        if (visual.Source != request.Source || visual.SourcePts != frame.Pts ||
+            !SameHash(visual.FrameSha256, frameSha256) || visual.FrameWidth != frame.Width || visual.FrameHeight != frame.Height)
+            throw new InvalidDataException("Florence object evidence does not match the verified decoded frame.");
+
+        var plan = audio is null ? SemanticPromptPlanner.Plan(request.Source.Sha256, null, visual)
+            : handoff.PlanFromAudioEvents(audio, derivativeRange, derivativeSha256, visual);
+        SemanticPersonSeed[] matching = UniqueProposal(revision.Map, track, reviewedTrackId, plan, frame.Pts);
+        if (matching.Length != 1)
+        {
+            reasons.Add("no-unique-person-proposal-for-reviewed-observation");
+            return await GenericAsync(handoff, reviewedTrackId, request, reasons.ToImmutable(), plan, cancellationToken).ConfigureAwait(false);
+        }
+        // Without CED evidence captioning cannot contribute a reviewed target; skip the redundant inference.
+        if (audio is null)
+            return await GenericAsync(handoff, reviewedTrackId, request, reasons.ToImmutable(), plan, cancellationToken).ConfigureAwait(false);
+
+        var selected = matching[0];
+        SemanticTargetCaption? crop = await CaptionAsync(selected, stableFrame, reasons, cancellationToken).ConfigureAwait(false);
+        // The contract for native captioning is floor/ceil selected box from the same RGBA pixel snapshot.
+        if (!SameHash(Convert.ToHexString(SHA256.HashData(pixels)), frameSha256))
+            throw new InvalidDataException("The visual captioner modified the caller-owned frame snapshot.");
+        if (crop is not null && (crop.Seed != selected || !SameHash(crop.CropSha256, CropHash(selected, stableFrame))))
+            throw new InvalidDataException("Florence caption evidence is not bound to the exact selected crop.");
+        if (crop is null)
+            return await GenericAsync(handoff, reviewedTrackId, request, reasons.ToImmutable(), plan, cancellationToken).ConfigureAwait(false);
+
+        var target = handoff.DescribeFromAudioEvents(audio, derivativeRange, derivativeSha256, selected, crop);
+        if (target.Description == "speech" || target.AudioSourceRange is not VisualInterval supported ||
+            !supported.Contains(request.Range))
+        {
+            reasons.Add("no-aligned-positive-speech-support-for-entire-region");
+            return await GenericAsync(handoff, reviewedTrackId, request, reasons.ToImmutable(), plan, cancellationToken).ConfigureAwait(false);
+        }
+
+        // CED is coarse generic speech support, not a speaker clock. No temporal anchor is
+        // supplied; StageReviewedWithAnchorsAsync remains separate for independently verified VAD/diarization.
+        var staged = await handoff.StageReviewedAsync(target, reviewedTrackId, request, cancellationToken).ConfigureAwait(false);
+        return new(staged, reasons.ToImmutable(), plan, target);
+    }
+
+    private static VisualTrack ValidateReview(VisualMapRevision revision, Guid reviewedTrackId,
+        VisualConditioningStagingRequest request, SourceRgbaFrame frame, VisualInterval derivativeRange)
+    {
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(frame);
@@ -62,104 +120,87 @@ public sealed class NativeSemanticSamPromptService(
                 ((b.TrackId == reviewedTrackId && b.SpeakerId != request.SpeakerId) ||
                  (b.SpeakerId == request.SpeakerId && b.TrackId != reviewedTrackId))))
             throw new ArgumentException("The requested speaker and track are not uniquely confirmed for this range.");
+        return track;
+    }
 
-        // Snapshot and independently verify both exact inputs before any model invocation.
-        if (frame.Width != request.Source.Width || frame.Height != request.Source.Height ||
-            request.Source.Rotation != 0 || request.Source.SarNumerator != request.Source.SarDenominator ||
+    private static byte[] SnapshotFrame(SourceRgbaFrame frame, string frameSha256, VisualSourceKey source)
+    {
+        if (frame.Width != source.Width || frame.Height != source.Height ||
+            source.Rotation != 0 || source.SarNumerator != source.SarDenominator ||
             frame.Width <= 0 || frame.Height <= 0 || (long)frame.Width * frame.Height > MaxPixels ||
             frame.Pixels is null || frame.Pixels.LongLength != (long)frame.Width * frame.Height * 4)
             throw new ArgumentException("Invalid original-source decoded RGBA frame.");
         byte[] pixels = frame.Pixels.ToArray();
         if (!SameHash(Convert.ToHexString(SHA256.HashData(pixels)), frameSha256))
             throw new ArgumentException("The frame hash does not match its decoded RGBA pixels.");
-        var stableFrame = frame with { Pixels = pixels };
-        float[] samples = SnapshotAudio(request.Source, derivativeRange, normalizedMono16Khz, derivativeSha256, cancellationToken);
-        var reasons = ImmutableArray.CreateBuilder<string>();
+        return pixels;
+    }
 
+    private async Task<AudioEventTaggingEvidence?> TagAsync(string sourceSha256, float[] samples,
+        string derivativeSha256, ImmutableArray<string>.Builder reasons, CancellationToken cancellationToken)
+    {
         AudioEventTaggingEvidence? audio = null;
         try
         {
-            audio = await audioEvents.TagAsync(request.Source.Sha256, samples, cancellationToken).ConfigureAwait(false);
+            audio = await audioEvents.TagAsync(sourceSha256, samples, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (OptionalModelFailure(ex, cancellationToken))
         {
             reasons.Add("ced-unavailable-or-failed");
         }
-        if (audio is not null && (!SameHash(audio.SourceSha256, request.Source.Sha256) ||
+        if (audio is not null && (!SameHash(audio.SourceSha256, sourceSha256) ||
             !SameHash(audio.AudioInputSha256, derivativeSha256) || audio.TotalSamples != samples.Length))
             throw new InvalidDataException("CED returned evidence for different input bytes or source.");
+        return audio;
+    }
 
-        VisualSemanticEvidence? visual = null;
+    private async Task<VisualSemanticEvidence?> DetectAsync(VisualSourceKey source, SourceRgbaFrame frame,
+        string frameSha256, ImmutableArray<string>.Builder reasons, CancellationToken cancellationToken)
+    {
         try
         {
-            visual = await visualSemantics.DetectObjectsAsync(request.Source, stableFrame, frameSha256, cancellationToken).ConfigureAwait(false);
+            return await visualSemantics.DetectObjectsAsync(source, frame, frameSha256, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (OptionalModelFailure(ex, cancellationToken))
         {
             reasons.Add("florence-objects-unavailable-or-failed");
+            return null;
         }
-        if (!SameHash(Convert.ToHexString(SHA256.HashData(pixels)), frameSha256))
-            throw new InvalidDataException("The visual model modified the caller-owned frame snapshot.");
-        if (visual is null)
-            return await GenericAsync(reasons.ToImmutable(), null, cancellationToken).ConfigureAwait(false);
-        if (visual.Source != request.Source || visual.SourcePts != frame.Pts ||
-            !SameHash(visual.FrameSha256, frameSha256) || visual.FrameWidth != frame.Width || visual.FrameHeight != frame.Height)
-            throw new InvalidDataException("Florence object evidence does not match the verified decoded frame.");
+    }
 
-        var plan = audio is null ? SemanticPromptPlanner.Plan(request.Source.Sha256, null, visual)
-            : handoff.PlanFromAudioEvents(audio, derivativeRange, derivativeSha256, visual);
-
-        // A semantic box is only a proposal. It may enrich an existing uniquely reviewed track
-        // when a measured observation at this exact PTS is substantially contained by ONE box.
-        // Face observations can be smaller than an OD person box; IoU alone would reject them.
-        var observation = track.Observations.SingleOrDefault(x => x.Pts == frame.Pts);
-        SemanticPersonSeed[] matching = observation is null ? [] :
-            plan.PersonSeeds.Where(seed => ContainsReviewedObservation(seed, observation) &&
-                !map.Tracks.Where(t => t.Id != reviewedTrackId).SelectMany(t => t.Observations)
-                    .Any(other => other.Pts == frame.Pts && ContainsReviewedObservation(seed, other))).ToArray();
-        if (matching.Length != 1)
-        {
-            reasons.Add("no-unique-person-proposal-for-reviewed-observation");
-            return await GenericAsync(reasons.ToImmutable(), plan, cancellationToken).ConfigureAwait(false);
-        }
-        var selected = matching[0];
-        SemanticTargetCaption? crop = null;
+    private async Task<SemanticTargetCaption?> CaptionAsync(SemanticPersonSeed selected, SourceRgbaFrame frame,
+        ImmutableArray<string>.Builder reasons, CancellationToken cancellationToken)
+    {
         try
         {
-            crop = await visualSemantics.CaptionTargetAsync(selected, stableFrame, cancellationToken).ConfigureAwait(false);
+            return await visualSemantics.CaptionTargetAsync(selected, frame, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (OptionalModelFailure(ex, cancellationToken))
         {
             reasons.Add("florence-crop-unavailable-or-failed");
+            return null;
         }
+    }
 
-        // The contract for native captioning is floor/ceil selected box from the same RGBA pixel snapshot.
-        if (!SameHash(Convert.ToHexString(SHA256.HashData(pixels)), frameSha256))
-            throw new InvalidDataException("The visual captioner modified the caller-owned frame snapshot.");
-        if (crop is not null && (crop.Seed != selected || !SameHash(crop.CropSha256, CropHash(selected, stableFrame))))
-            throw new InvalidDataException("Florence caption evidence is not bound to the exact selected crop.");
-        if (audio is null || crop is null)
-            return await GenericAsync(reasons.ToImmutable(), plan, cancellationToken).ConfigureAwait(false);
+    private static SemanticPersonSeed[] UniqueProposal(VisualMap map, VisualTrack track, Guid reviewedTrackId,
+        SemanticScenePromptPlan plan, long pts)
+    {
+        // A semantic box is only a proposal. It may enrich an existing uniquely reviewed track
+        // when a measured observation at this exact PTS is substantially contained by ONE box.
+        // Face observations can be smaller than an OD person box; IoU alone would reject them.
+        var observation = track.Observations.SingleOrDefault(x => x.Pts == pts);
+        return observation is null ? [] :
+            plan.PersonSeeds.Where(seed => ContainsReviewedObservation(seed, observation) &&
+                !map.Tracks.Where(t => t.Id != reviewedTrackId).SelectMany(t => t.Observations)
+                    .Any(other => other.Pts == pts && ContainsReviewedObservation(seed, other))).ToArray();
+    }
 
-        var target = handoff.DescribeFromAudioEvents(audio, derivativeRange, derivativeSha256, selected, crop);
-        if (target.Description == "speech" || target.AudioSourceRange is not VisualInterval supported ||
-            !supported.Contains(request.Range))
-        {
-            reasons.Add("no-aligned-positive-speech-support-for-entire-region");
-            return await GenericAsync(reasons.ToImmutable(), plan, cancellationToken).ConfigureAwait(false);
-        }
-
-        // CED is coarse generic speech support, not a speaker clock. No temporal anchor is
-        // supplied; StageReviewedWithAnchorsAsync remains separate for independently verified VAD/diarization.
-        var staged = await handoff.StageReviewedAsync(target, reviewedTrackId, request, cancellationToken).ConfigureAwait(false);
-        return new(staged, reasons.ToImmutable(), plan, target);
-
-        async Task<NativeSemanticSamPromptLease> GenericAsync(ImmutableArray<string> fallback,
-            SemanticScenePromptPlan? scene, CancellationToken ct)
-        {
-            var generic = await handoff.StageGenericReviewedAsync(reviewedTrackId, request, ct).ConfigureAwait(false);
-            return new(generic, fallback, scene, null);
-        }
+    private static async Task<NativeSemanticSamPromptLease> GenericAsync(SemanticSamPromptService handoff,
+        Guid reviewedTrackId, VisualConditioningStagingRequest request, ImmutableArray<string> fallback,
+        SemanticScenePromptPlan? scene, CancellationToken ct)
+    {
+        var generic = await handoff.StageGenericReviewedAsync(reviewedTrackId, request, ct).ConfigureAwait(false);
+        return new(generic, fallback, scene, null);
     }
 
     private static bool OptionalModelFailure(Exception error, CancellationToken ct)
@@ -171,7 +212,8 @@ public sealed class NativeSemanticSamPromptService(
 
     private static bool SameHash(string value, string expected) =>
         value is { Length: 64 } && expected is { Length: 64 } &&
-        expected.All(char.IsAsciiHexDigit) && string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
+        value.All(char.IsAsciiHexDigit) && expected.All(char.IsAsciiHexDigit) &&
+        string.Equals(value, expected, StringComparison.OrdinalIgnoreCase);
 
     private static float[] SnapshotAudio(VisualSourceKey source, VisualInterval range,
         ReadOnlyMemory<float> pcm, string expectedHash, CancellationToken ct)

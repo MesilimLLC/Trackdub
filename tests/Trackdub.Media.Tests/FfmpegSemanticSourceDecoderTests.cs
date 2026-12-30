@@ -41,6 +41,7 @@ public sealed class FfmpegSemanticSourceDecoderTests
         Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { OriginPts = 1 }, 5000, new(4000, 8000)));
         Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { Rotation = 90 }, 5000, new(4000, 8000)));
         Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { SarNumerator = 2 }, 5000, new(4000, 8000)));
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { StreamIndex = -1 }, 5000, new(4000, 8000)));
         Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source, 1000, new(4000, 8000)));
         Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { TimeBaseDenominator = 1001 }, 3, new(2, 8)));
         Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateProbe(Probe.Replace("\"start_pts\":0,\"time_base\":\"1/48000\"", "\"start_pts\":1,\"time_base\":\"1/48000\""), Source));

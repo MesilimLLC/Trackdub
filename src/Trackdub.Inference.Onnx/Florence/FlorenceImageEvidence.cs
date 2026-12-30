@@ -60,19 +60,23 @@ internal static partial class FlorenceImageEvidence
         for (int y = 0; y < size; y++)
         {
             ct.ThrowIfCancellationRequested();
+            var (iy, hyCount, hy) = vertical[y];
             for (int x = 0; x < size; x++)
             {
-                var (ix, hx) = horizontal[x];
-                var (iy, hy) = vertical[y];
+                var (ix, hxCount, hx) = horizontal[x];
                 double r = 0, g = 0, b = 0;
-                for (int dy = 0; dy < 4; dy++)
-                for (int dx = 0; dx < 4; dx++)
+                for (int dy = 0; dy < hyCount; dy++)
                 {
-                    int xx = Math.Clamp(ix + dx - 1, 0, width - 1);
-                    int yy = Math.Clamp(iy + dy - 1, 0, height - 1);
-                    int i = ((yy * width) + xx) * 4;
-                    double q = hx[dx] * hy[dy];
-                    r += q * rgba[i]; g += q * rgba[i + 1]; b += q * rgba[i + 2];
+                    int yy = Math.Clamp(iy + dy, 0, height - 1);
+                    double wy = hy[dy];
+                    int row = yy * width * 4;
+                    for (int dx = 0; dx < hxCount; dx++)
+                    {
+                        int xx = Math.Clamp(ix + dx, 0, width - 1);
+                        int i = row + (xx * 4);
+                        double q = hx[dx] * wy;
+                        r += q * rgba[i]; g += q * rgba[i + 1]; b += q * rgba[i + 2];
+                    }
                 }
                 int at = (y * size) + x;
                 result[at] = Norm(r, .485, .229);
@@ -91,11 +95,30 @@ internal static partial class FlorenceImageEvidence
         return x <= 1 ? (1.5 * x * x * x) - (2.5 * x * x) + 1 :
             x < 2 ? (-.5 * x * x * x) + (2.5 * x * x) - (4 * x) + 2 : 0;
     }
-    private static (int, double[]) Row(int x, int extent)
+
+    // Centered, antialiased bicubic sampling matching the pinned Pillow processor: width-scaled
+    // filter support on downsampling preserves high-frequency detail and normalizes edge weights.
+    private static (int Start, int Count, double[] Weights) Row(int i, int extent)
     {
-        double v = (double)x * extent / ImageSize;
-        int i = (int)Math.Floor(v);
-        return (i, [Cubic(v - (i - 1)), Cubic(v - i), Cubic(v - (i + 1)), Cubic(v - (i + 2))]);
+        double scale = (double)extent / ImageSize;
+        double filterscale = scale > 1 ? scale : 1;
+        double support = 2 * filterscale;
+        double center = ((i + 0.5) * scale) - 0.5;
+        int left = Math.Max(0, (int)Math.Floor(center - support));
+        int right = Math.Min(extent, (int)Math.Ceiling(center + support));
+        int count = Math.Max(1, right - left);
+        var weights = new double[count];
+        double sum = 0;
+        for (int k = 0; k < count; k++)
+        {
+            double w = Cubic(((left + k) - center) / filterscale);
+            weights[k] = w;
+            sum += w;
+        }
+        if (sum <= 0)
+            return (Math.Clamp((int)Math.Floor(center), 0, extent - 1), 1, [1]);
+        for (int k = 0; k < count; k++) weights[k] /= sum;
+        return (left, count, weights);
     }
 
     [GeneratedRegex(@"([^<>]+)((?:<loc_\d{1,3}>){4,})", RegexOptions.CultureInvariant, 100)]
@@ -128,8 +151,12 @@ internal static partial class FlorenceImageEvidence
         var items = detections.ToImmutable();
         var json = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
         {
-            ["<OD>"] = new { labels = items.Select(x => x.Label), bboxes = items.Select(x =>
-                new[] { x.Left, x.Top, x.Right, x.Bottom }) }
+            ["<OD>"] = new
+            {
+                labels = items.Select(x => x.Label),
+                bboxes = items.Select(x =>
+                new[] { x.Left, x.Top, x.Right, x.Bottom })
+            }
         });
         var evidence = new VisualSemanticEvidence(source, frame.Pts, frameHash, frame.Width, frame.Height, items,
             new(model, revision, Convert.ToHexString(SHA256.HashData(json))));

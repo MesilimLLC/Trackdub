@@ -392,7 +392,8 @@ public sealed class TrackdubTuiTests : IDisposable
         var map = new VisualMap(source, [new(shot, new(0, 16000))],
             [new(track, shot, "face", "test", [new(6000, .2, .2, .2, .2, .9)])],
             [new(speaker.Id, track, region, BindingStatus.Confirmed)],
-            [new(speaker.Id, track, region, ActivityStatus.Visible)]) { ConditioningArtifacts = [artifact] };
+            [new(speaker.Id, track, region, ActivityStatus.Visible)])
+        { ConditioningArtifacts = [artifact] };
         var revision = await session.VisualMaps.PublishAsync(map, null, token);
         var frame = new SourceRgbaFrame(6000, 64, 64, new byte[64 * 64 * 4]);
         string frameHash = Convert.ToHexString(SHA256.HashData(frame.Pixels));
@@ -419,7 +420,7 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => lease.Prompt);
         Assert.False(File.Exists(stagedPath));
         using (ProjectLock.Acquire(projectDir)) { }
-                using var preview = new StringWriter();
+        using var preview = new StringWriter();
         Assert.Empty(Program.BuildRootCommand().Parse(["semantic-prompt", "--project", projectDir,
             "--revision", revision.Id.ToString(), "--speaker", speaker.Id.ToString(), "--track", track.ToString(),
             "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000"]).Errors);
