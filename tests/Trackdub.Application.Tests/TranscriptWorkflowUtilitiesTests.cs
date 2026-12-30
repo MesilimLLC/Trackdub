@@ -95,6 +95,44 @@ public sealed class TranscriptWorkflowUtilitiesTests
     }
 
     [Fact]
+    public void BuildTranscriptRegionPlan_equal_start_overlap_does_not_loop()
+    {
+        Guid projectId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        ProjectSpeaker speakerA = ProjectSpeaker.Create(projectId, "Speaker A", now);
+        ProjectSpeaker speakerB = ProjectSpeaker.Create(projectId, "Speaker B", now.AddMilliseconds(1));
+        ProjectSpeaker speakerC = ProjectSpeaker.Create(projectId, "Speaker C", now.AddMilliseconds(2));
+        var turns = new List<SpeakerTurn>();
+        for (int index = 0; index < 7; index++)
+        {
+            turns.Add(SpeakerTurn.Create(projectId, speakerA.Id, index * 3d, (index * 3d) + 1d));
+        }
+
+        turns.Add(SpeakerTurn.Create(projectId, speakerA.Id, 40d, 50d));
+        turns.Add(SpeakerTurn.Create(projectId, speakerB.Id, 44d, 60d));
+        turns.Add(SpeakerTurn.Create(projectId, speakerC.Id, 47.5d, 48d));
+        for (int index = 0; index < 7; index++)
+        {
+            turns.Add(SpeakerTurn.Create(projectId, speakerA.Id, 70d + (index * 3d), 71d + (index * 3d)));
+        }
+
+        var diarization = new DiarizationResult([speakerA, speakerB, speakerC], turns);
+        TranscriptRegionPlan plan = TranscriptWorkflowUtilities.BuildTranscriptRegionPlan(
+            [new SpeechRegion(0, 0d, 90d)],
+            diarization,
+            durationSeconds: 90d);
+
+        Assert.NotEmpty(plan.Regions);
+        Assert.All(plan.Regions, region => Assert.True(region.EndSeconds > region.StartSeconds));
+        for (int index = 1; index < plan.Regions.Count; index++)
+        {
+            Assert.True(plan.Regions[index].StartSeconds >= plan.Regions[index - 1].EndSeconds);
+        }
+
+        Assert.True(Covers(plan.Regions, 40d, 60d));
+    }
+
+    [Fact]
     public void Single_speaker_default_does_not_override_a_manual_unassignment()
     {
         var speaker = ProjectSpeaker.Create(Guid.NewGuid(), "Speaker 1", DateTimeOffset.UtcNow);
@@ -497,5 +535,30 @@ public sealed class TranscriptWorkflowUtilitiesTests
             HasAudio: true,
             HasVideo: true,
             DateTimeOffset.UtcNow);
+    }
+
+    private static bool Covers(IReadOnlyList<SpeechRegion> regions, double startSeconds, double endSeconds)
+    {
+        double cursor = startSeconds;
+        foreach (SpeechRegion region in regions.OrderBy(static region => region.StartSeconds))
+        {
+            if (region.EndSeconds <= cursor)
+            {
+                continue;
+            }
+
+            if (region.StartSeconds > cursor + 0.01d)
+            {
+                return false;
+            }
+
+            cursor = Math.Max(cursor, region.EndSeconds);
+            if (cursor + 0.01d >= endSeconds)
+            {
+                return true;
+            }
+        }
+
+        return cursor + 0.01d >= endSeconds;
     }
 }

@@ -1065,6 +1065,7 @@ public static class TranscriptWorkflowUtilities
 
                     expandedDrafts.RemoveRange(index - 1, 2);
                     expandedDrafts.InsertRange(index - 1, pieces);
+                    expandedDrafts.RemoveAll(static draft => draft.EndSeconds <= draft.StartSeconds);
                     expandedDrafts.Sort(static (left, right) => left.StartSeconds.CompareTo(right.StartSeconds));
                     overlapResolved = true;
                     break;
@@ -1082,6 +1083,9 @@ public static class TranscriptWorkflowUtilities
                 {
                     StartSeconds = Math.Max(current.StartSeconds, boundary)
                 };
+                // A collapsed draft can nest inside the next span and be reinserted unchanged.
+                // Drop it before the next scan so planning cannot loop on a zero-width region.
+                expandedDrafts.RemoveAll(static draft => draft.EndSeconds <= draft.StartSeconds);
                 // A split can move this draft past the next one. Restore start order so the
                 // following scan does not clamp an inverted range.
                 expandedDrafts.Sort(static (left, right) => left.StartSeconds.CompareTo(right.StartSeconds));
