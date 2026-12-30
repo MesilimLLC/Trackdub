@@ -19,6 +19,7 @@ using Trackdub.Composition.LipSynthesis;
 using Trackdub.Composition.NvidiaAfx;
 using Trackdub.Composition.Pipeline;
 using Trackdub.Inference.Onnx.ForcedAlignment;
+using Trackdub.Inference.Onnx.OverlapRescue;
 using Trackdub.Contracts.Transcripts;
 using Trackdub.Application.Transcripts;
 using Trackdub.Application.Transcripts.Pipeline;
@@ -315,6 +316,9 @@ public static partial class CompositionRoot
                 sp.GetRequiredService<IRuntimePlanner>(),
                 sp.GetService<IRuntimePlanningPreferences>())));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, SepFormerOverlapRescueEngine>());
+        // These native adapters remain unreachable until qualified entries pass the manifest/planner gates.
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, Libri3MixOverlapRescueEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, AvMossFormerOverlapRescueEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, OpusMtTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, MadladTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, PhiGenAiTranslationEngine>());

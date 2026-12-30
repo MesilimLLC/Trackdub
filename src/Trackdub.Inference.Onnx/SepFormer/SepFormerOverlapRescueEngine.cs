@@ -96,6 +96,11 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(plan);
         EnsurePlanReady(plan);
+        IReadOnlyList<OverlapRescueSourceRequest> sources = request.GetSources();
+        if (sources.Count != 2 || sources.Any(static source => source.Target is not null))
+        {
+            throw new NotSupportedException("The current SepFormer checkpoint supports only two blind source candidates.");
+        }
 
         string modelRootPath = ResolveModelRootPath(plan);
         LastExecutionSummary = CreateExecutionSummary(

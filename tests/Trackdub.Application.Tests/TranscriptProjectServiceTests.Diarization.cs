@@ -123,6 +123,26 @@ public partial class TranscriptProjectServiceTests
     }
 
     [Fact]
+    public async Task RetranscriptionCannotOverwriteARevisionCommittedDuringInference()
+    {
+        string temp = CreateTempDirectory();
+        string source = Path.Join(temp, "sample.mp4");
+        var token = TestContext.Current.CancellationToken;
+        await File.WriteAllBytesAsync(source, [1, 2, 3, 4], token);
+        var engine = new RecordingAudioTranscriptionEngine();
+        FakeServiceScope scope = CreateScope(temp, transcriptionEngine: engine);
+        TranscriptProjectState state = await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest("Transcript Demo", source, EnableSpeakerDiarization: false), token);
+        var newer = TranscriptRevision.Create(state.ProjectState.Project.Id, null,
+            state.CurrentTranscriptRevision!.RevisionNumber + 1, DateTimeOffset.UtcNow);
+        engine.BeforeReturn = () => scope.TranscriptRepository.SaveRevisionAsync(newer,
+            [.. state.TranscriptSegments.Select(s => s with { Text = "Concurrent edit" })], token).GetAwaiter().GetResult();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => scope.Service.RetranscribeSegmentsAsync(
+            new RetranscribeTranscriptSegmentsRequest(state.CurrentTranscriptRevision.Id, [state.TranscriptSegments[0].Id]), token));
+        Assert.Equal(newer.Id, (await scope.TranscriptRepository.GetCurrentRevisionAsync(state.ProjectState.Project.Id, token))!.Id);
+        Assert.All(await scope.TranscriptRepository.GetSegmentsAsync(newer.Id, token), s => Assert.Equal("Concurrent edit", s.Text));
+    }
+    [Fact]
     public async Task RetranscribeSegmentsAsync_replaces_selected_region_only()
     {
         string tempDirectory = CreateTempDirectory();

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Pipeline;
@@ -21,15 +22,47 @@ public sealed record OverlapRescueStageRequest(
     bool RequirePreferredExecutionProvider = false,
     string? PreferredModelVariantAlias = null);
 
+public sealed record OverlapRescueCandidateArtifact(
+    int CandidateIndex,
+    ProjectArtifact? Artifact,
+    Guid? TargetSpeakerId = null,
+    Guid? TargetVisualTrackId = null,
+    string? SkipReason = null);
+
 public sealed record OverlapRescueRegionResult(
     int RegionIndex,
     double StartSeconds,
     double EndSeconds,
-    ProjectArtifact SourceCandidate0,
-    ProjectArtifact SourceCandidate1,
+    IReadOnlyList<OverlapRescueCandidateArtifact> Candidates,
     ProjectArtifact MetadataArtifact,
     bool PermutationWarning,
-    string? SkipReason = null);
+    string? SkipReason = null)
+{
+    // Preserve the old constructor and accessors for legacy two-source callers.
+    public OverlapRescueRegionResult(
+        int regionIndex,
+        double startSeconds,
+        double endSeconds,
+        ProjectArtifact sourceCandidate0,
+        ProjectArtifact sourceCandidate1,
+        ProjectArtifact metadataArtifact,
+        bool permutationWarning,
+        string? skipReason = null)
+        : this(regionIndex, startSeconds, endSeconds,
+            [new(0, sourceCandidate0), new(1, sourceCandidate1)],
+            metadataArtifact, permutationWarning, skipReason)
+    {
+    }
+
+    [JsonIgnore]
+    public ProjectArtifact SourceCandidate0 => GetRequiredCandidate(0);
+    [JsonIgnore]
+    public ProjectArtifact SourceCandidate1 => GetRequiredCandidate(1);
+
+    private ProjectArtifact GetRequiredCandidate(int index) =>
+        Candidates.SingleOrDefault(candidate => candidate.CandidateIndex == index)?.Artifact
+        ?? throw new InvalidOperationException($"Overlap rescue candidate {index} was not produced.");
+}
 
 public sealed record OverlapRescueStageResult(
     StageRunRecord StageRun,
@@ -114,24 +147,39 @@ public sealed class OverlapRescueStageHandler(
                 cancellationToken.ThrowIfCancellationRequested();
                 OverlapRegion region = request.Regions[regionIndex];
                 string regionTempPath = Path.Join(tempDirectory, $"region-{regionIndex}.wav");
-                string candidate0TempPath = Path.Join(tempDirectory, $"region-{regionIndex}-candidate-0.wav");
-                string candidate1TempPath = Path.Join(tempDirectory, $"region-{regionIndex}-candidate-1.wav");
+                if (region.RequestedSourceCount is < 2 or > OverlapRescueRequest.MaximumSourceCount ||
+                    (region.Targets is not null && region.Targets.Count != region.RequestedSourceCount))
+                {
+                    throw new InvalidOperationException("Overlap source count and requested targets are inconsistent.");
+                }
+
+                OverlapRescueSourceRequest[] sourceRequests = Enumerable.Range(0, region.RequestedSourceCount)
+                    .Select(index => new OverlapRescueSourceRequest(
+                        index,
+                        Path.Join(tempDirectory, $"region-{regionIndex}-candidate-{index}.wav"),
+                        region.Targets?[index]))
+                    .ToArray();
 
                 await audioClipExtractor
                     .ExtractAsync(sourceAudioPath, region.StartSeconds, region.EndSeconds, regionTempPath, cancellationToken)
                     .ConfigureAwait(false);
 
-                OverlapRescueResult rescueResult = await overlapRescueEngine.RescueAsync(
-                    new OverlapRescueRequest(
+                var engineRequest = new OverlapRescueRequest(
                         regionTempPath,
-                        candidate0TempPath,
-                        candidate1TempPath,
+                        sourceRequests[0].OutputPath,
+                        sourceRequests[1].OutputPath,
                         region.StartSeconds,
                         region.EndSeconds,
                         request.PreferredModelAlias,
                         request.PreferredExecutionProvider?.ToString(),
                         request.RequirePreferredExecutionProvider,
-                        request.PreferredModelVariantAlias),
+                        request.PreferredModelVariantAlias)
+                {
+                    Sources = region.RequestedSourceCount == 2 && region.Targets is null ? null : sourceRequests
+                };
+                IReadOnlyList<OverlapRescueSourceRequest> validatedSources = engineRequest.GetSources();
+                OverlapRescueResult rescueResult = await overlapRescueEngine.RescueAsync(
+                    engineRequest,
                     progress is null
                         ? null
                         : new Progress<OverlapRescueProgress>(update =>
@@ -155,14 +203,54 @@ public sealed class OverlapRescueStageHandler(
                     RegionEndSeconds: region.EndSeconds,
                     IsPersistingArtifacts: true));
 
-                string candidate0RelativePath = ProjectArtifactPaths.GetOverlapSourceCandidateRelativePath(stageRun.Id, regionIndex, 0);
-                string candidate1RelativePath = ProjectArtifactPaths.GetOverlapSourceCandidateRelativePath(stageRun.Id, regionIndex, 1);
-                string metadataRelativePath = ProjectArtifactPaths.GetOverlapRescueMetadataRelativePath(stageRun.Id, regionIndex);
+                IReadOnlyList<OverlapRescueCandidateOutcome> outcomes = rescueResult.GetCandidateOutcomes(validatedSources);
+                foreach (OverlapRescueCandidateOutcome outcome in outcomes)
+                {
+                    string output = sourceRequests[outcome.CandidateIndex].OutputPath;
+                    if (outcome.Status == OverlapRescueCandidateStatus.Completed &&
+                        (!File.Exists(output) || new FileInfo(output).Length == 0))
+                    {
+                        throw new FileNotFoundException("Overlap rescue reported a completed candidate without an output.", output);
+                    }
 
-                await CommitFileAsync(candidate0TempPath, candidate0RelativePath, cancellationToken).ConfigureAwait(false);
-                await CommitFileAsync(candidate1TempPath, candidate1RelativePath, cancellationToken).ConfigureAwait(false);
+                    if (outcome.Status == OverlapRescueCandidateStatus.Skipped && File.Exists(output))
+                    {
+                        throw new InvalidOperationException("A skipped overlap rescue candidate unexpectedly wrote an output.");
+                    }
+                }
 
                 string engineFamily = ResolveEngineFamily(rescueResult);
+                string baseProvenance =
+                    $"engine_family={engineFamily};region_index={regionIndex};overlap_detection={region.DetectionSource};parent_stage_run_id={stageRun.Id:D}";
+                var candidates = new List<OverlapRescueCandidateArtifact>(outcomes.Count);
+                var regionArtifacts = new List<ProjectArtifact>(outcomes.Count + 1);
+
+                foreach (OverlapRescueCandidateOutcome outcome in outcomes)
+                {
+                    OverlapRescueSourceRequest source = sourceRequests[outcome.CandidateIndex];
+                    OverlapRescueTarget? target = source.Target;
+                    if (outcome.Status == OverlapRescueCandidateStatus.Skipped)
+                    {
+                        candidates.Add(new(outcome.CandidateIndex, null, target?.SpeakerId, target?.VisualTrackId, outcome.Reason));
+                        continue;
+                    }
+
+                    string relativePath = ProjectArtifactPaths.GetOverlapSourceCandidateRelativePath(
+                        stageRun.Id, regionIndex, outcome.CandidateIndex);
+                    await CommitFileAsync(source.OutputPath, relativePath, cancellationToken).ConfigureAwait(false);
+                    FileFingerprint fingerprint = await fileFingerprintService
+                        .ComputeAsync(artifactStore.GetPath(relativePath), cancellationToken).ConfigureAwait(false);
+
+                    string targetProvenance = target is null ? string.Empty :
+                        $";target_speaker_id={target.SpeakerId:D};target_visual_track_id={target.VisualTrackId?.ToString("D") ?? "none"}";
+                    ProjectArtifact artifact = CreateArtifact(
+                        request, stageRun, ArtifactKind.OverlapSourceCandidate, relativePath, fingerprint, rescueResult,
+                        $"{baseProvenance};source_candidate={outcome.CandidateIndex};permutation_warning={rescueResult.PermutationWarning.ToString().ToLowerInvariant()}{targetProvenance}");
+                    candidates.Add(new(outcome.CandidateIndex, artifact, target?.SpeakerId, target?.VisualTrackId));
+                    regionArtifacts.Add(artifact);
+                }
+
+                string metadataRelativePath = ProjectArtifactPaths.GetOverlapRescueMetadataRelativePath(stageRun.Id, regionIndex);
                 var metadataPayload = new OverlapRescueRegionMetadata(
                     regionIndex,
                     region.StartSeconds,
@@ -170,62 +258,36 @@ public sealed class OverlapRescueStageHandler(
                     rescueResult.PermutationWarning,
                     region.DetectionSource,
                     engineFamily,
-                    stageRun.Id);
+                    stageRun.Id,
+                    candidates.Select(candidate => new OverlapRescueCandidateMetadata(
+                        candidate.CandidateIndex,
+                        candidate.Artifact is not null,
+                        candidate.TargetSpeakerId,
+                        candidate.TargetVisualTrackId,
+                        candidate.SkipReason)).ToArray());
                 await CommitMetadataAsync(metadataRelativePath, metadataPayload, cancellationToken).ConfigureAwait(false);
-
-                FileFingerprint candidate0Fingerprint = await fileFingerprintService
-                    .ComputeAsync(artifactStore.GetPath(candidate0RelativePath), cancellationToken)
-                    .ConfigureAwait(false);
-                FileFingerprint candidate1Fingerprint = await fileFingerprintService
-                    .ComputeAsync(artifactStore.GetPath(candidate1RelativePath), cancellationToken)
-                    .ConfigureAwait(false);
                 FileFingerprint metadataFingerprint = await fileFingerprintService
-                    .ComputeAsync(artifactStore.GetPath(metadataRelativePath), cancellationToken)
-                    .ConfigureAwait(false);
-
-                string baseProvenance =
-                    $"engine_family={engineFamily};region_index={regionIndex};overlap_detection={region.DetectionSource};parent_stage_run_id={stageRun.Id:D}";
-
-                ProjectArtifact candidate0Artifact = CreateArtifact(
-                    request,
-                    stageRun,
-                    ArtifactKind.OverlapSourceCandidate,
-                    candidate0RelativePath,
-                    candidate0Fingerprint,
-                    rescueResult,
-                    $"{baseProvenance};source_candidate=0;permutation_warning={rescueResult.PermutationWarning.ToString().ToLowerInvariant()}");
-                ProjectArtifact candidate1Artifact = CreateArtifact(
-                    request,
-                    stageRun,
-                    ArtifactKind.OverlapSourceCandidate,
-                    candidate1RelativePath,
-                    candidate1Fingerprint,
-                    rescueResult,
-                    $"{baseProvenance};source_candidate=1;permutation_warning={rescueResult.PermutationWarning.ToString().ToLowerInvariant()}");
+                    .ComputeAsync(artifactStore.GetPath(metadataRelativePath), cancellationToken).ConfigureAwait(false);
                 ProjectArtifact metadataArtifact = CreateArtifact(
-                    request,
-                    stageRun,
-                    ArtifactKind.OverlapRescueMetadata,
-                    metadataRelativePath,
-                    metadataFingerprint,
-                    rescueResult,
-                    baseProvenance);
+                    request, stageRun, ArtifactKind.OverlapRescueMetadata, metadataRelativePath,
+                    metadataFingerprint, rescueResult, baseProvenance);
+                regionArtifacts.Add(metadataArtifact);
 
-                await mediaAssetRepository.SaveArtifactAsync(candidate0Artifact, cancellationToken).ConfigureAwait(false);
-                await mediaAssetRepository.SaveArtifactAsync(candidate1Artifact, cancellationToken).ConfigureAwait(false);
-                await mediaAssetRepository.SaveArtifactAsync(metadataArtifact, cancellationToken).ConfigureAwait(false);
+                // Validate all outcomes and materialize every referenced file before saving artifact records.
+                foreach (ProjectArtifact artifact in regionArtifacts)
+                {
+                    await mediaAssetRepository.SaveArtifactAsync(artifact, cancellationToken).ConfigureAwait(false);
+                }
 
                 regionResults.Add(new OverlapRescueRegionResult(
                     regionIndex,
                     region.StartSeconds,
                     region.EndSeconds,
-                    candidate0Artifact,
-                    candidate1Artifact,
+                    candidates,
                     metadataArtifact,
-                    rescueResult.PermutationWarning));
-                artifacts.Add(candidate0Artifact);
-                artifacts.Add(candidate1Artifact);
-                artifacts.Add(metadataArtifact);
+                    rescueResult.PermutationWarning,
+                    candidates.All(static candidate => candidate.Artifact is null) ? "No requested source could be rescued." : null));
+                artifacts.AddRange(regionArtifacts);
             }
 
             bool anyPermutationWarning = regionResults.Any(static region => region.PermutationWarning);
@@ -254,10 +316,15 @@ public sealed class OverlapRescueStageHandler(
                 }
             }
 
-            stageRun = anyPermutationWarning
+            bool anySkippedCandidate = regionResults.Any(static region => region.Candidates.Any(static candidate => candidate.Artifact is null));
+            bool anyProducedCandidate = regionResults.Any(static region => region.Candidates.Any(static candidate => candidate.Artifact is not null));
+            stageRun = !anyProducedCandidate
+                ? await StageRunHelper.SkipAsync(stageRunStore, stageRun, overlapRescueEngine as IStageRuntimeExecutionReporter,
+                    "No requested overlap source could be rescued.", cancellationToken, runtimePlanningPreferences, logger).ConfigureAwait(false)
+                : anyPermutationWarning || anySkippedCandidate
                 ? await StageRunHelper
                     .PartiallyCompleteAsync(stageRunStore, stageRun, overlapRescueEngine,
-                        "Overlap rescue completed with source-candidate permutation warnings.", cancellationToken, runtimePlanningPreferences)
+                        anySkippedCandidate ? "Overlap rescue completed with missing source candidates." : "Overlap rescue completed with source-candidate permutation warnings.", cancellationToken, runtimePlanningPreferences)
                     .ConfigureAwait(false)
                 : await StageRunHelper
                     .CompleteAsync(stageRunStore, stageRun, overlapRescueEngine, cancellationToken, runtimePlanningPreferences)
@@ -355,7 +422,15 @@ internal sealed record OverlapRescueRegionMetadata(
     bool PermutationWarning,
     string OverlapDetection,
     string EngineFamily,
-    Guid ParentStageRunId);
+    Guid ParentStageRunId,
+    IReadOnlyList<OverlapRescueCandidateMetadata> Candidates);
+
+internal sealed record OverlapRescueCandidateMetadata(
+    int CandidateIndex,
+    bool Produced,
+    Guid? TargetSpeakerId,
+    Guid? TargetVisualTrackId,
+    string? SkipReason);
 
 internal static class OverlapRescueJson
 {

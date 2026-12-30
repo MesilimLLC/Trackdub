@@ -243,6 +243,45 @@ public sealed class TranscriptArtifactWriter(
         return new DiarizationResult(document.Speakers, document.Turns);
     }
 
+    internal async Task<bool> IsDiarizationTimelineUneditedAsync(
+        TranscriptProjectState state, CancellationToken cancellationToken)
+    {
+        Guid projectId = state.ProjectState.Project.Id;
+        if (state.ProjectState.MediaAsset is not { } media || state.SpeakerTurns.Count == 0 ||
+            state.SpeakerTurns[0].StageRunId is not Guid run || run == Guid.Empty)
+        {
+            return false;
+        }
+
+        ProjectArtifact[] artifacts = state.ProjectState.Artifacts.Where(a => a.ProjectId == projectId &&
+            a.MediaAssetId == media.Id && a.Kind == ArtifactKind.DiarizationResult && a.StageRunId == run).ToArray();
+        if (artifacts.Length != 1 || !artifactStore.Exists(artifacts[0].RelativePath))
+        {
+            return false;
+        }
+
+        ProjectArtifact artifact = artifacts[0];
+        try
+        {
+            FileFingerprint fingerprint = await fileFingerprintService.ComputeAsync(
+                artifactStore.GetPath(artifact.RelativePath), cancellationToken).ConfigureAwait(false);
+            if (fingerprint.SizeBytes != artifact.SizeBytes ||
+                !string.Equals(fingerprint.Sha256, artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            DiarizationResultArtifactDocument? document = await artifactStore
+                .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken).ConfigureAwait(false);
+            return document?.StageRunId == run && document.Turns is not null &&
+                document.Turns.OrderBy(t => t.Id).SequenceEqual(state.SpeakerTurns.OrderBy(t => t.Id));
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            // Unreadable evidence cannot authorize identity reuse, but a fresh diarization can still run.
+            return false;
+        }
+    }
     public async Task WriteDiarizationArtifactAsync(
         DiarizationArtifactWriteRequest request,
         CancellationToken cancellationToken)
