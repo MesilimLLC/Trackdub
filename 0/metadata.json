@@ -1,0 +1,63 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB3A97HV3EKCJCQBP6FS7JDS",
+  "session_id": "01a2c68e-20da-7bb2-946c-bac681483800",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T11:10:12.608234Z",
+  "branch": "feat/source-aligned-sam-audio",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/SemanticPrompts/NativeSemanticSamPromptService.cs",
+    "src/Trackdub.Application/SemanticPrompts/SemanticSamPromptService.cs",
+    "src/Trackdub.Cli/Commands/ProjectCommand.cs",
+    "src/Trackdub.Cli/Handlers/ProjectHandler.cs",
+    "src/Trackdub.Cli/Program.cs",
+    "src/Trackdub.Composition/CompositionRoot.Infrastructure.cs",
+    "src/Trackdub.Contracts/Pipeline/IStemSeparationEngine.cs",
+    "src/Trackdub.Contracts/SemanticPrompts/IRegionalSourceAudioDecoder.cs",
+    "src/Trackdub.Inference.Onnx/Florence/FlorenceVisualAnalyzer.cs",
+    "src/Trackdub.Inference/Runtime/Routing/RoutedStemSeparationEngine.cs",
+    "src/Trackdub.Media/Extraction/FfmpegSemanticSourceDecoder.RegionalAudio.cs",
+    "src/Trackdub.Media/Extraction/FfmpegSemanticSourceDecoder.cs",
+    "src/Trackdub.Sdk/CurrentNativeSemanticPromptLease.cs",
+    "src/Trackdub.Sdk/TrackdubSession.RegionalSeparation.cs",
+    "src/Trackdub.Sdk/TrackdubSession.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/FlorenceVisualAnalyzerTests.cs",
+    "tests/Trackdub.Media.Tests/FfmpegSemanticSourceDecoderTests.cs",
+    "tests/Trackdub.Sdk.Tests/TrackdubTuiTests.cs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "89f9ab39e912",
+  "checkpoint_transcript_start": 185,
+  "transcript_lines_at_start": 185,
+  "compact_transcript_start": 34,
+  "token_usage": {
+    "input_tokens": 151761,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 22060595,
+    "output_tokens": 37862,
+    "api_call_count": 119
+  },
+  "session_token_usage": {
+    "input_tokens": 244550,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 23802268,
+    "output_tokens": 42047,
+    "api_call_count": 146
+  },
+  "redaction": {
+    "replacements": 175,
+    "layers": {
+      "betterleaks": 2,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 21,
+      "credentialed_uri": 0,
+      "entropy": 152,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
