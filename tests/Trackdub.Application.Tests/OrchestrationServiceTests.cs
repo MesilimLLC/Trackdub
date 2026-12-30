@@ -550,6 +550,39 @@ public sealed partial class OrchestrationServiceTests
         Assert.Equal(Qwen3TtsDefaults.CustomVoice17Alias, result.TtsModelAlias);
     }
 
+    [Theory]
+    [InlineData(Qwen3TtsDefaults.MlxQwen3TtsAlias)]
+    [InlineData(Qwen3TtsDefaults.MlxQwen3Tts8BitAlias)]
+    public void ApplyPresetVoiceModelSelection_keeps_an_explicit_mlx_alias(string mlxAlias)
+    {
+        TranscriptProjectState state = CreateTranslatedProjectState();
+        VoiceAssignment presetAssignment = state.VoiceAssignments[0] with
+        {
+            VoiceModelId = mlxAlias,
+            VoiceVariant = Qwen3TtsDefaults.PresetVoicePrefix + "serena",
+        };
+        state = state with { VoiceAssignments = [presetAssignment] };
+        var options = new Trackdub.Contracts.Dubbing.DubbingSessionOptions
+        {
+            SourceMediaPath = "source.mp4",
+            TargetLanguageCode = "es",
+            ModelPreferences = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [StageNames.Tts] = mlxAlias,
+            },
+        };
+        var selections = new RuntimeModelSelections(
+            AsrModelOverride.Auto,
+            IsDevBuild: false,
+            new Dictionary<string, ExecutionProviderKind>(),
+            TtsModelAlias: mlxAlias);
+
+        RuntimeModelSelections result = Trackdub.Application.Dubbing.UnattendedVoiceSelection
+            .ApplyPresetVoiceModelSelection(selections, options, state);
+
+        Assert.Equal(mlxAlias, result.TtsModelAlias);
+    }
+
     [Fact]
     public void ApplyPresetVoiceModelSelection_ignores_assignments_for_speakers_synthesis_skips()
     {
@@ -1925,6 +1958,25 @@ public sealed partial class OrchestrationServiceTests
 
         Assert.Equal(Qwen3TtsDefaults.ResolveCustomVoiceAlias(tier: null), ttsEngine.LastOptions!.PreferredModelAlias);
         Assert.True(ttsEngine.LastOptions.RequirePreferredModelAlias);
+    }
+
+    [Fact]
+    public async Task TtsOrchestrationService_PreviewVoiceAsync_keeps_mlx_alias_for_qwen3_presets()
+    {
+        var ttsEngine = new FakeTtsEngine();
+        TtsServiceContext context = CreateTtsServiceContext(
+            ttsEngine,
+            voiceCatalog: new FakeVoiceCatalog(
+            [
+                new("qwen3:ryan", "mul", "male", "Ryan (English)"),
+            ]));
+
+        await context.Service.PreviewVoiceAsync(
+            new PreviewVoiceRequest("qwen3:ryan", "en", "Preview text.", PreferredModelAlias: Qwen3TtsDefaults.MlxQwen3TtsAlias),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(Qwen3TtsDefaults.MlxQwen3TtsAlias, ttsEngine.LastOptions?.PreferredModelAlias);
+        Assert.NotEqual(Qwen3TtsDefaults.ResolveCustomVoiceAlias(tier: null), ttsEngine.LastOptions?.PreferredModelAlias);
     }
 
     private static TranslationServiceContext CreateTranslationServiceContext(

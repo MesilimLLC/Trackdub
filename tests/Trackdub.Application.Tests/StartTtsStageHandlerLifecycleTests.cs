@@ -182,6 +182,32 @@ public sealed class StartTtsStageHandlerLifecycleTests
         Assert.Equal("qwen3:serena", ttsEngine.LastVoicepack?.VoiceId);
     }
 
+    [Theory]
+    [InlineData(Qwen3TtsDefaults.MlxQwen3TtsAlias)]
+    [InlineData(Qwen3TtsDefaults.MlxQwen3Tts8BitAlias)]
+    public async Task HandleAsync_AssignedQwen3Preset_WithMlxAlias_KeepsMlxEngine(string mlxAlias)
+    {
+        var stageRunStore = new FakeProjectStageRunStore();
+        var ttsEngine = new FakeTtsEngine();
+        var catalog = new FakeVoiceCatalog(
+        [
+            new("qwen3:ryan", "mul", "male", "Ryan (English)"),
+            new("qwen3:serena", "mul", "female", "Serena (Chinese)"),
+        ]);
+        using var handler = CreateHandler(stageRunStore, ttsEngine, voiceCatalog: catalog);
+        StartTtsStageRequest request = CreateRequest(voiceId: "qwen3:ryan", targetLanguage: "es") with
+        {
+            PreferredModelAlias = mlxAlias,
+        };
+
+        StartTtsStageResult result = await handler.HandleAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRunStatus.Completed, result.StageRun.Status);
+        Assert.Equal(mlxAlias, ttsEngine.LastOptions?.PreferredModelAlias);
+        Assert.NotEqual(Qwen3TtsDefaults.ResolveCustomVoiceAlias(tier: null), ttsEngine.LastOptions?.PreferredModelAlias);
+        Assert.Equal("qwen3:ryan", ttsEngine.LastVoicepack?.VoiceId);
+    }
+
     [Fact]
     public async Task HandleAsync_CustomVoiceAlias_WithKokoroAssignment_UsesDefaultPresetInsteadOfFailing()
     {

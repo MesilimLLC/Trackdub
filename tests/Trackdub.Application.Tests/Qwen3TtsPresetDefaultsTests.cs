@@ -30,6 +30,16 @@ public sealed class Qwen3TtsPresetDefaultsTests
         Assert.Equal(expected, Qwen3TtsDefaults.IsPresetVoiceId(voiceId));
 
     [Theory]
+    [InlineData("mlx-qwen3-tts", true)]
+    [InlineData("mlx-qwen3-tts-0.6b-8bit", true)]
+    [InlineData("MLX-Qwen3-TTS", true)]
+    [InlineData(Qwen3TtsDefaults.CustomVoice06Alias, true)]
+    [InlineData("kokoro-onnx", false)]
+    [InlineData(null, false)]
+    public void SupportsPresetVoiceAlias_IncludesMlxAndOnnxCustomVoice(string? alias, bool expected) =>
+        Assert.Equal(expected, Qwen3TtsDefaults.SupportsPresetVoiceAlias(alias));
+
+    [Theory]
     [InlineData("zh-Hant-TW", true)]
     [InlineData("en_US", true)]
     [InlineData("nl", false)]

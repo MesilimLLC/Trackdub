@@ -214,7 +214,7 @@ public sealed class TtsOrchestrationService(
             : request.LanguageCode.Trim();
         string? trimmedAlias = request.PreferredModelAlias?.Trim();
         bool isQwen3PresetVoice = Qwen3TtsDefaults.IsPresetVoiceId(voice.VoiceId);
-        string preferredAlias = isQwen3PresetVoice && !Qwen3TtsDefaults.IsCustomVoiceAlias(trimmedAlias)
+        string preferredAlias = isQwen3PresetVoice && !Qwen3TtsDefaults.SupportsPresetVoiceAlias(trimmedAlias)
             ? Qwen3TtsDefaults.ResolveCustomVoiceAlias(tier: null)
             : string.IsNullOrWhiteSpace(trimmedAlias)
                 ? StockTtsDefaults.KokoroPrimaryAlias
