@@ -43,9 +43,10 @@ echo '{"id":"h","op":"health"}' | uv run worker.py
 
 - [x] Protocol loop: health / load / infer / errors, typed envelopes
 - [x] Lazy model stack (dependency-missing, never crash on import)
-- [x] 15 conformance tests green without torch
-- [x] Model env: `uv.lock` committed (torch 2.11+cu128, chatterbox-tts 0.1.7,
+- [x] 21 conformance and harness tests green without torch
+- [x] Model env: `uv.lock` committed (torch 2.13+cu130, chatterbox-tts 0.1.7,
   Python 3.12); `uv sync --locked --extra model` reproduces it
+- [x] `cuda-python` baseline: no prototype justified; [RTX 5070 profile](../../docs/benchmarks/evidence/chatterbox-cuda-python-baseline-2026-12-29/README.md)
 - [x] First synthesis through the protocol (CUDA, 3.36 s, peak 29377, RMS 4275)
 - [x] Voice-clone plumbing (`voicePromptPath` plan → `audio_prompt_path`;
   unreadable prompt fails load loudly, never silent default; same text

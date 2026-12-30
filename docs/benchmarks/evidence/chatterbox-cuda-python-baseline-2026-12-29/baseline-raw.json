@@ -1,0 +1,1388 @@
+{
+  "schemaVersion": 1,
+  "kind": "chatterbox-worker-cuda-python-baseline",
+  "startedAtUtc": "2026-12-30T04:49:57.596055+00:00",
+  "finishedAtUtc": "2026-12-30T05:25:43.874202+00:00",
+  "config": {
+    "coldRuns": 5,
+    "warmRunsPerFixture": 10,
+    "warmupsPerFixture": 3,
+    "promptWarmRunsPerFixture": 5,
+    "promptWarmupsPerFixture": 2,
+    "phaseRunsPerFixture": 5,
+    "promptIds": null,
+    "skipCold": false,
+    "requestTimeoutSeconds": 900.0,
+    "providerPlan": [
+      "CUDA"
+    ],
+    "requirePreferred": true,
+    "percentile": "nearest-rank"
+  },
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.13",
+    "torch": "2.13.0+cu130",
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 5070",
+      "driver": "621.47",
+      "memoryMiB": "12227"
+    }
+  },
+  "model": {
+    "repo": "ResembleAI/chatterbox",
+    "snapshot": "C:\\Temp\\trackdub-chatterbox-hf-cache\\hub\\models--ResembleAI--chatterbox\\snapshots\\5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+    "snapshotRevision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18"
+  },
+  "fixtures": {
+    "schemaVersion": 1,
+    "textFixtures": [
+      {
+        "id": "short",
+        "text": "Please bring the blue bag."
+      },
+      {
+        "id": "typical",
+        "text": "The train leaves at noon, and we will meet near the station entrance before boarding."
+      },
+      {
+        "id": "long",
+        "text": "The train leaves at noon, so please bring the blue bag and meet us near the station entrance. We will check the departure board, find our platform, and board together before the final call."
+      }
+    ],
+    "voicePrompts": [
+      {
+        "id": "default",
+        "path": null,
+        "repeat": 0
+      },
+      {
+        "id": "espeak-short",
+        "path": "tests/Fixtures/cloud-poc/source.wav",
+        "repeat": 1
+      },
+      {
+        "id": "espeak-long",
+        "path": "tests/Fixtures/cloud-poc/source.wav",
+        "repeat": 2
+      }
+    ],
+    "voicePromptLicense": "CC0-1.0; see tests/Fixtures/cloud-poc/README.md"
+  },
+  "cold": [
+    {
+      "run": 0,
+      "startupHealthMs": 276.31710000059684,
+      "loadMs": 218123.6217000005,
+      "firstInferMs": 37925.9662000004,
+      "audioSamples": 90240,
+      "sampleRate": 24000
+    },
+    {
+      "run": 1,
+      "startupHealthMs": 1527.472099998704,
+      "loadMs": 144557.18589999742,
+      "firstInferMs": 36348.37340000013,
+      "audioSamples": 95040,
+      "sampleRate": 24000
+    },
+    {
+      "run": 2,
+      "startupHealthMs": 413.0808000008983,
+      "loadMs": 71959.42149999973,
+      "firstInferMs": 28048.830599997018,
+      "audioSamples": 87360,
+      "sampleRate": 24000
+    },
+    {
+      "run": 3,
+      "startupHealthMs": 311.6511000007449,
+      "loadMs": 68744.16189999829,
+      "firstInferMs": 18557.446400001936,
+      "audioSamples": 79680,
+      "sampleRate": 24000
+    },
+    {
+      "run": 4,
+      "startupHealthMs": 161.92229999796837,
+      "loadMs": 43202.307700001256,
+      "firstInferMs": 28184.813800002303,
+      "audioSamples": 90240,
+      "sampleRate": 24000
+    }
+  ],
+  "warm": {
+    "default": {
+      "prompt": {
+        "id": "default",
+        "sha256": null,
+        "source": null,
+        "repeat": 0
+      },
+      "fixtures": {
+        "short": [
+          {
+            "round": 0,
+            "latencyMs": 3758.5882999992464,
+            "audioSamples": 40320,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.237254940475742
+          },
+          {
+            "round": 1,
+            "latencyMs": 3642.500800000562,
+            "audioSamples": 33600,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.601786285714687
+          },
+          {
+            "round": 2,
+            "latencyMs": 4604.529899999761,
+            "audioSamples": 36480,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.029295986841948
+          },
+          {
+            "round": 3,
+            "latencyMs": 3789.413099999365,
+            "audioSamples": 32640,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.786333161764239
+          },
+          {
+            "round": 4,
+            "latencyMs": 4492.202099998394,
+            "audioSamples": 33600,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.2087157857131388
+          },
+          {
+            "round": 5,
+            "latencyMs": 6676.593599997432,
+            "audioSamples": 42240,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.7935190909076315
+          },
+          {
+            "round": 6,
+            "latencyMs": 5937.486200000421,
+            "audioSamples": 32640,
+            "sampleRate": 24000,
+            "realTimeFactor": 4.365798676470898
+          },
+          {
+            "round": 7,
+            "latencyMs": 12271.302699999069,
+            "audioSamples": 35520,
+            "sampleRate": 24000,
+            "realTimeFactor": 8.291420743242615
+          },
+          {
+            "round": 8,
+            "latencyMs": 7472.997500000929,
+            "audioSamples": 34560,
+            "sampleRate": 24000,
+            "realTimeFactor": 5.189581597222867
+          },
+          {
+            "round": 9,
+            "latencyMs": 4191.411299998435,
+            "audioSamples": 28800,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.4928427499986965
+          }
+        ],
+        "typical": [
+          {
+            "round": 0,
+            "latencyMs": 6457.480199998827,
+            "audioSamples": 86400,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.7937444999996741
+          },
+          {
+            "round": 1,
+            "latencyMs": 6296.564100000978,
+            "audioSamples": 80640,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.873977410714577
+          },
+          {
+            "round": 2,
+            "latencyMs": 7626.707299998088,
+            "audioSamples": 85440,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.142333511235418
+          },
+          {
+            "round": 3,
+            "latencyMs": 7294.0715000004275,
+            "audioSamples": 79680,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.197009487951936
+          },
+          {
+            "round": 4,
+            "latencyMs": 9908.66659999665,
+            "audioSamples": 76800,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.096458312498953
+          },
+          {
+            "round": 5,
+            "latencyMs": 10811.025499999232,
+            "audioSamples": 78720,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.2960443597558635
+          },
+          {
+            "round": 6,
+            "latencyMs": 11244.54379999952,
+            "audioSamples": 77760,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.4705382098763944
+          },
+          {
+            "round": 7,
+            "latencyMs": 9671.063600002526,
+            "audioSamples": 81600,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.8444304705889785
+          },
+          {
+            "round": 8,
+            "latencyMs": 12031.365499999083,
+            "audioSamples": 86400,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.3420459722219675
+          },
+          {
+            "round": 9,
+            "latencyMs": 8607.762800002092,
+            "audioSamples": 76800,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.689925875000654
+          }
+        ],
+        "long": [
+          {
+            "round": 0,
+            "latencyMs": 13604.558500002895,
+            "audioSamples": 198720,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.6430626207732966
+          },
+          {
+            "round": 1,
+            "latencyMs": 12405.416599998716,
+            "audioSamples": 182400,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.632291657894568
+          },
+          {
+            "round": 2,
+            "latencyMs": 14061.43990000055,
+            "audioSamples": 176640,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.910521725543553
+          },
+          {
+            "round": 3,
+            "latencyMs": 14149.546900000132,
+            "audioSamples": 173760,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.9543573066298525
+          },
+          {
+            "round": 4,
+            "latencyMs": 24837.380900000426,
+            "audioSamples": 185280,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.217277318652905
+          },
+          {
+            "round": 5,
+            "latencyMs": 23136.23369999914,
+            "audioSamples": 187200,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.966183807692197
+          },
+          {
+            "round": 6,
+            "latencyMs": 29805.57090000002,
+            "audioSamples": 198720,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.5997066304347856
+          },
+          {
+            "round": 7,
+            "latencyMs": 40158.95150000142,
+            "audioSamples": 189120,
+            "sampleRate": 24000,
+            "realTimeFactor": 5.09631364213216
+          },
+          {
+            "round": 8,
+            "latencyMs": 47440.072500001406,
+            "audioSamples": 192000,
+            "sampleRate": 24000,
+            "realTimeFactor": 5.930009062500176
+          },
+          {
+            "round": 9,
+            "latencyMs": 24201.807800000097,
+            "audioSamples": 190080,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.0557838131313253
+          }
+        ]
+      },
+      "loadMs": 75744.43539999993,
+      "warmRunsPerFixture": 10,
+      "warmupsPerFixture": 3
+    },
+    "espeak-short": {
+      "prompt": {
+        "id": "espeak-short",
+        "sha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",
+        "source": "tests/Fixtures/cloud-poc/source.wav",
+        "repeat": 1
+      },
+      "fixtures": {
+        "short": [
+          {
+            "round": 0,
+            "latencyMs": 7536.765500000911,
+            "audioSamples": 40320,
+            "sampleRate": 24000,
+            "realTimeFactor": 4.486169940476733
+          },
+          {
+            "round": 1,
+            "latencyMs": 3930.822599999374,
+            "audioSamples": 39360,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.3968430487801062
+          },
+          {
+            "round": 2,
+            "latencyMs": 4146.140800003195,
+            "audioSamples": 41280,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.4105469767460437
+          },
+          {
+            "round": 3,
+            "latencyMs": 3905.9500000003027,
+            "audioSamples": 37440,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.5038141025642964
+          },
+          {
+            "round": 4,
+            "latencyMs": 4355.820500000846,
+            "audioSamples": 35520,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.943121959460031
+          }
+        ],
+        "typical": [
+          {
+            "round": 0,
+            "latencyMs": 8917.217099999107,
+            "audioSamples": 95040,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.2518224999997742
+          },
+          {
+            "round": 1,
+            "latencyMs": 8657.031000002462,
+            "audioSamples": 106560,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.949781756757311
+          },
+          {
+            "round": 2,
+            "latencyMs": 7494.4232999987435,
+            "audioSamples": 96000,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.8736058249996859
+          },
+          {
+            "round": 3,
+            "latencyMs": 7755.521700000827,
+            "audioSamples": 93120,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.9988457989692854
+          },
+          {
+            "round": 4,
+            "latencyMs": 7771.307800001523,
+            "audioSamples": 105600,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.7662063181821641
+          }
+        ],
+        "long": [
+          {
+            "round": 0,
+            "latencyMs": 16331.228899998678,
+            "audioSamples": 209280,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.8728473509172794
+          },
+          {
+            "round": 1,
+            "latencyMs": 18523.864999999205,
+            "audioSamples": 242880,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.8304214426876686
+          },
+          {
+            "round": 2,
+            "latencyMs": 16786.54760000063,
+            "audioSamples": 240000,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.6786547600000632
+          },
+          {
+            "round": 3,
+            "latencyMs": 15384.585400002834,
+            "audioSamples": 222720,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.6578217025865123
+          },
+          {
+            "round": 4,
+            "latencyMs": 19602.249700001266,
+            "audioSamples": 253440,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.8562736458334532
+          }
+        ]
+      },
+      "loadMs": 73206.25700000164,
+      "warmRunsPerFixture": 5,
+      "warmupsPerFixture": 2
+    },
+    "espeak-long": {
+      "prompt": {
+        "id": "espeak-long",
+        "sha256": "6a0cd57de14e14d491c6856d288622f6f2d046335b734e9b521745ff7e4949c4",
+        "source": "tests/Fixtures/cloud-poc/source.wav",
+        "repeat": 2
+      },
+      "fixtures": {
+        "short": [
+          {
+            "round": 0,
+            "latencyMs": 5606.735699999263,
+            "audioSamples": 40320,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.3373426785709897
+          },
+          {
+            "round": 1,
+            "latencyMs": 4704.533100000845,
+            "audioSamples": 32640,
+            "sampleRate": 24000,
+            "realTimeFactor": 3.459215514706503
+          },
+          {
+            "round": 2,
+            "latencyMs": 6564.603299997543,
+            "audioSamples": 30720,
+            "sampleRate": 24000,
+            "realTimeFactor": 5.128596328123081
+          },
+          {
+            "round": 3,
+            "latencyMs": 5722.633699999278,
+            "audioSamples": 49920,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.75126620192273
+          },
+          {
+            "round": 4,
+            "latencyMs": 5183.455200000026,
+            "audioSamples": 46080,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.6997162500000136
+          }
+        ],
+        "typical": [
+          {
+            "round": 0,
+            "latencyMs": 9375.612299998465,
+            "audioSamples": 99840,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.2537529567304
+          },
+          {
+            "round": 1,
+            "latencyMs": 8190.146000000823,
+            "audioSamples": 98880,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.9878995145633065
+          },
+          {
+            "round": 2,
+            "latencyMs": 10760.452799997438,
+            "audioSamples": 105600,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.445557454544872
+          },
+          {
+            "round": 3,
+            "latencyMs": 10497.363799997402,
+            "audioSamples": 100800,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.4993723333327145
+          },
+          {
+            "round": 4,
+            "latencyMs": 8498.69100000069,
+            "audioSamples": 97920,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.083012500000169
+          }
+        ],
+        "long": [
+          {
+            "round": 0,
+            "latencyMs": 17333.900800000265,
+            "audioSamples": 240000,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.7333900800000266
+          },
+          {
+            "round": 1,
+            "latencyMs": 20274.59699999963,
+            "audioSamples": 232320,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.0944831611569867
+          },
+          {
+            "round": 2,
+            "latencyMs": 17939.427099998284,
+            "audioSamples": 234240,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.838056055327693
+          },
+          {
+            "round": 3,
+            "latencyMs": 19681.824700001016,
+            "audioSamples": 217920,
+            "sampleRate": 24000,
+            "realTimeFactor": 2.1676018392071605
+          },
+          {
+            "round": 4,
+            "latencyMs": 21372.335799998837,
+            "audioSamples": 264960,
+            "sampleRate": 24000,
+            "realTimeFactor": 1.9358999818839528
+          }
+        ]
+      },
+      "loadMs": 61038.3683,
+      "warmRunsPerFixture": 5,
+      "warmupsPerFixture": 2
+    }
+  },
+  "phaseRecords": [
+    {
+      "requestId": "phase-short-0",
+      "fixture": "short",
+      "latencyMs": 3421.788800002105,
+      "audioSamples": 37440,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-short-0",
+        "handlerMs": 3417.6155000022845,
+        "generateMs": 3324.851800000033,
+        "deviceToHostMs": 0.0040000013541430235,
+        "numpyMs": 0.006599999323952943,
+        "envelopeMs": 0.2289000003656838,
+        "otherMs": 92.52420000120765,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3270.0,
+        "peakAllocatedMiB": 3177.6787109375,
+        "peakReservedMiB": 3270.0
+      }
+    },
+    {
+      "requestId": "phase-short-1",
+      "fixture": "short",
+      "latencyMs": 3018.8004999981786,
+      "audioSamples": 32640,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-short-1",
+        "handlerMs": 3014.5584999991115,
+        "generateMs": 2932.2268000032636,
+        "deviceToHostMs": 0.004500001523410901,
+        "numpyMs": 0.006599999323952943,
+        "envelopeMs": 0.1781999999366235,
+        "otherMs": 82.1423999950639,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3270.0,
+        "peakAllocatedMiB": 3176.51953125,
+        "peakReservedMiB": 3270.0
+      }
+    },
+    {
+      "requestId": "phase-short-2",
+      "fixture": "short",
+      "latencyMs": 3554.099100001622,
+      "audioSamples": 40320,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-short-2",
+        "handlerMs": 3550.1874000001408,
+        "generateMs": 3461.0992000016267,
+        "deviceToHostMs": 0.0036999990697950125,
+        "numpyMs": 0.005699999746866524,
+        "envelopeMs": 0.22709999757353216,
+        "otherMs": 88.85170000212383,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3270.0,
+        "peakAllocatedMiB": 3179.10986328125,
+        "peakReservedMiB": 3270.0
+      }
+    },
+    {
+      "requestId": "phase-short-3",
+      "fixture": "short",
+      "latencyMs": 3205.0331000027654,
+      "audioSamples": 29760,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-short-3",
+        "handlerMs": 3200.9065999991435,
+        "generateMs": 3129.557100000966,
+        "deviceToHostMs": 0.004099998477613553,
+        "numpyMs": 0.006599999323952943,
+        "envelopeMs": 0.16289999985019676,
+        "otherMs": 71.17590000052587,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3270.0,
+        "peakAllocatedMiB": 3176.51953125,
+        "peakReservedMiB": 3270.0
+      }
+    },
+    {
+      "requestId": "phase-short-4",
+      "fixture": "short",
+      "latencyMs": 3193.488900000375,
+      "audioSamples": 32640,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-short-4",
+        "handlerMs": 3188.719999998284,
+        "generateMs": 3103.515700000571,
+        "deviceToHostMs": 0.004099998477613553,
+        "numpyMs": 0.007300001016119495,
+        "envelopeMs": 0.17899999875226058,
+        "otherMs": 85.01389999946696,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3270.0,
+        "peakAllocatedMiB": 3176.51953125,
+        "peakReservedMiB": 3270.0
+      }
+    },
+    {
+      "requestId": "phase-typical-0",
+      "fixture": "typical",
+      "latencyMs": 6729.589599999599,
+      "audioSamples": 91200,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-typical-0",
+        "handlerMs": 6725.279199999932,
+        "generateMs": 6484.722599998349,
+        "deviceToHostMs": 0.005699999746866524,
+        "numpyMs": 0.009800001862458885,
+        "envelopeMs": 0.5691999976988882,
+        "otherMs": 239.9719000022742,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3350.0,
+        "peakAllocatedMiB": 3220.69970703125,
+        "peakReservedMiB": 3350.0
+      }
+    },
+    {
+      "requestId": "phase-typical-1",
+      "fixture": "typical",
+      "latencyMs": 6415.080499999021,
+      "audioSamples": 84480,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-typical-1",
+        "handlerMs": 6410.642099999677,
+        "generateMs": 6188.10300000041,
+        "deviceToHostMs": 0.005099998816149309,
+        "numpyMs": 0.007300001016119495,
+        "envelopeMs": 0.45400000090012327,
+        "otherMs": 222.07269999853452,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3350.0,
+        "peakAllocatedMiB": 3220.1494140625,
+        "peakReservedMiB": 3350.0
+      }
+    },
+    {
+      "requestId": "phase-typical-2",
+      "fixture": "typical",
+      "latencyMs": 6718.072399999073,
+      "audioSamples": 89280,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-typical-2",
+        "handlerMs": 6713.984300000448,
+        "generateMs": 6490.463800000725,
+        "deviceToHostMs": 0.004400000761961564,
+        "numpyMs": 0.006999998731771484,
+        "envelopeMs": 0.47900000208755955,
+        "otherMs": 223.03009999814094,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3350.0,
+        "peakAllocatedMiB": 3220.34716796875,
+        "peakReservedMiB": 3350.0
+      }
+    },
+    {
+      "requestId": "phase-typical-3",
+      "fixture": "typical",
+      "latencyMs": 5844.146700001147,
+      "audioSamples": 76800,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-typical-3",
+        "handlerMs": 5840.297700000519,
+        "generateMs": 5654.792199999065,
+        "deviceToHostMs": 0.0037999998312443495,
+        "numpyMs": 0.006399997801054269,
+        "envelopeMs": 0.4127000029257033,
+        "otherMs": 185.0826000008965,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3350.0,
+        "peakAllocatedMiB": 3214.4423828125,
+        "peakReservedMiB": 3350.0
+      }
+    },
+    {
+      "requestId": "phase-typical-4",
+      "fixture": "typical",
+      "latencyMs": 6639.463400002569,
+      "audioSamples": 81600,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-typical-4",
+        "handlerMs": 6635.31260000309,
+        "generateMs": 6428.437000002305,
+        "deviceToHostMs": 0.005599998985417187,
+        "numpyMs": 0.008499999239575118,
+        "envelopeMs": 0.456300000223564,
+        "otherMs": 206.40520000233664,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3350.0,
+        "peakAllocatedMiB": 3216.24951171875,
+        "peakReservedMiB": 3350.0
+      }
+    },
+    {
+      "requestId": "phase-long-0",
+      "fixture": "long",
+      "latencyMs": 14426.033499999903,
+      "audioSamples": 181440,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-long-0",
+        "handlerMs": 14421.561799998017,
+        "generateMs": 13905.26139999929,
+        "deviceToHostMs": 0.005300000339047983,
+        "numpyMs": 0.008600000001024455,
+        "envelopeMs": 0.9790000003704336,
+        "otherMs": 515.3074999980163,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3514.0,
+        "peakAllocatedMiB": 3297.115234375,
+        "peakReservedMiB": 3514.0
+      }
+    },
+    {
+      "requestId": "phase-long-1",
+      "fixture": "long",
+      "latencyMs": 13921.357300001546,
+      "audioSamples": 178560,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-long-1",
+        "handlerMs": 13916.895599999407,
+        "generateMs": 13351.104699999269,
+        "deviceToHostMs": 0.006000002031214535,
+        "numpyMs": 0.009400002454640344,
+        "envelopeMs": 0.9699999973236118,
+        "otherMs": 564.8054999983287,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3514.0,
+        "peakAllocatedMiB": 3295.68408203125,
+        "peakReservedMiB": 3514.0
+      }
+    },
+    {
+      "requestId": "phase-long-2",
+      "fixture": "long",
+      "latencyMs": 12346.50160000092,
+      "audioSamples": 174720,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-long-2",
+        "handlerMs": 12342.093600000226,
+        "generateMs": 11863.323599998694,
+        "deviceToHostMs": 0.005300000339047983,
+        "numpyMs": 0.008900002285372466,
+        "envelopeMs": 1.015699999697972,
+        "otherMs": 477.74009999920963,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3514.0,
+        "peakAllocatedMiB": 3293.77587890625,
+        "peakReservedMiB": 3514.0
+      }
+    },
+    {
+      "requestId": "phase-long-3",
+      "fixture": "long",
+      "latencyMs": 12661.81349999897,
+      "audioSamples": 185280,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-long-3",
+        "handlerMs": 12657.60379999847,
+        "generateMs": 12169.191600001795,
+        "deviceToHostMs": 0.004599998646881431,
+        "numpyMs": 0.007599999662488699,
+        "envelopeMs": 1.0403000014775898,
+        "otherMs": 487.3596999968868,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3514.0,
+        "peakAllocatedMiB": 3299.8525390625,
+        "peakReservedMiB": 3514.0
+      }
+    },
+    {
+      "requestId": "phase-long-4",
+      "fixture": "long",
+      "latencyMs": 13318.437300000369,
+      "audioSamples": 194880,
+      "sampleRate": 24000,
+      "phases": {
+        "event": "infer",
+        "requestId": "phase-long-4",
+        "handlerMs": 13314.170499998,
+        "generateMs": 12860.017699997115,
+        "deviceToHostMs": 0.005900001269765198,
+        "numpyMs": 0.008700000762473792,
+        "envelopeMs": 1.182100000733044,
+        "otherMs": 452.9560999981186,
+        "outputDevice": "cpu",
+        "allocatedMiB": 3131.3720703125,
+        "reservedMiB": 3514.0,
+        "peakAllocatedMiB": 3308.92578125,
+        "peakReservedMiB": 3514.0
+      }
+    }
+  ],
+  "summary": {
+    "cold": {
+      "startupHealthMs": {
+        "count": 5,
+        "min": 161.92229999796837,
+        "p50": 311.6511000007449,
+        "p95": 1527.472099998704,
+        "max": 1527.472099998704,
+        "mean": 538.0886799997825
+      },
+      "loadMs": {
+        "count": 5,
+        "min": 43202.307700001256,
+        "p50": 71959.42149999973,
+        "p95": 218123.6217000005,
+        "max": 218123.6217000005,
+        "mean": 109317.33973999946
+      },
+      "firstInferMs": {
+        "count": 5,
+        "min": 18557.446400001936,
+        "p50": 28184.813800002303,
+        "p95": 37925.9662000004,
+        "max": 37925.9662000004,
+        "mean": 29813.086080000357
+      }
+    },
+    "warm": {
+      "default": {
+        "loadMs": 75744.43539999993,
+        "fixtures": {
+          "short": {
+            "latencyMs": {
+              "count": 10,
+              "min": 3642.500800000562,
+              "p50": 4492.202099998394,
+              "p95": 12271.302699999069,
+              "max": 12271.302699999069,
+              "mean": 5683.7025499993615
+            },
+            "realTimeFactor": {
+              "count": 10,
+              "min": 2.237254940475742,
+              "p50": 3.2087157857131388,
+              "p95": 8.291420743242615,
+              "max": 8.291420743242615,
+              "mean": 3.899654901835246
+            },
+            "audioSamples": {
+              "count": 10,
+              "min": 28800,
+              "p50": 33600,
+              "p95": 42240,
+              "max": 42240,
+              "mean": 35040.0
+            }
+          },
+          "typical": {
+            "latencyMs": {
+              "count": 10,
+              "min": 6296.564100000978,
+              "p50": 8607.762800002092,
+              "p95": 12031.365499999083,
+              "max": 12031.365499999083,
+              "mean": 8994.925089999742
+            },
+            "realTimeFactor": {
+              "count": 10,
+              "min": 1.7937444999996741,
+              "p50": 2.689925875000654,
+              "p95": 3.4705382098763944,
+              "max": 3.4705382098763944,
+              "mean": 2.6746508109844416
+            },
+            "audioSamples": {
+              "count": 10,
+              "min": 76800,
+              "p50": 79680,
+              "p95": 86400,
+              "max": 86400,
+              "mean": 81024.0
+            }
+          },
+          "long": {
+            "latencyMs": {
+              "count": 10,
+              "min": 12405.416599998716,
+              "p50": 23136.23369999914,
+              "p95": 47440.072500001406,
+              "max": 47440.072500001406,
+              "mean": 24380.09792000048
+            },
+            "realTimeFactor": {
+              "count": 10,
+              "min": 1.632291657894568,
+              "p50": 2.966183807692197,
+              "p95": 5.930009062500176,
+              "max": 5.930009062500176,
+              "mean": 3.100550758538482
+            },
+            "audioSamples": {
+              "count": 10,
+              "min": 173760,
+              "p50": 187200,
+              "p95": 198720,
+              "max": 198720,
+              "mean": 187392.0
+            }
+          }
+        }
+      },
+      "espeak-short": {
+        "loadMs": 73206.25700000164,
+        "fixtures": {
+          "short": {
+            "latencyMs": {
+              "count": 5,
+              "min": 3905.9500000003027,
+              "p50": 4146.140800003195,
+              "p95": 7536.765500000911,
+              "max": 7536.765500000911,
+              "mean": 4775.099880000926
+            },
+            "realTimeFactor": {
+              "count": 5,
+              "min": 2.3968430487801062,
+              "p50": 2.5038141025642964,
+              "p95": 4.486169940476733,
+              "max": 4.486169940476733,
+              "mean": 2.948099205605442
+            },
+            "audioSamples": {
+              "count": 5,
+              "min": 35520,
+              "p50": 39360,
+              "p95": 41280,
+              "max": 41280,
+              "mean": 38784.0
+            }
+          },
+          "typical": {
+            "latencyMs": {
+              "count": 5,
+              "min": 7494.4232999987435,
+              "p50": 7771.307800001523,
+              "p95": 8917.217099999107,
+              "max": 8917.217099999107,
+              "mean": 8119.100180000532
+            },
+            "realTimeFactor": {
+              "count": 5,
+              "min": 1.7662063181821641,
+              "p50": 1.949781756757311,
+              "p95": 2.2518224999997742,
+              "max": 2.2518224999997742,
+              "mean": 1.9680524397816441
+            },
+            "audioSamples": {
+              "count": 5,
+              "min": 93120,
+              "p50": 96000,
+              "p95": 106560,
+              "max": 106560,
+              "mean": 99264.0
+            }
+          },
+          "long": {
+            "latencyMs": {
+              "count": 5,
+              "min": 15384.585400002834,
+              "p50": 16786.54760000063,
+              "p95": 19602.249700001266,
+              "max": 19602.249700001266,
+              "mean": 17325.695320000523
+            },
+            "realTimeFactor": {
+              "count": 5,
+              "min": 1.6578217025865123,
+              "p50": 1.8304214426876686,
+              "p95": 1.8728473509172794,
+              "max": 1.8728473509172794,
+              "mean": 1.7792037804049954
+            },
+            "audioSamples": {
+              "count": 5,
+              "min": 209280,
+              "p50": 240000,
+              "p95": 253440,
+              "max": 253440,
+              "mean": 233664.0
+            }
+          }
+        }
+      },
+      "espeak-long": {
+        "loadMs": 61038.3683,
+        "fixtures": {
+          "short": {
+            "latencyMs": {
+              "count": 5,
+              "min": 4704.533100000845,
+              "p50": 5606.735699999263,
+              "p95": 6564.603299997543,
+              "max": 6564.603299997543,
+              "mean": 5556.392199999391
+            },
+            "realTimeFactor": {
+              "count": 5,
+              "min": 2.6997162500000136,
+              "p50": 3.3373426785709897,
+              "p95": 5.128596328123081,
+              "max": 5.128596328123081,
+              "mean": 3.475227394664663
+            },
+            "audioSamples": {
+              "count": 5,
+              "min": 30720,
+              "p50": 40320,
+              "p95": 49920,
+              "max": 49920,
+              "mean": 39936.0
+            }
+          },
+          "typical": {
+            "latencyMs": {
+              "count": 5,
+              "min": 8190.146000000823,
+              "p50": 9375.612299998465,
+              "p95": 10760.452799997438,
+              "max": 10760.452799997438,
+              "mean": 9464.453179998964
+            },
+            "realTimeFactor": {
+              "count": 5,
+              "min": 1.9878995145633065,
+              "p50": 2.2537529567304,
+              "p95": 2.4993723333327145,
+              "max": 2.4993723333327145,
+              "mean": 2.2539189518342924
+            },
+            "audioSamples": {
+              "count": 5,
+              "min": 97920,
+              "p50": 99840,
+              "p95": 105600,
+              "max": 105600,
+              "mean": 100608.0
+            }
+          },
+          "long": {
+            "latencyMs": {
+              "count": 5,
+              "min": 17333.900800000265,
+              "p50": 19681.824700001016,
+              "p95": 21372.335799998837,
+              "max": 21372.335799998837,
+              "mean": 19320.417079999606
+            },
+            "realTimeFactor": {
+              "count": 5,
+              "min": 1.7333900800000266,
+              "p50": 1.9358999818839528,
+              "p95": 2.1676018392071605,
+              "max": 2.1676018392071605,
+              "mean": 1.953886223515164
+            },
+            "audioSamples": {
+              "count": 5,
+              "min": 217920,
+              "p50": 234240,
+              "p95": 264960,
+              "max": 264960,
+              "mean": 237888.0
+            }
+          }
+        }
+      }
+    },
+    "allWarmLatencyMs": {
+      "count": 60,
+      "min": 3642.500800000562,
+      "p50": 8657.031000002462,
+      "p95": 24837.380900000426,
+      "max": 47440.072500001406,
+      "mean": 11889.884079999927
+    },
+    "phases": {
+      "typical": {
+        "generateMs": {
+          "count": 5,
+          "min": 5654.792199999065,
+          "p50": 6428.437000002305,
+          "p95": 6490.463800000725,
+          "max": 6490.463800000725,
+          "mean": 6249.303720000171
+        },
+        "deviceToHostMs": {
+          "count": 5,
+          "min": 0.0037999998312443495,
+          "p50": 0.005099998816149309,
+          "p95": 0.005699999746866524,
+          "max": 0.005699999746866524,
+          "mean": 0.004919999628327787
+        },
+        "numpyMs": {
+          "count": 5,
+          "min": 0.006399997801054269,
+          "p50": 0.007300001016119495,
+          "p95": 0.009800001862458885,
+          "max": 0.009800001862458885,
+          "mean": 0.00779999973019585
+        },
+        "envelopeMs": {
+          "count": 5,
+          "min": 0.4127000029257033,
+          "p50": 0.456300000223564,
+          "p95": 0.5691999976988882,
+          "max": 0.5691999976988882,
+          "mean": 0.47424000076716766
+        },
+        "otherMs": {
+          "count": 5,
+          "min": 185.0826000008965,
+          "p50": 222.07269999853452,
+          "p95": 239.9719000022742,
+          "max": 239.9719000022742,
+          "mean": 215.31250000043656
+        },
+        "peakAllocatedMiB": {
+          "count": 5,
+          "min": 3214.4423828125,
+          "p50": 3220.1494140625,
+          "p95": 3220.69970703125,
+          "max": 3220.69970703125,
+          "mean": 3218.37763671875
+        },
+        "peakReservedMiB": {
+          "count": 5,
+          "min": 3350.0,
+          "p50": 3350.0,
+          "p95": 3350.0,
+          "max": 3350.0,
+          "mean": 3350.0
+        }
+      },
+      "long": {
+        "generateMs": {
+          "count": 5,
+          "min": 11863.323599998694,
+          "p50": 12860.017699997115,
+          "p95": 13905.26139999929,
+          "max": 13905.26139999929,
+          "mean": 12829.779799999233
+        },
+        "deviceToHostMs": {
+          "count": 5,
+          "min": 0.004599998646881431,
+          "p50": 0.005300000339047983,
+          "p95": 0.006000002031214535,
+          "max": 0.006000002031214535,
+          "mean": 0.005420000525191426
+        },
+        "numpyMs": {
+          "count": 5,
+          "min": 0.007599999662488699,
+          "p50": 0.008700000762473792,
+          "p95": 0.009400002454640344,
+          "max": 0.009400002454640344,
+          "mean": 0.008640001033199951
+        },
+        "envelopeMs": {
+          "count": 5,
+          "min": 0.9699999973236118,
+          "p50": 1.015699999697972,
+          "p95": 1.182100000733044,
+          "max": 1.182100000733044,
+          "mean": 1.0374199999205302
+        },
+        "otherMs": {
+          "count": 5,
+          "min": 452.9560999981186,
+          "p50": 487.3596999968868,
+          "p95": 564.8054999983287,
+          "max": 564.8054999983287,
+          "mean": 499.633779998112
+        },
+        "peakAllocatedMiB": {
+          "count": 5,
+          "min": 3293.77587890625,
+          "p50": 3297.115234375,
+          "p95": 3308.92578125,
+          "max": 3308.92578125,
+          "mean": 3299.070703125
+        },
+        "peakReservedMiB": {
+          "count": 5,
+          "min": 3514.0,
+          "p50": 3514.0,
+          "p95": 3514.0,
+          "max": 3514.0,
+          "mean": 3514.0
+        }
+      },
+      "short": {
+        "generateMs": {
+          "count": 5,
+          "min": 2932.2268000032636,
+          "p50": 3129.557100000966,
+          "p95": 3461.0992000016267,
+          "max": 3461.0992000016267,
+          "mean": 3190.250120001292
+        },
+        "deviceToHostMs": {
+          "count": 5,
+          "min": 0.0036999990697950125,
+          "p50": 0.004099998477613553,
+          "p95": 0.004500001523410901,
+          "max": 0.004500001523410901,
+          "mean": 0.004079999780515209
+        },
+        "numpyMs": {
+          "count": 5,
+          "min": 0.005699999746866524,
+          "p50": 0.006599999323952943,
+          "p95": 0.007300001016119495,
+          "max": 0.007300001016119495,
+          "mean": 0.00655999974696897
+        },
+        "envelopeMs": {
+          "count": 5,
+          "min": 0.16289999985019676,
+          "p50": 0.17899999875226058,
+          "p95": 0.2289000003656838,
+          "max": 0.2289000003656838,
+          "mean": 0.19521999929565936
+        },
+        "otherMs": {
+          "count": 5,
+          "min": 71.17590000052587,
+          "p50": 85.01389999946696,
+          "p95": 92.52420000120765,
+          "max": 92.52420000120765,
+          "mean": 83.94161999967764
+        },
+        "peakAllocatedMiB": {
+          "count": 5,
+          "min": 3176.51953125,
+          "p50": 3176.51953125,
+          "p95": 3179.10986328125,
+          "max": 3179.10986328125,
+          "mean": 3177.26943359375
+        },
+        "peakReservedMiB": {
+          "count": 5,
+          "min": 3270.0,
+          "p50": 3270.0,
+          "p95": 3270.0,
+          "max": 3270.0,
+          "mean": 3270.0
+        }
+      }
+    }
+  }
+}

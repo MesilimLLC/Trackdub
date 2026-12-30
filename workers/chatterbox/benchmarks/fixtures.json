@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "textFixtures": [
+    {
+      "id": "short",
+      "text": "Please bring the blue bag."
+    },
+    {
+      "id": "typical",
+      "text": "The train leaves at noon, and we will meet near the station entrance before boarding."
+    },
+    {
+      "id": "long",
+      "text": "The train leaves at noon, so please bring the blue bag and meet us near the station entrance. We will check the departure board, find our platform, and board together before the final call."
+    }
+  ],
+  "voicePrompts": [
+    {
+      "id": "default",
+      "path": null,
+      "repeat": 0
+    },
+    {
+      "id": "espeak-short",
+      "path": "tests/Fixtures/cloud-poc/source.wav",
+      "repeat": 1
+    },
+    {
+      "id": "espeak-long",
+      "path": "tests/Fixtures/cloud-poc/source.wav",
+      "repeat": 2
+    }
+  ],
+  "voicePromptLicense": "CC0-1.0; see tests/Fixtures/cloud-poc/README.md"
+}
