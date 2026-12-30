@@ -79,8 +79,8 @@ public sealed class FlorenceVisualAnalyzer : IVisualSemanticAnalyzer
             Path.GetFullPath(Path.Join(root, Vision)), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new InvalidOperationException("The pinned Florence FP32 graph directory is unavailable.");
 
-        await Admission.WaitAsync(ct).ConfigureAwait(false);
         var handles = new List<FileStream>();
+        await Admission.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             // Verify catalog pins and hold read handles while actual sessions consume these files.
@@ -105,8 +105,11 @@ public sealed class FlorenceVisualAnalyzer : IVisualSemanticAnalyzer
         }
         finally
         {
-            foreach (FileStream handle in handles) await handle.DisposeAsync().ConfigureAwait(false);
-            Admission.Release();
+            try
+            {
+                foreach (FileStream handle in handles) await handle.DisposeAsync().ConfigureAwait(false);
+            }
+            finally { Admission.Release(); }
         }
     }
 
@@ -116,7 +119,8 @@ public sealed class FlorenceVisualAnalyzer : IVisualSemanticAnalyzer
             entry.Task != "visual-captioning" || !entry.CommercialAllowed || !entry.CommercialSafeMode ||
             !entry.ExplicitSelectionOnly || !entry.Capabilities.Contains("object-detection") ||
             !entry.Capabilities.Contains("image-captioning") ||
-            !entry.Variants.Any(v => v.Alias == "fp32" && string.Equals(v.EntryPath, Path.GetFullPath(Path.Join(entry.RootDirectory, Vision)), StringComparison.OrdinalIgnoreCase) &&
+            !entry.Variants.Any(v => v.Alias == "fp32" && string.Equals(v.EntryPath, Path.GetFullPath(Path.Join(entry.RootDirectory, Vision)),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal) &&
                 v.SupportedProviders?.SequenceEqual(["cpu"]) == true))
             throw new InvalidOperationException("Florence does not satisfy the explicit pinned FP32 catalog governance.");
         string[] required = [Vision, Embedding, Encoder, Decoder, "vocab.json", "added_tokens.json",

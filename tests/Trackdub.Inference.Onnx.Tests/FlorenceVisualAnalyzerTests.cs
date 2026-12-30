@@ -51,6 +51,12 @@ public sealed class FlorenceVisualAnalyzerTests
         Assert.Equal((float)((1 - .485) / .229), result[0], 5);
         Assert.Equal((float)((0 - .456) / .224), result[768 * 768], 5);
         Assert.Equal((float)(((128d / 255) - .406) / .225), result[2 * 768 * 768], 5);
+        int plane = FlorenceImageEvidence.ImageSize * FlorenceImageEvidence.ImageSize;
+        for (int channel = 0; channel < 3; channel++)
+        {
+            Assert.Equal(result[channel * plane], result[(channel * plane) + (plane / 2)]);
+            Assert.Equal(result[channel * plane], result[((channel + 1) * plane) - 1]);
+        }
         Assert.Throws<OperationCanceledException>(() => FlorenceImageEvidence.Preprocess([0, 0, 0, 255], 1, 1, new CancellationToken(true)));
     }
 

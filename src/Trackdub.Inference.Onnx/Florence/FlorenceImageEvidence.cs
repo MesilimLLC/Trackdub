@@ -68,8 +68,8 @@ internal static partial class FlorenceImageEvidence
                 for (int dy = 0; dy < 4; dy++)
                 for (int dx = 0; dx < 4; dx++)
                 {
-                    int xx = ix + dx - 1, yy = iy + dy - 1;
-                    if (xx < 0 || xx >= width || yy < 0 || yy >= height) continue;
+                    int xx = Math.Clamp(ix + dx - 1, 0, width - 1);
+                    int yy = Math.Clamp(iy + dy - 1, 0, height - 1);
                     int i = ((yy * width) + xx) * 4;
                     double q = hx[dx] * hy[dy];
                     r += q * rgba[i]; g += q * rgba[i + 1]; b += q * rgba[i + 2];
