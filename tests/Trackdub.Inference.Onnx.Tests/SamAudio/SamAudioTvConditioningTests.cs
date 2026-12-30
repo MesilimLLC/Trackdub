@@ -69,7 +69,9 @@ public sealed class SamAudioTvConditioningTests
 
     [Theory]
     [InlineData(null, false, "speech")]
+    [InlineData("   ", false, "speech")]
     [InlineData(null, true, "A person speaking")]
+    [InlineData("   ", true, "A person speaking")]
     [InlineData("", true, "")]
     [InlineData("footsteps", true, "footsteps")]
     public void ResolveTextDefaultsOnlyMissingVideoText(string? text, bool hasVideo, string expected)

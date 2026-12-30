@@ -185,10 +185,15 @@ public sealed class SamAudioRunnerTests
         SamAudioSeparation result = SamAudioSeparationRunner.Run(
             [new float[30 * SamAudioModelConstants.SampleRate]], graphs, new Progress(reports.Add), CancellationToken.None);
 
-        Assert.True(Rms(result.Bed.Single()) > 0.01);
+        Assert.True(SamAudioResidualHealth.Rms(result.Bed.Single()) > 0.01);
         Assert.Equal(12, graphs.Decodes); // two attempts x six decoder chunks; retry ran to completion
         Assert.All(reports, report => Assert.Equal(3, report.TotalChunks));
         Assert.Equal(3, reports[^1].CompletedChunks);
+        Assert.NotNull(result.Metadata);
+        Assert.Equal("2026", result.Metadata[SamAudioSeparationRunner.SeedMetadataKey]);
+        Assert.Equal("1", result.Metadata["sam_audio_seed_attempt"]);
+        Assert.Equal("false", result.Metadata["sam_audio_residual_collapsed"]);
+        Assert.False(string.IsNullOrWhiteSpace(result.Metadata[SamAudioSeparationRunner.ResidualRmsDbfsMetadataKey]));
     }
 
     [Fact]
@@ -199,8 +204,13 @@ public sealed class SamAudioRunnerTests
         SamAudioSeparation result = SamAudioSeparationRunner.Run(
             [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
 
-        Assert.Equal(0, Rms(result.Bed.Single()));
+        Assert.Equal(0, SamAudioResidualHealth.Rms(result.Bed.Single()));
         Assert.Equal(12, graphs.Decodes); // two attempts x six decoder chunks, never an unbounded reroll
+        Assert.NotNull(result.Metadata);
+        Assert.Equal("2026", result.Metadata[SamAudioSeparationRunner.SeedMetadataKey]);
+        Assert.Equal("1", result.Metadata["sam_audio_seed_attempt"]);
+        Assert.Equal("true", result.Metadata["sam_audio_residual_collapsed"]);
+        Assert.Equal("-999.00", result.Metadata[SamAudioSeparationRunner.ResidualRmsDbfsMetadataKey]);
     }
 
     [Fact]
@@ -208,13 +218,15 @@ public sealed class SamAudioRunnerTests
     {
         FakeGraphs graphs = new();
 
-        SamAudioSeparationRunner.Run(
+        SamAudioSeparation result = SamAudioSeparationRunner.Run(
             [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
 
         Assert.Equal(6, graphs.Decodes);
+        Assert.NotNull(result.Metadata);
+        Assert.Equal("1234", result.Metadata[SamAudioSeparationRunner.SeedMetadataKey]);
+        Assert.Equal("0", result.Metadata["sam_audio_seed_attempt"]);
+        Assert.Equal("false", result.Metadata["sam_audio_residual_collapsed"]);
     }
-
-    private static double Rms(float[] samples) => Math.Sqrt(samples.Average(static sample => (double)sample * sample));
 
     [Fact]
     public void Runner_honours_cancellation_between_windows()

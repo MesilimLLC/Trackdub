@@ -10,7 +10,7 @@ namespace Trackdub.Inference.Onnx.SamAudio;
 internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] AttentionMask, double[] Timestamps, float[][] Embeddings)
 {
     public const int VideoChannels = 1024;
-    private const string TextOnlyDescription = "speech";
+    internal const string TextOnlyDescription = "speech";
     private const string VisualDescription = "A person speaking";
     private const int ImageSize = 336;
     private const int TextChannels = 768;
@@ -64,9 +64,9 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
     // caller did not choose one and must not silently become Meta's empty-description mode.
     internal static string ResolveText(StemSeparationPrompt? prompt)
     {
-        if (prompt?.Text is not null)
+        if (prompt?.Text is { } text && (text.Length == 0 || !string.IsNullOrWhiteSpace(text)))
         {
-            return prompt.Text;
+            return text;
         }
 
         return prompt?.Video is null ? TextOnlyDescription : VisualDescription;

@@ -17,7 +17,7 @@ internal static class SamAudioVisualFallback
         return prompt with
         {
             Video = null,
-            Text = string.IsNullOrWhiteSpace(resolved) ? "speech" : resolved,
+            Text = string.IsNullOrWhiteSpace(resolved) ? SamAudioTvConditioning.TextOnlyDescription : resolved,
         };
     }
 }

@@ -13,6 +13,9 @@ namespace Trackdub.Inference.Onnx.SamAudio;
 /// </summary>
 internal static class SamAudioSeparationRunner
 {
+    internal const string SeedMetadataKey = "sam_audio_seed";
+    internal const string ResidualRmsDbfsMetadataKey = "sam_audio_residual_rms_dbfs";
+
     /// <summary>Base seed so a rerun of the same job gives the same stems.</summary>
     public const int Seed = 1234;
 
@@ -74,10 +77,10 @@ internal static class SamAudioSeparationRunner
             ? new(StringComparer.Ordinal)
             : new(separation.Metadata, StringComparer.Ordinal);
         metadata["sam_audio_seed_policy"] = "bounded-residual-retry-v1";
-        metadata["sam_audio_seed"] = seed.ToString(CultureInfo.InvariantCulture);
+        metadata[SeedMetadataKey] = seed.ToString(CultureInfo.InvariantCulture);
         metadata["sam_audio_seed_attempt"] = attempt.ToString(CultureInfo.InvariantCulture);
         metadata["sam_audio_residual_collapsed"] = collapsed ? "true" : "false";
-        metadata["sam_audio_residual_rms_dbfs"] = FormatDb(
+        metadata[ResidualRmsDbfsMetadataKey] = FormatDb(
             separation.Bed.Length == 1 ? SamAudioResidualHealth.Rms(separation.Bed[0]) : 0d);
         return metadata;
     }
