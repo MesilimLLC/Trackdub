@@ -71,7 +71,8 @@ public interface IAppleWorkerClient
     Task<AppleWorkerResponse> TranscribeEngineAsync(
         string engineFamily,
         string audioPath,
-        string locale,
+        string? locale = null,
+        string? sourceLanguage = null,
         string? modelVariant = null,
         string? modelDirectory = null,
         string? requestedAcceleration = null,
@@ -427,7 +428,8 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
     public Task<AppleWorkerResponse> TranscribeEngineAsync(
         string engineFamily,
         string audioPath,
-        string locale,
+        string? locale = null,
+        string? sourceLanguage = null,
         string? modelVariant = null,
         string? modelDirectory = null,
         string? requestedAcceleration = null,
@@ -438,7 +440,15 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(engineFamily);
         ArgumentException.ThrowIfNullOrWhiteSpace(audioPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+        bool requiresLocale = string.Equals(
+            engineFamily,
+            AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+            StringComparison.OrdinalIgnoreCase);
+        if (requiresLocale && string.IsNullOrWhiteSpace(locale))
+        {
+            throw new ArgumentException("locale is required for Speech Analyzer transcription.", nameof(locale));
+        }
+
         int boundedTimeout = Math.Clamp(
             timeoutSeconds ?? AppleWorkerConstants.DefaultTranscribeTimeoutSeconds,
             5,
@@ -456,7 +466,7 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                 IncludeVolatileResults: false,
                 FailOnEmptyFinal: failOnEmptyFinal,
                 ModelVariant: modelVariant,
-                SourceLanguage: locale,
+                SourceLanguage: sourceLanguage,
                 AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
             TimeSpan.FromSeconds(boundedTimeout),
             cancellationToken);
@@ -920,7 +930,8 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
     public Task<AppleWorkerResponse> TranscribeEngineAsync(
         string engineFamily,
         string audioPath,
-        string locale,
+        string? locale = null,
+        string? sourceLanguage = null,
         string? modelVariant = null,
         string? modelDirectory = null,
         string? requestedAcceleration = null,
@@ -929,6 +940,15 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         int? timeoutSeconds = null,
         CancellationToken cancellationToken = default)
     {
+        bool requiresLocale = string.Equals(
+            engineFamily,
+            AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+            StringComparison.OrdinalIgnoreCase);
+        if (requiresLocale && string.IsNullOrWhiteSpace(locale))
+        {
+            throw new ArgumentException("locale is required for Speech Analyzer transcription.", nameof(locale));
+        }
+
         int boundedTimeout = Math.Clamp(timeoutSeconds ?? AppleWorkerConstants.DefaultTranscribeTimeoutSeconds, 5, 1800);
         return SendAsync(
             new AppleWorkerRequest(
@@ -943,7 +963,7 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
                 IncludeVolatileResults: false,
                 FailOnEmptyFinal: failOnEmptyFinal,
                 ModelVariant: modelVariant,
-                SourceLanguage: locale,
+                SourceLanguage: sourceLanguage,
                 AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
             TimeSpan.FromSeconds(boundedTimeout),
             cancellationToken);

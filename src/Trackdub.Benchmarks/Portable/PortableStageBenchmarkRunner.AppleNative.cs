@@ -140,7 +140,7 @@ public sealed partial class PortableStageBenchmarkRunner
             {
                 probeResponse = await client.ProbeEngineAsync(
                     engineFamily: AppleWorkerConstants.FluidAudioEngineFamily,
-                    locale: options.SourceLanguage,
+                    locale: options.SourceLanguage ?? string.Empty,
                     modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
                     requestedAcceleration: options.RequestedAcceleration,
                     cancellationToken: runToken).ConfigureAwait(false);
@@ -181,7 +181,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 {
                     acquireResponse = await client.AcquireEngineAsync(
                         engineFamily: AppleWorkerConstants.FluidAudioEngineFamily,
-                        locale: options.SourceLanguage,
+                        locale: options.SourceLanguage ?? string.Empty,
                         modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
                         timeoutSeconds: options.TimeoutSeconds,
                         maxCacheGb: options.MaxCacheGb,
@@ -391,6 +391,14 @@ public sealed partial class PortableStageBenchmarkRunner
             : null;
 
         bool passed = outcome == PortableBenchmarkOutcomes.Pass;
+        string? unavailableAcceleration = AppleNativeExecutionReporting.TryBuildUnavailableAccelerationCaveat(
+            options.RequestedAcceleration,
+            accel?.Planned);
+        if (unavailableAcceleration is not null)
+        {
+            caveats.Add(unavailableAcceleration);
+        }
+
         int speakerCount = lastTurns.Select(static t => t.NormalizedSpeakerKey).Distinct(StringComparer.Ordinal).Count();
         DiarizationEvaluationResult? eval = null;
         if (passed && referenceTurns.Any(static t => t.EndSeconds > t.StartSeconds && !string.IsNullOrWhiteSpace(t.SpeakerId)))
@@ -498,8 +506,13 @@ public sealed partial class PortableStageBenchmarkRunner
                 Devices = [],
                 BackendId = RuntimeBackendIds.AppleNative,
                 BackendVersion = backendVersion,
-                RequestedProvider = options.Provider,
-                ActualProvider = passed ? RuntimeBackendIds.AppleNative : null,
+                RequestedProvider = AppleNativeExecutionReporting.ResolveRequestedProvider(
+                    options.Provider,
+                    options.RequestedAcceleration),
+                ActualProvider = AppleNativeExecutionReporting.ResolveActualProvider(
+                    passed,
+                    options.RequestedAcceleration,
+                    accel),
                 RequestedAcceleration = options.RequestedAcceleration,
                 PlannedAcceleration = accel?.Planned,
                 VerifiedAcceleration = verifiedAccel,

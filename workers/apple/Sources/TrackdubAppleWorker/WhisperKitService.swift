@@ -128,7 +128,7 @@ actor WhisperKitService {
                 probe: nil,
                 acquire: AcquirePayload(
                     acquired: true,
-                    locale: request.locale ?? "en_US",
+                    locale: Self.reportedLocale(sourceLanguage: request.sourceLanguage, locale: request.locale),
                     engineFamily: AppleWorkerConstants.whisperKitEngineFamily,
                     asset: nil,
                     fluidAudioModels: metadata
@@ -334,7 +334,7 @@ actor WhisperKitService {
                 probe: nil,
                 acquire: AcquirePayload(
                     acquired: true,
-                    locale: request.locale ?? "en_US",
+                    locale: Self.reportedLocale(sourceLanguage: request.sourceLanguage, locale: request.locale),
                     engineFamily: AppleWorkerConstants.whisperKitEngineFamily,
                     asset: nil,
                     fluidAudioModels: metadata
@@ -432,7 +432,10 @@ actor WhisperKitService {
                 pipe = loaded
             }
 
-            let langCode = Self.normalizeLanguageCode(request.sourceLanguage ?? request.locale)
+            let langCode = Self.resolveTranscriptionLanguageCode(
+                sourceLanguage: request.sourceLanguage,
+                locale: request.locale
+            )
             let decodeOptions = DecodingOptions(language: langCode)
             let inferStart = Date()
             let results = try await pipe.transcribe(audioPath: audioPath, decodeOptions: decodeOptions)
@@ -472,7 +475,7 @@ actor WhisperKitService {
 
             let folderBytes = SystemTelemetry.directorySizeBytes(folder)
             let payload = TranscribePayload(
-                locale: request.locale ?? "en_US",
+                locale: Self.reportedLocale(sourceLanguage: request.sourceLanguage, locale: request.locale),
                 audioDurationSeconds: audioDurationSeconds,
                 audioSampleRateHz: sampleRateHz,
                 audioChannels: channels,
@@ -551,6 +554,23 @@ actor WhisperKitService {
         return plan
     }
     #endif
+
+    private static func reportedLocale(sourceLanguage: String?, locale: String?) -> String? {
+        if let raw = sourceLanguage?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            return raw
+        }
+        if let raw = locale?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            return raw
+        }
+        return nil
+    }
+
+    private static func resolveTranscriptionLanguageCode(sourceLanguage: String?, locale: String?) -> String? {
+        if let fromSource = normalizeLanguageCode(sourceLanguage) {
+            return fromSource
+        }
+        return normalizeLanguageCode(locale)
+    }
 
     private static func normalizeLanguageCode(_ locale: String?) -> String? {
         guard let raw = locale?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {

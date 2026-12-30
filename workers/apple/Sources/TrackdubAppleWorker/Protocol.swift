@@ -231,7 +231,7 @@ struct TranscriptSegmentPayload: Codable {
 }
 
 struct TranscribePayload: Codable {
-    let locale: String
+    let locale: String?
     let audioDurationSeconds: Double
     let audioSampleRateHz: Int
     let audioChannels: Int
@@ -328,14 +328,14 @@ struct ProbePayload: Codable {
 
 struct AcquirePayload: Codable {
     let acquired: Bool
-    let locale: String
+    let locale: String?
     let engineFamily: String
     let asset: SpeechAssetMetadata?
     let fluidAudioModels: FluidAudioModelMetadata?
 
     init(
         acquired: Bool,
-        locale: String,
+        locale: String?,
         engineFamily: String,
         asset: SpeechAssetMetadata?,
         fluidAudioModels: FluidAudioModelMetadata? = nil

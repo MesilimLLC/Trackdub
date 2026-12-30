@@ -171,7 +171,7 @@ public sealed record AppleTranscriptSegmentPayload(
     int AlternativeCount);
 
 public sealed record AppleTranscribePayload(
-    string Locale,
+    string? Locale,
     double AudioDurationSeconds,
     int AudioSampleRateHz,
     int AudioChannels,
@@ -242,7 +242,7 @@ public sealed record AppleProbePayload(
 
 public sealed record AppleAcquirePayload(
     bool Acquired,
-    string Locale,
+    string? Locale,
     string EngineFamily,
     AppleSpeechAssetMetadata? Asset = null,
     AppleFluidAudioModelMetadata? FluidAudioModels = null);
