@@ -133,17 +133,25 @@ internal static class ProjectHandler
         {
             if (anchorPath is not null)
             {
-                await using var stream = File.OpenRead(Path.GetFullPath(anchorPath));
-                if (stream.Length > 1024 * 1024)
-                    throw new ArgumentException("Anchor evidence JSON exceeds 1 MiB.");
-                var evidence = await JsonSerializer.DeserializeAsync<Trackdub.Application.SemanticPrompts.SemanticAnchorAudioClockEvidence>(
-                    stream, CliJsonOptions.Default, token).ConfigureAwait(false)
-                    ?? throw new ArgumentException("Anchor evidence is missing.");
-                if (evidence.Turns is null || evidence.SpeechRegions is null ||
-                    evidence.Turns.Any(static turn => turn is null) ||
-                    evidence.SpeechRegions.Any(static region => region is null))
-                    throw new ArgumentException("Anchor evidence contains a null diarization turn or speech region.");
-                request = request with { AnchorEvidence = evidence };
+                try
+                {
+                    await using var stream = File.OpenRead(Path.GetFullPath(anchorPath));
+                    if (stream.Length > 1024 * 1024)
+                        throw new ArgumentException("Anchor evidence JSON exceeds 1 MiB.");
+                    var evidence = await JsonSerializer.DeserializeAsync<Trackdub.Application.SemanticPrompts.SemanticAnchorAudioClockEvidence>(
+                        stream, CliJsonOptions.Default, token).ConfigureAwait(false)
+                        ?? throw new ArgumentException("Anchor evidence is missing.");
+                    if (evidence.Turns is null || evidence.SpeechRegions is null ||
+                        evidence.Turns.Any(static turn => turn is null) ||
+                        evidence.SpeechRegions.Any(static region => region is null))
+                        throw new ArgumentException("Anchor evidence contains a null diarization turn or speech region.");
+                    request = request with { AnchorEvidence = evidence };
+                }
+                catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or JsonException)
+                {
+                    CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+                    return Program.ExitArgumentError;
+                }
             }
 
             await using var session = factory.CreateSession(root);
@@ -161,7 +169,7 @@ internal static class ProjectHandler
             CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
             return Program.ExitArgumentError;
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or Trackdub.Infrastructure.Persistence.Sqlite.ProjectDatabaseException)
         {
             CliErrorReporter.ReportError(ErrorCode.StageFailed, ex.Message);
             return Program.ExitPipelineFailure;

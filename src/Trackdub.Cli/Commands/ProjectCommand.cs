@@ -45,25 +45,24 @@ internal static class ProjectCommand
         return new Command("visual-map", "Inspect and review speaker and visual tracking data") { show, CreateReviewCommand() };
     }
 
-    internal static Command CreateSemanticPromptCommand(bool execute = false)
+    internal static Command CreateSemanticPromptCommand()
     {
-        var project = new Option<string>("--project") { Required = true, Description = "Current .trackdub project" };
-        var revision = new Option<Guid>("--revision") { Required = true };
-        var speaker = new Option<Guid>("--speaker") { Required = true };
-        var track = new Option<Guid>("--track") { Required = true };
-        var start = new Option<long>("--start-pts") { Required = true, Description = "Inclusive original video stream PTS" };
-        var end = new Option<long>("--end-pts") { Required = true, Description = "Exclusive original video stream PTS" };
-        var frame = new Option<long>("--frame-pts") { Required = true, Description = "Exact reviewed original frame PTS within region" };
-        var command = execute
-            ? new Command("separate-region", "Extract a reviewed speaker from an exact source region with SAM-Audio Small TV")
-            : new Command("semantic-prompt", "Preview optional native semantic text plus verified masks for one reviewed region");
-        command.Add(project);
-        command.Add(revision);
-        command.Add(speaker);
-        command.Add(track);
-        command.Add(start);
-        command.Add(end);
-        command.Add(frame);
+        var command = new Command("semantic-prompt", "Preview optional native semantic text plus verified masks for one reviewed region");
+        var (project, revision, speaker, track, start, end, frame) = AddReviewedRegionOptions(command);
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.PreviewSemanticPromptAsync(factory,
+                result.GetValue(project)!, result.GetValue(revision), result.GetValue(speaker), result.GetValue(track),
+                result.GetValue(start), result.GetValue(end), result.GetValue(frame), Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
+    internal static Command CreateSeparateRegionCommand()
+    {
+        var command = new Command("separate-region", "Extract a reviewed speaker from an exact source region with SAM-Audio Small TV");
+        var (project, revision, speaker, track, start, end, frame) = AddReviewedRegionOptions(command);
         var conditioning = new Option<RegionalSeparationConditioning>("--conditioning")
         {
             Description = "Combined (default), GenericText, SemanticText, VisualOnly, or CombinedWithAnchors"
@@ -72,28 +71,39 @@ internal static class ProjectCommand
         {
             Description = "Independent, verified region-clock diarization and speech evidence JSON"
         };
-        if (execute)
-        {
-            command.Add(conditioning);
-            command.Add(anchors);
-        }
+        command.Add(conditioning);
+        command.Add(anchors);
         command.SetAction(async (ParseResult result, CancellationToken token) =>
         {
             using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
             if (factory is null) return exitCode;
-            if (execute)
-            {
-                var request = new RegionalSeparationRequest(result.GetValue(revision), result.GetValue(speaker),
-                    result.GetValue(track), new(result.GetValue(start), result.GetValue(end)), result.GetValue(frame),
-                    result.GetValue(conditioning));
-                return await ProjectHandler.SeparateRegionAsync(factory, result.GetValue(project)!, request,
-                    result.GetValue(anchors), Console.Out, token).ConfigureAwait(false);
-            }
-            return await ProjectHandler.PreviewSemanticPromptAsync(factory,
-                result.GetValue(project)!, result.GetValue(revision), result.GetValue(speaker), result.GetValue(track),
-                result.GetValue(start), result.GetValue(end), result.GetValue(frame), Console.Out, token).ConfigureAwait(false);
+            var request = new RegionalSeparationRequest(result.GetValue(revision), result.GetValue(speaker),
+                result.GetValue(track), new(result.GetValue(start), result.GetValue(end)), result.GetValue(frame),
+                result.GetValue(conditioning));
+            return await ProjectHandler.SeparateRegionAsync(factory, result.GetValue(project)!, request,
+                result.GetValue(anchors), Console.Out, token).ConfigureAwait(false);
         });
         return command;
+    }
+
+    private static (Option<string> Project, Option<Guid> Revision, Option<Guid> Speaker, Option<Guid> Track,
+        Option<long> Start, Option<long> End, Option<long> Frame) AddReviewedRegionOptions(Command command)
+    {
+        var project = new Option<string>("--project") { Required = true, Description = "Current .trackdub project" };
+        var revision = new Option<Guid>("--revision") { Required = true };
+        var speaker = new Option<Guid>("--speaker") { Required = true };
+        var track = new Option<Guid>("--track") { Required = true };
+        var start = new Option<long>("--start-pts") { Required = true, Description = "Inclusive original video stream PTS" };
+        var end = new Option<long>("--end-pts") { Required = true, Description = "Exclusive original video stream PTS" };
+        var frame = new Option<long>("--frame-pts") { Required = true, Description = "Exact reviewed original frame PTS within region" };
+        command.Add(project);
+        command.Add(revision);
+        command.Add(speaker);
+        command.Add(track);
+        command.Add(start);
+        command.Add(end);
+        command.Add(frame);
+        return (project, revision, speaker, track, start, end, frame);
     }
 
     private static Command CreateReviewCommand()

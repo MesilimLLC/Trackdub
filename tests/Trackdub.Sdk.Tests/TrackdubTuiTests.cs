@@ -452,6 +452,26 @@ public sealed class TrackdubTuiTests : IDisposable
             "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000", "--conditioning", "VisualOnly"]).Errors);
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(
             request with { Conditioning = RegionalSeparationConditioning.Combined }, cancellationToken: token));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(
+            request with { Conditioning = RegionalSeparationConditioning.SemanticText }, cancellationToken: token));
+        var nullEntryEvidence = new Trackdub.Application.SemanticPrompts.SemanticAnchorAudioClockEvidence(
+            next.Id, next.Map.Source, speaker.Id, region, new string('d', 64), 12000,
+            new string('e', 64), new string('f', 64), [null!], []);
+        await Assert.ThrowsAsync<ArgumentException>(() => session.SeparateReviewedRegionAsync(
+            request with { Conditioning = RegionalSeparationConditioning.CombinedWithAnchors, AnchorEvidence = nullEntryEvidence },
+            cancellationToken: token));
+        using var missingAnchorOutput = new StringWriter();
+        int missingAnchorExit = await ProjectHandler.SeparateRegionAsync(factory, projectDir,
+            request with { Conditioning = RegionalSeparationConditioning.CombinedWithAnchors },
+            Path.Join(tempDir, "missing-anchors.json"), missingAnchorOutput, token);
+        Assert.Equal(Program.ExitArgumentError, missingAnchorExit);
+
+        var generic = await session.SeparateReviewedRegionAsync(
+            request with { Conditioning = RegionalSeparationConditioning.GenericText }, cancellationToken: token);
+        Assert.Equal("speech", generic.PromptText);
+        Assert.Null(generic.TemporalPrompt);
+        Assert.Null(regionalEngine.LastPrompt?.Video);
+
         var regional = await session.SeparateReviewedRegionAsync(request, cancellationToken: token);
         Assert.Null(regional.PromptText);
         Assert.Null(regional.TemporalPrompt);
@@ -462,13 +482,25 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.NotEqual(regional.Target.Sha256, regional.NativeResidual.Sha256);
         Assert.Equal(new byte[] { 0, 0, 0, 32 }, await File.ReadAllBytesAsync(mediaPath, token));
 
+        // Subregion borrowing a valid boundary mask from a wider publication window (originalPts < region.Start within step/2).
+        var boundaryMasks = reviewedMasks with
+        {
+            ConditioningArtifacts = [artifact with { ProducerVersion = $"sam3-test;source-pts-sha256={new string('a', 64)};frame-pts=3900",
+                ModelSha256 = new string('b', 64) }]
+        };
+        var boundaryRevision = await session.VisualMaps.PublishAsync(boundaryMasks, next.Id, token);
+        var boundaryResult = await session.SeparateReviewedRegionAsync(
+            request with { RevisionId = boundaryRevision.Id }, cancellationToken: token);
+        Assert.True(File.Exists(Path.Join(boundaryResult.OutputDirectory, "receipt.json")));
+
         regionalEngine.Fail = true;
-        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(request, cancellationToken: token));
-        Assert.Single(Directory.EnumerateDirectories(Path.GetDirectoryName(regional.OutputDirectory)!));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(
+            request with { RevisionId = boundaryRevision.Id }, cancellationToken: token));
+        Assert.Equal(3, Directory.EnumerateDirectories(Path.GetDirectoryName(regional.OutputDirectory)!).Count());
         Assert.False(File.Exists(regionalEngine.StagedPath));
 
         await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 33], token);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Stage(next.Id, track));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Stage(boundaryRevision.Id, track));
         using (ProjectLock.Acquire(projectDir)) { }
     }
 
@@ -489,6 +521,7 @@ public sealed class TrackdubTuiTests : IDisposable
     private sealed class RecordingRegionalEngine(string root) : IStemSeparationEngine, IStageRuntimeExecutionReporter
     {
         public string? StagedPath { get; private set; }
+        public StemSeparationPrompt? LastPrompt { get; private set; }
         public bool Fail { get; set; }
         public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
 
@@ -500,10 +533,16 @@ public sealed class TrackdubTuiTests : IDisposable
             Assert.True(request.RequireVerifiedModelIntegrity);
             Assert.True(File.Exists(request.SourceAudioPath));
             Assert.NotNull(request.Prompt);
-            Assert.Null(request.Prompt.Text);
-            Assert.Null(request.Prompt.Temporal);
-            StagedPath = Assert.Single(request.Prompt.Video!.Frames).PixelsPath;
-            Assert.True(File.Exists(StagedPath));
+            LastPrompt = request.Prompt;
+            if (request.Prompt.Video is { } video)
+            {
+                StagedPath = Assert.Single(video.Frames).PixelsPath;
+                Assert.True(File.Exists(StagedPath));
+            }
+            else
+            {
+                StagedPath = null;
+            }
             await File.WriteAllBytesAsync(request.VocalsOutputPath, [2], cancellationToken);
             if (Fail) throw new InvalidOperationException("Test failure after target write.");
             await File.WriteAllBytesAsync(request.AmbianceOutputPath, [3], cancellationToken);

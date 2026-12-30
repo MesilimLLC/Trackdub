@@ -171,7 +171,7 @@ internal static class Program
         rootCommand.Add(ProjectCommand.Create());
         rootCommand.Add(ProjectCommand.CreateVisualMapCommand());
         rootCommand.Add(ProjectCommand.CreateSemanticPromptCommand());
-        rootCommand.Add(ProjectCommand.CreateSemanticPromptCommand(execute: true));
+        rootCommand.Add(ProjectCommand.CreateSeparateRegionCommand());
         rootCommand.Add(ModelsCommand.Create());
         rootCommand.Add(ProvidersCommand.Create());
         rootCommand.Add(CacheCommand.Create());

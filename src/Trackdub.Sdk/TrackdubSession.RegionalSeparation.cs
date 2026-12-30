@@ -51,6 +51,11 @@ public sealed partial class TrackdubSession
         if (!Enum.IsDefined(request.Conditioning) ||
             (request.Conditioning == RegionalSeparationConditioning.CombinedWithAnchors) != (request.AnchorEvidence is not null))
             throw new ArgumentException("Choose a supported conditioning mode and supply independent evidence only for the anchor run.");
+        if (request.AnchorEvidence is { } anchorEvidence &&
+            (anchorEvidence.Turns is null || anchorEvidence.SpeechRegions is null ||
+             anchorEvidence.Turns.Any(static turn => turn is null) ||
+             anchorEvidence.SpeechRegions.Any(static region => region is null)))
+            throw new ArgumentException("Anchor evidence contains a null diarization turn or speech region.");
 
         await using var staged = await StageCurrentNativeSemanticPromptAsync(request.RevisionId, request.SpeakerId,
             request.TrackId, request.Region, request.FramePts, request.Region, cancellationToken).ConfigureAwait(false);
@@ -137,6 +142,7 @@ public sealed partial class TrackdubSession
         if (staged.Prompt.Video is not { } video || video.Frames.Count == 0 || staged.Masks.Length != staged.Frames.Count ||
             staged.Frames.Count != video.Frames.Count)
             throw new InvalidDataException("The reviewed region requires a complete mask prompt.");
+        var source = staged.Revision.Map.Source;
         long previousPts = -1;
         for (int i = 0; i < staged.Masks.Length; i++)
         {
@@ -146,7 +152,8 @@ public sealed partial class TrackdubSession
             if (mask.ModelSha256 is not { Length: 64 } hash || !hash.All(char.IsAsciiHexDigit) ||
                 !provenance[0].Contains("sam3", StringComparison.OrdinalIgnoreCase) ||
                 !TryReadMaskSourcePts(provenance, out long originalPts) || originalPts <= previousPts ||
-                originalPts < region.Start || originalPts >= region.End ||
+                mask.Range.Start < region.Start || mask.Range.End > region.End ||
+                originalPts < source.OriginPts || (Int128)originalPts - source.OriginPts >= source.DurationPts ||
                 Int128.Abs((Int128)originalPts - mask.Range.Start) > (mask.Range.End - mask.Range.Start) / 2 ||
                 mask.Range.Start != frame.SourcePts || !SameRegionalHash(mask.Sha256, frame.Sha256) ||
                 video.Frames[i].PixelsPath != frame.Path || video.Frames[i].TimestampSeconds != frame.RegionTimestampSeconds)
