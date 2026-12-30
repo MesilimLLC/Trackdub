@@ -1,4 +1,4 @@
-using Trackdub.Contracts.Pipeline;
+﻿using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Onnx.SamAudio;
 
 namespace Trackdub.Inference.Onnx.Tests.SamAudio;
@@ -13,6 +13,9 @@ public sealed class SamAudioRunnerTests
 
         /// <summary>When set, the decoded stems follow the latent (target = its first channel per frame, residual = the negation) instead of being constant.</summary>
         public bool VaryingStems { get; init; }
+
+        /// <summary>Residual level by one-based decoder call, so a test can emulate a collapsed first separation attempt.</summary>
+        public Func<int, float>? BedLevel { get; init; }
 
         /// <summary>Called with the graph letter on every call, so a test can cancel at a chosen point of the run.</summary>
         public Action<char>? OnCall { get; init; }
@@ -62,7 +65,8 @@ public sealed class SamAudioRunnerTests
                 return (target, [.. target.Select(static v => -v)]);
             }
 
-            return ([.. Enumerable.Repeat(1f, samples)], [.. Enumerable.Repeat(0.5f, samples)]);
+            float bed = BedLevel?.Invoke(Decodes) ?? 0.5f;
+            return ([.. Enumerable.Repeat(1f, samples)], [.. Enumerable.Repeat(bed, samples)]);
         }
     }
 
@@ -171,6 +175,45 @@ public sealed class SamAudioRunnerTests
     }
 
     [Fact]
+    public void Runner_retries_an_anomalously_silent_native_residual()
+    {
+        // A seed can collapse the native residual to the codec noise floor even though the target is healthy.
+        // The first 30-second attempt uses six decoder chunks; the retry must not reuse that collapsed bed.
+        FakeGraphs graphs = new() { BedLevel = decode => decode <= 6 ? 0f : 0.25f };
+
+        SamAudioSeparation result = SamAudioSeparationRunner.Run(
+            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
+
+        Assert.True(Rms(result.Bed.Single()) > 0.01);
+        Assert.True(graphs.Decodes > 6);
+    }
+
+    [Fact]
+    public void Runner_stops_after_the_bounded_retry_when_the_residual_stays_silent()
+    {
+        FakeGraphs graphs = new() { BedLevel = static _ => 0f };
+
+        SamAudioSeparation result = SamAudioSeparationRunner.Run(
+            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
+
+        Assert.Equal(0, Rms(result.Bed.Single()));
+        Assert.Equal(12, graphs.Decodes); // two attempts x six decoder chunks, never an unbounded reroll
+    }
+
+    [Fact]
+    public void Runner_does_not_retry_a_healthy_native_residual()
+    {
+        FakeGraphs graphs = new();
+
+        SamAudioSeparationRunner.Run(
+            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
+
+        Assert.Equal(6, graphs.Decodes);
+    }
+
+    private static double Rms(float[] samples) => Math.Sqrt(samples.Average(static sample => (double)sample * sample));
+
+    [Fact]
     public void Runner_honours_cancellation_between_windows()
     {
         using CancellationTokenSource cts = new();
@@ -232,3 +275,4 @@ public sealed class SamAudioRunnerTests
         public void Report(StemSeparationProgress value) => report(value);
     }
 }
+
