@@ -148,7 +148,8 @@ public static class ShotFaceTrackBuilder
 
     private static double Iou(VisualObservation first, VisualObservation second)
     {
-        if (first.X == second.X && first.Y == second.Y && first.Width == second.Width && first.Height == second.Height)
+        if (first.X.Equals(second.X) && first.Y.Equals(second.Y) &&
+            first.Width.Equals(second.Width) && first.Height.Equals(second.Height))
         {
             return 1;
         }
