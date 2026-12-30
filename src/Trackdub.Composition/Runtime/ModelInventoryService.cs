@@ -878,7 +878,7 @@ public sealed class ModelInventoryService(
                 continue;
             }
 
-            if (!File.Exists(Path.Join(cacheRecord.RootPath, downloadFile)))
+            if (!HasUsableInstalledArtifact(cacheRecord, downloadFile))
             {
                 return false;
             }
@@ -905,13 +905,35 @@ public sealed class ModelInventoryService(
                 continue;
             }
 
-            if (!File.Exists(Path.Join(cacheRecord.RootPath, downloadFile)))
+            if (!HasUsableInstalledArtifact(cacheRecord, downloadFile))
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static bool HasUsableInstalledArtifact(LocalModelCacheRecord cacheRecord, string relativePath)
+    {
+        if (IsRecordedFailedArtifact(cacheRecord, relativePath))
+        {
+            return false;
+        }
+
+        return File.Exists(Path.Join(cacheRecord.RootPath, relativePath));
+    }
+
+    private static bool IsRecordedFailedArtifact(LocalModelCacheRecord cacheRecord, string relativePath)
+    {
+        if (cacheRecord.FailedOptionalArtifactPaths is not { Count: > 0 } failedPaths)
+        {
+            return false;
+        }
+
+        string normalized = relativePath.Replace('\\', '/').Trim('/');
+        return failedPaths.Any(path =>
+            path.Replace('\\', '/').Trim('/').Equals(normalized, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string NormalizeInstalledRelativePath(string cacheRootPath, string absoluteEntryPath)

@@ -984,6 +984,47 @@ public sealed class ModelInventoryServiceTests : IDisposable
         Assert.Equal(ModelCacheState.Corrupt, entry.State);
     }
 
+    [Fact]
+    public async Task Inventory_reports_corrupt_when_silero_windows_rtx_license_failed_integrity()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string modelRoot = Path.Join(storagePaths.ModelCacheDirectory, "onnx-community", "silero-vad");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        Directory.CreateDirectory(Path.Join(modelRoot, "windows-rtx"));
+        await File.WriteAllBytesAsync(
+            Path.Join(modelRoot, "onnx", "model_windows_rtx.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Join(modelRoot, "windows-rtx", "LICENSE.txt"),
+            "stale license",
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "onnx-community/silero-vad",
+                    modelRoot,
+                    "e71cae966052b992a7eca6b17738916ce0eca4ec",
+                    "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
+                    DateTimeOffset.UtcNow)
+                {
+                    FailedOptionalArtifactPaths = ["windows-rtx/LICENSE.txt"]
+                }
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry!, store, storagePaths);
+
+        ModelInventoryEntry? entry = await service.GetByModelIdAsync(
+            "onnx-community/silero-vad",
+            TestContext.Current.CancellationToken);
+        Assert.NotNull(entry);
+        Assert.Equal(ModelCacheState.Corrupt, entry.State);
+    }
+
     private async Task<LocalModelCacheRecordStore> InstallModelAsync(
         TrackdubStoragePaths storagePaths,
         params string[] relativeFiles)
