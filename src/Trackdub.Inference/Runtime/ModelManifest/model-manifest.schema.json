@@ -45,7 +45,7 @@
         },
         "task": {
           "type": "string",
-          "enum": [ "asr", "translation", "tts", "diarization", "vad", "separation", "speech-enhancement", "forced-alignment", "text-refinement", "overlap-rescue", "lip-synthesis", "face-detection", "face-landmarks", "visual-captioning" ]
+          "enum": [ "asr", "translation", "tts", "diarization", "vad", "separation", "speech-enhancement", "forced-alignment", "text-refinement", "overlap-rescue", "lip-synthesis", "face-detection", "face-landmarks", "visual-captioning", "visual-tracking" ]
         },
         "engine_family": {
           "type": "string",

@@ -44,6 +44,21 @@ public sealed class ModelDownloadGateTests : IDisposable
         Assert.Equal(cleared, ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.onnx"));
     }
 
+    [Theory]
+    [InlineData("sam3")]
+    [InlineData("sam2.1")]
+    public void VisualTrackerWorkerAssetsNeverEnterGenericDownloadOrCacheReadiness(string selection)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var entry = VisualTrackerCatalog.Resolve(registry!, selection);
+        Assert.True(entry.CommercialSafeMode);
+        Assert.True(ModelDownloadManifestFiles.IsManagedAsset(entry));
+        Assert.False(ModelDownloadManifestFiles.IsCommerciallyCleared(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadAll(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.safetensors"));
+        Assert.Equal(ModelCacheState.WorkerManaged, ModelInventoryService.DetermineState(entry, null));
+    }
+
     [Fact]
     public async Task Download_refuses_worker_managed_assets_before_using_the_generic_cache_or_downloader()
     {

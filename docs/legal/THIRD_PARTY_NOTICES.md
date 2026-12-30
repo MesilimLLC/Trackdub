@@ -616,3 +616,9 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - All three are commercial-use permitted, explicit-selection-only, and neither
   mirrored nor redistributed by Trackdub. Model files are not asserted to be
   hash-verified by Trackdub. Retain upstream notices where required.
+
+## Worker-managed visual segmentation and tracking
+
+- `facebook/sam3`, pinned revision `3c879f39826c281e95690f02c7821c4de09afae7`: Meta SAM License (Nov 19, 2025), [license](https://huggingface.co/facebook/sam3/blob/3c879f39826c281e95690f02c7821c4de09afae7/LICENSE). User-authorized upstream access only; retain the upstream license and required acknowledgement. Trackdub does not redistribute or mirror this gated checkpoint.
+- `facebook/sam2.1-hiera-large`, pinned revision `665f8e2ad61cf5f53d65644ff27c8ee525124610`: Meta SAM 2.1, [Apache-2.0](https://github.com/facebookresearch/sam2/blob/0c5f8c54321b08c451d7680e12892f8017f819ca/LICENSE), [model card](https://huggingface.co/facebook/sam2.1-hiera-large/tree/665f8e2ad61cf5f53d65644ff27c8ee525124610). Credit Meta; retain license and notices. The worker acquires the original safetensors bundle, not an app-hosted mirror. SA-V is documented under CC BY 4.0.
+- Both workers require explicit selection and exact per-file checks before inference. No new weights or licenses are redistributed in this PR; the model catalog stores the authoritative hash metadata.
