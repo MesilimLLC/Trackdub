@@ -884,8 +884,11 @@ public sealed class ModelInventoryService(
             }
         }
 
-        string installedRelativePath = ManifestBenchmarkEntrySelection.NormalizeRelativePath(
-            manifest,
+        // benchmarkEntryPath is resolved under the installed cache root, which
+        // is normally not the bundled manifest RootDirectory. Relativize against
+        // the cache so the selected variant's required files are checked.
+        string installedRelativePath = NormalizeInstalledRelativePath(
+            cacheRecord.RootPath,
             benchmarkEntryPath);
         BundledModelManifestVariant? selectedVariant = manifest.Variants.FirstOrDefault(variant =>
             ManifestBenchmarkEntrySelection.NormalizeRelativePath(manifest, variant.EntryPath)
@@ -909,6 +912,12 @@ public sealed class ModelInventoryService(
         }
 
         return true;
+    }
+
+    private static string NormalizeInstalledRelativePath(string cacheRootPath, string absoluteEntryPath)
+    {
+        string relativePath = Path.GetRelativePath(cacheRootPath, absoluteEntryPath);
+        return relativePath.Replace('\\', '/').Trim('/');
     }
 
     private static long? TryGetFileSize(string path)
