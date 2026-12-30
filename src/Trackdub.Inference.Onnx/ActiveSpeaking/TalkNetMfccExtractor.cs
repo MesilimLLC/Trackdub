@@ -13,7 +13,7 @@ internal static class TalkNetMfccExtractor
     private const int Window = 400;
     private const int Hop = 160;
     private const int FftSize = 512;
-    private const int FrequencyBins = FftSize / 2 + 1;
+    private const int FrequencyBins = (FftSize / 2) + 1;
     private const int FilterCount = 26;
     internal const int CoefficientCount = 13;
     private const int MaximumVideoFrames = 2500;
@@ -32,7 +32,7 @@ internal static class TalkNetMfccExtractor
             throw new ArgumentException("Exact 16 kHz mono PCM16 and bounded 25 fps face-frame duration are required.");
         }
 
-        int rawFrames = 1 + (pcm16.Length - Window + Hop - 1) / Hop;
+        int rawFrames = 1 + ((pcm16.Length - Window + Hop - 1) / Hop);
         int usableVideoFrames = Math.Min(faceFrames, rawFrames / 4);
         int audioFrames = usableVideoFrames * 4;
         float[] values = new float[checked(audioFrames * CoefficientCount)];
@@ -51,7 +51,7 @@ internal static class TalkNetMfccExtractor
                 {
                     break;
                 }
-                double sample = index == 0 ? pcm16[0] : pcm16[index] - PreEmphasis * pcm16[index - 1];
+                double sample = index == 0 ? pcm16[0] : pcm16[index] - (PreEmphasis * pcm16[index - 1]);
                 spectrum[i] = new Complex(sample, 0);
             }
 
@@ -85,7 +85,7 @@ internal static class TalkNetMfccExtractor
                 {
                     sum += logBands[band] * dct[coeff, band];
                 }
-                double lifter = 1 + 11 * Math.Sin(Math.PI * coeff / 22);
+                double lifter = 1 + (11 * Math.Sin(Math.PI * coeff / 22));
                 values[row + coeff] = (float)(sum * lifter);
             }
         }
@@ -96,7 +96,7 @@ internal static class TalkNetMfccExtractor
     {
         var result = new double[FilterCount, FrequencyBins];
         var bins = new int[FilterCount + 2];
-        double highMel = 2595 * Math.Log10(1 + (SampleRate / 2.0) / 700);
+        double highMel = 2595 * Math.Log10(1 + ((SampleRate / 2.0) / 700));
         for (int i = 0; i < bins.Length; i++)
         {
             double mel = highMel * i / (bins.Length - 1);
@@ -132,7 +132,7 @@ internal static class TalkNetMfccExtractor
             double scale = Math.Sqrt((k == 0 ? 1.0 : 2.0) / FilterCount);
             for (int band = 0; band < FilterCount; band++)
             {
-                result[k, band] = scale * Math.Cos(Math.PI * k * (2.0 * band + 1.0) / (2.0 * FilterCount));
+                result[k, band] = scale * Math.Cos(Math.PI * k * ((2.0 * band) + 1.0) / (2.0 * FilterCount));
             }
         }
         return result;
