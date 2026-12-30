@@ -187,7 +187,7 @@ public sealed class PinnedTrackedMouthCropProvider(
         double width = Math.Sqrt(dx * dx + dy * dy);
         double side = width * 2.2;
         double angle = Math.Atan2(dy, dx);
-        if (!(side >= 16) || Math.Abs(angle) > Math.PI / 4)
+        if (double.IsNaN(side) || side < 16 || Math.Abs(angle) > Math.PI / 4)
         {
             return Gap(TrackedMouthCropStatus.UnsafeCrop);
         }
