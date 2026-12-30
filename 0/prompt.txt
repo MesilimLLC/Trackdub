@@ -1,0 +1,14 @@
+**Handoff prompt for the remaining work**
+
+
+
+Continue from Trackdub PR #1023 (`feat/native-florence-semantic-preview`, `c7b8d1fd`). Native Florence-2 Base ONNX, CED Small, exact source-frame decoding, shared reviewed-map prompt staging and CLI preview are implemented. Finish the real regional SAM-Audio execution path rather than creating another independent semantic or visual-tracking system.
+
+1. Finish the pending DI/rebased tests and review the existing PR. Keep Florence native C#; do not add a Python dependency to the desktop app.
+2. Use the existing `StageCurrentNativeSemanticPromptAsync` SDK gateway and retain its reviewed-map/mask lease and project lock through execution. Require a current confirmed speaker-to-track binding, exact source/PTS/hash, and complete SAM3 masks for the requested region. Abstain if evidence is missing or stale; never create fake masks or infer speaker identity from a caption.
+3. Produce a separate, source-clock-aligned 48 kHz mono audio region directly from the original audio stream. Preserve the exact native sample interval, average channels as the author does, use peak-safe PCM16 conversion, and verify sample count/timing/hash. Never upsample the CED 16 kHz derivative to feed SAM-Audio.
+4. Call the existing licensed/admitted `IStemSeparationEngine` route with the explicit `sam-audio-small-tv-onnx` model, the staged Florence/CED text and real visual masks. Use span anchors only when independently supported by valid source-clock evidence. Do not attach regional prompts to the existing whole-file `run-stage` command.
+5. Expose this as an explicit CLI regional execution workflow first, then wire the same SDK method into Avalonia. Preserve the original audio and independent ambience bed. Return the target and native residual with source/model/map/track/mask/input/output hashes and runtime evidence. Do not authorize lip repair from extraction success.
+6. Run real paired generic-text, semantic-text, visual-only, combined and anchor ablations on dev recordings. Provide playable A/B samples, check clipping, competing-speaker bleed and target fidelity; don't mark a model qualified based on compilation or waveform metrics alone. Profile Florence bundle verification, session load and warm inference separately. Preserve hash integrity while optimizing cold startup.
+
+Keep changes focused, add regression tests, and commit/push subsequent work to a separate PR. The final acceptance criterion is actual source-aligned speaker extraction through the shared pipeline, not just a prompt preview.
