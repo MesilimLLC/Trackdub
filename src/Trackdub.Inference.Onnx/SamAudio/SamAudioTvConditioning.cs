@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+using System.Buffers.Binary;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Microsoft.ML.Tokenizers;
@@ -65,7 +65,12 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
             throw new InvalidOperationException("Small TV received a masked frame with the wrong dimensions.");
         }
 
-        float[] pixels = MemoryMarshal.Cast<byte, float>(bytes).ToArray();
+        float[] pixels = new float[bytes.Length / sizeof(float)];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            pixels[i] = BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i * sizeof(float)));
+        }
+
         if (pixels.Any(static pixel => !float.IsFinite(pixel) || pixel is < -1f or > 1f))
         {
             throw new InvalidOperationException("Small TV requires finite normalized masked RGB pixels.");

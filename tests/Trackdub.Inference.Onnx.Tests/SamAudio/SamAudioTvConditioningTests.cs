@@ -74,6 +74,32 @@ public sealed class SamAudioTvConditioningTests
         Assert.All(conditioning.AlignVideo(480000, 2), value => Assert.Equal(0f, value));
     }
 
+    [Fact]
+    public void ReadMaskedPixelsPreservesLittleEndianFloatValuesAndOrder()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            byte[] bytes = new byte[3 * 336 * 336 * sizeof(float)];
+            float[] expected = [-1f, -0.75f, 0.25f, 1f];
+            for (int i = 0; i < expected.Length; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(i * sizeof(float)), expected[i]);
+            }
+
+            BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(bytes.Length - sizeof(float)), 0.5f);
+            File.WriteAllBytes(path, bytes);
+            float[] pixels = SamAudioTvConditioning.ReadMaskedPixels(path);
+            Assert.Equal(expected, pixels.AsSpan(0, expected.Length).ToArray());
+            Assert.Equal(0f, pixels[expected.Length]);
+            Assert.Equal(0.5f, pixels[^1]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Theory]
     [InlineData(float.NaN)]
     [InlineData(float.PositiveInfinity)]
