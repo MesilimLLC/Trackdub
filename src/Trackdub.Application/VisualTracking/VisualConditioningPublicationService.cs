@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
 using Trackdub.Contracts.VisualTracking;
@@ -19,8 +20,13 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
         IReadOnlyList<VisualConditioningFramePublication> cells, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(plan.Source, nameof(plan));
         ArgumentNullException.ThrowIfNull(cells);
         ArgumentException.ThrowIfNullOrWhiteSpace(producerVersion);
+        if (modelSha256 is not null && !IsLowerSha256(modelSha256))
+        {
+            throw new ArgumentException("Model SHA-256 must be 64 lowercase hexadecimal characters.", nameof(modelSha256));
+        }
         cancellationToken.ThrowIfCancellationRequested();
         var source = plan.Source;
         var revision = await maps.ReadAsync(source.ProjectId, source.MediaAssetId, expectedRevisionId, cancellationToken)
@@ -51,6 +57,7 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
         {
             cancellationToken.ThrowIfCancellationRequested();
             var cell = cells[index];
+            ArgumentNullException.ThrowIfNull(cell, nameof(cells));
             var mapped = plan.Cells[index];
             if (cell.SourcePts != mapped.SourcePts)
             {
@@ -69,7 +76,7 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
             }
 
             if (mapped.SourcePts is not long originalPts || string.IsNullOrWhiteSpace(cell.Path) ||
-                cell.Sha256 is not { Length: 64 } || !cell.Sha256.All(char.IsAsciiHexDigitLower))
+                !IsLowerSha256(cell.Sha256))
             {
                 throw new ArgumentException("A conditioning frame requires its original source PTS and verified hash.", nameof(cells));
             }
@@ -99,31 +106,47 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
                 .Concat(gaps).ToImmutableArray()
         };
         updated.Validate();
-        byte[] buffer = new byte[profile.Bytes];
-        foreach (var item in paths)
+        if (paths.Count > 0)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await using var input = new FileStream(item.Path, FileMode.Open, FileAccess.Read, FileShare.Read,
-                bufferSize: 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            if (input.Length != profile.Bytes)
+            byte[] buffer = new byte[profile.Bytes];
+            var verifiedFiles = new HashSet<(string Path, string Sha256)>();
+            var publishedHashes = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in paths)
             {
-                throw new InvalidDataException("Conditioning frame byte count is invalid.");
-            }
-            await input.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (input.ReadByte() != -1 || !string.Equals(Convert.ToHexString(SHA256.HashData(buffer)),
-                    item.Artifact.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidDataException("Conditioning frame hash is invalid.");
-            }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!verifiedFiles.Add((item.Path, item.Artifact.Sha256)))
+                {
+                    continue;
+                }
 
-            profile.ValidateBytes(buffer);
-            using var verified = new MemoryStream(buffer, writable: false);
-            await store.PublishAsync(item.Artifact, verified, cancellationToken).ConfigureAwait(false);
+                await using var input = new FileStream(item.Path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                    bufferSize: 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                if (input.Length != profile.Bytes)
+                {
+                    throw new InvalidDataException("Conditioning frame byte count is invalid.");
+                }
+                await input.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
+                if (input.ReadByte() != -1 || !string.Equals(Convert.ToHexString(SHA256.HashData(buffer)),
+                        item.Artifact.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException("Conditioning frame hash is invalid.");
+                }
+
+                profile.ValidateBytes(buffer);
+                if (publishedHashes.Add(item.Artifact.Sha256))
+                {
+                    using var verified = new MemoryStream(buffer, writable: false);
+                    await store.PublishAsync(item.Artifact, verified, cancellationToken).ConfigureAwait(false);
+                }
+            }
         }
 
         await EnsureCurrentAsync(source, expectedRevisionId, cancellationToken).ConfigureAwait(false);
         return await maps.PublishAsync(updated, expectedRevisionId, cancellationToken).ConfigureAwait(false);
     }
+
+    private static bool IsLowerSha256([NotNullWhen(true)] string? value) =>
+        value is { Length: 64 } && value.All(char.IsAsciiHexDigitLower);
 
     private async Task EnsureCurrentAsync(VisualSourceKey source, Guid revisionId, CancellationToken cancellationToken)
     {

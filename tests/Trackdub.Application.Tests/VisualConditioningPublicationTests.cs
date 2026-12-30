@@ -44,15 +44,96 @@ public sealed class VisualConditioningPublicationTests : IDisposable
     {
         var (map, track, plan) = Create();
         var maps = new Maps(map);
+        var staleRevisionId = maps.Current.Id;
+        await maps.PublishAsync(map, staleRevisionId, CancellationToken.None);
         var store = new Artifacts();
         var (path, hash) = WriteMask();
         var service = new VisualConditioningPublicationService(maps, store);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PublishAsync(Guid.NewGuid(), track.Id, plan,
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.PublishAsync(staleRevisionId, track.Id, plan,
             VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", null,
             [new(0, path, hash, null), new(250, null, null, VisualConditioningGapReason.Missing)],
             CancellationToken.None));
+        Assert.Contains("Visual map changed", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, store.Count);
+        Assert.Equal(1, maps.Publications);
+    }
+
+    [Fact]
+    public async Task RejectsConcurrentRevisionAdvanceDuringPublish()
+    {
+        var (map, track, plan) = Create();
+        var maps = new Maps(map);
+        var initialId = maps.Current.Id;
+        var store = new Artifacts
+        {
+            OnPublish = () => maps.PublishAsync(map, initialId, CancellationToken.None).GetAwaiter().GetResult()
+        };
+        var (path, hash) = WriteMask();
+        var service = new VisualConditioningPublicationService(maps, store);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.PublishAsync(initialId, track.Id, plan,
+            VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", null,
+            [new(0, path, hash, null), new(250, null, null, VisualConditioningGapReason.Missing)],
+            CancellationToken.None));
+        Assert.Contains("Visual map changed", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, store.Count);
+        Assert.Equal(1, maps.Publications);
+    }
+
+    [Fact]
+    public async Task RejectsNullPlanSourceNullCellAndInvalidModelSha256()
+    {
+        var (map, track, plan) = Create();
+        var maps = new Maps(map);
+        var store = new Artifacts();
+        var service = new VisualConditioningPublicationService(maps, store);
+
+        var nullSourcePlan = plan with { Source = null! };
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.PublishAsync(maps.Current.Id, track.Id,
+            nullSourcePlan, VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", null,
+            [new(0, null, null, VisualConditioningGapReason.Missing), new(250, null, null, VisualConditioningGapReason.Missing)],
+            CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => service.PublishAsync(maps.Current.Id, track.Id,
+            plan, VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", null,
+            [null!, new(250, null, null, VisualConditioningGapReason.Missing)],
+            CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PublishAsync(maps.Current.Id, track.Id,
+            plan, VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", "not-a-hash",
+            [new(0, null, null, VisualConditioningGapReason.Missing), new(250, null, null, VisualConditioningGapReason.Missing)],
+            CancellationToken.None));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.PublishAsync(maps.Current.Id, track.Id,
+            plan, VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", new string('A', 64),
+            [new(0, null, null, VisualConditioningGapReason.Missing), new(250, null, null, VisualConditioningGapReason.Missing)],
+            CancellationToken.None));
+
         Assert.Equal(0, store.Count);
         Assert.Equal(0, maps.Publications);
+    }
+
+    [Fact]
+    public async Task DeduplicatesStoreWritesForDuplicateHashesWhileVerifyingDistinctPaths()
+    {
+        var (map, track, plan) = Create();
+        var maps = new Maps(map);
+        var store = new Artifacts();
+        var (pathA, hash) = WriteMask();
+        var (pathB, _) = WriteMask();
+        var service = new VisualConditioningPublicationService(maps, store);
+
+        var updated = await service.PublishAsync(maps.Current.Id, track.Id, plan,
+            VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", new string('f', 64),
+            [new(0, pathA, hash, null), new(250, pathB, hash, null)],
+            CancellationToken.None);
+        Assert.Equal(1, store.Count);
+        Assert.Equal(2, updated.Map.ConditioningArtifacts.Length);
+
+        var (corruptPath, _) = WriteMask(invalid: true);
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.PublishAsync(maps.Current.Id, track.Id, plan,
+            VisualConditioningKind.SegmentationMasks, "sam2.1-pinned", null,
+            [new(0, pathA, hash, null), new(250, corruptPath, hash, null)],
+            CancellationToken.None));
     }
 
     [Fact]
@@ -177,20 +258,29 @@ public sealed class VisualConditioningPublicationTests : IDisposable
 
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
-    private sealed class Maps(VisualMap map) : IVisualMapRepository
+    private sealed class Maps : IVisualMapRepository
     {
-        public VisualMapRevision Current { get; private set; } = new(Guid.NewGuid(), null, DateTimeOffset.UtcNow, map);
+        private readonly Dictionary<Guid, VisualMapRevision> revisions = new();
+
+        public Maps(VisualMap map)
+        {
+            Current = new(Guid.NewGuid(), null, DateTimeOffset.UtcNow, map);
+            revisions[Current.Id] = Current;
+        }
+
+        public VisualMapRevision Current { get; private set; }
         public int Publications { get; private set; }
         public Task<Guid?> GetCurrentIdAsync(Guid projectId, Guid assetId, CancellationToken cancellationToken) =>
             Task.FromResult<Guid?>(Current.Id);
         public Task<VisualMapRevision?> ReadAsync(Guid projectId, Guid assetId, Guid? revisionId, CancellationToken cancellationToken) =>
-            Task.FromResult<VisualMapRevision?>(revisionId is null || revisionId == Current.Id ? Current : null);
+            Task.FromResult<VisualMapRevision?>(revisionId is null ? Current : revisions.GetValueOrDefault(revisionId.Value));
         public Task<VisualMapRevision> PublishAsync(VisualMap replacement, Guid? expectedParent, CancellationToken cancellationToken)
         {
             Assert.Equal(Current.Id, expectedParent);
             replacement.Validate();
             Publications++;
             Current = new(Guid.NewGuid(), Current.Id, DateTimeOffset.UtcNow, replacement);
+            revisions[Current.Id] = Current;
             return Task.FromResult(Current);
         }
     }
@@ -198,6 +288,7 @@ public sealed class VisualConditioningPublicationTests : IDisposable
     private sealed class Artifacts : IVisualConditioningArtifactStore
     {
         public int Count { get; private set; }
+        public Action? OnPublish { get; init; }
         public async Task PublishAsync(VisualConditioningArtifact artifact, Stream source, CancellationToken cancellationToken)
         {
             using var stream = new MemoryStream();
@@ -205,6 +296,7 @@ public sealed class VisualConditioningPublicationTests : IDisposable
             Assert.Equal(artifact.ByteCount, stream.Length);
             Assert.Equal(artifact.Sha256, Convert.ToHexString(SHA256.HashData(stream.ToArray())).ToLowerInvariant());
             Count++;
+            OnPublish?.Invoke();
         }
         public Task<Stream> OpenVerifiedAsync(VisualConditioningArtifact artifact, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
