@@ -71,6 +71,21 @@ internal static class ProjectCommand
         {
             Description = "Independent, verified region-clock diarization and speech evidence JSON"
         };
+        var contextStart = new Option<long?>("--context-start-pts")
+        {
+            Description = "Optional original PTS at the start of the CED analysis audio"
+        };
+        var contextEnd = new Option<long?>("--context-end-pts")
+        {
+            Description = "Optional exclusive original PTS at the end of the CED analysis audio"
+        };
+        command.Add(contextStart);
+        command.Add(contextEnd);
+        command.Validators.Add(result =>
+        {
+            if (result.GetValue(contextStart).HasValue != result.GetValue(contextEnd).HasValue)
+                result.AddError("Supply both CED analysis audio boundaries.");
+        });
         command.Add(conditioning);
         command.Add(anchors);
         command.SetAction(async (ParseResult result, CancellationToken token) =>
@@ -79,7 +94,8 @@ internal static class ProjectCommand
             if (factory is null) return exitCode;
             var request = new RegionalSeparationRequest(result.GetValue(revision), result.GetValue(speaker),
                 result.GetValue(track), new(result.GetValue(start), result.GetValue(end)), result.GetValue(frame),
-                result.GetValue(conditioning));
+                result.GetValue(conditioning), SemanticAudioRange: result.GetValue(contextStart) is long contextFirst &&
+                    result.GetValue(contextEnd) is long contextLast ? new(contextFirst, contextLast) : null);
             return await ProjectHandler.SeparateRegionAsync(factory, result.GetValue(project)!, request,
                 result.GetValue(anchors), Console.Out, token).ConfigureAwait(false);
         });

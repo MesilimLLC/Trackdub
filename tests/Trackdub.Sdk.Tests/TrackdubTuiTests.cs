@@ -368,13 +368,14 @@ public sealed class TrackdubTuiTests : IDisposable
         string mediaPath = Path.Join(tempDir, "video.mp4");
         await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 32], token);
         var regionalEngine = new RecordingRegionalEngine(projectDir);
+        var semanticDecoder = new ExactTestSemanticDecoder();
         using var factory = CreateFactory(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<IStemSeparationEngine>(regionalEngine));
             services.Replace(ServiceDescriptor.Singleton<IRegionalSourceAudioDecoder>(new TestRegionalDecoder()));
             services.Replace(ServiceDescriptor.Singleton<IAudioEventTagger>(new MissingSemanticAudio()));
             services.Replace(ServiceDescriptor.Singleton<IVisualSemanticAnalyzer>(new MissingSemanticVisual()));
-            services.Replace(ServiceDescriptor.Singleton<ISemanticSourceDecoder>(new ExactTestSemanticDecoder()));
+            services.Replace(ServiceDescriptor.Singleton<ISemanticSourceDecoder>(semanticDecoder));
         });
         await using var session = factory.CreateSession(projectDir);
         var state = await session.Workspace.CreateMediaSpineAsync(
@@ -450,6 +451,18 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.Empty(Program.BuildRootCommand().Parse(["separate-region", "--project", projectDir,
             "--revision", next.Id.ToString(), "--speaker", speaker.Id.ToString(), "--track", track.ToString(),
             "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000", "--conditioning", "VisualOnly"]).Errors);
+        Assert.Empty(Program.BuildRootCommand().Parse(["separate-region", "--project", projectDir,
+            "--revision", next.Id.ToString(), "--speaker", speaker.Id.ToString(), "--track", track.ToString(),
+            "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000", "--conditioning", "VisualOnly",
+            "--context-start-pts", "0", "--context-end-pts", "16000"]).Errors);
+        Assert.NotEmpty(Program.BuildRootCommand().Parse(["separate-region", "--project", projectDir,
+            "--revision", next.Id.ToString(), "--speaker", speaker.Id.ToString(), "--track", track.ToString(),
+            "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000", "--conditioning", "VisualOnly",
+            "--context-start-pts", "0"]).Errors);
+        Assert.NotEmpty(Program.BuildRootCommand().Parse(["separate-region", "--project", projectDir,
+            "--revision", next.Id.ToString(), "--speaker", speaker.Id.ToString(), "--track", track.ToString(),
+            "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000", "--conditioning", "VisualOnly",
+            "--context-end-pts", "16000"]).Errors);
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(
             request with { Conditioning = RegionalSeparationConditioning.Combined }, cancellationToken: token));
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(
@@ -472,7 +485,15 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.Null(generic.TemporalPrompt);
         Assert.Null(regionalEngine.LastPrompt?.Video);
 
-        var regional = await session.SeparateReviewedRegionAsync(request, cancellationToken: token);
+        int invalidRangeCount = semanticDecoder.AudioRanges.Count;
+        await Assert.ThrowsAsync<ArgumentException>(() => session.SeparateReviewedRegionAsync(
+            request with { SemanticAudioRange = new VisualInterval(5000, 6000) }, cancellationToken: token));
+        Assert.Equal(invalidRangeCount, semanticDecoder.AudioRanges.Count);
+        var contextRequest = request with { SemanticAudioRange = new VisualInterval(0, 16000) };
+        int stagedRangeCount = semanticDecoder.AudioRanges.Count;
+        var regional = await session.SeparateReviewedRegionAsync(contextRequest, cancellationToken: token);
+        var stagedRange = Assert.Single(semanticDecoder.AudioRanges.Skip(stagedRangeCount));
+        Assert.Equal(new VisualInterval(0, 16000), stagedRange);
         Assert.Null(regional.PromptText);
         Assert.Null(regional.TemporalPrompt);
         Assert.Equal(12000, regional.Audio.SampleCount48Khz);
@@ -557,9 +578,12 @@ public sealed class TrackdubTuiTests : IDisposable
 
     private sealed class ExactTestSemanticDecoder : ISemanticSourceDecoder
     {
+        public List<VisualInterval> AudioRanges { get; } = [];
+
         public Task<SemanticSourceInputs> DecodeAsync(string path, VisualSourceKey source, long pts,
             VisualInterval audioRange, CancellationToken token)
         {
+            AudioRanges.Add(audioRange);
             var frame = new SourceRgbaFrame(pts, source.Width, source.Height, new byte[source.Width * source.Height * 4]);
             var pcm = new float[checked((int)source.SampleRangeCovering(audioRange, 16000).Count)];
             return Task.FromResult(new SemanticSourceInputs(frame, Convert.ToHexString(SHA256.HashData(frame.Pixels)),

@@ -24,7 +24,7 @@ public enum RegionalSeparationConditioning
 public sealed record RegionalSeparationRequest(
     Guid RevisionId, Guid SpeakerId, Guid TrackId, VisualInterval Region, long FramePts,
     RegionalSeparationConditioning Conditioning = RegionalSeparationConditioning.Combined,
-    SemanticAnchorAudioClockEvidence? AnchorEvidence = null);
+    SemanticAnchorAudioClockEvidence? AnchorEvidence = null, VisualInterval? SemanticAudioRange = null);
 
 public sealed record RegionalSeparationWave(string FileName, string Sha256);
 
@@ -57,8 +57,12 @@ public sealed partial class TrackdubSession
              anchorEvidence.SpeechRegions.Any(static region => region is null)))
             throw new ArgumentException("Anchor evidence contains a null diarization turn or speech region.");
 
+        var semanticRange = request.SemanticAudioRange ?? request.Region;
+        if (!semanticRange.Contains(request.Region))
+            throw new ArgumentException("Semantic audio context must contain the entire separation region.");
+
         await using var staged = await StageCurrentNativeSemanticPromptAsync(request.RevisionId, request.SpeakerId,
-            request.TrackId, request.Region, request.FramePts, request.Region, cancellationToken).ConfigureAwait(false);
+            request.TrackId, request.Region, request.FramePts, semanticRange, cancellationToken).ConfigureAwait(false);
         var source = staged.Revision.Map.Source;
         var track = staged.Revision.Map.Tracks.Single(x => x.Id == request.TrackId);
         ValidateRegionalMasks(staged, request.Region);
