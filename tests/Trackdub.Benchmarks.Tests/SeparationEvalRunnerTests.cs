@@ -171,6 +171,44 @@ public sealed class SeparationEvalRunnerTests
     }
 
     [Fact]
+    public async Task RunJobsAsync_FailedJobRetainsProcessGpuMemory()
+    {
+        var engine = new FakeEngine { FailOn = "b.wav" };
+        var gpu = new SequenceGpuReader(100, 150, 200);
+
+        IReadOnlyList<SeparationEvalResult> results = await SeparationEvalRunner.RunJobsAsync(
+            [new SeparationEvalJob("gpu", "b.wav", Out("failed-v"), Out("failed-b"))],
+            engine, new SequenceSampler(1), "sam-audio", "cuda", TextWriter.Null,
+            CancellationToken.None, new WarningMonitorFactory("working-set"), gpu);
+
+        SeparationEvalResult result = Assert.Single(results);
+        Assert.False(result.Ok);
+        Assert.Equal(100, result.PreRunGpuDedicatedBytes);
+        Assert.True(result.PeakGpuDedicatedBytes >= 150);
+        Assert.Equal(result.PeakGpuDedicatedBytes - result.PreRunGpuDedicatedBytes,
+            result.IncrementalGpuDedicatedBytes);
+        Assert.Null(result.GpuMemorySamplingWarning);
+    }
+
+    [Fact]
+    public async Task RunJobsAsync_FailedJobRetainsGpuSamplingWarning()
+    {
+        var engine = new FakeEngine { FailOn = "b.wav" };
+
+        IReadOnlyList<SeparationEvalResult> results = await SeparationEvalRunner.RunJobsAsync(
+            [new SeparationEvalJob("gpu", "b.wav", Out("failed-v"), Out("failed-b"))],
+            engine, new SequenceSampler(1), "sam-audio", "cuda", TextWriter.Null,
+            CancellationToken.None, new WarningMonitorFactory("working-set"), new UnavailableGpuReader());
+
+        SeparationEvalResult result = Assert.Single(results);
+        Assert.False(result.Ok);
+        Assert.Null(result.PreRunGpuDedicatedBytes);
+        Assert.Null(result.PeakGpuDedicatedBytes);
+        Assert.Null(result.IncrementalGpuDedicatedBytes);
+        Assert.Equal("No process-GPU interval sample was readable.", result.GpuMemorySamplingWarning);
+    }
+
+    [Fact]
     public async Task RunJobsAsync_WithoutProviderDoesNotRequireOne()
     {
         var engine = new FakeEngine();
@@ -311,6 +349,13 @@ public sealed class SeparationEvalRunnerTests
         private int next;
 
         public long? ReadDedicatedGpuMemoryBytes() => values[Math.Min(next++, values.Length - 1)];
+
+        public string UnavailableReason => "test reader";
+    }
+
+    private sealed class UnavailableGpuReader : IProcessGpuMemoryReader
+    {
+        public long? ReadDedicatedGpuMemoryBytes() => null;
 
         public string UnavailableReason => "test reader";
     }

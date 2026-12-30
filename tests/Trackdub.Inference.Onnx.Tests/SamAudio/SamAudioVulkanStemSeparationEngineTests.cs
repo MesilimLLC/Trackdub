@@ -41,6 +41,22 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Stereo_44k_source_is_averaged_before_one_model_resample()
+    {
+        const int sourceRate = 44100;
+        float[] left = [.. Enumerable.Range(0, sourceRate / 10).Select(static i => MathF.Sin(i * 0.173f) * 0.8f)];
+        float[] right = [.. Enumerable.Range(0, sourceRate / 10).Select(static i => MathF.Cos(i * 0.097f) * 0.7f)];
+        FakeSamAudioCppRuntime runtime = new();
+
+        await SeparateAsync(runtime, Request(sourceRate, left, right));
+
+        float[] modelInput = Assert.Single(runtime.Inputs);
+        float[] sourceMean = left.Zip(right, static (l, r) => (Pcm16(l) + Pcm16(r)) * 0.5f).ToArray();
+        float[] expected = AudioResampler.Resample(sourceMean, sourceRate, SamAudioModelConstants.SampleRate);
+        Assert.Equal(expected, modelInput);
+    }
+
+    [Fact]
     public async Task Overlapping_windows_are_joined_without_changing_the_signal()
     {
         float[] wave = [.. Enumerable.Range(0, SamAudioVulkanSeparator.WindowSamples + 48000).Select(static i => 0.5f * MathF.Sin(i * 0.01f))];
@@ -128,12 +144,18 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
         new SamAudioVulkanStemSeparationEngine(new SamAudioVulkanSeparator(runtime))
             .SeparateAsync(request, Plan(), null, cancellationToken ?? TestContext.Current.CancellationToken);
 
-    private StemSeparationRequest Request(params float[][] channels)
+    private StemSeparationRequest Request(params float[][] channels) =>
+        Request(SamAudioModelConstants.SampleRate, channels);
+
+    private StemSeparationRequest Request(int sampleRate, params float[][] channels)
     {
         string source = Path.Join(directory, "source.wav");
-        File.WriteAllBytes(source, WaveAudioWriter.EncodePcm16(channels, SamAudioModelConstants.SampleRate));
+        File.WriteAllBytes(source, WaveAudioWriter.EncodePcm16(channels, sampleRate));
         return new StemSeparationRequest(source, Path.Join(directory, "vocals.wav"), Path.Join(directory, "ambiance.wav"));
     }
+
+    private static float Pcm16(float value) =>
+        (short)Math.Clamp(value * 32767f, short.MinValue, short.MaxValue) / 32768f;
 
     /// <summary>Channel count and frames, from a canonical 44-byte 16-bit WAV header.</summary>
     private static (int Channels, int Frames) Shape(string path)
