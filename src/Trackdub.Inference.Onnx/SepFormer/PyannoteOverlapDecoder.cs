@@ -42,7 +42,7 @@ internal static class PyannoteOverlapDecoder
     }
 
     internal static List<(int Start, int End)> DecodeWindow(ReadOnlySpan<float> values, int frameCount,
-        int windowStart, int windowSamples, int validSamples, float threshold)
+        int windowStart, int windowSamples, int validSamples, float threshold, List<ConcurrentSpeechFrame>? evidence = null)
     {
         if (frameCount <= 0 || values.Length != checked(frameCount * ClassCount) ||
             windowStart < 0 || windowSamples <= 0 || validSamples <= 0 || validSamples > windowSamples ||
@@ -64,7 +64,17 @@ internal static class PyannoteOverlapDecoder
                 break;
             }
 
-            float posterior = OverlapPosterior(values.Slice(frame * ClassCount, ClassCount));
+            var scores = values.Slice(frame * ClassCount, ClassCount);
+            float posterior = OverlapPosterior(scores);
+            if (evidence is not null)
+            {
+                int end = windowStart + (int)Math.Min(validSamples, (long)(frame + 1) * windowSamples / frameCount);
+                if (end > start)
+                {
+                    evidence.Add(ConcurrentSpeechFrame.Estimate(start, end, scores, posterior));
+                }
+            }
+
             if (posterior >= threshold)
             {
                 activeStart ??= start;

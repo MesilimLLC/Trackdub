@@ -111,11 +111,12 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
             metadata);
     }
 
-    private static async Task<(List<(int Start, int End)> Regions, string SelectedProvider, string? BootstrapDetail)> DetectOverlapRegionsAsync(
+    internal static async Task<(List<(int Start, int End)> Regions, string SelectedProvider, string? BootstrapDetail)> DetectOverlapRegionsAsync(
         float[] samples,
         string osdPath,
         PooledProviderRequest providerRequest,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        List<ConcurrentSpeechFrame>? evidence = null)
     {
         var overlapRegions = new List<(int Start, int End)>();
         int totalSamples = samples.Length;
@@ -131,19 +132,18 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            int windowEnd = Math.Min(windowStart + OsdWindowSamples, totalSamples);
+            int windowEnd = windowStart + Math.Min(OsdWindowSamples, totalSamples - windowStart);
             int windowLen = windowEnd - windowStart;
 
-            // Pad to OsdWindowSamples if needed
-            float[] windowSamples;
-            if (windowLen < OsdWindowSamples)
+            float[] windowSamples = new float[OsdWindowSamples];
+            var input = samples.AsSpan(windowStart, windowLen);
+            if (evidence is null)
             {
-                windowSamples = new float[OsdWindowSamples];
-                samples.AsSpan(windowStart, windowLen).CopyTo(windowSamples);
+                input.CopyTo(windowSamples);
             }
             else
             {
-                windowSamples = samples[windowStart..windowEnd];
+                CopyFiniteSamples(input, windowSamples);
             }
 
             var inputTensor = new DenseTensor<float>(windowSamples, [1, OsdWindowSamples]);
@@ -159,12 +159,26 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
             }
 
             overlapRegions.AddRange(PyannoteOverlapDecoder.DecodeWindow(segTensor.ToArray(), segTensor.Dimensions[1],
-                windowStart, OsdWindowSamples, windowLen, OsdOverlapThreshold));
+                windowStart, OsdWindowSamples, windowLen, OsdOverlapThreshold, evidence));
 
-            windowStart += OsdWindowSamples;
+            windowStart = windowEnd;
         }
 
-        return (MergeAdjacentRegions(overlapRegions), selectedProvider, bootstrapDetail);
+        return (evidence is null ? MergeAdjacentRegions(overlapRegions) : overlapRegions, selectedProvider, bootstrapDetail);
+    }
+
+    internal static void CopyFiniteSamples(ReadOnlySpan<float> input, Span<float> destination)
+    {
+        for (int i = 0; i < input.Length; i++)
+        {
+            float sample = input[i];
+            if (!float.IsFinite(sample))
+            {
+                throw new ArgumentException("Audio contains a non-finite sample.", nameof(input));
+            }
+
+            destination[i] = sample;
+        }
     }
 
     private static List<(int Start, int End)> MergeAdjacentRegions(List<(int Start, int End)> regions)
