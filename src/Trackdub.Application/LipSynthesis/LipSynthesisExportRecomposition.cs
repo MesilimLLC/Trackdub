@@ -140,12 +140,19 @@ internal static class LipSynthesisExportRecomposition
                     {
                         if (segment.Status == LipSynthesisSegmentStatus.Synthesized)
                         {
-                            if (takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? synthesizedTake))
+                            if (run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted &&
+                                takesByRunAndTurn.TryGetValue(key, out ProjectArtifact? synthesizedTake))
                             {
                                 selectedTakesBySegment[turn.Id] = synthesizedTake;
+                                break;
                             }
 
-                            break;
+                            if (run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted)
+                            {
+                                break;
+                            }
+
+                            continue;
                         }
 
                         if (segment.Status == LipSynthesisSegmentStatus.SkippedTargetNotSelected)

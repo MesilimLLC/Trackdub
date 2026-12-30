@@ -196,7 +196,7 @@ public sealed class SqliteLipSynthesisSegmentRepository(SqliteProjectDatabase da
             ModelId: reader.IsDBNull(colModelId) ? null : reader.GetString(colModelId),
             UsedExperimentalProvider: reader.GetInt64(colUsedExperimentalProvider) != 0,
             CreatedAtUtc: DateTimeOffset.Parse(reader.GetString(colCreatedAtUtc)),
-            StageRunId: Guid.Parse(reader.GetString(colStageRunId)));
+            StageRunId: reader.IsDBNull(colStageRunId) ? null : Guid.Parse(reader.GetString(colStageRunId)));
     }
 
     private static void BindSegment(

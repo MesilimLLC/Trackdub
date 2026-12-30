@@ -326,6 +326,10 @@ public sealed class TranscriptProjectStateService(
 
         StemAudioRoute stemAudioRoute = TranscriptWorkflowUtilities.BuildStemAudioRoute(artifacts, stageRuns);
 
+        IReadOnlyList<Domain.LipSynthesis.LipSynthesisSegment>? lipSynthesisSegments = existingState.LipSynthesisSegments is null
+            ? null
+            : await LoadLipSynthesisSegmentsAsync(projectId, cancellationToken).ConfigureAwait(false);
+
         return existingState with
         {
             ProjectState = existingState.ProjectState with { Artifacts = artifacts },
@@ -334,6 +338,7 @@ public sealed class TranscriptProjectStateService(
             AsrAudioRelativePath = stemAudioRoute.AsrAudioRelativePath,
             MixSourceAudioRelativePath = stemAudioRoute.MixSourceAudioRelativePath,
             StemSeparationWarning = stemAudioRoute.WarningMessage,
+            LipSynthesisSegments = lipSynthesisSegments,
         };
     }
 

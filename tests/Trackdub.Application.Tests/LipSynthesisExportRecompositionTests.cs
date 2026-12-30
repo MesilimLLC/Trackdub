@@ -370,6 +370,31 @@ public sealed class LipSynthesisExportRecompositionTests
     }
 
     [Fact]
+    public void Canceled_run_synthesized_clips_are_ignored_but_earlier_qualifying_takes_remain()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord canceledRun = scenario.AddCanceledRun(scenario.Now.AddHours(1));
+        ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(earlierRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddTake(canceledRun, 0, scenario.Now.AddHours(1));
+        scenario.AddSegment(canceledRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now.AddHours(1));
+        scenario.AddSegment(canceledRun, 1, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Equal(2, turns.Count);
+        Assert.Equal(earlierA.RelativePath, turns[scenario.TurnIds[0]].PatchedClipRelativePath);
+        Assert.Equal(earlierB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+    }
+
+    [Fact]
     public void Failed_run_takes_are_not_used_when_no_qualifying_run_exists()
     {
         var scenario = new RecompositionScenario(1);
@@ -503,6 +528,14 @@ public sealed class LipSynthesisExportRecompositionTests
         {
             StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
                 .Fail(startedAtUtc.AddMinutes(1), "Lip synthesis failed mid-run.");
+            StageRuns.Add(run);
+            return run;
+        }
+
+        public StageRunRecord AddCanceledRun(DateTimeOffset startedAtUtc)
+        {
+            StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
+                .Cancel(startedAtUtc.AddMinutes(1), "Lip synthesis canceled.");
             StageRuns.Add(run);
             return run;
         }
