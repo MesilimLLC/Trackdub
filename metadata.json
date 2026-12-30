@@ -1,0 +1,39 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB2JZ0C7G7H9ENGJVD3QBRAC",
+  "strategy": "manual-commit",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "scripts/benchmark-kit/overlap-rescue-campaign.py",
+    "scripts/benchmark-kit/tests/test_overlap_rescue_campaign.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 88348,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3406030,
+    "output_tokens": 11618,
+    "api_call_count": 30
+  },
+  "redaction": {
+    "replacements": 27,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 7,
+      "credentialed_uri": 0,
+      "entropy": 20,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

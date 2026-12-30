@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB2JZ0C7G7H9ENGJVD3QBRAC",
+  "session_id": "85aa9a57-98ec-4e40-943d-f2e23de0911c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T04:22:46.3020316Z",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "scripts/benchmark-kit/overlap-rescue-campaign.py",
+    "scripts/benchmark-kit/tests/test_overlap_rescue_campaign.py"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-hydrogen-medium",
+  "turn_id": "74bb9d0fea47",
+  "checkpoint_transcript_start": 1289,
+  "transcript_lines_at_start": 1289,
+  "token_usage": {
+    "input_tokens": 88348,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3406030,
+    "output_tokens": 11618,
+    "api_call_count": 30
+  },
+  "session_token_usage": {
+    "input_tokens": 2779159,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 76673577,
+    "output_tokens": 207476,
+    "api_call_count": 524
+  },
+  "redaction": {
+    "replacements": 27,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 7,
+      "credentialed_uri": 0,
+      "entropy": 20,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 14
+  }
+}
