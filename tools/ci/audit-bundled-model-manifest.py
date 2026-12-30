@@ -19,7 +19,7 @@ from manifest_schema_common import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json"
-NOTICES_PATH = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
+NOTICES_PATH = REPO_ROOT / "docs/legal/THIRD_PARTY_NOTICES.md"
 SUMMARY_PATH = REPO_ROOT / "audit-summary.md"
 
 

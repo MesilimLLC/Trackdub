@@ -5326,6 +5326,97 @@
       ]
     },
     {
+      "model_id": "facebook/sam3",
+      "display_name": "SAM 3 (preferred visual tracker, CUDA worker)",
+      "task": "visual-tracking",
+      "engine_family": "sam3-video-tracker",
+      "capabilities": [
+        "video-mask-tracking",
+        "point-prompted-video-segmentation",
+        "segmentation-masks"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "license": "custom",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "commercial_license_evidence_url": "https://huggingface.co/facebook/sam3/blob/3c879f39826c281e95690f02c7821c4de09afae7/LICENSE",
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": true,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "worker_managed_asset": true,
+      "audit_notes": "Meta SAM License (2025-11-19) permits use under its terms; direct HF gated acquisition requires the user's own terms acceptance/authentication. No Trackdub-hosted redistribution or mirrors. Exact official checkpoint and all nine worker bundle files SHA-256 verified locally against the pinned revision and upstream weight LFS hash. No claim of independently audited private training data or production cross-platform performance. The existing gated point-prompt CUDA worker is the only intended runtime; no generic downloader or automatic fallback.",
+      "source_url": "https://huggingface.co/facebook/sam3",
+      "revision": "3c879f39826c281e95690f02c7821c4de09afae7",
+      "sha256": "6d06f0a5f84e435071fe6603e61d0b4cc7b40e0d39d487cfd4d67d8cc11cc14a",
+      "aliases": [
+        "sam3",
+        "sam3-video-tracker"
+      ],
+      "root_path": "../../../../models/sam3-worker-managed",
+      "benchmark_entry": "model.safetensors",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_hashes": {
+        "LICENSE": "bec48f70bd37bf8280a9d1ebf01642d26086f6122ba735baa08fe03c5a6e7448",
+        "config.json": "4616385e4b21f2e5e22c875b65679185cbccfa95de42542b9166f7dc3d57160f",
+        "merges.txt": "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+        "model.safetensors": "6d06f0a5f84e435071fe6603e61d0b4cc7b40e0d39d487cfd4d67d8cc11cc14a",
+        "processor_config.json": "6420cf2671fa9309ea95bc0144a8b9861666d1c5f43c8db09e410dacda974fce",
+        "special_tokens_map.json": "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e",
+        "tokenizer.json": "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35",
+        "tokenizer_config.json": "39670ad98457fe8f14ca59f6bb74591e9fc850974380a63993e5b8ffc865baa2",
+        "vocab.json": "5047b556ce86ccaf6aa22b3ffccfc52d391ea4accdab9c2f2407da5b742d4363"
+      }
+    },
+    {
+      "model_id": "facebook/sam2.1-hiera-large",
+      "display_name": "SAM 2.1 Hiera Large (lighter explicit CUDA alternative)",
+      "task": "visual-tracking",
+      "engine_family": "sam2-video-tracker",
+      "capabilities": [
+        "video-mask-tracking",
+        "point-prompted-video-segmentation",
+        "segmentation-masks"
+      ],
+      "tier": "balanced",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "commercial_license_evidence_url": "https://github.com/facebookresearch/sam2/blob/0c5f8c54321b08c451d7680e12892f8017f819ca/LICENSE",
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "worker_managed_asset": true,
+      "audit_notes": "Official Meta SAM 2.1 Hiera Large safetensors checkpoint and config files, Apache-2.0 upstream checkpoint license; SA-V dataset documented CC BY 4.0. Exact pinned local artifact and upstream LFS hash verified. This entry uses the existing gated CUDA worker, not the generic downloader. No Trackdub redistribution/mirror or automatic fallback; no claim of a measured minimum VRAM.",
+      "source_url": "https://huggingface.co/facebook/sam2.1-hiera-large",
+      "revision": "665f8e2ad61cf5f53d65644ff27c8ee525124610",
+      "sha256": "dc407dce21301fd94abb395c5099b4f2c455fdc8a8f261ac3d0ea6d4cd197230",
+      "aliases": [
+        "sam2.1",
+        "sam2.1-hiera-large",
+        "sam2-video-tracker"
+      ],
+      "root_path": "../../../../models/sam21-worker-managed",
+      "benchmark_entry": "model.safetensors",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_hashes": {
+        "config.json": "00446988cf4d617118d2d347eabe2c46aebed744628facdd540508be30b69ec3",
+        "model.safetensors": "dc407dce21301fd94abb395c5099b4f2c455fdc8a8f261ac3d0ea6d4cd197230",
+        "preprocessor_config.json": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d",
+        "processor_config.json": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d",
+        "video_preprocessor_config.json": "9fccfe5f464ec38c2f236d0e6a68e95511c80c22132fc2fa4b9f7b65f24fad95"
+      }
+    },
+    {
       "model_id": "onnx-community/Florence-2-base",
       "display_name": "Florence-2 Base (ONNX visual captioning)",
       "task": "visual-captioning",
