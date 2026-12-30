@@ -165,7 +165,12 @@ public sealed class WhisperCppAudioTranscriptionEngineTests
             string audioPath = WriteWav(directory);
             string modelPath = Path.Join(directory, "model.bin");
             File.WriteAllBytes(modelPath, []);
-            WhisperCppAudioTranscriptionEngine engine = CreateEngine(new FakeRuntime(new ScriptedSession([])));
+            FakeRuntime runtime = new(new ScriptedSession([
+                new WhisperCppTranscript("en", [
+                    new WhisperCppSegment(0, 100, "rejected plans must not transcribe", [])
+                ]),
+            ]));
+            WhisperCppAudioTranscriptionEngine engine = CreateEngine(runtime);
 
             StageRuntimePlan wrongBackend = CreatePlan(modelPath) with { BackendId = RuntimeBackendIds.Onnx };
             await Assert.ThrowsAsync<InvalidOperationException>(() => engine.TranscribeAsync(
@@ -178,6 +183,7 @@ public sealed class WhisperCppAudioTranscriptionEngineTests
                 new AudioTranscriptionRequest(audioPath, [new SpeechRegion(0, 0, 1)]),
                 wrongProvider,
                 CancellationToken.None));
+            Assert.Null(runtime.ModelPath);
         }
         finally
         {

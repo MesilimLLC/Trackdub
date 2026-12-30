@@ -62,6 +62,13 @@ public sealed class OnnxExecutionProviderDiscoveryTests
             new HardwareProfile("windows", "x64", HasGpu: true), CancellationToken.None);
 
         ExecutionProviderAvailability vulkan = availabilities.Single(a => a.Provider == ExecutionProviderKind.Vulkan);
+        if (!OnnxRuntimeBuildCapabilities.IsProviderSupportedInThisBuild(ExecutionProviderKind.Vulkan))
+        {
+            Assert.False(vulkan.IsAvailable);
+            Assert.Equal(["sam-audio-vulkan"], vulkan.EngineFamilies);
+            return;
+        }
+
         Assert.True(vulkan.IsAvailable);
         Assert.Equal(expectedFamilies.Order(StringComparer.Ordinal), vulkan.EngineFamilies!.Order(StringComparer.Ordinal));
     }
@@ -87,6 +94,12 @@ public sealed class OnnxExecutionProviderDiscoveryTests
 
         ExecutionProviderAvailability vulkan = availabilities.Single(a => a.Provider == ExecutionProviderKind.Vulkan);
         Assert.False(vulkan.IsAvailable);
+        if (!OnnxRuntimeBuildCapabilities.IsProviderSupportedInThisBuild(ExecutionProviderKind.Vulkan))
+        {
+            Assert.Equal(["sam-audio-vulkan"], vulkan.EngineFamilies);
+            return;
+        }
+
         Assert.Equal(["sam-audio-vulkan", "whisper-cpp"], vulkan.EngineFamilies!.Order(StringComparer.Ordinal));
     }
 

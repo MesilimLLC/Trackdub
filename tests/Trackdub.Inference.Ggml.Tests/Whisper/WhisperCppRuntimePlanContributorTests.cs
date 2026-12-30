@@ -355,8 +355,12 @@ public sealed class WhisperCppRuntimePlanContributorTests : IDisposable
         const string sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         FakePlanner inner = new(RunnableInnerPlan());
         InMemoryVerdictStore verdicts = new();
-        HardwareProfile hardware = new("windows", "x64", true);
-        verdicts.RecordVerified(WhisperCppSmokeVerdicts.CreateKey(sha, hardware, "1.9.6"));
+        HardwareProfile hardware = new(
+            "windows", "x64", true,
+            NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Ada,
+            GpuDriverVersion: "555.1");
+        verdicts.RecordVerified(Assert.IsType<SmokeVerdictKey>(
+            WhisperCppSmokeVerdicts.TryCreateKey(sha, hardware, "1.9.6")));
         WhisperCppRuntimePlanContributor contributor = new(
             inner,
             CreateRegistry(),
@@ -376,16 +380,50 @@ public sealed class WhisperCppRuntimePlanContributorTests : IDisposable
         const string sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         FakePlanner inner = new(RunnableInnerPlan());
         InMemoryVerdictStore verdicts = new();
-        verdicts.RecordVerified(WhisperCppSmokeVerdicts.CreateKey(
-            sha,
-            new HardwareProfile("windows", "x64", true, GpuDriverVersion: "555.1"),
-            "1.9.6"));
+        HardwareProfile recorded = new(
+            "windows", "x64", true,
+            NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Ada,
+            GpuDriverVersion: "555.1");
+        verdicts.RecordVerified(Assert.IsType<SmokeVerdictKey>(
+            WhisperCppSmokeVerdicts.TryCreateKey(sha, recorded, "1.9.6")));
         WhisperCppRuntimePlanContributor contributor = new(
             inner,
             CreateRegistry(),
             new FakeProbe(true),
             verdicts,
-            new StaticHardwareProfileProvider(new HardwareProfile("windows", "x64", true, GpuDriverVersion: "556.2")));
+            new StaticHardwareProfileProvider(recorded with { GpuDriverVersion = "556.2" }));
+
+        StageRuntimePlan result = (await contributor.TryPlanAsync(ExplicitRequest(), CancellationToken.None))!;
+
+        Assert.NotNull(result);
+        Assert.Equal(StageRuntimePlanStatus.Ready, result.Status);
+    }
+
+    [Fact]
+    public async Task TryPlanAsync_VerdictWithoutGpuAndDriverIdentity_IsNotRestored()
+    {
+        const string sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        FakePlanner inner = new(RunnableInnerPlan());
+        InMemoryVerdictStore verdicts = new();
+        HardwareProfile hardware = new("linux", "x64", true);
+        Assert.Null(WhisperCppSmokeVerdicts.TryCreateKey(sha, hardware, "1.9.6"));
+        verdicts.RecordVerified(new SmokeVerdictKey(
+            sha,
+            ExecutionProviderKind.Vulkan,
+            NvidiaGpuArchitectureBucket.Unknown,
+            DriverVersion: null,
+            TrtRtxEpVersion: null,
+            OrtRuntimeVersion: null,
+            BackendId: RuntimeBackendIds.Ggml,
+            BackendVersion: "1.9.6",
+            VerifiedAcceleration: null,
+            ExecutionVerificationLevel: RuntimeExecutionVerificationLevels.SelectedProviderOnly));
+        WhisperCppRuntimePlanContributor contributor = new(
+            inner,
+            CreateRegistry(),
+            new FakeProbe(true),
+            verdicts,
+            new StaticHardwareProfileProvider(hardware));
 
         StageRuntimePlan result = (await contributor.TryPlanAsync(ExplicitRequest(), CancellationToken.None))!;
 

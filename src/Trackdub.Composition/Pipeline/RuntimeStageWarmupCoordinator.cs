@@ -327,7 +327,12 @@ public sealed class RuntimeStageWarmupCoordinator(
                     return;
                 }
 
-                key = WhisperCppSmokeVerdicts.CreateKey(modelRevisionHash, hardwareProfile, plan.BackendVersion);
+                if (WhisperCppSmokeVerdicts.TryCreateKey(modelRevisionHash, hardwareProfile, plan.BackendVersion) is not { } ggmlKey)
+                {
+                    return;
+                }
+
+                key = ggmlKey;
             }
             else
             {

@@ -69,7 +69,7 @@ public sealed class WhisperCppVulkanReadinessProbe : IWhisperCppVulkanReadinessP
                 "The first model open checks that this build supports Vulkan.",
                 EngineFamilies);
         }
-        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or NotSupportedException)
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or NotSupportedException or InvalidOperationException)
         {
             return Unavailable($"The whisper.cpp library at '{libraryPath}' cannot be used: {ex.Message}");
         }
@@ -86,7 +86,7 @@ public sealed class WhisperCppVulkanReadinessProbe : IWhisperCppVulkanReadinessP
         {
             return ReadVersion(libraryPath);
         }
-        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or NotSupportedException)
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or NotSupportedException or InvalidOperationException)
         {
             return null;
         }

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using Trackdub.Inference.Ggml.Runtime;
 
 namespace Trackdub.Inference.Ggml.Whisper;
 
@@ -167,6 +168,7 @@ internal sealed class WhisperCppNative
 
     private static WhisperCppNative Bind(string libraryPath)
     {
+        GgmlNativeModuleGuard.EnsureNoConflictingModules(libraryPath);
         foreach (string dependencyPath in ResolveCompanionDependencyPaths(libraryPath))
         {
             NativeLibrary.Load(dependencyPath);
@@ -193,22 +195,21 @@ internal sealed class WhisperCppNative
         }
 
         string[] stems = ["ggml-base", "ggml-cpu", "ggml-vulkan", "ggml"];
-        var paths = new List<string>(stems.Length);
-        foreach (string stem in stems)
-        {
-            string[] names = OperatingSystem.IsWindows()
-                ? [stem + ".dll"]
-                : [$"lib{stem}.so.1", $"lib{stem}.so"];
-            string? existing = names
-                .Select(name => Path.Join(directory, name))
-                .FirstOrDefault(File.Exists);
-            if (existing is not null)
-            {
-                paths.Add(existing);
-            }
-        }
-
-        return paths;
+        return
+        [
+            .. stems
+                .Select(stem =>
+                {
+                    string[] names = OperatingSystem.IsWindows()
+                        ? [stem + ".dll"]
+                        : [$"lib{stem}.so.1", $"lib{stem}.so"];
+                    return names
+                        .Select(name => Path.Join(directory, name))
+                        .FirstOrDefault(File.Exists);
+                })
+                .Where(static existing => existing is not null)
+                .Select(static existing => existing!),
+        ];
     }
 
     internal static bool IsSupportedVersion(string? version) =>

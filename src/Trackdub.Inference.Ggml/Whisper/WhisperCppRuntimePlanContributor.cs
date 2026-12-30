@@ -104,11 +104,11 @@ public sealed class WhisperCppRuntimePlanContributor : IRuntimeBackendPlanContri
         HardwareProfile hardwareProfile = await hardwareProfileProvider
             .GetCurrentAsync(cancellationToken)
             .ConfigureAwait(false);
-        SmokeVerdictKey key = WhisperCppSmokeVerdicts.CreateKey(
+        SmokeVerdictKey? key = WhisperCppSmokeVerdicts.TryCreateKey(
             normalized.ModelRevisionHash,
             hardwareProfile,
             normalized.BackendVersion);
-        return smokeVerdictStore.IsVerified(key)
+        return key is not null && smokeVerdictStore.IsVerified(key)
             ? normalized with { Status = StageRuntimePlanStatus.Verified }
             : normalized;
     }

@@ -153,15 +153,20 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             planFactory.FindUnavailableOnlyProvider(requirements, onlyEntry, snapshot.ProviderAvailabilities) is { } unavailable)
         {
             // A provider that discovery found available is unavailable only because its devices are excluded for this
-            // run, which a new check cannot change.
+            // run, which a new check cannot change. A provider that is available for another engine family is still
+            // missing this family's runtime, so ask discovery again.
             bool missingFromMachine = snapshot.BaseProviderAvailabilities.Any(
-                candidate => candidate.Provider == unavailable.Provider && !candidate.IsAvailable);
+                candidate => candidate.Provider == unavailable.Provider &&
+                    (!candidate.IsAvailable ||
+                     !RuntimePlanFactory.SupportsEngineFamily(candidate, onlyEntry.EngineFamily)));
             ExecutionProviderAvailability current = missingFromMachine
-                ? await RecheckProviderAsync(unavailable, cancellationToken).ConfigureAwait(false)
+                ? await RecheckProviderAsync(unavailable, onlyEntry.EngineFamily, cancellationToken).ConfigureAwait(false)
                 : unavailable;
-            return current.IsAvailable
+            ExecutionProviderAvailability currentForFamily =
+                RuntimePlanFactory.RestrictToEngineFamily(current, onlyEntry.EngineFamily);
+            return currentForFamily.IsAvailable
                 ? await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false)
-                : BlockedByProvider(request, current);
+                : BlockedByProvider(request, currentForFamily);
         }
 
         return request.NormalizedPreferredModelVariantAlias is string preferredVariantAlias
@@ -184,6 +189,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
     /// </summary>
     private async Task<ExecutionProviderAvailability> RecheckProviderAsync(
         ExecutionProviderAvailability unavailable,
+        string engineFamily,
         CancellationToken cancellationToken)
     {
         await _hardwareCacheLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -195,7 +201,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
                 return unavailable;
             }
 
-            if (latest.IsAvailable)
+            if (latest.IsAvailable && RuntimePlanFactory.SupportsEngineFamily(latest, engineFamily))
             {
                 return latest;
             }
@@ -205,13 +211,39 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
                 return unavailable;
             }
 
-            _cachedProviderAvailabilities = [.. cached.Select(candidate => candidate.Provider == current.Provider ? current : candidate)];
-            return current;
+            ExecutionProviderAvailability merged = MergeRecheckedAvailability(latest, current);
+            _cachedProviderAvailabilities = [.. cached.Select(candidate => candidate.Provider == merged.Provider ? merged : candidate)];
+            return merged;
         }
         finally
         {
             _hardwareCacheLock.Release();
         }
+    }
+
+    private static ExecutionProviderAvailability MergeRecheckedAvailability(
+        ExecutionProviderAvailability cached,
+        ExecutionProviderAvailability rechecked)
+    {
+        if (!cached.IsAvailable)
+        {
+            return rechecked;
+        }
+
+        if (!rechecked.IsAvailable)
+        {
+            // Keep the families proven ready earlier while surfacing the new probe reason for the missing family.
+            return cached with { Detail = rechecked.Detail ?? cached.Detail };
+        }
+
+        IReadOnlyList<string>? families = cached.EngineFamilies is null || rechecked.EngineFamilies is null
+            ? null
+            : [.. cached.EngineFamilies.Concat(rechecked.EngineFamilies).Distinct(StringComparer.OrdinalIgnoreCase)];
+        return rechecked with
+        {
+            Detail = rechecked.Detail ?? cached.Detail,
+            EngineFamilies = families,
+        };
     }
 
     private async Task<PlanningSnapshot> CaptureSnapshotAsync(

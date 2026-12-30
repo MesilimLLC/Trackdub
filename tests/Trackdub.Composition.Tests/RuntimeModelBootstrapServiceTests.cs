@@ -694,6 +694,41 @@ public sealed class RuntimeModelBootstrapServiceTests : IDisposable
         Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(source, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task ImportRequiredModelAsync_rejected_ggml_import_preserves_existing_model_and_removes_temporary_file()
+    {
+        BundledModelManifestRegistry registry = CreateRegistryWithSha256(MismatchedSha256, singleFile: true);
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string entry = Path.Join(storagePaths.ModelCacheDirectory, "example", "model", "onnx", "model_q4.onnx");
+        Directory.CreateDirectory(Path.GetDirectoryName(entry)!);
+        byte[] installed = [9, 9];
+        await File.WriteAllBytesAsync(entry, installed, TestContext.Current.CancellationToken);
+        string source = Path.Join(tempRoot, "user-wrong-whisper.bin");
+        await File.WriteAllBytesAsync(source, [1], TestContext.Current.CancellationToken);
+        var registrar = new RecordingModelCacheRegistrar();
+        var service = new RuntimeModelBootstrapService(
+            new QueueRuntimePlanner(
+                CreateGgmlPlan(StageRuntimePlanStatus.DownloadRequired),
+                CreateGgmlPlan(StageRuntimePlanStatus.Ready, entry)),
+            registry,
+            new RecordingModelDownloader(),
+            registrar,
+            new StaticFileFingerprintService(),
+            storagePaths,
+            hashVerifier: new ModelHashVerifier());
+
+        RequiredRuntimeModelStatus result = await service.ImportRequiredModelAsync(
+            new RuntimeModelRequest(RuntimeStage.Asr, "example", RequirePreferredModelAlias: true),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsAvailable);
+        Assert.Contains("Hash verification failed", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(installed, await File.ReadAllBytesAsync(entry, TestContext.Current.CancellationToken));
+        Assert.Null(registrar.LastRecord);
+        Assert.Equal([entry], Directory.GetFiles(Path.GetDirectoryName(entry)!));
+    }
+
     public void Dispose()
     {
         try

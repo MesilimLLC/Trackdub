@@ -337,49 +337,79 @@ public sealed class RuntimeModelBootstrapService(
         string modelRootPath = ResolveModelRootPath(entry);
         string destinationPath = ResolveModelFilePath(modelRootPath, selectedEntryRelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-        if (!sourcePath.Equals(destinationPath, StringComparison.OrdinalIgnoreCase))
+        string? temporaryPath = null;
+        try
         {
-            await using FileStream sourceStream = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            await using FileStream destinationStream = File.Open(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await sourceStream.CopyToAsync(destinationStream, cancellationToken).ConfigureAwait(false);
-        }
+            string verificationPath = destinationPath;
+            if (!sourcePath.Equals(destinationPath, StringComparison.OrdinalIgnoreCase))
+            {
+                temporaryPath = $"{destinationPath}.{Guid.NewGuid():N}.import.tmp";
+                await using (FileStream sourceStream = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                await using (FileStream temporaryStream = File.Open(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    await sourceStream.CopyToAsync(temporaryStream, cancellationToken).ConfigureAwait(false);
+                }
 
-        HashVerificationResult importHashResult = await hashVerifier
-            .VerifyAsync(entry.Sha256, destinationPath, cancellationToken)
-            .ConfigureAwait(false);
-        if (!importHashResult.IsValid)
+                verificationPath = temporaryPath;
+            }
+
+            HashVerificationResult importHashResult = await hashVerifier
+                .VerifyAsync(entry.Sha256, verificationPath, cancellationToken)
+                .ConfigureAwait(false);
+            if (!importHashResult.IsValid)
+            {
+                logger?.LogError(
+                    $"Hash verification failed for imported '{entry.ModelId}': {importHashResult.FailureReason} " +
+                    $"(expected={importHashResult.ExpectedSha256}, actual={importHashResult.ActualSha256})");
+                return CreateStatus(
+                    request,
+                    plan,
+                    entry,
+                    selectedEntryRelativePath,
+                    ResolveModelRootPath(entry),
+                    isAvailable: false,
+                    canAutoDownload: true,
+                    canImportSingleFile: true,
+                    $"Hash verification failed for the imported file: {importHashResult.FailureReason}");
+            }
+
+            if (temporaryPath is not null)
+            {
+                File.Move(temporaryPath, destinationPath, overwrite: true);
+                temporaryPath = null;
+            }
+
+            if (importHashResult.WasVerified)
+            {
+                logger?.LogInformation($"Hash verified for imported '{entry.ModelId}': {importHashResult.ExpectedSha256}");
+            }
+
+            FileFingerprint fingerprint = await fingerprintService
+                .ComputeAsync(destinationPath, cancellationToken)
+                .ConfigureAwait(false);
+            await modelCacheRegistrar.RegisterAsync(
+                new LocalModelCacheRecord(
+                    entry.ModelId,
+                    modelRootPath,
+                    string.IsNullOrWhiteSpace(entry.Revision) ? "manual-import" : entry.Revision,
+                    ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry, fingerprint.Sha256),
+                    DateTimeOffset.UtcNow),
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
         {
-            logger?.LogError(
-                $"Hash verification failed for imported '{entry.ModelId}': {importHashResult.FailureReason} " +
-                $"(expected={importHashResult.ExpectedSha256}, actual={importHashResult.ActualSha256})");
-            return CreateStatus(
-                request,
-                plan,
-                entry,
-                selectedEntryRelativePath,
-                ResolveModelRootPath(entry),
-                isAvailable: false,
-                canAutoDownload: true,
-                canImportSingleFile: true,
-                $"Hash verification failed for the imported file: {importHashResult.FailureReason}");
+            if (temporaryPath is not null)
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger?.LogWarning($"Could not remove temporary import file '{temporaryPath}': {ex.Message}");
+                }
+            }
         }
-
-        if (importHashResult.WasVerified)
-        {
-            logger?.LogInformation($"Hash verified for imported '{entry.ModelId}': {importHashResult.ExpectedSha256}");
-        }
-
-        FileFingerprint fingerprint = await fingerprintService
-            .ComputeAsync(destinationPath, cancellationToken)
-            .ConfigureAwait(false);
-        await modelCacheRegistrar.RegisterAsync(
-            new LocalModelCacheRecord(
-                entry.ModelId,
-                modelRootPath,
-                string.IsNullOrWhiteSpace(entry.Revision) ? "manual-import" : entry.Revision,
-                ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry, fingerprint.Sha256),
-                DateTimeOffset.UtcNow),
-            cancellationToken).ConfigureAwait(false);
 
         RequiredRuntimeModelStatus? remaining = await GetRequiredModelStatusAsync(request, cancellationToken).ConfigureAwait(false);
         return remaining ?? CreateStatus(

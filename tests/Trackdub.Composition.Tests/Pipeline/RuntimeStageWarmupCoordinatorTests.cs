@@ -589,6 +589,39 @@ public class RuntimeStageWarmupCoordinatorTests
     }
 
     [Fact]
+    public async Task WarmAsync_GgmlVulkanSmokeWithoutGpuDriverIdentity_StillSmokesButRecordsNoVerdict()
+    {
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request => RunnablePlan(request) with
+            {
+                BackendId = RuntimeBackendIds.Ggml,
+                BackendVersion = "1.9.6",
+                ExecutionProvider = ExecutionProviderKind.Vulkan,
+                EngineFamily = "whisper-cpp",
+            },
+        };
+        int smokeCalls = 0;
+        var smoke = new FakeExecutionProviderSmokeTester(_ =>
+        {
+            smokeCalls++;
+            return new ExecutionProviderSmokeTestResult(true);
+        });
+        var verdictStore = new RecordingVerdictStore();
+        var coordinator = new RuntimeStageWarmupCoordinator(
+            planner, smoke, smokeVerdictStore: verdictStore,
+            hardwareProfileProvider: new UnknownHardwareProfileProvider());
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Asr, Selections()),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, smokeCalls);
+        Assert.Empty(verdictStore.Recorded);
+    }
+
+    [Fact]
     public async Task WarmAsync_GgmlVulkanSmokeWithoutBackendVersion_RecordsNoLegacyOnnxVerdict()
     {
         var planner = new FakeRuntimePlanner
@@ -653,6 +686,13 @@ public class RuntimeStageWarmupCoordinatorTests
                 NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Ada,
                 GpuDriverVersion: "555.1",
                 OrtRuntimeVersion: "1.24.0-test"));
+    }
+
+    private sealed class UnknownHardwareProfileProvider : IHardwareProfileProvider
+    {
+        public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HardwareProfile(
+                "linux", "x64", HasGpu: true, GpuDescription: "AMD Radeon RX 7800 XT"));
     }
 
     [Fact]

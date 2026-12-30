@@ -7,7 +7,11 @@ namespace Trackdub.Inference.Ggml.Whisper;
 /// <summary>Builds the backend-aware persisted smoke identity for the whisper.cpp Vulkan lane.</summary>
 public static class WhisperCppSmokeVerdicts
 {
-    public static SmokeVerdictKey CreateKey(
+    /// <summary>
+    /// Returns null when the hardware profile has no GPU architecture and driver identity to key the
+    /// verdict on. Restoring a matching key would otherwise mark an unverified driver as Verified.
+    /// </summary>
+    public static SmokeVerdictKey? TryCreateKey(
         string modelRevisionHash,
         HardwareProfile hardwareProfile,
         string backendVersion)
@@ -15,6 +19,12 @@ public static class WhisperCppSmokeVerdicts
         ArgumentException.ThrowIfNullOrWhiteSpace(modelRevisionHash);
         ArgumentNullException.ThrowIfNull(hardwareProfile);
         ArgumentException.ThrowIfNullOrWhiteSpace(backendVersion);
+
+        if (hardwareProfile.NvidiaGpuArchitecture == NvidiaGpuArchitectureBucket.Unknown ||
+            string.IsNullOrWhiteSpace(hardwareProfile.GpuDriverVersion))
+        {
+            return null;
+        }
 
         return new SmokeVerdictKey(
             modelRevisionHash,

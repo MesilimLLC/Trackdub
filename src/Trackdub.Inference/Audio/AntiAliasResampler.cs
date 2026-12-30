@@ -50,7 +50,7 @@ internal static class AntiAliasResampler
         double sum = 0;
         for (int index = 0; index < length; index++)
         {
-            double offset = index - halfLength;
+            int offset = index - halfLength;
             double sinc = offset == 0
                 ? 2d * cutoff
                 : Math.Sin(2d * Math.PI * cutoff * offset) / (Math.PI * offset);

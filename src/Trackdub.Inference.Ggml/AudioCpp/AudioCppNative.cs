@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using Trackdub.Inference.Ggml.Runtime;
 
 namespace Trackdub.Inference.Ggml.AudioCpp;
 
@@ -152,6 +153,7 @@ internal sealed class AudioCppNative
     /// </summary>
     private static AudioCppNative Bind(string libraryPath)
     {
+        GgmlNativeModuleGuard.EnsureNoConflictingModules(libraryPath);
         nint library = NativeLibrary.Load(libraryPath);
         try
         {

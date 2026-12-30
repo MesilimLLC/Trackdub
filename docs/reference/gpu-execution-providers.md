@@ -323,7 +323,7 @@ Limits:
   Pin the source language when validating consistent multilingual behavior. A pinned language must be one whisper.cpp
   supports; unsupported values fail rather than silently falling back to auto-detection.
 - Cancellation uses whisper.cpp's abort hook, but the current native call can still take time to notice it.
-- A planning or native-runtime failure is terminal. The application-level empty-transcript rescue is separate: if the lane runs but every speech region is empty, the pipeline can still record the empty result and retry once with the fallback `qwen3-asr-0.6b` model.
+- A planning or native-runtime failure is terminal. The application-level empty-transcript rescue is separate: if the lane runs but returns no segments (for example every speech region has zero length), the pipeline can still record the empty result and retry once with the fallback `qwen3-asr-0.6b` model. A valid speech region that whisper.cpp transcribes as blank still yields one empty placeholder segment, which does not trigger that retry or the `ASR_EMPTY_RESULT` warning.
 - `TRACKDUB_WHISPERCPP_DEVICE` affects this lane only and does not bypass device exclusion.
 
 ## Provider order

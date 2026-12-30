@@ -35,7 +35,7 @@ internal static class Pcm16WavFile
             bufferSize: 4096,
             FileOptions.SequentialScan);
         WavHeader header = ReadHeader(stream);
-        return (header.DataBytes / header.BlockAlign) / (double)header.SampleRate;
+        return header.DataBytes / (double)header.BlockAlign / header.SampleRate;
     }
 
     public static float[] ReadAllMono16K(string path) => ReadRegionMono16K(path, 0, double.MaxValue);
