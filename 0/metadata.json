@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB2RG6R6QBZ24CP0ATJJKXTA",
+  "session_id": "85aa9a57-98ec-4e40-943d-f2e23de0911c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T05:59:23.1021338Z",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/FaceAnalysis/PinnedSourceFaceCandidateDetector.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/PinnedSourceFaceCandidateDetectorTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-hydrogen-medium",
+  "turn_id": "1e8001a49340",
+  "checkpoint_transcript_start": 1363,
+  "transcript_lines_at_start": 1363,
+  "token_usage": {
+    "input_tokens": 258990,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 7061033,
+    "output_tokens": 15154,
+    "api_call_count": 45
+  },
+  "session_token_usage": {
+    "input_tokens": 3038149,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 83734610,
+    "output_tokens": 222630,
+    "api_call_count": 569
+  },
+  "redaction": {
+    "replacements": 28,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 8,
+      "credentialed_uri": 0,
+      "entropy": 20,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 16
+  }
+}
