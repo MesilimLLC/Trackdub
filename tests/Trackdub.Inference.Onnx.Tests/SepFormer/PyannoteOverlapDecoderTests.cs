@@ -31,19 +31,58 @@ public sealed class PyannoteOverlapDecoderTests
     }
 
     [Fact]
-    public void UsesHalfOpenBoundariesAndDoesNotExtendToFirstNegativeFrameEnd()
+    public void UsesVerifiedHalfOpenFrameCentersWithoutInventingEdgeCoverage()
     {
-        float[] log = [.. Class(0), .. Class(4), .. Class(5), .. Class(3), .. Class(6)];
-        Assert.Equal(new[] { (110, 130), (140, 150) }, PyannoteOverlapDecoder.DecodeWindow(log, 5, 100, 50, 50, .5f));
+        float[] log = Window(0, 4, 5, 3, 6);
+        var evidence = new List<ConcurrentSpeechFrame>();
+        var spans = PyannoteOverlapDecoder.DecodeWindow(log, 589, 100, 160000, 160000, .5f, evidence);
+        Assert.Equal(new[] { (730, 1270), (1540, 1810) }, spans);
+        Assert.Equal((460, 730), (evidence[0].StartSample, evidence[0].EndSample));
+        Assert.Equal(159490, evidence[^1].EndSample);
     }
 
     [Fact]
-    public void ClipsPositivePaddedTailWithoutCreatingOutOfRangeSpan()
+    public void ClipsPositivePaddedTailAndDoesNotExtendAcrossUnobservedEdge()
     {
-        float[] log = [.. Class(0), .. Class(4), .. Class(5), .. Class(6)];
-        Assert.Equal(new[] { (10, 15) }, PyannoteOverlapDecoder.DecodeWindow(log, 4, 0, 40, 15, .5f));
-        Assert.Empty(PyannoteOverlapDecoder.DecodeWindow(log, 4, 0, 40, 10, .5f));
+        float[] log = Window(4, 5);
+        Assert.Equal(new[] { (360, 700) }, PyannoteOverlapDecoder.DecodeWindow(log, 589, 0, 160000, 700, .5f));
+        Assert.Empty(PyannoteOverlapDecoder.DecodeWindow(log, 589, 0, 160000, 360, .5f));
+        float[] allPositive = Enumerable.Repeat(Class(4), 589).SelectMany(static scores => scores).ToArray();
+        Assert.Equal(new[] { (360, 159390) }, PyannoteOverlapDecoder.DecodeWindow(allPositive, 589, 0, 160000, 160000, .5f));
     }
+
+    [Fact]
+    public void RejectsUnverifiedFrameCountAndWindowLengthEvenWithSevenClasses()
+    {
+        Assert.Throws<ArgumentException>(() => PyannoteOverlapDecoder.DecodeWindow(Window(4), 589, 0, 159999, 159999, .5f));
+        Assert.Throws<ArgumentException>(() => PyannoteOverlapDecoder.DecodeWindow(Class(4), 1, 0, 160000, 160000, .5f));
+    }
+
+    [Fact]
+    public void OverlappingInputsProduceContiguousNonDuplicatedCellsAtWindowSeam()
+    {
+        float[] allPositive = Enumerable.Repeat(Class(4), 589).SelectMany(static scores => scores).ToArray();
+        var evidence = new List<ConcurrentSpeechFrame>();
+        var first = PyannoteOverlapDecoder.DecodeWindow(allPositive, 589, 0, 160000, 160000, .5f, evidence);
+        var second = PyannoteOverlapDecoder.DecodeWindow(allPositive, 589, PyannoteOverlapDecoder.WindowAdvanceSamples,
+            160000, 1270, .5f, evidence);
+        Assert.Equal((360, 159390), Assert.Single(first));
+        Assert.Equal((159390, 160300), Assert.Single(second));
+        Assert.All(evidence.Zip(evidence.Skip(1)), pair =>
+            Assert.Equal(pair.First.EndSample, pair.Second.StartSample));
+        Assert.Equal(new[] { (0, 360) }, ConcurrentSpeechDetector.FindUnscoredRanges(evidence, 160300));
+    }
+
+    [Fact]
+    public void RejectsUnverifiedGraphDigest()
+    {
+        PyannoteOverlapDecoder.EnsurePinnedGraph("52e073b4b6ae20b55c7cfd59c73be3388e62115c49c27d3e2257c1c0601f7143");
+        Assert.Throws<InvalidOperationException>(() => PyannoteOverlapDecoder.EnsurePinnedGraph(null));
+        Assert.Throws<InvalidOperationException>(() => PyannoteOverlapDecoder.EnsurePinnedGraph(new string('0', 64)));
+    }
+
+    private static float[] Window(params int[] classes) =>
+        Enumerable.Range(0, 589).SelectMany(index => Class(index < classes.Length ? classes[index] : 0)).ToArray();
 
     [Fact]
     public void RejectsIncompatibleScoresRatherThanSilentlySkippingRescue()

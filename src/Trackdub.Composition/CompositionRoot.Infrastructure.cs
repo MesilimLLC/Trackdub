@@ -461,6 +461,8 @@ public static partial class CompositionRoot
         services.TryAddSingleton<IGlobalGlossaryRepository, SqliteGlobalGlossaryRepository>();
         services.TryAddScoped<ISpeakerRepository, SqliteSpeakerRepository>();
         services.TryAddScoped<Trackdub.Contracts.VisualTracking.IVisualMapRepository, SqliteVisualMapRepository>();
+        services.TryAddScoped<Trackdub.Contracts.VisualTracking.IVisualConditioningArtifactStore, VisualConditioningArtifactStore>();
+        services.TryAddScoped<Trackdub.Contracts.VisualTracking.IVisualConditioningFrameStager, VisualConditioningFrameStager>();
         services.TryAddScoped<IVoiceAssignmentRepository, SqliteVoiceAssignmentRepository>();
         services.TryAddScoped<ITtsTakeRepository, SqliteTtsTakeRepository>();
         services.TryAddScoped<ITtsCandidateGroupRepository, TtsCandidateGroupRepository>();

@@ -135,3 +135,29 @@ and repeat on the pinned holdout only after tuning is frozen.
    quality; benchmark and publish evidence independently. No default routing,
    release availability, model mirror distribution or production go/no-go is implied
    by this developer spike.
+## Acceptance benchmark for published overlap rescue
+
+Run this benchmark after executing the Trackdub workflow on a fixed, locally authorized suite. Use the same case manifest and thresholds across revisions. The scorer reads WAVs and recorded workflow decisions. It runs without weights, downloads, or provider changes.
+
+```sh
+python scripts/benchmark-kit/overlap-rescue-campaign.py accept \
+  --spec suite.json --run run.json --output acceptance.json
+```
+
+Use Python 3.12 with the campaign's existing NumPy and SciPy dependencies. Keep the manifests, media, and resulting reports local. Each audio field below is an object with `path` relative to its manifest (or an absolute local path) and `sha256` containing the lowercase hex digest of the WAV bytes. Exports for quality scoring must be sample-aligned mono 16 kHz PCM16 or float32 WAVs.
+
+| File | Required fields |
+| --- | --- |
+| Suite | `schemaVersion` set to 1, `thresholds`, and `cases` |
+| Every suite case | Unique `id`, `kind` (`confirmed`, `absent`, or `ambiguous`), and `original` |
+| Confirmed suite case | `samples`, `target`, nonempty `competitors` array, and `background` |
+| Run | `schemaVersion` set to 1, `suiteSha256` of the suite file, `scope` (`workflow` or `candidate-only`), and `cases` |
+| Every run case | Matching `id` and workflow `decision` (`published`, `review`, `preserved`, `failed`, or `not-run`) |
+| Delivered audio | `delivered` for each case with workflow output, plus `targetStem` for each published confirmed rescue |
+| Candidate-only evidence | `decision` of `candidate`, `failed`, or `not-run`. Supply `targetStem` for a confirmed candidate. |
+
+Build the suite with independently aligned references. Include confirmed targets, off-screen or absent targets, and ambiguous selections caused by cuts or occlusion. Include non-silent background in the confirmed cases. Export the target stem at the gain and alignment it has in the published mix. For negative cases, capture the original and delivered WAV at the same pipeline boundary before any format conversion. Record decisions and artifact paths from the workflow's actual output. Keep the source revision, exact model hashes, provider, and invocation with the run records.
+
+Set `minTargetGainDb`, `minTargetMarginDb`, and `minBackgroundSdrDb` in the suite thresholds before comparing runs. Provisional control values are 3, 6, and 15 dB. Confirmed rescues must improve target SI-SDR over the original, lead the strongest competing speaker by the specified margin, and retain the original background at its reference gain after subtracting the target stem. Absent and ambiguous cases must record review or preservation and keep the original bytes. A published rescue fails those cases even if the audio sounds clean.
+
+The report includes the suite and run hashes and a result for every expected case. Exit 0 requires a workflow pass across all three case kinds. Exit 1 accompanies failed or unverified evidence. Missing cases are unverified. A `candidate-only` run can score a confirmed stem and always leaves workflow acceptance unverified unless it fails a criterion. The positive and negative controls establish results for their own fixtures. Release qualification requires representative footage, reviewed references and a separately approved model inventory.

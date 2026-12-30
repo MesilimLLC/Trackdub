@@ -54,7 +54,8 @@ gh workflow run opencode.yml -f prompt="Summarize recent pipeline changes"
 
 ### Release Restore & Shipping Guard (`release-shipping-guard.yml`)
 
-- **Trigger:** Push to `main`, any pull request, or manual (`workflow_dispatch`)
+- **Trigger:** Push to `main`, any pull request that changes more than docs or repository metadata
+  (the same `paths-ignore` list as `ci.yml`), or manual (`workflow_dispatch`)
 - **Runs:** `ubuntu-latest`
 - **Tasks:** locked-mode restore of `Trackdub.slnx` for Debug, then Release (the Release restore is
   deliberately the last restore before the build, so the Release build resolves Release-frozen

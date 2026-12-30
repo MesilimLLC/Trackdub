@@ -131,6 +131,7 @@ internal static class LatentSyncLipSynthesisRegistration
         // even from a cache an earlier version filled.
         services.TryAddSingleton<Trackdub.Contracts.VisualTracking.ISourceFaceCandidateDetector, PinnedSourceFaceCandidateDetector>();
         services.TryAddSingleton<Trackdub.Contracts.VisualTracking.ITrackedMouthCropProvider, PinnedTrackedMouthCropProvider>();
+        services.TryAddSingleton<Trackdub.Contracts.VisualTracking.ITrackedAsdFaceCropProvider, TrackedAsdFaceCropProvider>();
         services.TryAddSingleton<IFaceDetector>(sp =>
             new BlazeFaceOnnxFaceDetector(
                 sp.GetRequiredService<BenchmarkModelPathResolver>(),

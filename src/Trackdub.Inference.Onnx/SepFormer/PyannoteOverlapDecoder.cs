@@ -1,10 +1,32 @@
 namespace Trackdub.Inference.Onnx.SepFormer;
 
 /// <summary>Decodes the pinned pyannote/segmentation-3.0 seven-class log-probability graph.
-/// Returns unmerged, half-open sample spans; padding never contributes output.</summary>
+/// Returns unmerged, half-open center-cell sample spans; never describes samples outside the source.
+/// Cell timestamps follow the frontend geometry, not a calibrated speech-activity boundary.</summary>
 internal static class PyannoteOverlapDecoder
 {
     internal const int ClassCount = 7;
+    internal const int WindowSamples = 160000;
+    internal const int FrameCount = 589;
+
+    // Verified against the manifest-pinned graph (pyannote.audio 3.0.0 SincNet):
+    // convolution/pool strides 10, 3, 1, 3, 1, 3 give a 270-sample hop.
+    // Frontend convolution/pool support is 991 samples; the first center is sample 495.
+    // Normalization and the recurrent network have wider dependencies. These are timestamp
+    // cells, not the network's full receptive field or a measured speech boundary.
+    internal const int HopSamples = 270;
+    internal const int FirstCellStart = 495 - (HopSamples / 2);
+    internal const int WindowAdvanceSamples = FrameCount * HopSamples;
+    private const string PinnedGraphSha256 = "52e073b4b6ae20b55c7cfd59c73be3388e62115c49c27d3e2257c1c0601f7143";
+
+    internal static void EnsurePinnedGraph(string? sha256)
+    {
+        if (!string.Equals(sha256, PinnedGraphSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Unverified pyannote graph; the frame clock requires the pinned segmentation-3.0 export.");
+        }
+    }
+
     private const float NormalizationTolerance = 0.01f;
 
     internal static float OverlapPosterior(ReadOnlySpan<float> logProbabilities)
@@ -44,36 +66,31 @@ internal static class PyannoteOverlapDecoder
     internal static List<(int Start, int End)> DecodeWindow(ReadOnlySpan<float> values, int frameCount,
         int windowStart, int windowSamples, int validSamples, float threshold, List<ConcurrentSpeechFrame>? evidence = null)
     {
-        if (frameCount <= 0 || values.Length != checked(frameCount * ClassCount) ||
-            windowStart < 0 || windowSamples <= 0 || validSamples <= 0 || validSamples > windowSamples ||
+        if (frameCount != FrameCount || values.Length != FrameCount * ClassCount ||
+            windowStart < 0 || windowSamples != WindowSamples || validSamples <= 0 || validSamples > windowSamples ||
             !float.IsFinite(threshold) || threshold is <= 0f or > 1f)
         {
             throw new ArgumentException("Invalid pyannote overlap window geometry.");
         }
 
-        int validEnd = checked(windowStart + validSamples);
+        _ = checked(windowStart + validSamples);
         var spans = new List<(int Start, int End)>();
         int? activeStart = null;
+        int lastObservedEnd = windowStart;
         for (int frame = 0; frame < frameCount; frame++)
         {
-            // Approximate frame-to-source mapping retained for the legacy separator gate.
-            // Independent boundary calibration is required before using these as exact PTS.
-            int start = windowStart + (int)((long)frame * windowSamples / frameCount);
-            if (start >= validEnd)
+            int relativeStart = FirstCellStart + (frame * HopSamples);
+            if (relativeStart >= validSamples)
             {
                 break;
             }
 
+            int start = windowStart + relativeStart;
+            int end = windowStart + Math.Min(validSamples, relativeStart + HopSamples);
+            lastObservedEnd = end;
             var scores = values.Slice(frame * ClassCount, ClassCount);
             float posterior = OverlapPosterior(scores);
-            if (evidence is not null)
-            {
-                int end = windowStart + (int)Math.Min(validSamples, (long)(frame + 1) * windowSamples / frameCount);
-                if (end > start)
-                {
-                    evidence.Add(ConcurrentSpeechFrame.Estimate(start, end, scores, posterior));
-                }
-            }
+            evidence?.Add(ConcurrentSpeechFrame.Estimate(start, end, scores, posterior));
 
             if (posterior >= threshold)
             {
@@ -81,18 +98,14 @@ internal static class PyannoteOverlapDecoder
             }
             else if (activeStart is int onset)
             {
-                if (start > onset)
-                {
-                    spans.Add((onset, start));
-                }
-
+                spans.Add((onset, start));
                 activeStart = null;
             }
         }
 
-        if (activeStart is int finalOnset && finalOnset < validEnd)
+        if (activeStart is int finalOnset)
         {
-            spans.Add((finalOnset, validEnd));
+            spans.Add((finalOnset, lastObservedEnd));
         }
 
         return spans;

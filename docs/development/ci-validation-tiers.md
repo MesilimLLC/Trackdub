@@ -78,11 +78,19 @@ budget restores its benchmark-host graph only.
 Portable artifact qualification is documented in
 [portable-kit-ci.md](../benchmarks/portable-kit-ci.md).
 
+The Container Image workflow builds both GPU image profiles on a PR only when it
+changes a Docker or build input, or a project the images build: the project
+references of the CLI, API and cloud worker, plus any project a build file or
+one of those project files names by path. A PR that changes only other projects,
+such as the benchmark hosts, DubBench or Tools, skips both profiles. Pushes, tags
+and manual runs always build.
+
 ## Verify policy locally
 
     python scripts/ci/test_ci_tiers.py
     python -m unittest discover -s scripts/ci -p test_portable_kit_scope.py
-    actionlint .github/workflows/ci.yml .github/workflows/portable-benchmark-kit.yml
+    python scripts/ci/test_container_image_scope.py
+    actionlint .github/workflows/ci.yml .github/workflows/portable-benchmark-kit.yml .github/workflows/container-image.yml
 
 Measure queue, restore, compile and test durations separately before increasing
 parallelism. Keep full suites and independent clean-artifact verification on

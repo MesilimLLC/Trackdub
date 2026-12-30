@@ -9,6 +9,12 @@ public readonly record struct VisualInterval(long Start, long End)
     public bool Intersects(VisualInterval other) => Start < other.End && other.Start < End;
 }
 
+/// <summary>A half-open discrete range relative to source origin (samples or constant-rate frames).</summary>
+public readonly record struct VisualSourceUnitRange(long Start, long End)
+{
+    public long Count => End - Start;
+}
+
 /// <summary>Display coordinates are normalized after applying the versioned decode recipe.</summary>
 public sealed record VisualSourceKey(
     Guid ProjectId, Guid MediaAssetId, string Sha256, int StreamIndex,
@@ -19,12 +25,41 @@ public sealed record VisualSourceKey(
     /// <summary>Ceiling frame boundary. Near the end this can be the exclusive frame count.</summary>
     public long FirstFrameAtOrAfter(long pts, int fps) => Scale(pts, fps, true);
 
-    private long Scale(long pts, int rate, bool roundUp)
+    /// <summary>Floor start, ceil end to cover a source interval for audio processing.
+    /// The sample clock must share this source origin; caller must account for audio artifact
+    /// offset, trim and resampling. This is not authorization to edit adjacent speech.</summary>
+    public VisualSourceUnitRange SampleRangeCovering(VisualInterval interval, int sampleRate)
+    {
+        ValidateInterval(interval);
+        return new(Scale(interval.Start, sampleRate, false), Scale(interval.End, sampleRate, true, allowExclusiveEnd: true));
+    }
+
+    /// <summary>Return only complete constant-rate frame intervals inside the requested source span.
+    /// This does not infer original VFR presentation timestamps.</summary>
+    public VisualSourceUnitRange ContainedFrameRange(VisualInterval interval, int fps)
+    {
+        ValidateInterval(interval);
+        long start = Scale(interval.Start, fps, true);
+        long end = Scale(interval.End, fps, false, allowExclusiveEnd: true);
+        return new(start, Math.Max(start, end));
+    }
+
+    private void ValidateInterval(VisualInterval interval)
+    {
+        Validate();
+        if (interval.Start >= interval.End || interval.Start < OriginPts ||
+            (Int128)interval.End - OriginPts > DurationPts)
+        {
+            throw new ArgumentOutOfRangeException(nameof(interval), "Interval must be nonempty and contained in the source timeline.");
+        }
+    }
+
+    private long Scale(long pts, int rate, bool roundUp, bool allowExclusiveEnd = false)
     {
         Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rate);
         Int128 delta = (Int128)pts - OriginPts;
-        if (delta < 0 || delta >= DurationPts)
+        if (delta < 0 || delta > DurationPts || (!allowExclusiveEnd && delta == DurationPts))
         {
             throw new ArgumentOutOfRangeException(nameof(pts));
         }
@@ -68,6 +103,9 @@ public sealed record VisualMap(
     VisualSourceKey Source, ImmutableArray<VisualShot> Shots, ImmutableArray<VisualTrack> Tracks,
     ImmutableArray<SpeakerVisualBinding> Bindings, ImmutableArray<ActiveSpeakerSpan> Activity)
 {
+    public ImmutableArray<VisualConditioningArtifact> ConditioningArtifacts { get; init; } = [];
+    public ImmutableArray<VisualConditioningGap> ConditioningGaps { get; init; } = [];
+
     public VisualMap ReviewBinding(int index, BindingStatus decision)
     {
         if (index < 0 || index >= Bindings.Length)
@@ -97,13 +135,16 @@ public sealed record VisualMap(
     }
 
     public IEnumerable<Guid> ReferencedSpeakers() => Bindings.Select(b => b.SpeakerId)
-        .Concat(Activity.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value)).Distinct();
+        .Concat(Activity.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value))
+        .Concat(ConditioningArtifacts.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value))
+        .Concat(ConditioningGaps.Where(a => a.SpeakerId.HasValue).Select(a => a.SpeakerId!.Value)).Distinct();
 
     public void Validate()
     {
         ArgumentNullException.ThrowIfNull(Source);
         Source.Validate();
-        if (Shots.IsDefault || Tracks.IsDefault || Bindings.IsDefault || Activity.IsDefault)
+        if (Shots.IsDefault || Tracks.IsDefault || Bindings.IsDefault || Activity.IsDefault ||
+            ConditioningArtifacts.IsDefault || ConditioningGaps.IsDefault)
         {
             throw new ArgumentException("Missing visual map collection.");
         }
@@ -134,6 +175,7 @@ public sealed record VisualMap(
 
         bool WithinTrack(Guid id, VisualInterval range) =>
             tracks.TryGetValue(id, out var track) && shots[track.ShotId].Range.Contains(range);
+        ValidateConditioning(media, WithinTrack);
         foreach (var binding in Bindings)
         {
             if (binding.SpeakerId == Guid.Empty || !Enum.IsDefined(binding.Status) ||
@@ -176,6 +218,59 @@ public sealed record VisualMap(
                 (span.TrackId is Guid trackId && !WithinTrack(trackId, span.Range)))
             {
                 throw new ArgumentException("Invalid speaking activity.");
+            }
+        }
+    }
+
+    private void ValidateConditioning(VisualInterval media, Func<Guid, VisualInterval, bool> withinTrack)
+    {
+        static bool IsHash(string? hash) => hash is { Length: 64 } && hash.All(char.IsAsciiHexDigit);
+
+        bool ValidScope(VisualConditioningKind kind, Guid? track, Guid? speaker, VisualInterval range) =>
+            Enum.IsDefined(kind) && media.Contains(range) &&
+            (kind == VisualConditioningKind.SpeakerEnrollment
+                ? track is null && speaker is Guid speakerId && speakerId != Guid.Empty
+                : speaker is null && track is Guid trackId && withinTrack(trackId, range));
+
+        foreach (var artifact in ConditioningArtifacts)
+        {
+            if (!ValidScope(artifact.Kind, artifact.TrackId, artifact.SpeakerId, artifact.Range) ||
+                !IsHash(artifact.Sha256) || artifact.ByteCount <= 0 ||
+                string.IsNullOrWhiteSpace(artifact.ProducerVersion) || string.IsNullOrWhiteSpace(artifact.Recipe) ||
+                (artifact.ModelSha256 is not null && !IsHash(artifact.ModelSha256)))
+            {
+                throw new ArgumentException("Invalid conditioning artifact scope or provenance.");
+            }
+        }
+
+        // A content hash identifies one immutable byte sequence, regardless of range or target.
+        if (ConditioningArtifacts.GroupBy(a => a.RelativePath)
+            .Any(g => g.Select(a => a.ByteCount).Distinct().Skip(1).Any()))
+        {
+            throw new ArgumentException("Conditioning references disagree on the length of the same content.");
+        }
+
+        foreach (var gap in ConditioningGaps)
+        {
+            if (!ValidScope(gap.Kind, gap.TrackId, gap.SpeakerId, gap.Range) || !Enum.IsDefined(gap.Reason))
+            {
+                throw new ArgumentException("Invalid conditioning gap.");
+            }
+        }
+
+        // A revision has one coverage state per kind and target. Adjacent intervals are allowed.
+        var coverage = ConditioningArtifacts.Select(a => (a.Kind, a.TrackId, a.SpeakerId, a.Range))
+            .Concat(ConditioningGaps.Select(g => (g.Kind, g.TrackId, g.SpeakerId, g.Range)));
+        foreach (var group in coverage.GroupBy(a => (a.Kind, a.TrackId, a.SpeakerId)))
+        {
+            long end = media.Start;
+            foreach (var item in group.OrderBy(a => a.Range.Start))
+            {
+                if (item.Range.Start < end)
+                {
+                    throw new ArgumentException("Conditioning coverage overlaps another artifact or gap.");
+                }
+                end = item.Range.End;
             }
         }
     }
