@@ -341,7 +341,7 @@ public sealed class RuntimeModelBootstrapService(
         try
         {
             string verificationPath = destinationPath;
-            if (!sourcePath.Equals(destinationPath, StringComparison.OrdinalIgnoreCase))
+            if (!FilePathComparison.AreSame(sourcePath, destinationPath))
             {
                 temporaryPath = $"{destinationPath}.{Guid.NewGuid():N}.import.tmp";
                 await using (FileStream sourceStream = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))

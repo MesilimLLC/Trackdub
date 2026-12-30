@@ -166,25 +166,46 @@ internal sealed class WhisperCppNative
             Path.GetFullPath(libraryPath),
             static path => new Lazy<WhisperCppNative>(() => Bind(path), LazyThreadSafetyMode.PublicationOnly)).Value;
 
-    private static WhisperCppNative Bind(string libraryPath)
-    {
-        GgmlNativeModuleGuard.EnsureNoConflictingModules(libraryPath);
-        foreach (string dependencyPath in ResolveCompanionDependencyPaths(libraryPath))
+    private static WhisperCppNative Bind(string libraryPath) =>
+        GgmlNativeModuleGuard.SerializeLoad(() =>
         {
-            NativeLibrary.Load(dependencyPath);
-        }
+            GgmlNativeModuleGuard.EnsureNoConflictingModules(libraryPath);
+            List<nint> companionHandles = [];
+            nint library = 0;
+            try
+            {
+                foreach (string dependencyPath in ResolveCompanionDependencyPaths(libraryPath))
+                {
+                    companionHandles.Add(NativeLibrary.Load(dependencyPath));
+                }
 
-        nint library = NativeLibrary.Load(libraryPath);
-        try
-        {
-            return new WhisperCppNative(library, libraryPath);
-        }
-        catch
-        {
-            NativeLibrary.Free(library);
-            throw;
-        }
-    }
+                library = NativeLibrary.Load(libraryPath);
+                try
+                {
+                    return new WhisperCppNative(library, libraryPath);
+                }
+                catch
+                {
+                    NativeLibrary.Free(library);
+                    library = 0;
+                    throw;
+                }
+            }
+            catch
+            {
+                if (library != 0)
+                {
+                    NativeLibrary.Free(library);
+                }
+
+                for (int index = companionHandles.Count - 1; index >= 0; index--)
+                {
+                    NativeLibrary.Free(companionHandles[index]);
+                }
+
+                throw;
+            }
+        });
 
     internal static IReadOnlyList<string> ResolveCompanionDependencyPaths(string libraryPath)
     {

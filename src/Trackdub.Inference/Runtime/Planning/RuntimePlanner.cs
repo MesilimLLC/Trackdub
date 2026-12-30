@@ -125,6 +125,19 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         StageRuntimePlan? resolvedPlan = await TryResolvePlanFromEntriesAsync(context, cancellationToken).ConfigureAwait(false);
         if (resolvedPlan is not null)
         {
+            if (resolvedPlan.Status == StageRuntimePlanStatus.Blocked &&
+                resolvedPlan.Fallback?.Code == RuntimePlanFallbackCode.ProviderUnavailable &&
+                planEntries is [{ Entry: var blockedEntry }] &&
+                planFactory.FindUnavailableOnlyProvider(requirements, blockedEntry, snapshot.ProviderAvailabilities) is { } blockedUnavailable)
+            {
+                ExecutionProviderAvailability rechecked = await RecheckUnavailableOnlyProviderAsync(
+                    snapshot, planEntries, blockedUnavailable, cancellationToken).ConfigureAwait(false);
+                if (rechecked.IsAvailable)
+                {
+                    return await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             // A blocked preferred-variant plan is replaced by a base-variant fallback, which
             // ResolveWithoutPreferredVariantAsync caches under its own key; the preferred-variant
             // key must keep resolving freshly once that variant becomes available.
@@ -152,26 +165,45 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         if (planEntries is [{ Entry: var onlyEntry }] &&
             planFactory.FindUnavailableOnlyProvider(requirements, onlyEntry, snapshot.ProviderAvailabilities) is { } unavailable)
         {
-            // A provider that discovery found available is unavailable only because its devices are excluded for this
-            // run, which a new check cannot change. A provider that is available for another engine family is still
-            // missing this family's runtime, so ask discovery again.
-            bool missingFromMachine = snapshot.BaseProviderAvailabilities.Any(
-                candidate => candidate.Provider == unavailable.Provider &&
-                    (!candidate.IsAvailable ||
-                     !RuntimePlanFactory.SupportsEngineFamily(candidate, onlyEntry.EngineFamily)));
-            ExecutionProviderAvailability current = missingFromMachine
-                ? await RecheckProviderAsync(unavailable, onlyEntry.EngineFamily, cancellationToken).ConfigureAwait(false)
-                : unavailable;
-            ExecutionProviderAvailability currentForFamily =
-                RuntimePlanFactory.RestrictToEngineFamily(current, onlyEntry.EngineFamily);
-            return currentForFamily.IsAvailable
+            ExecutionProviderAvailability current = await RecheckUnavailableOnlyProviderAsync(
+                snapshot, planEntries, unavailable, cancellationToken).ConfigureAwait(false);
+            return current.IsAvailable
                 ? await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false)
-                : BlockedByProvider(request, currentForFamily);
+                : BlockedByProvider(request, current);
         }
 
         return request.NormalizedPreferredModelVariantAlias is string preferredVariantAlias
             ? await ResolveWithoutPreferredVariantAsync(context, snapshot.CacheKey, preferredVariantAlias, cancellationToken).ConfigureAwait(false)
             : BlockedNoCompatibleVariant(request, DescribeNoCompatibleVariant(request, requirements));
+    }
+
+    /// <summary>
+    /// Rechecks a single-provider model's provider when discovery found that provider unavailable on this machine or
+    /// available only for other engine families. A provider that is available but excluded for this run stays blocked.
+    /// </summary>
+    private async Task<ExecutionProviderAvailability> RecheckUnavailableOnlyProviderAsync(
+        PlanningSnapshot snapshot,
+        RankedManifestEntry[] planEntries,
+        ExecutionProviderAvailability unavailable,
+        CancellationToken cancellationToken)
+    {
+        if (planEntries is not [{ Entry: var entry }])
+        {
+            return unavailable;
+        }
+
+        bool missingFromMachine = snapshot.BaseProviderAvailabilities.Any(
+            candidate => candidate.Provider == unavailable.Provider &&
+                (!candidate.IsAvailable ||
+                 !RuntimePlanFactory.SupportsEngineFamily(candidate, entry.EngineFamily)));
+        if (!missingFromMachine)
+        {
+            return unavailable;
+        }
+
+        ExecutionProviderAvailability current = await RecheckProviderAsync(
+            unavailable, entry.EngineFamily, cancellationToken).ConfigureAwait(false);
+        return RuntimePlanFactory.RestrictToEngineFamily(current, entry.EngineFamily);
     }
 
     private StageRuntimePlan BlockedByProvider(StageRuntimePlanningRequest request, ExecutionProviderAvailability unavailable) =>

@@ -9,6 +9,20 @@ namespace Trackdub.Inference.Ggml.Runtime;
 internal static class GgmlNativeModuleGuard
 {
     private static readonly string[] GgmlStems = ["ggml-base", "ggml-cpu", "ggml-vulkan", "ggml"];
+    private static readonly object LoadGate = new();
+
+    /// <summary>
+    /// Serializes the conflict check and native load of every GGML-native runtime in this process, so
+    /// two lanes loading from different folders at once cannot both pass the check before either loads.
+    /// </summary>
+    internal static T SerializeLoad<T>(Func<T> load)
+    {
+        ArgumentNullException.ThrowIfNull(load);
+        lock (LoadGate)
+        {
+            return load();
+        }
+    }
 
     /// <summary>Refuses to load a GGML runtime when a ggml module from another folder is already loaded.</summary>
     internal static void EnsureNoConflictingModules(string libraryPath)

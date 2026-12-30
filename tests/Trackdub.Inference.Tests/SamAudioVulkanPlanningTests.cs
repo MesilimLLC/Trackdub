@@ -114,12 +114,19 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         Assert.Equal("audio.cpp is not installed.", plan.Fallback?.Detail);
     }
 
-    [Fact]
-    public async Task Installing_the_runtime_unblocks_the_next_request()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Installing_the_runtime_unblocks_the_next_request(bool requirePreferredProvider)
     {
         RadeonMachine machine = new([VulkanReady with { IsAvailable = false, Detail = "audio.cpp is not installed." }, CpuReady]);
         RuntimePlanner planner = await CreatePlannerAsync(machine);
-        StageRuntimePlanningRequest request = new(RuntimeStage.Separation, PreferredModelAlias: Family, RequirePreferredModelAlias: true);
+        StageRuntimePlanningRequest request = new(
+            RuntimeStage.Separation,
+            PreferredModelAlias: Family,
+            RequirePreferredModelAlias: true,
+            PreferredExecutionProvider: requirePreferredProvider ? ExecutionProviderKind.Vulkan : null,
+            RequirePreferredExecutionProvider: requirePreferredProvider);
         Assert.False((await planner.PlanAsync(request, TestContext.Current.CancellationToken)).IsRunnable());
 
         machine.Rechecked = VulkanReady;
@@ -130,8 +137,10 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         Assert.Equal(1, machine.Discoveries);
     }
 
-    [Fact]
-    public async Task Installing_the_runtime_for_a_family_missing_from_cached_vulkan_availability_unblocks_both_ggml_families()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Installing_the_runtime_for_a_family_missing_from_cached_vulkan_availability_unblocks_both_ggml_families(bool requirePreferredProvider)
     {
         BundledModelManifestRegistry registry = LoadRegistry();
         BundledModelManifestEntry samEntry = registry.Entries.Single(candidate => candidate.ModelId == ModelId);
@@ -167,7 +176,9 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         StageRuntimePlanningRequest whisperRequest = new(
             RuntimeStage.Asr,
             PreferredModelAlias: WhisperFamily,
-            RequirePreferredModelAlias: true);
+            RequirePreferredModelAlias: true,
+            PreferredExecutionProvider: requirePreferredProvider ? ExecutionProviderKind.Vulkan : null,
+            RequirePreferredExecutionProvider: requirePreferredProvider);
 
         // Cached discovery only knows sam-audio-vulkan is ready, so the explicit whisper-cpp request is blocked.
         Assert.False((await planner.PlanAsync(whisperRequest, TestContext.Current.CancellationToken)).IsRunnable());
