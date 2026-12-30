@@ -29,7 +29,8 @@ internal sealed record PriorDiarization(
 
 internal static class SpeakerTimelineReconciler
 {
-    // Only a complete, isolated replay on the same asset proves continuity here.
+    // Only a complete, isolated replay on the same asset proves continuity here. Overlap flags are part of the replay:
+    // a flag that appears or disappears is a different result, while turns that intersect are never matched.
     // Cluster keys group the new run but never identify an old speaker.
     internal static Dictionary<string, ProjectSpeaker> Match(
         PriorDiarization? previous,
@@ -60,14 +61,14 @@ internal static class SpeakerTimelineReconciler
         ExcludeConflictingEdits(previous.Segments, prior, oldConflicts);
 
         var byFirstStart = prior.GroupBy(t => t.SpeakerId)
-            .Where(group => !oldConflicts.Contains(group.Key) && !group.Any(t => t.HasOverlap))
+            .Where(group => !oldConflicts.Contains(group.Key))
             .GroupBy(group => group.First().StartSeconds)
             .Where(bucket => bucket.Count() == 1)
             .ToDictionary(bucket => bucket.Key, bucket => bucket.Single());
 
         foreach (var group in incoming.GroupBy(t => t.NormalizedSpeakerKey, StringComparer.OrdinalIgnoreCase))
         {
-            if (newConflicts.Contains(group.Key) || group.Any(t => t.HasOverlap) ||
+            if (newConflicts.Contains(group.Key) ||
                 group.Key.Equals("speaker-unknown", StringComparison.OrdinalIgnoreCase) ||
                 !byFirstStart.TryGetValue(group.First().StartSeconds, out var candidate) ||
                 !speakers.TryGetValue(candidate.Key, out ProjectSpeaker? speaker))
@@ -75,8 +76,8 @@ internal static class SpeakerTimelineReconciler
                 continue;
             }
 
-            if (group.Select(t => (t.StartSeconds, t.EndSeconds))
-                .SequenceEqual(candidate.Select(t => (t.StartSeconds, t.EndSeconds))))
+            if (group.Select(t => (t.StartSeconds, t.EndSeconds, t.HasOverlap))
+                .SequenceEqual(candidate.Select(t => (t.StartSeconds, t.EndSeconds, t.HasOverlap))))
             {
                 matches.Add(group.Key, speaker);
             }

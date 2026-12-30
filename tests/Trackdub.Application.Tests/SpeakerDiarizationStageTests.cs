@@ -507,16 +507,24 @@ public sealed class SpeakerDiarizationStageTests
         }
     }
 
-    // The fake engine flags its second turn as overlapping, so the timeline matcher never re-matches it.
+    // The fake engine flags its second turn as overlapping. An identical replay still proves that voice. Moving its
+    // boundary does not, and then only an untouched speaker may take it over.
     [Theory]
-    [InlineData("untouched")]
-    [InlineData("renamed")]
-    [InlineData("voice-assigned")]
-    [InlineData("voice-assigned-mid-run")]
-    [InlineData("face-confirmed")]
-    [InlineData("consented")]
-    [InlineData("manually-assigned")]
-    public async Task RerunDiarizationAsync_does_not_accumulate_speakers_in_sqlite(string protection)
+    [InlineData("untouched", false)]
+    [InlineData("untouched", true)]
+    [InlineData("renamed", false)]
+    [InlineData("renamed", true)]
+    [InlineData("voice-assigned", false)]
+    [InlineData("voice-assigned", true)]
+    [InlineData("voice-assigned-mid-run", false)]
+    [InlineData("voice-assigned-mid-run", true)]
+    [InlineData("face-confirmed", false)]
+    [InlineData("face-confirmed", true)]
+    [InlineData("consented", false)]
+    [InlineData("consented", true)]
+    [InlineData("manually-assigned", false)]
+    [InlineData("manually-assigned", true)]
+    public async Task RerunDiarizationAsync_does_not_accumulate_speakers_in_sqlite(string protection, bool boundaryMoves)
     {
         CancellationToken token = TestContext.Current.CancellationToken;
         string root = Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N"));
@@ -597,6 +605,14 @@ public sealed class SpeakerDiarizationStageTests
         }
         state = state with { Speakers = await speakers.ListSpeakersAsync(projectId, token) };
         string[] names = state.Speakers.Select(speaker => speaker.DisplayName).ToArray();
+        if (boundaryMoves)
+        {
+            diarizationEngine.OverrideTurns =
+            [
+                new DiarizedSpeakerTurn("spk_0", 0.0, 5.8, Confidence: 0.9, HasOverlap: false),
+                new DiarizedSpeakerTurn("spk_1", 6.0, 11.5, Confidence: 0.9, HasOverlap: true),
+            ];
+        }
 
         for (int run = 0; run < 3; run++)
         {
@@ -604,7 +620,7 @@ public sealed class SpeakerDiarizationStageTests
 
             Guid[] silent = state.Speakers.Select(speaker => speaker.Id)
                 .Except(state.SpeakerTurns.Select(turn => turn.SpeakerId)).ToArray();
-            if (protection == "untouched")
+            if (protection == "untouched" || !boundaryMoves)
             {
                 Assert.Empty(silent);
                 Assert.Equal(detected, state.SpeakerTurns.Select(turn => turn.SpeakerId));
@@ -680,17 +696,9 @@ public sealed class SpeakerDiarizationStageTests
             var all = await speakers.ListSpeakersAsync(projectId, token);
             var turns = await speakers.ListTurnsAsync(projectId, token);
             Guid[] silent = all.Select(speaker => speaker.Id).Except(turns.Select(turn => turn.SpeakerId)).ToArray();
-            if (scenario == "renamed-overlapping")
-            {
-                Assert.Equal([detected[1]], silent);
-                Assert.Equal(3, all.Count);
-            }
-            else
-            {
-                Assert.Empty(silent);
-                Assert.Equal(detected, turns.Select(turn => turn.SpeakerId));
-                Assert.Equal(2, result.Speakers.Count);
-            }
+            Assert.Empty(silent);
+            Assert.Equal(detected, turns.Select(turn => turn.SpeakerId));
+            Assert.Equal(2, result.Speakers.Count);
 
             if (scenario != "untouched")
             {
