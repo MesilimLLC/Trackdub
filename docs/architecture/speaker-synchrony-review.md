@@ -8,6 +8,8 @@ The pinned crop provider measures inner lip distance relative to mouth width dur
 
 ## Repeating the synchrony check
 
+For the four-second developer controls, run `automatic_av.py` on the source MP4s with the pinned MediaPipe models. Use its tracks directory with `measure_synchrony.py` for independent blind envelopes and `extract_automatic_av.py` separately for listening candidates. The scripts live in `scripts/benchmark-kit`. Use fresh output directories. Keep all media, measurements and derived data private. These Python tools are for benchmarking only.
+
 Run `dotnet run --file scripts/benchmark-kit/associate-speakers.cs -- measurements.json results.json` with a fresh output path. Each input array entry has VideoSha256, Name, Tracks (Track, StartFrame, Apertures) and Channels (Channel, Rms). Use a separate entry per shot and 25 measurements per second. Set IsolatedTurn to true only for a single independently isolated reference. This diagnostic runner trusts its inputs and does not establish identity.
 
 The matcher uses square-root RMS and aperture at a common lag within three frames. It checks both halves, changes over three frames, and competing alignments inside the observation. Thresholds are experimental. For the four development mixes, isolate one reference at a time, remove the corresponding face, then separately rotate audio by 25, 50 and 75 frames. Further rotations of 13, 37, 63 and 87 frames test other offsets. Split at frame 50 and reset both timelines to test cut handling. Never supply reference panel positions to detection.
