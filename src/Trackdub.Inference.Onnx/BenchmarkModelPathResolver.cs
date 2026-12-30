@@ -759,8 +759,21 @@ public sealed class BenchmarkModelPathResolver(
         return allFiles;
     }
 
-    private static string? SelectDefaultCandidateKey(IReadOnlyList<BenchmarkModelCandidate> candidates) =>
-        candidates.Count == 1 ? candidates[0].CandidateKey : null;
+    private static string? SelectDefaultCandidateKey(IReadOnlyList<BenchmarkModelCandidate> candidates)
+    {
+        foreach (string preferredFileName in PreferredEntryFileNames)
+        {
+            BenchmarkModelCandidate? preferredCandidate = candidates.FirstOrDefault(
+                candidate => Path.GetFileName(candidate.ModelPath).Equals(preferredFileName, StringComparison.OrdinalIgnoreCase));
+
+            if (preferredCandidate is not null)
+            {
+                return preferredCandidate.CandidateKey;
+            }
+        }
+
+        return candidates.Count == 1 ? candidates[0].CandidateKey : null;
+    }
 
     private static string? SelectDefaultCandidateKey(
         BundledModelManifestEntry entry,

@@ -81,7 +81,10 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.True(fluid.Entry.CommercialAllowed);
         Assert.True(fluid.Entry.CommercialUseVerified);
         Assert.True(fluid.Entry.RedistributionAllowed);
-        Assert.Equal(10, fluid.Entry.DownloadFileHashes.Count);
+        Assert.Equal(11, fluid.Entry.DownloadFileHashes.Count);
+        Assert.Equal(
+            "0964a66893fa5c3a574758257d30d2944669f44eeed5784b30ec3bab902012b3",
+            fluid.Entry.DownloadFileHashes["NOTICE.md"]);
         Assert.True(fluid.Entry.ExplicitSelectionOnly);
     }
 

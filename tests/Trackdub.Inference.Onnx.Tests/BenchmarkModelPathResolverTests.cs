@@ -310,6 +310,26 @@ public sealed class BenchmarkModelPathResolverTests
     }
 
     [Fact]
+    public void ResolveSingle_DirectoryReferencePrefersCanonicalModelOverVariantFile()
+    {
+        string directory = Path.Join(Path.GetTempPath(), $"trackdub-directory-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllBytes(Path.Join(directory, "model.onnx"), []);
+            File.WriteAllBytes(Path.Join(directory, "model_fp16.onnx"), []);
+
+            BenchmarkModelCandidate candidate = new BenchmarkModelPathResolver(null, null).ResolveSingle(directory);
+
+            Assert.Equal(Path.Join(directory, "model.onnx"), candidate.ModelPath);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
     public void A_gguf_model_is_refused_instead_of_being_given_to_onnx_runtime()
     {
         BenchmarkModelResolutionResult result = new BenchmarkModelPathResolver(LoadDefaultManifestRegistry(), null).Discover("sam-audio-vulkan");

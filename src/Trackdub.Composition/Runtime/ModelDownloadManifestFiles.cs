@@ -242,7 +242,7 @@ internal static class ModelDownloadManifestFiles
         {
             string shaLower = expectedSha256.Trim().ToLowerInvariant();
             bool validSha = shaLower.Length == 64 && shaLower.All(static c =>
-                c is >= '0' and <= '9' or >= 'a' and <= 'f');
+                c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
             if (validSha &&
                 entry.DownloadFileMirrors.TryGetValue(normalizedRelativePath, out IReadOnlyList<string>? explicitMirrors))
