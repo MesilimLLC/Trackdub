@@ -101,8 +101,13 @@ def frames(path):
     with subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-noautorotate", "-i", str(path),
                            "-map", "0:v:0", "-fps_mode", "passthrough", "-pix_fmt", "rgb24",
                            "-f", "rawvideo", "-"], stdout=subprocess.PIPE) as proc:
-        for _ in timestamps:
-            data = proc.stdout.read(width * height * 3)
+        frame_bytes = width * height * 3
+        for index in range(len(timestamps)):
+            data = proc.stdout.read(frame_bytes)
+            if len(data) != frame_bytes:
+                status = proc.wait()
+                raise ValueError(f"Truncated RGB frame {index}: got {len(data)} of {frame_bytes} bytes "
+                                 f"(ffmpeg exit {status})")
             yield np.frombuffer(data, np.uint8).reshape(height, width, 3)
         if proc.stdout.read(1) or proc.wait():
             raise ValueError("Frame count or decoder failure")
