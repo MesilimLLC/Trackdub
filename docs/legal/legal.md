@@ -357,6 +357,17 @@ Earlier versions of this document said the Trackdub-hosted Studio Voice High Qua
 - attribution required? yes
 - notes: Runs SAM-Audio separation on Vulkan GPUs. The archive statically or dynamically includes ggml and other components under their own licenses; review those before Trackdub ships or downloads the archive itself.
 
+## whisper.cpp (user-installed native library)
+
+- name: whisper.cpp C API library (`whisper.dll`, `libwhisper.so`), Vulkan build
+- version / revision: v1.9.6 (`96ec4d9823e9d0211944172da35f9f29134af990`); exactly `1.9.6` is accepted
+- source URL: https://github.com/ggml-org/whisper.cpp
+- license: MIT; Copyright (c) 2023-2026 The ggml authors
+- commercial use allowed? yes
+- redistribution allowed? yes, with the copyright and permission notice retained; Trackdub does not bundle or download it
+- attribution required? yes
+- notes: Runs the explicit-only Whisper ASR lane on Vulkan GPUs. A usable install must keep `whisper` together with the `ggml`, `ggml-base`, `ggml-cpu`, and `ggml-vulkan` companion libraries from the same build. ggml and other build components retain their own notices; review the complete build output before Trackdub ever ships or downloads it.
+
 ## Bundled inference models (GGUF, run by audio.cpp)
 
 ### audio-cpp/SAM-Audio-GGUF (SAM-Audio separation on Vulkan)
@@ -369,6 +380,19 @@ Earlier versions of this document said the Trackdub-hosted Studio Voice High Qua
 - redistribution allowed? yes, with a copy of the SAM License
 - attribution required? yes
 - notes: Downloaded from the audio.cpp project's repository and checked against pinned hashes. Trackdub does not host a copy.
+
+## Bundled inference models (ggml-whisper, run by whisper.cpp)
+
+### ggerganov/whisper.cpp-small (Whisper ASR on Vulkan)
+
+- name: OpenAI Whisper Small ggml conversion, file `ggml-small.bin`
+- version / revision: Hugging Face revision `5359861c739e955e79d9a303bcbc70fb988958b1`
+- source URL: https://huggingface.co/ggerganov/whisper.cpp (upstream model project: https://github.com/openai/whisper)
+- license: MIT. The conversion repository card declares `license: mit`; upstream Whisper is MIT, Copyright (c) 2022 OpenAI.
+- commercial use allowed? yes
+- redistribution allowed? yes, with the MIT copyright and permission notices retained
+- attribution required? yes
+- notes: Trackdub downloads the unmodified 487,601,967-byte file directly from the pinned upstream revision and verifies SHA-256 `1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`. This is a ggml-whisper `.bin` file, not a GGUF file. The lane is explicit-only.
 
 ## Bundled inference models (ONNX)
 

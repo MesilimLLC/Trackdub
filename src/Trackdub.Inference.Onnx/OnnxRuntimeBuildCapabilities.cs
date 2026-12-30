@@ -32,7 +32,7 @@ public static class OnnxRuntimeBuildCapabilities
 
             ExecutionProviderKind.CoreMl => SupportsCoreMlRoute,
 
-            // audio.cpp publishes Vulkan libraries for Windows and Linux only.
+            // The manually provisioned GGML-native Vulkan libraries are supported here on Windows and Linux only.
             ExecutionProviderKind.Vulkan => OperatingSystem.IsWindows() || OperatingSystem.IsLinux(),
 
             _ => true,

@@ -5,6 +5,7 @@ using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
+using Trackdub.Inference.Ggml.Whisper;
 using Trackdub.Inference.Onnx.Kokoro;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
@@ -307,8 +308,7 @@ public sealed class RuntimeStageWarmupCoordinator(
         string? modelRevisionHash = plan.ModelRevisionHash;
         // Catalog placement can change with the saved policy, which the persisted key lacks.
         if (verdictStore is null || profileProvider is null || string.IsNullOrWhiteSpace(modelRevisionHash) ||
-            !ShouldRecordVerifiedVerdict(plan, provider) ||
-            SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider, policyRegistry) is not { } tensorRtRtxIdentity)
+            !ShouldRecordVerifiedVerdict(plan, provider))
         {
             return;
         }
@@ -317,14 +317,36 @@ public sealed class RuntimeStageWarmupCoordinator(
         {
             HardwareProfile hardwareProfile = await profileProvider
                 .GetCurrentAsync(cancellationToken).ConfigureAwait(false);
-            verdictStore.RecordVerified(new SmokeVerdictKey(
-                modelRevisionHash,
-                provider,
-                hardwareProfile.NvidiaGpuArchitecture,
-                hardwareProfile.GpuDriverVersion,
-                tensorRtRtxIdentity,
-                hardwareProfile.OrtRuntimeVersion,
-                BackendVersion: SmokeVerdictPolicy.CoreMlRuntimeIdentity(provider, plan.RequirePreferredExecutionProvider)));
+            SmokeVerdictKey key;
+            if (RuntimeBackendIds.IsGgml(plan.BackendId))
+            {
+                // A GGML verdict without its exact backend identity must not degrade into the legacy ONNX-shaped
+                // key: that key is not evidence for this backend and could poison other Vulkan families.
+                if (provider is not ExecutionProviderKind.Vulkan || string.IsNullOrWhiteSpace(plan.BackendVersion))
+                {
+                    return;
+                }
+
+                key = WhisperCppSmokeVerdicts.CreateKey(modelRevisionHash, hardwareProfile, plan.BackendVersion);
+            }
+            else
+            {
+                if (SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider, policyRegistry) is not { } tensorRtRtxIdentity)
+                {
+                    return;
+                }
+
+                key = new SmokeVerdictKey(
+                    modelRevisionHash,
+                    provider,
+                    hardwareProfile.NvidiaGpuArchitecture,
+                    hardwareProfile.GpuDriverVersion,
+                    tensorRtRtxIdentity,
+                    hardwareProfile.OrtRuntimeVersion,
+                    BackendVersion: SmokeVerdictPolicy.CoreMlRuntimeIdentity(provider, plan.RequirePreferredExecutionProvider));
+            }
+
+            verdictStore.RecordVerified(key);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

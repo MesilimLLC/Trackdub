@@ -173,23 +173,59 @@ the provider unavailable at discovery and bootstrap instead of passing on the dr
 failing at session creation. The catalog caches that result for the life of the process.
 TensorRT falls back to CUDA only when CUDA is usable, otherwise to CPU.
 
-### Vulkan (SAM-Audio on audio.cpp)
+### Vulkan (GGML-native runtimes)
 
-Vulkan is not an ONNX Runtime provider here. It runs one engine family, `sam-audio-vulkan`: SAM-Audio small from a GGUF
-file, through the C API of [audio.cpp](https://github.com/0xShug0/audio.cpp) (`audiocpp.dll` or `libaudiocpp.so`), on
-Windows and Linux. No other model can be planned on it. It needs the GPU vendor's normal driver and no ROCm.
+Vulkan is not an ONNX Runtime provider here and is not a general automatic backend. It is used only by
+engine families that a GGML-native readiness probe reports as ready:
 
-The vendor-neutral Vulkan loader/device-numbering code and the audio.cpp C-API binding live in
-`Trackdub.Inference.Ggml` (`Vulkan/` and `AudioCpp/`); the SAM-Audio engine, readiness probe and smoke tester remain in
-`Trackdub.Inference.Onnx` and consume that core.
+- `sam-audio-vulkan`: SAM-Audio small from a GGUF file, through the C API of
+  [audio.cpp](https://github.com/0xShug0/audio.cpp) (`audiocpp.dll` or `libaudiocpp.so`), on Windows and Linux.
+- `whisper-cpp`: Whisper Small from the original ggml-whisper `.bin` conversion, through the C API of
+  [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`whisper.dll` or `libwhisper.so`), on Windows and
+  Linux. This lane is explicit-only and never becomes an automatic ASR choice.
 
-It has not run on Radeon hardware yet, so nothing selects it by itself: Radeon keeps Spleeter. To use it:
+No other model can be planned on Vulkan. Each lane needs the GPU vendor's normal driver with Vulkan support;
+no ROCm install is involved.
+
+The vendor-neutral Vulkan loader/device-numbering code, the audio.cpp binding, the whisper.cpp binding, and
+the whisper.cpp engine live in `Trackdub.Inference.Ggml`. The SAM-Audio engine, readiness probe and smoke
+tester remain in `Trackdub.Inference.Onnx` and consume the shared core.
+
+#### Shared Vulkan device selection
+
+Trackdub opens a discrete GPU that is not excluded, else an integrated one, and the plan decides between
+several. Vulkan numbers GPUs in its own order, so the two lists are matched by adapter LUID on Windows and by
+PCI address on Linux, never by index. Vulkan's own GPU type decides what is discrete: the Linux device list
+calls every AMD GPU discrete, so the plan can name the integrated one. The result metadata names the GPU used.
+
+A GPU excluded for the current run after a failure is never opened. If the driver reports no identifier, cards
+of the same vendor cannot be told apart, and excluding one of them excludes all of them. When no GPU is left,
+the lane fails with that reason.
+
+The ggml runtimes leave out GPUs without 16-bit storage and second drivers for one GPU (for example RADV next
+to AMDVLK), and Trackdub repeats those rules to get the same numbers. Trackdub deliberately does not reproduce
+ggml's last-resort software/virtual-device fallback: with no usable GPU the lane must fail rather than run on a
+CPU-emulated Vulkan device. If the numbers still differ, execution stops
+with a message that names the lane's device override variable. Two cards with the same name are the exception:
+a wrong number between them is not noticed.
+
+`TRACKDUB_AUDIOCPP_DEVICE` and `TRACKDUB_WHISPERCPP_DEVICE` override the planned GPU for their own engine only.
+They do not override an exclusion. `GGML_VK_VISIBLE_DEVICES` is honored because ggml honors it, but changing
+it changes device numbering for both runtimes; it is not the normal per-lane control.
+
+Both runtimes execute inside the Trackdub process, so a crash in a native library or driver ends the process.
+Their memory is not part of the ONNX session pool's accounting.
+
+#### SAM-Audio on audio.cpp
+
+The SAM-Audio lane has not run on Radeon hardware yet, so nothing selects it by itself: Radeon keeps Spleeter.
+To use it:
 
 1. Get the audio.cpp Vulkan library archive for your system from the project's releases (built against v0.9.9;
-   `audio-v0.9.9-lib-windows-x64-vulkan.zip` or `audio-v0.9.9-lib-ubuntu-x64-vulkan.tar.gz`). Use the `-portable` archive
-   on a CPU without AVX2. Trackdub does not download it.
+   `audio-v0.9.9-lib-windows-x64-vulkan.zip` or `audio-v0.9.9-lib-ubuntu-x64-vulkan.tar.gz`). Use the
+   `-portable` archive on a CPU without AVX2. Trackdub does not download it.
 2. Extract it to `audiocpp-vulkan` in Trackdub's component cache, or set `TRACKDUB_AUDIOCPP_DIR` to the folder.
-   `trackdub providers list` shows the exact folder and whether Vulkan is ready.
+   `trackdub providers list` shows the exact folder and whether Vulkan is ready for this family.
 3. Download the model with alias `sam-audio-vulkan` and name that alias as the separation model.
 
 Measured with audio.cpp v0.9.9 on an RTX 5070 (12 GB, Windows, Vulkan), 40 s of audio:
@@ -209,32 +245,86 @@ Naming the model skips the memory check. The manifest asks for 8 GB, which leave
 `SamAudioVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_AUDIOCPP_DIR` and
 `TRACKDUB_SAM_AUDIO_GGUF_PATH` are set; the separation test also needs `TRACKDUB_SAM_AUDIO_SPEECH_WAV`.
 
-Trackdub opens a discrete GPU that is not excluded, else an integrated one, and the plan decides between several. Vulkan
-numbers GPUs in its own order, so the two lists are matched by adapter LUID on Windows and by PCI address on Linux, never by
-index. Vulkan's own GPU type decides what is discrete: the Linux device list calls every AMD GPU discrete, so the plan can
-name the integrated one. The result metadata names the GPU used.
-
-A GPU excluded for the current run after a failure is never opened. If the driver reports no identifier, cards of the same
-vendor cannot be told apart, and excluding one of them excludes all of them. When no GPU is left, separation fails with that
-reason.
-
-`TRACKDUB_AUDIOCPP_DEVICE` overrides the planned GPU with an audio.cpp device number, but not an exclusion. audio.cpp leaves
-out GPUs without 16-bit storage and second drivers for one GPU (for example RADV next to AMDVLK), and Trackdub repeats those
-rules to get the same numbers. If they still differ, separation stops with a message that names this variable. Two cards with
-the same name are the exception: a wrong number between them is not noticed.
-
 Limits:
 
-- audio.cpp runs inside the Trackdub process, so a crash in the library or driver ends the process.
-- Its memory is not part of the ONNX session pool's accounting.
-- A library built without Vulkan is only found out when separation starts, because the C API cannot list its backends.
+- A library built without Vulkan is only found out when separation starts, because the audio.cpp C API cannot
+  list its backends.
 - Cancelling takes effect after the current 8 s window.
 - On Windows the model folder path must fit the system code page; other characters are rejected with a message.
 - audio.cpp does not add the output watermark that Meta's code and Trackdub's ONNX lane add.
 
-To make it the automatic choice on Radeon, add `sam-audio-vulkan` to the separation stage's `AllowedEngineFamilies` and,
-before `spleeter`, to its preferred aliases in `StageRuntimeRequirements.cs`. The rules that keep it off other GPUs, small
-cards and machines without the library are already in place.
+To make it the automatic choice on Radeon, add `sam-audio-vulkan` to the separation stage's
+`AllowedEngineFamilies` and, before `spleeter`, to its preferred aliases in `StageRuntimeRequirements.cs`. The
+rules that keep it off other GPUs, small cards and machines without the library are already in place.
+
+#### Whisper ASR on whisper.cpp
+
+`whisper-cpp` is a separate, explicit-only ASR lane. Naming the model alias `whisper-cpp` or
+`whisper-cpp-small` makes the planner choose the `ggerganov/whisper.cpp-small` manifest entry and the GGML
+backend. If the native runtime, Vulkan device, model file, or smoke test is not usable, that explicit request
+fails with the setup reason. It does not fall through to `whisper-onnx`, `whisper-genai`, or any other ASR
+family. Requests that do not name the alias are unaffected.
+
+The lane is Vulkan-only; there is no whisper.cpp CPU fallback in Trackdub. It has no hardware quality or
+performance figures yet, so treat it as a hardware-validation lane rather than a recommended production ASR
+lane.
+
+The model is the unmodified `ggml-small.bin` conversion of Whisper Small from
+<https://huggingface.co/ggerganov/whisper.cpp>, not a GGUF file. Trackdub downloads it through the normal
+model manager path from pinned revision `5359861c739e955e79d9a303bcbc70fb988958b1` and verifies the file's
+SHA-256 (`1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b`; 487,601,967 bytes).
+
+whisper.cpp publishes no prebuilt Vulkan library archive for this lane, so the native library is a manual,
+user-owned build. Trackdub does not download it:
+
+```bash
+git clone --depth 1 --branch v1.9.6 https://github.com/ggml-org/whisper.cpp.git
+git -C whisper.cpp checkout 96ec4d9823e9d0211944172da35f9f29134af990
+cmake -S whisper.cpp -B whisper.cpp/build \
+  -DBUILD_SHARED_LIBS=ON -DGGML_VULKAN=ON -DGGML_BACKEND_DL=OFF \
+  -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_SERVER=OFF \
+  -DWHISPER_BUILD_IS_DEV=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build whisper.cpp/build --config Release --target whisper
+```
+
+On Windows use the equivalent PowerShell line continuations. The checkout line pins the v1.9.6 source commit;
+`git -C whisper.cpp rev-parse HEAD` must print it before building. The build machine needs CMake, a C/C++
+compiler, and the Vulkan SDK (including the shader compiler). On Windows the machine running the library also
+needs the Visual C++ 2015-2022 redistributable when the library is built with current Visual Studio.
+
+Copy the shared-library output into one flat folder. The required files are `whisper.dll` plus the `ggml*.dll`
+companion libraries on Windows, or `libwhisper.so*` plus the `libggml*.so*` companion libraries on Linux
+(normally under `build/bin/Release` or `build/bin`). Copying only the whisper library is not enough: on both
+operating systems ggml is split into `ggml`, `ggml-base`, `ggml-cpu`, and `ggml-vulkan` libraries; on
+Linux some companion libraries have versioned sonames. Then either copy the folder into `whispercpp-vulkan`
+in Trackdub's component cache or set `TRACKDUB_WHISPERCPP_DIR` to it. `trackdub providers list` shows the
+exact folder and whether Vulkan is ready for this family.
+
+The library version must be exactly `1.9.6`; build with `-DWHISPER_BUILD_IS_DEV=OFF` as shown. Any older,
+newer, or development-version build is rejected because a development string cannot identify the exact source
+revision, and Trackdub binds the fixed whisper.cpp v1.9.6 C structs and function signatures directly.
+
+The first model open proves that the installed build has a usable Vulkan backend. A whisper.cpp build without
+Vulkan, or one whose Vulkan backend cannot initialize the selected device, fails instead of silently running
+the model on CPU. The smoke test then loads the planned model on the planned device and transcribes a short
+probe clip. That is selected-device execution evidence only: the whisper.cpp C API does not attest per-operator
+GPU kernel placement, so Trackdub does not report verified GPU acceleration.
+
+`WhisperCppVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_WHISPERCPP_DIR`
+and `TRACKDUB_WHISPERCPP_MODEL_PATH` are set; the speech-transcription test also needs
+`TRACKDUB_WHISPERCPP_SPEECH_WAV`, a clean 16-bit PCM WAV whose first seconds contain speech.
+
+Limits:
+
+- The in-process crash and memory-accounting limits listed above apply.
+- Vulkan support is wired only on Windows and Linux.
+- Word timings are interpolated inside whisper.cpp segment spans; token confidences are averaged. They are not forced alignment.
+- With automatic language detection, whisper.cpp detects language independently for each submitted speech region.
+  Pin the source language when validating consistent multilingual behavior. A pinned language must be one whisper.cpp
+  supports; unsupported values fail rather than silently falling back to auto-detection.
+- Cancellation uses whisper.cpp's abort hook, but the current native call can still take time to notice it.
+- A planning or native-runtime failure is terminal. The application-level empty-transcript rescue is separate: if the lane runs but every speech region is empty, the pipeline can still record the empty result and retry once with the fallback `qwen3-asr-0.6b` model.
+- `TRACKDUB_WHISPERCPP_DEVICE` affects this lane only and does not bypass device exclusion.
 
 ## Provider order
 

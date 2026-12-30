@@ -1,6 +1,8 @@
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
+using Trackdub.Inference.Ggml.Whisper;
 using Trackdub.Inference.Onnx;
+using Trackdub.Inference.Onnx.AudioCpp;
 using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
@@ -32,6 +34,61 @@ public sealed class OnnxExecutionProviderDiscoveryTests
         ExecutionProviderAvailability vulkan = availabilities.Single(a => a.Provider == ExecutionProviderKind.Vulkan);
         Assert.False(vulkan.IsAvailable);
         Assert.Equal(["sam-audio-vulkan"], vulkan.EngineFamilies);
+    }
+
+
+    [Theory]
+    [InlineData(true, false, new[] { "sam-audio-vulkan" })]
+    [InlineData(false, true, new[] { "whisper-cpp" })]
+    [InlineData(true, true, new[] { "sam-audio-vulkan", "whisper-cpp" })]
+    public async Task DiscoverAsync_VulkanAvailability_IsScopedToTheGgmlFamiliesThatAreActuallyReady(
+        bool audioReady,
+        bool whisperReady,
+        string[] expectedFamilies)
+    {
+        var discovery = new OnnxExecutionProviderDiscovery(
+            new StubOpenVinoProvider(false),
+            new StubLinuxNativeGpuRuntimeProbe(nvidiaDriverLoaded: false, nativeTensorRtAvailable: false),
+            new StubNativeCudaTensorRtWindowsPolicy(allowed: false),
+            new StubMigraphxReadinessProbe(),
+            new StubDnnlReadinessProbe(false),
+            new StubTensorRtRtxReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            audioCppVulkanReadinessProbe: new StubAudioCppVulkanProbe(audioReady),
+            whisperCppVulkanReadinessProbe: new StubWhisperCppVulkanProbe(whisperReady));
+
+        IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
+            new HardwareProfile("windows", "x64", HasGpu: true), CancellationToken.None);
+
+        ExecutionProviderAvailability vulkan = availabilities.Single(a => a.Provider == ExecutionProviderKind.Vulkan);
+        Assert.True(vulkan.IsAvailable);
+        Assert.Equal(expectedFamilies.Order(StringComparer.Ordinal), vulkan.EngineFamilies!.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task DiscoverAsync_NoGgmlVulkanRuntime_IsUnavailableForBothGgmlFamilies()
+    {
+        var discovery = new OnnxExecutionProviderDiscovery(
+            new StubOpenVinoProvider(false),
+            new StubLinuxNativeGpuRuntimeProbe(nvidiaDriverLoaded: false, nativeTensorRtAvailable: false),
+            new StubNativeCudaTensorRtWindowsPolicy(allowed: false),
+            new StubMigraphxReadinessProbe(),
+            new StubDnnlReadinessProbe(false),
+            new StubTensorRtRtxReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            audioCppVulkanReadinessProbe: new StubAudioCppVulkanProbe(false),
+            whisperCppVulkanReadinessProbe: new StubWhisperCppVulkanProbe(false));
+
+        IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
+            new HardwareProfile("windows", "x64", HasGpu: true), CancellationToken.None);
+
+        ExecutionProviderAvailability vulkan = availabilities.Single(a => a.Provider == ExecutionProviderKind.Vulkan);
+        Assert.False(vulkan.IsAvailable);
+        Assert.Equal(["sam-audio-vulkan", "whisper-cpp"], vulkan.EngineFamilies!.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -424,6 +481,27 @@ public sealed class OnnxExecutionProviderDiscoveryTests
         Assert.Equal(ready, openVino.IsAvailable);
         Assert.Equal("catalog detail", openVino.Detail);
         Assert.Equal([false], catalog.EnsureCalls);
+    }
+
+
+    private sealed class StubAudioCppVulkanProbe(bool ready) : IAudioCppVulkanReadinessProbe
+    {
+        public ExecutionProviderAvailability Probe() => new(
+            ExecutionProviderKind.Vulkan,
+            ready,
+            ready ? "audio.cpp ready" : "audio.cpp missing",
+            ["sam-audio-vulkan"]);
+    }
+
+    private sealed class StubWhisperCppVulkanProbe(bool ready) : IWhisperCppVulkanReadinessProbe
+    {
+        public ExecutionProviderAvailability Probe() => new(
+            ExecutionProviderKind.Vulkan,
+            ready,
+            ready ? "whisper.cpp ready" : "whisper.cpp missing",
+            ["whisper-cpp"]);
+
+        public string? TryReadInstalledVersion() => ready ? "1.9.6" : null;
     }
 
     private sealed class StubLinuxOpenVinoCatalog(bool ready) : Trackdub.Inference.Onnx.ExecutionProviders.LinMl.ILinuxOpenVinoCatalog

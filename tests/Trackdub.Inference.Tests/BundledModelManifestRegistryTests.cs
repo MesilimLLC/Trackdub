@@ -57,6 +57,32 @@ public sealed class BundledModelManifestRegistryTests
         });
     }
 
+
+    [Fact]
+    public void WhisperCppSmallIsCommercialVerifiedExplicitAndPinned()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == "ggerganov/whisper.cpp-small");
+
+        Assert.Equal("whisper-cpp", entry.EngineFamily);
+        Assert.Equal(ModelLane.Commercial, entry.Lane);
+        Assert.Equal("MIT", entry.License);
+        Assert.True(entry.CommercialAllowed);
+        Assert.True(entry.RedistributionAllowed);
+        Assert.True(entry.RequiresAttribution);
+        Assert.True(entry.CommercialUseVerified);
+        Assert.True(entry.CommercialSafeMode);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.Equal("whisper-cpp-vulkan", entry.ExpectedRuntime);
+        Assert.Equal("ggml-small.bin", Path.GetFileName(entry.DefaultBenchmarkEntryPath));
+        Assert.EndsWith(Path.Join("models", "whisper-cpp-small"), entry.RootDirectory, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(["ggml-small.bin"], entry.DownloadFiles);
+        Assert.Equal(entry.Sha256, entry.DownloadFileHashes["ggml-small.bin"]);
+        Assert.Contains($"/resolve/{entry.Revision}/ggml-small.bin", entry.DownloadFileSources["ggml-small.bin"], StringComparison.Ordinal);
+        Assert.Equal("5359861c739e955e79d9a303bcbc70fb988958b1", entry.Revision);
+        Assert.Contains("whisper-cpp", entry.Aliases);
+    }
+
     [Theory]
     [InlineData("opus-es-fr-int8")]
     [InlineData("opus-es-de-int8")]

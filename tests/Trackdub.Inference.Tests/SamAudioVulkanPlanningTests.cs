@@ -11,6 +11,7 @@ namespace Trackdub.Inference.Tests;
 public sealed class SamAudioVulkanPlanningTests : IDisposable
 {
     private const string Family = "sam-audio-vulkan";
+    private const string WhisperFamily = "whisper-cpp";
     private const string ModelId = "audio-cpp/SAM-Audio-GGUF";
 
     private static readonly StageRuntimeRequirements Shipped = StageRuntimeRequirementsCatalog.All[RuntimeStage.Separation];
@@ -217,14 +218,27 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     }
 
     [Fact]
-    public void No_other_engine_family_or_stage_can_be_planned_on_vulkan()
+    public void Only_the_governed_ggml_families_can_be_planned_on_vulkan()
     {
-        foreach (StageRuntimeRequirements requirements in StageRuntimeRequirementsCatalog.All.Values)
+        foreach ((RuntimeStage stage, StageRuntimeRequirements requirements) in StageRuntimeRequirementsCatalog.All)
         {
             Assert.DoesNotContain(ExecutionProviderKind.Vulkan, requirements.AllowedProvidersThisMilestone);
-            Assert.DoesNotContain(
-                requirements.AllowedProvidersByEngineFamily ?? new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>(),
-                allowed => allowed.Key != Family && allowed.Value.Contains(ExecutionProviderKind.Vulkan));
+            string[] vulkanFamilies = [.. (requirements.AllowedProvidersByEngineFamily ?? new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>())
+                .Where(allowed => allowed.Value.Contains(ExecutionProviderKind.Vulkan))
+                .Select(allowed => allowed.Key)];
+
+            if (stage == RuntimeStage.Separation)
+            {
+                Assert.Equal([Family], vulkanFamilies);
+            }
+            else if (stage == RuntimeStage.Asr)
+            {
+                Assert.Equal([WhisperFamily], vulkanFamilies);
+            }
+            else
+            {
+                Assert.Empty(vulkanFamilies);
+            }
         }
     }
 

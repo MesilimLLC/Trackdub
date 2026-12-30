@@ -425,8 +425,8 @@ internal sealed class RuntimePlanFactory
             availability = availability with
             {
                 IsAvailable = false,
-                Detail = $"{provider} is only available to {string.Join(", ", hostedFamilies)} on this machine; " +
-                         $"'{candidate.Entry.EngineFamily}' runs in-process. {availability.Detail}",
+                Detail = $"{provider} is only available to {string.Join(", ", hostedFamilies)} on this machine. " +
+                         availability.Detail,
             };
         }
 

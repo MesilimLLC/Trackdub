@@ -40,6 +40,76 @@ public sealed class Pcm16WavFileTests
         return bytes;
     }
 
+
+    private static byte[] BuildRf64Wav(int sampleRate, short[] samples)
+    {
+        int dataBytes = samples.Length * 2;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
+        writer.Write("RF64"u8.ToArray());
+        writer.Write(uint.MaxValue);
+        writer.Write("WAVE"u8.ToArray());
+        writer.Write("ds64"u8.ToArray());
+        writer.Write(28u);
+        writer.Write(0UL);
+        writer.Write((ulong)dataBytes);
+        writer.Write(0UL);
+        writer.Write(0u);
+        writer.Write("fmt "u8.ToArray());
+        writer.Write(16u);
+        writer.Write((ushort)1);
+        writer.Write((ushort)1);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * 2);
+        writer.Write((ushort)2);
+        writer.Write((ushort)16);
+        writer.Write("data"u8.ToArray());
+        writer.Write(uint.MaxValue);
+        foreach (short sample in samples)
+        {
+            writer.Write(sample);
+        }
+
+        return stream.ToArray();
+    }
+
+    private static byte[] BuildExtensibleWav(int sampleRate, short[] samples)
+    {
+        int dataBytes = samples.Length * 2;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
+        writer.Write("RIFF"u8.ToArray());
+        writer.Write((uint)(4 + 8 + 40 + 8 + dataBytes));
+        writer.Write("WAVE"u8.ToArray());
+        writer.Write("fmt "u8.ToArray());
+        writer.Write(40u);
+        writer.Write((ushort)0xFFFE);
+        writer.Write((ushort)1);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * 2);
+        writer.Write((ushort)2);
+        writer.Write((ushort)16);
+        writer.Write((ushort)22);
+        writer.Write((ushort)16);
+        writer.Write(0u);
+        writer.Write(new byte[]
+        {
+            0x01, 0x00, 0x00, 0x00,
+            0x00, 0x00,
+            0x10, 0x00,
+            0x80, 0x00,
+            0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71
+        });
+        writer.Write("data"u8.ToArray());
+        writer.Write((uint)dataBytes);
+        foreach (short sample in samples)
+        {
+            writer.Write(sample);
+        }
+
+        return stream.ToArray();
+    }
+
     [Fact]
     public void DecodeMono16_DownmixesChannelsByAveraging()
     {
@@ -54,24 +124,48 @@ public sealed class Pcm16WavFileTests
     }
 
     [Fact]
-    public void ResampleLinear_DownsamplesAndHoldsConstantSignal()
+    public void Resample_DownsamplesAndHoldsConstantSignal()
     {
         float[] source = [.. Enumerable.Repeat(0.25f, 48)];
 
-        float[] output = Pcm16WavFile.ResampleLinear(source, 48000, 16000);
+        float[] output = Pcm16WavFile.Resample(source, 48000, 16000);
 
         Assert.Equal(16, output.Length);
         Assert.All(output, value => Assert.Equal(0.25f, value, 4));
     }
 
     [Fact]
-    public void DecodeMono16K_Converts48KilobyteMonoTo16K()
+    public void Resample_AboveNyquistSine_DoesNotFoldIntoPassband()
+    {
+        const int sourceRate = 48000;
+        var source = new float[sourceRate];
+        for (int i = 0; i < source.Length; i++)
+        {
+            source[i] = (float)(0.9 * Math.Sin(2 * Math.PI * 12000 * i / sourceRate));
+        }
+
+        float[] output = Pcm16WavFile.Resample(source, sourceRate, 16000);
+
+        double sum = 0;
+        int count = 0;
+        for (int i = 100; i < output.Length - 100; i++)
+        {
+            sum += output[i] * output[i];
+            count++;
+        }
+
+        double rms = Math.Sqrt(sum / count);
+        Assert.True(rms < 0.05, $"Aliased RMS {rms:F4} should be < 0.05");
+    }
+
+    [Fact]
+    public void DecodeMono16K_Converts48KilohertzMonoTo16K()
     {
         short[] samples = [.. Enumerable.Repeat((short)16384, 48000)];
         byte[] wav = BuildWav(48000, samples);
 
         float[] mono = Pcm16WavFile.DecodeMono16(wav.AsSpan(44), 1);
-        float[] mono16K = Pcm16WavFile.ResampleLinear(mono, 48000, 16000);
+        float[] mono16K = Pcm16WavFile.Resample(mono, 48000, 16000);
 
         Assert.Equal(16000, mono16K.Length);
         Assert.All(mono16K, value => Assert.Equal(0.5f, value, 3));
@@ -95,6 +189,44 @@ public sealed class Pcm16WavFileTests
             Assert.Equal(16000, loud.Length);
             Assert.All(silent, value => Assert.True(MathF.Abs(value) < 0.01f));
             Assert.All(loud, value => Assert.Equal(0.5f, value, 2));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ReadAllMono16K_ReadsRf64DataLengthFromDs64()
+    {
+        string path = Path.Join(Path.GetTempPath(), $"ggml-rf64-{Guid.NewGuid():N}.wav");
+        try
+        {
+            File.WriteAllBytes(path, BuildRf64Wav(16000, [.. Enumerable.Repeat((short)16384, 16000)]));
+
+            float[] mono = Pcm16WavFile.ReadAllMono16K(path);
+
+            Assert.Equal(16000, mono.Length);
+            Assert.All(mono, value => Assert.Equal(0.5f, value, 3));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ReadAllMono16K_ReadsExtensiblePcm()
+    {
+        string path = Path.Join(Path.GetTempPath(), $"ggml-extensible-{Guid.NewGuid():N}.wav");
+        try
+        {
+            File.WriteAllBytes(path, BuildExtensibleWav(16000, [.. Enumerable.Repeat((short)16384, 16000)]));
+
+            float[] mono = Pcm16WavFile.ReadAllMono16K(path);
+
+            Assert.Equal(16000, mono.Length);
+            Assert.All(mono, value => Assert.Equal(0.5f, value, 3));
         }
         finally
         {

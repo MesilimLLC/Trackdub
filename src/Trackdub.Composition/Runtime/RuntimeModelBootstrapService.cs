@@ -56,7 +56,7 @@ public sealed class RuntimeModelBootstrapService(
             return plan.IsRunnable() ? null : CreateAppleStatus(plan);
         }
 
-        if (!RuntimeBackendIds.IsOnnx(plan.BackendId))
+        if (!UsesManifestFileProvisioning(plan))
         {
             return plan.IsRunnable() ? null : CreateContributorStatus(request, plan);
         }
@@ -109,7 +109,7 @@ public sealed class RuntimeModelBootstrapService(
             return await AcquireAppleAssetAsync(request, plan, cancellationToken).ConfigureAwait(false);
         }
 
-        if (!RuntimeBackendIds.IsOnnx(plan.BackendId))
+        if (!UsesManifestFileProvisioning(plan))
         {
             return CreateContributorStatus(request, plan);
         }
@@ -287,7 +287,7 @@ public sealed class RuntimeModelBootstrapService(
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceModelPath);
 
         StageRuntimePlan plan = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!RuntimeBackendIds.IsOnnx(plan.BackendId) && !RuntimeBackendIds.IsAppleNative(plan.BackendId))
+        if (!UsesManifestFileProvisioning(plan) && !RuntimeBackendIds.IsAppleNative(plan.BackendId))
         {
             return CreateContributorStatus(request, plan);
         }
@@ -325,7 +325,7 @@ public sealed class RuntimeModelBootstrapService(
                 isAvailable: false,
                 canAutoDownload: true,
                 canImportSingleFile: false,
-                "This model requires multiple package files and cannot be imported as a single ONNX file.");
+                "This model requires multiple package files and cannot be imported as a single model file.");
         }
 
         string sourcePath = Path.GetFullPath(sourceModelPath);
@@ -740,6 +740,9 @@ public sealed class RuntimeModelBootstrapService(
             RequiresUserConsent: false,
             HelpText: "Apple assets are managed by the Trackdub Apple worker.",
             FailureReason: plan.Fallback?.Detail);
+
+    private static bool UsesManifestFileProvisioning(StageRuntimePlan plan) =>
+        RuntimeBackendIds.IsOnnx(plan.BackendId) || RuntimeBackendIds.IsGgml(plan.BackendId);
 
     private static RequiredRuntimeModelStatus CreateContributorStatus(RuntimeModelRequest request, StageRuntimePlan plan) =>
         new(

@@ -8,6 +8,7 @@ public static class RuntimeBackendIds
 {
     public const string Onnx = "onnx";
     public const string AppleNative = "apple-native";
+    public const string Ggml = "ggml";
 
     /// <summary>
     /// Normalizes a backend identifier, defaulting missing values to <see cref="Onnx"/> so
@@ -23,6 +24,9 @@ public static class RuntimeBackendIds
 
     public static bool IsAppleNative(string? backendId) =>
         string.Equals(Normalize(backendId), AppleNative, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsGgml(string? backendId) =>
+        string.Equals(Normalize(backendId), Ggml, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

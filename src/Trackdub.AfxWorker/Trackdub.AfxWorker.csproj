@@ -27,6 +27,7 @@
     <Compile Include="..\Trackdub.Inference.Onnx\Audio\MemoryMappedWaveAudioReader.cs" Link="Audio\MemoryMappedWaveAudioReader.cs" />
     <Compile Include="..\Trackdub.Inference.Onnx\Audio\WaveAudioReader.cs" Link="Audio\WaveAudioReader.cs" />
     <Compile Include="..\Trackdub.Inference.Onnx\Audio\WaveAudioWriter.cs" Link="Audio\WaveAudioWriter.cs" />
+    <Compile Include="..\Trackdub.Inference\Audio\AntiAliasResampler.cs" Link="Audio\AntiAliasResampler.cs" />
     <Compile Include="..\Trackdub.Inference.Onnx\Audio\AudioResampler.cs" Link="Audio\AudioResampler.cs" />
     <Compile Include="..\Trackdub.Inference.Onnx\Audio\StreamingMonoPcm16WaveWriter.cs" Link="Audio\StreamingMonoPcm16WaveWriter.cs" />
     <Compile Include="..\Trackdub.Composition\NvidiaAfx\NvidiaAfxNative.cs" Link="NvidiaAfx\NvidiaAfxNative.cs" />

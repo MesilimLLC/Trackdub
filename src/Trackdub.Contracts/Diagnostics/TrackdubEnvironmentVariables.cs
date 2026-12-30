@@ -194,6 +194,8 @@ public static class TrackdubEnvironmentVariables
         new(TensorRtRtxMaxWorkspaceMb, EnvironmentVariableExposure.EnvironmentOnly),
         new(TensorRtRtxPersistentContextMemory, EnvironmentVariableExposure.EnvironmentOnly),
         new(TensorRtRtxWeightStreaming, EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_WHISPERCPP_DEVICE", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_WHISPERCPP_DIR", EnvironmentVariableExposure.EnvironmentOnly),
     ];
 
     /// <summary>Every classified variable name.</summary>

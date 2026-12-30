@@ -555,6 +555,69 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.Equal("1.24.0-test", key.OrtRuntimeVersion);
     }
 
+
+    [Fact]
+    public async Task WarmAsync_GgmlVulkanSmoke_RecordsBackendAwareVerdictWithoutKernelLevelAccelerationEvidence()
+    {
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request => RunnablePlan(request) with
+            {
+                BackendId = RuntimeBackendIds.Ggml,
+                BackendVersion = "1.9.6",
+                ExecutionProvider = ExecutionProviderKind.Vulkan,
+                EngineFamily = "whisper-cpp",
+            },
+        };
+        var smoke = new FakeExecutionProviderSmokeTester(
+            _ => new ExecutionProviderSmokeTestResult(true));
+        var verdictStore = new RecordingVerdictStore();
+        var coordinator = new RuntimeStageWarmupCoordinator(
+            planner, smoke, smokeVerdictStore: verdictStore,
+            hardwareProfileProvider: new FakeHardwareProfileProvider());
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Asr, Selections()),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        SmokeVerdictKey key = Assert.Single(verdictStore.Recorded);
+        Assert.Equal(RuntimeBackendIds.Ggml, key.BackendId);
+        Assert.Equal("1.9.6", key.BackendVersion);
+        Assert.Null(key.VerifiedAcceleration);
+        Assert.Equal(RuntimeExecutionVerificationLevels.SelectedProviderOnly, key.ExecutionVerificationLevel);
+        Assert.Null(key.OrtRuntimeVersion);
+    }
+
+
+    [Fact]
+    public async Task WarmAsync_GgmlVulkanSmokeWithoutBackendVersion_RecordsNoLegacyOnnxVerdict()
+    {
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request => RunnablePlan(request) with
+            {
+                BackendId = RuntimeBackendIds.Ggml,
+                BackendVersion = null,
+                ExecutionProvider = ExecutionProviderKind.Vulkan,
+                EngineFamily = "whisper-cpp",
+            },
+        };
+        var smoke = new FakeExecutionProviderSmokeTester(
+            _ => new ExecutionProviderSmokeTestResult(true));
+        var verdictStore = new RecordingVerdictStore();
+        var coordinator = new RuntimeStageWarmupCoordinator(
+            planner, smoke, smokeVerdictStore: verdictStore,
+            hardwareProfileProvider: new FakeHardwareProfileProvider());
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Asr, Selections()),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Empty(verdictStore.Recorded);
+    }
+
     [Fact]
     public async Task WarmAsync_FailedSmoke_RecordsNoVerdictAndReturnsFailureWithReason()
     {

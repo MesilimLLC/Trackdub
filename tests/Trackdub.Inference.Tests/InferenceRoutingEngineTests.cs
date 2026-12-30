@@ -82,6 +82,61 @@ public sealed class InferenceRoutingEngineTests
         Assert.Same(planner.LastPlan, selected.LastPlan);
     }
 
+
+    [Fact]
+    public async Task RoutedAudioTranscriptionEngine_WhisperCppPlan_SelectsTheWhisperCppAdapter()
+    {
+        var planner = new StubRuntimePlanner("whisper-cpp");
+        var selected = new FakeAudioTranscriptionEngineAdapter("whisper-cpp");
+        var skipped = new FakeAudioTranscriptionEngineAdapter("whisper-onnx");
+        var router = new RoutedAudioTranscriptionEngine(planner, [skipped, selected]);
+
+        IReadOnlyList<RecognizedTranscriptSegment> segments = await router.TranscribeAsync(
+            new AudioTranscriptionRequest(
+                "input.wav",
+                [new SpeechRegion(0, 0, 1)],
+                new InferenceRequestOptions(PreferredModelAlias: "whisper-cpp")),
+            CancellationToken.None);
+
+        Assert.Single(segments);
+        Assert.Equal(1, selected.CallCount);
+        Assert.Equal(0, skipped.CallCount);
+        Assert.Equal("whisper-cpp", planner.LastRequest?.PreferredModelAlias);
+        Assert.Same(planner.LastPlan, selected.LastPlan);
+    }
+
+    [Fact]
+    public async Task RoutedAudioTranscriptionEngine_BlockedWhisperCppPlan_DoesNotInvokeAnyAdapter()
+    {
+        const string detail = "The whisper.cpp library is not installed.";
+        var planner = new FixedRuntimePlanner(new StageRuntimePlan
+        {
+            Stage = RuntimeStage.Asr,
+            Status = StageRuntimePlanStatus.Blocked,
+            ModelId = "ggerganov/whisper.cpp-small",
+            ModelAlias = "whisper-cpp",
+            EngineFamily = "whisper-cpp",
+            ExecutionProvider = ExecutionProviderKind.Vulkan,
+            BackendId = RuntimeBackendIds.Ggml,
+            Fallback = new RuntimePlanFallback(RuntimePlanFallbackCode.ProviderUnavailable, detail),
+        });
+        var whisperCpp = new FakeAudioTranscriptionEngineAdapter("whisper-cpp");
+        var onnx = new FakeAudioTranscriptionEngineAdapter("whisper-onnx");
+        var router = new RoutedAudioTranscriptionEngine(planner, [onnx, whisperCpp]);
+
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            router.TranscribeAsync(
+                new AudioTranscriptionRequest(
+                    "input.wav",
+                    [new SpeechRegion(0, 0, 1)],
+                    new InferenceRequestOptions(PreferredModelAlias: "whisper-cpp")),
+                CancellationToken.None));
+
+        Assert.Contains(detail, error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, whisperCpp.CallCount);
+        Assert.Equal(0, onnx.CallCount);
+    }
+
     [Fact]
     public async Task RoutedSpeechRegionDetector_LegacyOverloadPreservesCommercialSafeModeOff()
     {
