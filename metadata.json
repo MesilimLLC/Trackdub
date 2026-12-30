@@ -1,0 +1,39 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB2Z2E0061C2E8827QCF2XSN",
+  "strategy": "manual-commit",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/Trackdub.Media/Probe/FfmpegMediaProbe.cs",
+    "tests/Trackdub.Media.Tests/FfmpegMediaProbeTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 1540004,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 24721631,
+    "output_tokens": 262368,
+    "api_call_count": 176
+  },
+  "redaction": {
+    "replacements": 55,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 0,
+      "entropy": 51,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

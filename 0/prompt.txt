@@ -1,0 +1,9 @@
+@[Trackdub#1014:Publish verified visual conditioning through the shared map] review and leave individual resolvable review threads with any issues you notived (1 issue per thread)
+
+---
+
+https://github.com/MesilimLLC/Trackdub/actions/runs/52693102803/job/163074584416
+
+---
+
+investigate and fix in pr
