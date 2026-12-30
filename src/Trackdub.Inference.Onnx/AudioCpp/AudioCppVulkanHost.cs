@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Trackdub.Inference.Ggml.AudioCpp;
+using Trackdub.Inference.Ggml.Vulkan;
 using Trackdub.Inference.Onnx.SamAudio;
 
 namespace Trackdub.Inference.Onnx.AudioCpp;
@@ -7,6 +9,9 @@ namespace Trackdub.Inference.Onnx.AudioCpp;
 /// <summary>The machine's Vulkan devices, and SAM-Audio through the audio.cpp C API on one of them.</summary>
 internal sealed class AudioCppVulkanHost(AudioCppLibraryLocator locator) : IAudioCppVulkanHost
 {
+    public static AudioCppVulkanHost FromComponentDirectory(string? managedDirectory) =>
+        new(AudioCppLibraryLocator.FromEnvironment(managedDirectory));
+
     private const string VulkanBackend = "vulkan";
     private const string ModelFamily = "sam_audio";
 

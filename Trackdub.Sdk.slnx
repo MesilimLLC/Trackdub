@@ -8,6 +8,7 @@
     <Project Path="src/Trackdub.Domain/Trackdub.Domain.csproj" />
     <Project Path="src/Trackdub.Inference.Onnx/Trackdub.Inference.Onnx.csproj" />
     <Project Path="src/Trackdub.Inference/Trackdub.Inference.csproj" />
+    <Project Path="src/Trackdub.Inference.Ggml/Trackdub.Inference.Ggml.csproj" />
     <Project Path="src/Trackdub.Infrastructure/Trackdub.Infrastructure.csproj" />
     <Project Path="src/Trackdub.Licensing/Trackdub.Licensing.csproj" />
     <Project Path="src/Trackdub.Media.Playback/Trackdub.Media.Playback.csproj" />

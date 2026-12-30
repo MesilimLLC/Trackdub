@@ -110,6 +110,14 @@
           "Trackdub.Domain": "[1.0.0, )"
         }
       },
+      "trackdub.inference.ggml": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
       "Microsoft.ML.OnnxRuntime.Gpu.Windows": {
         "type": "CentralTransitive",
         "requested": "[1.32.0, )",
@@ -525,6 +533,14 @@
         "dependencies": {
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )"
+        }
+      },
+      "trackdub.inference.ggml": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
         }
       },
       "Microsoft.ML.OnnxRuntime.Gpu": {

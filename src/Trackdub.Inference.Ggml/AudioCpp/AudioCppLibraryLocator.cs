@@ -1,4 +1,4 @@
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.AudioCpp;
 
 /// <summary>
 /// Finds the audio.cpp C API library. <c>TRACKDUB_AUDIOCPP_DIR</c> wins over the managed component directory; the

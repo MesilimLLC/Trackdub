@@ -1,4 +1,5 @@
 using Trackdub.Domain;
+using Trackdub.Inference.Ggml.Vulkan;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.AudioCpp;

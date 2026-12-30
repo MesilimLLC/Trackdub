@@ -1,7 +1,8 @@
 using Trackdub.Domain;
-using Trackdub.Inference.Onnx.AudioCpp;
+using Trackdub.Inference.Ggml.AudioCpp;
+using Trackdub.Inference.Ggml.Vulkan;
 
-namespace Trackdub.Inference.Onnx.Tests.AudioCpp;
+namespace Trackdub.Inference.Ggml.Tests.Vulkan;
 
 public sealed class VulkanDevicesTests
 {

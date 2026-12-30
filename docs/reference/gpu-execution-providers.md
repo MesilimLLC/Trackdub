@@ -179,6 +179,10 @@ Vulkan is not an ONNX Runtime provider here. It runs one engine family, `sam-aud
 file, through the C API of [audio.cpp](https://github.com/0xShug0/audio.cpp) (`audiocpp.dll` or `libaudiocpp.so`), on
 Windows and Linux. No other model can be planned on it. It needs the GPU vendor's normal driver and no ROCm.
 
+The vendor-neutral Vulkan loader/device-numbering code and the audio.cpp C-API binding live in
+`Trackdub.Inference.Ggml` (`Vulkan/` and `AudioCpp/`); the SAM-Audio engine, readiness probe and smoke tester remain in
+`Trackdub.Inference.Onnx` and consume that core.
+
 It has not run on Radeon hardware yet, so nothing selects it by itself: Radeon keeps Spleeter. To use it:
 
 1. Get the audio.cpp Vulkan library archive for your system from the project's releases (built against v0.9.9;

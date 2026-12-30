@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.AudioCpp;
 
 /// <summary>
 /// The part of audio.cpp's C API (<c>include/audiocpp.h</c>) that separation uses, bound from an explicit library path.
