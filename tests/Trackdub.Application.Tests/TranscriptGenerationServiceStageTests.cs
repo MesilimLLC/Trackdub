@@ -352,6 +352,76 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     }
 
     [Fact]
+    public async Task GenerateTranscriptStageAsync_asr_uses_latest_vad_snapshot_when_audio_artifact_id_refreshed()
+    {
+        var detector = new FakeSpeechRegionDetector();
+        detector.SetException(new InvalidOperationException("VAD should not rerun for a matching source hash."));
+        var transcriptionEngine = new MultiRegionTranscriptionEngine();
+        FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
+        var stageRunStore = new FakeProjectStageRunStore();
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
+            transcriptionEngine,
+            stageRunStore: stageRunStore,
+            vadDetector: detector,
+            artifactStore: artifactStore);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact historicalVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact refreshedVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        TranscriptAudioRoutingPlan asrRoutingPlan = TranscriptAudioRoutingPlan.Raw(
+            refreshedVadAudio,
+            SpeechAudioSourceKind.FullMix);
+        SpeechRegion[] regions =
+        [
+            new(0, 0.35d, 0.77d),
+            new(1, 1.0d, 2.5d),
+        ];
+        StageRunRecord vadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await stageRunStore.CreateAsync(vadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                vadRun,
+                historicalVadAudio),
+            TestContext.Current.CancellationToken);
+
+        await service.GenerateTranscriptStageAsync(
+            context.Project,
+            context.MediaAsset,
+            context.NormalizedAudioArtifact,
+            asrRoutingPlan,
+            StageNames.Asr,
+            enableSpeakerDiarization: false,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, detector.DetectCallCount);
+        Assert.Equal(regions, transcriptionEngine.ReceivedRegions);
+    }
+
+    [Theory]
+    [InlineData("generated-vad:source-audio=11111111-1111-1111-1111-111111111111:source-sha256=ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c", "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c")]
+    [InlineData("generated-vad:source-audio=11111111-1111-1111-1111-111111111111:source-sha256=ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c:version=2", "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c")]
+    [InlineData("generated-vad:source-audio=11111111-1111-1111-1111-111111111111:source-sha256=short", null)]
+    public void GetSpeechRegionsSourceSha256FromProvenance_extracts_exact_sha256(string provenance, string? expected)
+    {
+        Assert.Equal(expected, TranscriptArtifactWriter.GetSpeechRegionsSourceSha256FromProvenance(provenance));
+    }
+
+    [Fact]
     public async Task GenerateTranscriptStageAsync_asr_ignores_diarization_when_vad_timeline_changed()
     {
         var transcriptionEngine = new MultiRegionTranscriptionEngine();
@@ -437,8 +507,9 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         Assert.Single(saved);
         Guid? assignedSpeakerId = Assert.Single(saved.Select(segment => segment.SpeakerId).Distinct());
         Assert.NotNull(assignedSpeakerId);
-        Assert.NotEqual(speakerOne.Id, assignedSpeakerId.Value);
-        Assert.NotEqual(speakerTwo.Id, assignedSpeakerId.Value);
+        Guid assignedSpeaker = assignedSpeakerId.Value;
+        Assert.NotEqual(speakerOne.Id, assignedSpeaker);
+        Assert.NotEqual(speakerTwo.Id, assignedSpeaker);
     }
 
     [Fact]

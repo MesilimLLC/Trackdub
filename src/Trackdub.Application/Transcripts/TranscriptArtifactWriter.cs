@@ -167,13 +167,23 @@ public sealed class TranscriptArtifactWriter(
     internal static string? GetSpeechRegionsSourceSha256FromProvenance(string provenance)
     {
         const string marker = ":source-sha256=";
+        const int sha256HexLength = 64;
         int index = provenance.IndexOf(marker, StringComparison.Ordinal);
         if (index < 0)
         {
             return null;
         }
 
-        return provenance[(index + marker.Length)..];
+        int start = index + marker.Length;
+        int end = start;
+        while (end < provenance.Length &&
+               end - start < sha256HexLength &&
+               char.IsAsciiHexDigit(provenance[end]))
+        {
+            end++;
+        }
+
+        return end - start == sha256HexLength ? provenance[start..end] : null;
     }
 
     internal static string GetRawAsrProvenance(RawAsrTranscriptArtifactLineage lineage)
@@ -193,12 +203,11 @@ public sealed class TranscriptArtifactWriter(
         IReadOnlyList<ProjectArtifact> projectArtifacts = await mediaAssetRepository
             .GetArtifactsAsync(projectId, cancellationToken)
             .ConfigureAwait(false);
-        string? expectedProvenance = expectedInputAudioArtifact is not null
-            ? GetSpeechRegionsProvenance(expectedInputAudioArtifact)
-            : null;
         ProjectArtifact? artifact = projectArtifacts
             .Where(a => a.Kind == ArtifactKind.SpeechRegions)
-            .Where(a => expectedProvenance is null || string.Equals(a.Provenance, expectedProvenance, StringComparison.Ordinal))
+            .Where(a => expectedInputAudioArtifact is null ||
+                        (a.Provenance is not null &&
+                         SpeechRegionsProvenanceMatchesInputAudio(a.Provenance, expectedInputAudioArtifact)))
             .OrderByDescending(a => a.CreatedAtUtc)
             .FirstOrDefault();
         if (artifact is null || !artifactStore.Exists(artifact.RelativePath))

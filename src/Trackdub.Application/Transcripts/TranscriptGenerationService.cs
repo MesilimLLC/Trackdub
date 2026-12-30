@@ -318,8 +318,8 @@ public sealed class TranscriptGenerationService(
             return await HydrateContextForTextRefinementAsrAsync(context, cancellationToken).ConfigureAwait(false);
         }
 
-        IReadOnlyList<SpeechRegion> speechRegions = await RequireSpeechRegionsArtifactAsync(
-            context.AudioRoutingPlan.VadAudioArtifact,
+        IReadOnlyList<SpeechRegion> speechRegions = await ResolveHydratedSpeechRegionsAsync(
+            context,
             cancellationToken)
             .ConfigureAwait(false);
 
@@ -435,8 +435,8 @@ public sealed class TranscriptGenerationService(
             cancellationToken)
             .ConfigureAwait(false);
 
-        IReadOnlyList<SpeechRegion> speechRegions = await RequireSpeechRegionsArtifactAsync(
-            context.AudioRoutingPlan.VadAudioArtifact,
+        IReadOnlyList<SpeechRegion> speechRegions = await ResolveHydratedSpeechRegionsAsync(
+            context,
             cancellationToken)
             .ConfigureAwait(false);
 
@@ -486,6 +486,23 @@ public sealed class TranscriptGenerationService(
         }
 
         return rawAsr;
+    }
+
+    private async Task<IReadOnlyList<SpeechRegion>> ResolveHydratedSpeechRegionsAsync(
+        TranscriptGenerationContext context,
+        CancellationToken cancellationToken)
+    {
+        // PrepareStageContextAsync already selected the VAD snapshot for this run. Keep those
+        // regions instead of independently reloading an artifact that could refer to an older run.
+        if (context.SpeechRegions.Count > 0 || context.VadStageRunId is not null)
+        {
+            return context.SpeechRegions;
+        }
+
+        return await RequireSpeechRegionsArtifactAsync(
+            context.AudioRoutingPlan.VadAudioArtifact,
+            cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private async Task<IReadOnlyList<SpeechRegion>> RequireSpeechRegionsArtifactAsync(
