@@ -1,4 +1,4 @@
-﻿using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Onnx.SamAudio;
 
 namespace Trackdub.Inference.Onnx.Tests.SamAudio;
@@ -180,12 +180,15 @@ public sealed class SamAudioRunnerTests
         // A seed can collapse the native residual to the codec noise floor even though the target is healthy.
         // The first 30-second attempt uses six decoder chunks; the retry must not reuse that collapsed bed.
         FakeGraphs graphs = new() { BedLevel = decode => decode <= 6 ? 0f : 0.25f };
+        List<StemSeparationProgress> reports = [];
 
         SamAudioSeparation result = SamAudioSeparationRunner.Run(
-            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
+            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, new Progress(reports.Add), CancellationToken.None);
 
         Assert.True(Rms(result.Bed.Single()) > 0.01);
-        Assert.True(graphs.Decodes > 6);
+        Assert.Equal(12, graphs.Decodes); // two attempts x six decoder chunks; retry ran to completion
+        Assert.All(reports, report => Assert.Equal(3, report.TotalChunks));
+        Assert.Equal(3, reports[^1].CompletedChunks);
     }
 
     [Fact]

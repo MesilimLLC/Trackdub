@@ -51,10 +51,9 @@ internal static class SamAudioSeparationRunner
         {
             cancellationToken.ThrowIfCancellationRequested();
             int seed = attempt == 0 ? Seed : RetrySeed;
-            Passes passes = new(
-                graphs, progress, cancellationToken,
-                totalSteps: stepsPerAttempt * (attempt + 1),
-                completedBefore: stepsPerAttempt * attempt);
+            // Each bounded attempt reports its own 0..100% progress. Inflating the total on a retry
+            // would cap a successful retry at 50% and move progress backwards from the first attempt.
+            Passes passes = new(graphs, progress, cancellationToken, totalSteps: stepsPerAttempt);
             float[][] features = passes.Encode(channels, layout);
             float[][] latents = passes.Flow(features, layout, new SamAudioRandom(seed));
             SamAudioSeparation separation = passes.Decode(latents, layout, new SamAudioRandom(seed + 1));
@@ -90,10 +89,9 @@ internal static class SamAudioSeparationRunner
         ISamAudioGraphs graphs,
         IProgress<StemSeparationProgress>? progress,
         CancellationToken cancellationToken,
-        int totalSteps,
-        int completedBefore)
+        int totalSteps)
     {
-        private int done = completedBefore;
+        private int done;
 
         /// <summary>Features of every window in window order for the single mono stream.</summary>
         public float[][] Encode(float[][] channels, WindowLayout layout)
