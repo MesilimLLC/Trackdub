@@ -617,8 +617,8 @@ public sealed class SpeakerAssignmentService(
             return false;
         }
 
-        return visualMap is null || visualMap.Map.Bindings.All(binding =>
-            binding.SpeakerId != speaker.Id || binding.Status == BindingStatus.Proposed);
+        // Pending proposals count too: confirming one later would link this face to whoever takes the ID.
+        return visualMap is null || !visualMap.Map.ReferencedSpeakers().Contains(speaker.Id);
     }
 
     public async Task<SpeakerAssignmentResult> CreateDefaultSpeakerAssignmentAsync(

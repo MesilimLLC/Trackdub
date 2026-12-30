@@ -567,8 +567,8 @@ public sealed class SpeakerDiarizationStageTests
     [InlineData(BindingStatus.Confirmed, false)]
     [InlineData(BindingStatus.Rejected, false)]
     [InlineData(BindingStatus.Stale, false)]
-    [InlineData(BindingStatus.Proposed, true)]
-    public async Task RerunDiarizationAsync_reuses_placeholder_only_when_visual_binding_is_unreviewed(
+    [InlineData(BindingStatus.Proposed, false)]
+    public async Task RerunDiarizationAsync_does_not_reuse_placeholder_that_has_a_visual_binding(
         BindingStatus status,
         bool expectedReuse)
     {
