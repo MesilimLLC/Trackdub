@@ -7,7 +7,7 @@ public sealed class TalkNetMfccExtractorTests
     [Fact]
     public void MatchesIndependentPythonSpeechFeaturesReference()
     {
-        short[] samples = Enumerable.Range(0, 2560).Select(i => (short)(((i * 97 + 31) % 2001 - 1000) * 12)).ToArray();
+        short[] samples = Enumerable.Range(0, 2560).Select(i => (short)(((((i * 97) + 31) % 2001) - 1000) * 12)).ToArray();
         var batch = TalkNetMfccExtractor.Extract(samples, 4, TestContext.Current.CancellationToken);
         Assert.Equal(12, batch.AudioFrames);
         Assert.Equal(3, batch.UsableVideoFrames);
@@ -25,7 +25,7 @@ public sealed class TalkNetMfccExtractorTests
         {
             for (int i = 0; i < values.Length; i++)
             {
-                Assert.InRange(Math.Abs(values[i] - batch.Values[frame * 13 + i]), 0f, 0.0002f);
+                Assert.InRange(Math.Abs(values[i] - batch.Values[(frame * 13) + i]), 0f, 0.0002f);
             }
         }
     }

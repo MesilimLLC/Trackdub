@@ -19,7 +19,7 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
         var track = Guid.NewGuid();
         var speaker = Guid.NewGuid();
         var shot = Guid.NewGuid();
-        var range = new VisualInterval(100, 100 + 2 * step);
+        var range = new VisualInterval(100, 100 + (2 * step));
         var a = new VisualConditioningArtifact(kind, track, null, new(100, 100 + step),
             Convert.ToHexString(SHA256.HashData(pixels)), pixels.Length, "test", recipe, null);
         var b = a with { Range = new(100 + step, range.End) };
