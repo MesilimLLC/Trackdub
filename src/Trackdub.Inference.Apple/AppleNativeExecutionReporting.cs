@@ -46,8 +46,9 @@ public static class AppleNativeExecutionReporting
         }
 
         string? planned = accel?.Planned;
-        if (string.IsNullOrWhiteSpace(planned) ||
-            RuntimeExecutionVerificationLevels.IsPlanOnlyEvidence(accel?.VerificationLevel))
+        if (accel is null ||
+            string.IsNullOrWhiteSpace(planned) ||
+            RuntimeExecutionVerificationLevels.IsPlanOnlyEvidence(accel.VerificationLevel))
         {
             return null;
         }
