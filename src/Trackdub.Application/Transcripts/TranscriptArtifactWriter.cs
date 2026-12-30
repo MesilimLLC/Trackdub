@@ -275,7 +275,12 @@ public sealed class TranscriptArtifactWriter(
             SpeechRegionsArtifactDocument? document = await artifactStore
                 .ReadJsonAsync<SpeechRegionsArtifactDocument>(artifact.RelativePath, cancellationToken)
                 .ConfigureAwait(false);
-            return document?.Regions is null ? null : document;
+            if (document?.Regions is not { } regions || regions.Any(static region => region is null))
+            {
+                return null;
+            }
+
+            return document;
         }
         catch (InvalidDataException)
         {
@@ -440,8 +445,10 @@ public sealed class TranscriptArtifactWriter(
     private static bool IsUsableDiarizationDocument(
         [NotNullWhen(true)] DiarizationResultArtifactDocument? document) =>
         document is not null &&
-        document.Speakers is { Count: > 0 } &&
-        document.Turns is { Count: > 0 };
+        document.Speakers is { Count: > 0 } speakers &&
+        document.Turns is { Count: > 0 } turns &&
+        speakers.All(static speaker => speaker is not null) &&
+        turns.All(static turn => turn is not null);
 
     private static bool DiarizationSpeakersResolve(
         DiarizationResultArtifactDocument document,
@@ -479,8 +486,10 @@ public sealed class TranscriptArtifactWriter(
 
             DiarizationResultArtifactDocument? document = await artifactStore
                 .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken).ConfigureAwait(false);
-            return document?.StageRunId == run && document.Turns is not null &&
-                document.Turns.OrderBy(t => t.Id).SequenceEqual(state.SpeakerTurns.OrderBy(t => t.Id));
+            return document?.StageRunId == run &&
+                document.Turns is { } turns &&
+                turns.All(static turn => turn is not null) &&
+                turns.OrderBy(static t => t.Id).SequenceEqual(state.SpeakerTurns.OrderBy(static t => t.Id));
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {

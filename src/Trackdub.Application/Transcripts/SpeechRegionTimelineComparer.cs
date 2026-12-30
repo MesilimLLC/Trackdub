@@ -16,6 +16,11 @@ internal static class SpeechRegionTimelineComparer
             return false;
         }
 
+        if (left.Any(static region => region is null) || right.Any(static region => region is null))
+        {
+            return false;
+        }
+
         SpeechRegion[] orderedLeft = left.OrderBy(static region => region.Index).ToArray();
         SpeechRegion[] orderedRight = right.OrderBy(static region => region.Index).ToArray();
         for (int index = 0; index < orderedLeft.Length; index++)

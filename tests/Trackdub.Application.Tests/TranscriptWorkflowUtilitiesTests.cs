@@ -43,6 +43,16 @@ public sealed class TranscriptWorkflowUtilitiesTests
         {
             Assert.True(plan.Regions[index].StartSeconds >= plan.Regions[index - 1].EndSeconds);
         }
+
+        // The outer 0-20s turn is padded to 20.5s; nested turns must carve out their
+        // spans without dropping the outer turn's remaining coverage.
+        Assert.Equal(0d, plan.Regions[0].StartSeconds, 6);
+        Assert.Equal(5.5d, plan.Regions[^1].StartSeconds, 6);
+        Assert.Equal(20.5d, plan.Regions[^1].EndSeconds, 6);
+        Assert.Equal(
+            20.5d,
+            plan.Regions.Sum(static region => region.EndSeconds - region.StartSeconds),
+            6);
     }
 
     [Fact]
