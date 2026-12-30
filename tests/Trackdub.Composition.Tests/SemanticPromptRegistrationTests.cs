@@ -23,5 +23,4 @@ public sealed class SemanticPromptRegistrationTests
         Assert.Equal(ServiceLifetime.Scoped, registration.Lifetime);
         Assert.Equal(typeof(Trackdub.Inference.Onnx.Ced.CedAudioTagger), registration.ImplementationType);
     }
-
 }

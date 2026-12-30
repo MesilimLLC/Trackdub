@@ -455,7 +455,7 @@ public static class ModelManifestLoader
 
     private static bool IsValidSha256(string hash) =>
         hash.Length == 64 && hash.All(static c =>
-            c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F');
+            c is (>= '0' and <= '9') or (>= 'a' and <= 'f') or (>= 'A' and <= 'F'));
 
     // Component packages are exempt at the call site: their hash evidence lives per package
     // (or in their installer's own manifest), not in sha256/download_file_hashes.

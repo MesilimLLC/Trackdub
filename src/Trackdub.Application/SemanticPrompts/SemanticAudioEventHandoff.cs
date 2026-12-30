@@ -82,7 +82,7 @@ public static class SemanticAudioEventHandoff
         {
             // Round inward: coarse positive support never extends outside the observed cell.
             long from = checked(derivativeRange.Start +
-                (long)(((Int128)candidate.StartSample * denominator + numerator - 1) / numerator));
+                (long)((((Int128)candidate.StartSample * denominator) + numerator - 1) / numerator));
             long to = checked(derivativeRange.Start +
                 (long)(((Int128)candidate.EndSample * denominator) / numerator));
             if (from >= to)

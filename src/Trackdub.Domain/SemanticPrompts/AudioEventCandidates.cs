@@ -52,7 +52,7 @@ public static class AudioEventCandidatePlanner
             throw new ArgumentException("Invalid audio event provenance or size.", nameof(evidence));
 
         int expectedCount = evidence.TotalSamples < WindowSamples
-            ? 0 : (evidence.TotalSamples - WindowSamples) / HopSamples + 1;
+            ? 0 : ((evidence.TotalSamples - WindowSamples) / HopSamples) + 1;
         if (evidence.Windows.Length != expectedCount)
             throw new ArgumentException("Audio event window grid is incomplete.", nameof(evidence));
 

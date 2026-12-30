@@ -14,7 +14,7 @@ public sealed class CedAudioTaggerTests
     [Fact]
     public async Task TagsCompleteWindowsWithoutPaddingAndRetainsRawScores()
     {
-        float[] pcm = new float[4 * 16000 + 20];
+        float[] pcm = new float[(4 * 16000) + 20];
         var evidence = await CedAudioTagger.BuildEvidenceAsync(pcm, Hash, "ced", "revision", Labels,
             (window, _) =>
             {
@@ -70,7 +70,6 @@ public sealed class CedAudioTaggerTests
         Assert.Equal(.3f, window.Scores["Inside#508"]);
     }
 
-
     [Fact]
     public async Task RealPinnedCpuModelEmitsFinite527Scores()
     {
@@ -119,5 +118,4 @@ public sealed class CedAudioTaggerTests
             Assert.InRange(MathF.Abs(scores[137].GetSingle() - window.Scores["Music"]), 0f, .02f);
         }
     }
-
 }

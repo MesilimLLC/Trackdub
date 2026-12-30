@@ -46,7 +46,6 @@ public sealed class SemanticSamPromptService(IVisualConditioningFrameStager stag
         string expectedAudioHash, SemanticPersonSeed seed, SemanticTargetCaption? crop) =>
         SemanticAudioEventHandoff.DescribeTarget(audio, derivativeRange, expectedAudioHash, seed, crop);
 
-
     /// <summary>Converts a proposal for the exact same decoded pixels into a SAM3 XYXY box.</summary>
     public static SemanticTrackerPixelBox CreateTrackerBox(SemanticPersonSeed seed, VisualSourceKey source,
         long originalPts, string frameSha256, int width, int height)
