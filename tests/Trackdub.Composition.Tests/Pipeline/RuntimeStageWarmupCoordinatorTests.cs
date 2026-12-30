@@ -555,7 +555,6 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.Equal("1.24.0-test", key.OrtRuntimeVersion);
     }
 
-
     [Fact]
     public async Task WarmAsync_GgmlVulkanSmoke_RecordsBackendAwareVerdictWithoutKernelLevelAccelerationEvidence()
     {
@@ -588,7 +587,6 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.Equal(RuntimeExecutionVerificationLevels.SelectedProviderOnly, key.ExecutionVerificationLevel);
         Assert.Null(key.OrtRuntimeVersion);
     }
-
 
     [Fact]
     public async Task WarmAsync_GgmlVulkanSmokeWithoutBackendVersion_RecordsNoLegacyOnnxVerdict()

@@ -57,7 +57,6 @@ public sealed class BundledModelManifestRegistryTests
         });
     }
 
-
     [Fact]
     public void WhisperCppSmallIsCommercialVerifiedExplicitAndPinned()
     {

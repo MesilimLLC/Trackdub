@@ -36,7 +36,6 @@ public sealed class OnnxExecutionProviderDiscoveryTests
         Assert.Equal(["sam-audio-vulkan"], vulkan.EngineFamilies);
     }
 
-
     [Theory]
     [InlineData(true, false, new[] { "sam-audio-vulkan" })]
     [InlineData(false, true, new[] { "whisper-cpp" })]
@@ -482,7 +481,6 @@ public sealed class OnnxExecutionProviderDiscoveryTests
         Assert.Equal("catalog detail", openVino.Detail);
         Assert.Equal([false], catalog.EnsureCalls);
     }
-
 
     private sealed class StubAudioCppVulkanProbe(bool ready) : IAudioCppVulkanReadinessProbe
     {

@@ -83,7 +83,6 @@ internal sealed class WhisperCppNativeSession : IWhisperCppSession
         return null;
     }
 
-
     internal static bool IsVulkanBackendName(string? backendName, int expectedDeviceIndex) =>
         string.Equals(backendName, $"Vulkan{expectedDeviceIndex}", StringComparison.OrdinalIgnoreCase);
 

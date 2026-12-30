@@ -33,7 +33,6 @@ public sealed class WhisperCppNativeTests
         Assert.Equal(280, Marshal.OffsetOf<WhisperCppNative.WhisperFullParams>(nameof(WhisperCppNative.WhisperFullParams.VadParams)).ToInt32());
     }
 
-
     [Theory]
     [InlineData(null, null)]
     [InlineData("", null)]

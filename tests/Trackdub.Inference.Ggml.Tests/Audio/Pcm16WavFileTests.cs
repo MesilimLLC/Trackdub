@@ -40,7 +40,6 @@ public sealed class Pcm16WavFileTests
         return bytes;
     }
 
-
     private static byte[] BuildRf64Wav(int sampleRate, short[] samples)
     {
         int dataBytes = samples.Length * 2;

@@ -35,7 +35,6 @@ public sealed class WhisperCppRuntime : IWhisperCppRuntime
         this.exclusionProvider = exclusionProvider;
     }
 
-
     internal static VulkanDeviceChoice? ChooseDevice(VulkanDeviceRouting routing) =>
         VulkanDevices.Choose(
             VulkanDevices.Enumerate(),

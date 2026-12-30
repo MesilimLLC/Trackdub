@@ -636,7 +636,6 @@ public sealed class RuntimeModelBootstrapServiceTests : IDisposable
         }
     }
 
-
     [Fact]
     public async Task GetRequiredModelStatusAsync_ggml_file_model_uses_manifest_provisioning_not_contributor_manual_status()
     {
@@ -871,7 +870,6 @@ public sealed class RuntimeModelBootstrapServiceTests : IDisposable
                 ? new RuntimePlanFallback(RuntimePlanFallbackCode.ModelNotCached, "cache miss")
                 : null
         };
-
 
     private static StageRuntimePlan CreateGgmlPlan(
         StageRuntimePlanStatus status,

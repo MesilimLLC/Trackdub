@@ -82,7 +82,6 @@ public sealed class InferenceRoutingEngineTests
         Assert.Same(planner.LastPlan, selected.LastPlan);
     }
 
-
     [Fact]
     public async Task RoutedAudioTranscriptionEngine_WhisperCppPlan_SelectsTheWhisperCppAdapter()
     {
