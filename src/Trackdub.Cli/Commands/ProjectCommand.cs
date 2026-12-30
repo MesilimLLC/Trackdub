@@ -45,6 +45,29 @@ internal static class ProjectCommand
         return new Command("visual-map", "Inspect and review speaker and visual tracking data") { show, CreateReviewCommand() };
     }
 
+    internal static Command CreateSemanticPromptCommand()
+    {
+        var project = new Option<string>("--project") { Required = true, Description = "Current .trackdub project" };
+        var revision = new Option<Guid>("--revision") { Required = true };
+        var speaker = new Option<Guid>("--speaker") { Required = true };
+        var track = new Option<Guid>("--track") { Required = true };
+        var start = new Option<long>("--start-pts") { Required = true, Description = "Inclusive original video stream PTS" };
+        var end = new Option<long>("--end-pts") { Required = true, Description = "Exclusive original video stream PTS" };
+        var frame = new Option<long>("--frame-pts") { Required = true, Description = "Exact reviewed original frame PTS within region" };
+        var command = new Command("semantic-prompt", "Preview optional native semantic text plus verified masks for one reviewed region; never runs separation")
+        {
+            project, revision, speaker, track, start, end, frame
+        };
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.PreviewSemanticPromptAsync(factory,
+                result.GetValue(project)!, result.GetValue(revision), result.GetValue(speaker), result.GetValue(track),
+                result.GetValue(start), result.GetValue(end), result.GetValue(frame), Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
     private static Command CreateReviewCommand()
     {
         var project = new Option<string>("--project") { Required = true };

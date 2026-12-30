@@ -1,0 +1,80 @@
+using Trackdub.Domain.VisualTracking;
+using Trackdub.Media.Extraction;
+
+namespace Trackdub.Media.Tests;
+
+public sealed class FfmpegSemanticSourceDecoderTests
+{
+    private static readonly VisualSourceKey Source = new(Guid.NewGuid(), Guid.NewGuid(), new string('a', 64),
+        0, 1, 16000, 0, 16000, 64, 64, 0, 1, 1, "display-v1");
+    private const string Marker = "freshmarker";
+    private static string FrameLog(long pts, long next) =>
+        $"[showinfo@{Marker} @ 0001] config in time_base: 1/16000, frame_rate: 25/1\n" +
+        $"[showinfo@{Marker} @ 0001] n:   0 pts: {pts} pts_time:0.25 fmt:rgba sar:1/1 s:64x64\n" +
+        $"[showinfo@{Marker} @ 0001] n:   1 pts: {next} pts_time:0.27 fmt:rgba sar:1/1 s:64x64\n";
+    private const string Probe = """
+        {"streams":[{"index":0,"codec_type":"video","start_pts":0,"duration_ts":16000,
+        "width":64,"height":64,"time_base":"1/16000","sample_aspect_ratio":"1:1"},
+        {"index":1,"codec_type":"audio","sample_rate":"48000","start_pts":0,"time_base":"1/48000"}]}
+        """;
+
+    [Fact]
+    public void Original_exact_pts_and_native_derivative_range_are_accepted()
+    {
+        Assert.Equal(4000L, FfmpegSemanticSourceDecoder.ValidateRequest(Source, 5000, new(4000, 8000)));
+        Assert.Equal((1, 48000), FfmpegSemanticSourceDecoder.ValidateProbe(Probe, Source));
+        FfmpegSemanticSourceDecoder.ValidateFrameLog(FrameLog(5000, 5333), Marker, Source, 5000, 2);
+    }
+
+    [Fact]
+    public void Missing_approximate_duplicate_and_stale_frame_pts_are_rejected()
+    {
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateFrameLog(FrameLog(5001, 5333), Marker, Source, 5000, 2));
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateFrameLog(FrameLog(5000, 5000), Marker, Source, 5000, 2));
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateFrameLog(FrameLog(5000, 5333), "othermarker", Source, 5000, 2));
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateFrameLog(FrameLog(5000, 5333).Replace("sar:1/1", "sar:2/1"), Marker, Source, 5000, 2));
+    }
+
+    [Fact]
+    public void Unsupported_origin_rotation_sar_or_unaligned_clip_boundaries_fail_closed()
+    {
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { OriginPts = 1 }, 5000, new(4000, 8000)));
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { Rotation = 90 }, 5000, new(4000, 8000)));
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { SarNumerator = 2 }, 5000, new(4000, 8000)));
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source, 1000, new(4000, 8000)));
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateRequest(Source with { TimeBaseDenominator = 1001 }, 3, new(2, 8)));
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateProbe(Probe.Replace("\"start_pts\":0,\"time_base\":\"1/48000\"", "\"start_pts\":1,\"time_base\":\"1/48000\""), Source));
+        Assert.Throws<NotSupportedException>(() => FfmpegSemanticSourceDecoder.ValidateProbe(Probe.Replace("\"sample_aspect_ratio\":\"1:1\"", "\"sample_aspect_ratio\":\"1:1\",\"side_data_list\":[{\"rotation\":90}]"), Source));
+    }
+
+    [Fact]
+    public void Audio_proof_requires_exact_contiguous_sample_count_rate_and_origin()
+    {
+        string valid = $"[ashowinfo@{Marker} @ 0002] n:0 pts:12000 pts_time:0.25 rate:48000 nb_samples:3000\n" +
+            $"[ashowinfo@{Marker} @ 0002] n:1 pts:15000 pts_time:0.3125 rate:48000 nb_samples:9000\n";
+        FfmpegSemanticSourceDecoder.ValidateAudioLog(valid, Marker, 12000, 24000, 48000);
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateAudioLog(valid, Marker, 12000, 24001, 48000));
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateAudioLog(valid, Marker, 12000, 24000, 16000));
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateAudioLog(valid.Replace("pts:15000", "pts:15001"), Marker, 12000, 24000, 48000));
+        Assert.Throws<InvalidDataException>(() => FfmpegSemanticSourceDecoder.ValidateAudioLog(valid, "othermarker", 12000, 24000, 48000));
+    }
+    [Fact]
+    public async Task OptIn_original_dev_source_decodes_exactly()
+    {
+        string? path = Environment.GetEnvironmentVariable("TRACKDUB_SEMANTIC_DECODE_DEV_FIXTURE");
+        string? sourceSha256 = Environment.GetEnvironmentVariable("TRACKDUB_SEMANTIC_DECODE_DEV_SOURCE_SHA256");
+        string? frameSha256 = Environment.GetEnvironmentVariable("TRACKDUB_SEMANTIC_DECODE_DEV_FRAME_SHA256");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(sourceSha256) ||
+            string.IsNullOrWhiteSpace(frameSha256), "Explicit independently verified dev fixture and hashes required.");
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(),
+            sourceSha256!,
+            0, 1, 12288, 0, 122880, 1280, 720, 0, 1, 1, "display-v1");
+        var input = await new FfmpegSemanticSourceDecoder().DecodeAsync(path!, source, 24576,
+            new(0, 98304), TestContext.Current.CancellationToken);
+        Assert.Equal(24576L, input.Frame.Pts);
+        Assert.Equal(128000, input.Mono16Khz.Length);
+        Assert.Equal(frameSha256!.ToLowerInvariant(),
+            input.FrameSha256.ToLowerInvariant());
+        Assert.All(input.Mono16Khz, sample => Assert.InRange(sample, -1f, 1f));
+    }
+}

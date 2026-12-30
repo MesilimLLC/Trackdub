@@ -125,6 +125,48 @@ internal static class ProjectHandler
         }
     }
 
+    internal static async Task<int> PreviewSemanticPromptAsync(TrackdubSessionFactory factory, string projectPath,
+        Guid revision, Guid speaker, Guid track, long start, long end, long framePts, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode)) return exitCode;
+        try
+        {
+            await using var session = factory.CreateSession(root);
+            var region = new Trackdub.Domain.VisualTracking.VisualInterval(start, end);
+            await using var result = await session.StageCurrentNativeSemanticPromptAsync(revision, speaker, track,
+                region, framePts, region, token).ConfigureAwait(false);
+            // Do not return ephemeral paths or advertise an export-ready whole-file prompt.
+            await output.WriteLineAsync(JsonSerializer.Serialize(new
+            {
+                operation = "semantic-prompt-preview",
+                separationRun = false,
+                revision, speaker, track, region,
+                result.Inputs,
+                text = result.Prompt.Text,
+                maskFrameCount = result.Prompt.Video?.Frames.Count() ?? 0,
+                temporalAnchors = result.Prompt.Temporal is not null,
+                result.FallbackReasons,
+                target = result.Target?.Description
+            }, CliJsonOptions.Default)).ConfigureAwait(false);
+            return Program.ExitSuccess;
+        }
+        catch (ProjectLockedException ex)
+        {
+            CliErrorReporter.ReportError(ErrorCode.ProjectLocked, CliProjectLock.DescribeProjectLocked(ex));
+            return Program.ExitPipelineFailure;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+            return Program.ExitArgumentError;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or TimeoutException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.StageFailed, "Exact source decode or semantic preview could not be verified.");
+            return Program.ExitPipelineFailure;
+        }
+    }
+
     internal static async Task<int> ShowVisualMapAsync(
         TrackdubSessionFactory factory, string projectPath, bool json, TextWriter output, CancellationToken token)
     {
