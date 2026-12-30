@@ -77,6 +77,31 @@ class PortableKitScopeTests(unittest.TestCase):
             ".github/workflows/ci.yml", "src/Trackdub.Cloud.Aws/Queue.cs",
         ], "pull_request"))
 
+    def test_portable_code_builds_primary_archives_and_the_platforms_it_names(self):
+        path = "src/Trackdub.Application/Projects/Store.cs"
+        cases = (
+            ("return x + 1;", scope.PRIMARY),
+            ("OperatingSystem.IsWindows()", scope.PRIMARY | scope.WINDOWS),
+            ("OSPlatform.Linux", scope.PRIMARY | scope.LINUX | scope.DOCKER),
+            ("OperatingSystem.IsMacOS()", scope.PRIMARY | scope.MAC),
+            ("CudaProviderOptions", scope.PRIMARY | scope.CUDA),
+        )
+        for contents, lanes in cases:
+            self.assertEqual(scope.select([path], "pull_request", lambda _: contents), lanes)
+
+    def test_unreadable_portable_code_and_shared_contracts_fail_closed(self):
+        self.assertEqual(scope.select(["src/Trackdub.Benchmarks/Gone.cs"], "pull_request", lambda _: None), scope.ALL)
+        self.assertEqual(
+            scope.select(["src/Trackdub.Contracts/Hardware/Api.cs"], "pull_request", lambda _: "record Api;"),
+            scope.ALL,
+        )
+
+    def test_projects_outside_the_kit_host_and_repo_tooling_build_nothing(self):
+        self.assertFalse(scope.select([
+            "src/Trackdub.Cli/Program.cs", "src/Trackdub.Sdk/PresetStore.cs", "src/DubBench/App.cs",
+            ".agents/skills/x/SKILL.md", "REVIEW_RULES.yaml", ".gitignore",
+        ], "pull_request", lambda _: "OperatingSystem.IsWindows()"))
+
     def test_mixed_diff_unions_affected_lanes(self):
         self.assertEqual(
             scope.select(["workers/apple/Package.swift", "Dockerfile.benchmark-cpu"], "pull_request"),

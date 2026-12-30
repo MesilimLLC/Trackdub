@@ -44,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      windows: ${{ steps.scope.outputs.windows }}
+      linux: ${{ steps.scope.outputs.linux }}
       windows_arm64: ${{ steps.scope.outputs.windows_arm64 }}
       linux_arm64: ${{ steps.scope.outputs.linux_arm64 }}
       macos: ${{ steps.scope.outputs.macos }}
@@ -170,7 +172,7 @@ jobs:
 
   build-windows:
     needs: native-scope
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (needs.native-scope.result != 'success' || needs.native-scope.outputs.windows != 'skip') }}
     name: Build & Test (Windows)
     timeout-minutes: 45
     runs-on: windows-latest-l
@@ -253,6 +255,8 @@ jobs:
         run: python scripts/ci/run_ci_tests.py --tier "$CI_TEST_TIER" --platform windows_arm64 --parallel "$CI_TEST_PARALLEL"
 
   build-linux:
+    needs: native-scope
+    if: ${{ !cancelled() && (needs.native-scope.result != 'success' || needs.native-scope.outputs.linux != 'skip') }}
     name: Build & Test (Linux)
     timeout-minutes: 45
     runs-on: linux-runner

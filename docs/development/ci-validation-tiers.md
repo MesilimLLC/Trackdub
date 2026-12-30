@@ -5,20 +5,40 @@ portable kit check names are retained. PR CI prioritizes rapid feedback without
 weakening release qualification. A path classifier reads the checked-out merge
 tree against the actual PR base, accounts for deletions and moves, and defaults
 to full validation for unknown paths, build/dependency changes, shared native
-contracts, routing, or a missing/failed diff. Windows x64 and Linux x64 always
-run their full intended suites on code PRs.
+contracts, routing, or a missing/failed diff. Windows x64 and Linux x64 run
+their full intended suites for any shared or portable code. Each skipped lane is
+a job-level skip, so every check name still reports.
+
+## Paths that run nothing
+
+Prose and repository tooling that no build or test reads skip every lane: docs,
+Markdown outside the source trees, agent and editor folders (`.agents/`,
+`.claude/`, `.cursor/`, `.opencode/` and the like), review and duplication
+config, and workflows no test parses. Portable-kit scripts, the kit build
+action and the benchmark Dockerfiles belong to the portable-kit workflow.
+`AGENTS.md`, the license policy, the ASR evidence folder and the workflows that
+architecture and benchmark tests parse run Windows x64 and Linux x64 only. A
+guard test in `test_ci_tiers.py` fails if a build or test file starts naming a
+path on the skip list.
 
 ## Extra native lanes
 
-- Independent API/cloud changes skip unrelated Windows ARM64, Linux ARM64 and
-  macOS lanes. Pure portable domain/contract/analysis changes run native smoke
-  checks for device/provider detection, model manifests, and telemetry; macOS
-  also exercises the Apple adapter. Every selected lane compiles the solution
+- Independent API/cloud changes run Linux x64 only, where the cloud modules
+  and AWS helpers ship and are tested.
+- Portable domain/contract/analysis files that name a platform in their path
+  or contents (for example `IsWindows`, `OSPlatform.Linux`, `IsMacOS`, `arm64`)
+  run native smoke checks on that platform's extra lane for device/provider
+  detection, model manifests, and telemetry; macOS also exercises the Apple
+  adapter. Portable application, CLI, SDK, benchmark and DubBench files follow
+  the same rule with full suites. A portable file that names no platform runs
+  Windows x64 and Linux x64 only. A deleted or unreadable file counts as naming
+  every platform. Every selected lane compiles the solution
   using the locked dependency graph. Windows smoke runs common checks once in the portable TFM and selects Windows-only WinML and GPU telemetry checks from the ONNX and Composition assemblies that actually build a Windows target.
-- Apple-only implementations run the full macOS suite; Windows/Linux-only
-  provider code runs the matching ARM64 suite. OpenVINO runs Windows/Linux
-  ARM64 full and macOS smoke. Shared inference, runtime, composition, SDK, media,
-  infrastructure and unknown changes run all suites.
+- Apple-only implementations run the full macOS suite only; Windows-only or
+  Linux-only provider code runs that OS's x64 and ARM64 suites only. OpenVINO
+  runs Windows/Linux x64 and ARM64 full and macOS smoke. Shared inference,
+  runtime, composition, media, infrastructure, `ci.yml`, CI scripts and unknown
+  changes run all suites.
 - Code pushes to main, manual runs, nightly runs and release tags always select
   full suites for every platform. Explicit test project/TFM coverage remains.
 

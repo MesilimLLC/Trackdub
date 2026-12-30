@@ -6,8 +6,16 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_path_policy as policy  # noqa: E402
+
+# Primary x64 lanes run every change that portable code could reach; the
+# arm64 and macOS lanes below run only for code that names their platform.
+PRIMARY = ("windows", "linux")
 PLATFORMS = ("windows_arm64", "linux_arm64", "macos")
+LANES = PRIMARY + PLATFORMS
 RANK = {"skip": 0, "smoke": 1, "full": 2}
 
 # These modules cannot introduce a native provider change on their own.
@@ -23,12 +31,26 @@ PURE = (
     "src/trackdub.analyzers/", "tests/trackdub.domain.tests/",
     "tests/trackdub.licensing.tests/", "tests/trackdub.analyzers.tests/",
 )
+# Managed code with no native provider of its own. A file here reaches an
+# arm64 or macOS lane only when its path or contents name that platform.
+PORTABLE = (
+    "src/trackdub.application/", "src/trackdub.cli/", "src/trackdub.benchmarks/",
+    "src/trackdub.benchmarks.devhost/", "src/trackdub.benchmarks.micro/", "src/trackdub.sdk/",
+    "src/trackdub.tools/", "src/dubbench/", "src/dubbench.devhost/", "src/trackdub.afxworker/",
+    "tests/trackdub.application.tests/", "tests/trackdub.architecture.tests/",
+    "tests/trackdub.benchmarks.tests/", "tests/trackdub.sdk.tests/", "tests/trackdub.testdoubles/",
+)
+# Built and checked by the Portable Benchmark Kit workflow, not by this one.
+KIT_ONLY = (
+    "scripts/benchmark-kit/", ".github/actions/build-portable-kit/",
+    "dockerfile.benchmark-cpu", "dockerfile.benchmark-cuda",
+)
 APPLE = (
     "src/trackdub.inference.apple/", "tests/trackdub.inference.apple.tests/",
     "workers/apple/",
 )
 # Only directories with an explicit platform boundary qualify. Changes to shared
-# backend, composition, SDK, media, infra or build logic default to all full.
+# backend, composition, media, infra or build logic default to all full.
 WINDOWS = (
     "src/trackdub.inference.onnx/executionproviders/windows/", "src/trackdub.onnxruntime.dnnl.native/",
 )
@@ -46,42 +68,64 @@ OPENVINO = (
 )
 
 
-def classify(paths: list[str], event: str) -> dict[str, str]:
+def classify(paths: list[str], event: str, read: policy.Reader = policy.read_repo_text) -> dict[str, str]:
     if event != "pull_request" or not paths:
-        return dict.fromkeys(PLATFORMS, "full")
-    result = dict.fromkeys(PLATFORMS, "skip")
+        return dict.fromkeys(LANES, "full")
+    result = dict.fromkeys(LANES, "skip")
 
-    def upgrade(platform: str, tier: str) -> None:
-        if RANK[tier] > RANK[result[platform]]:
-            result[platform] = tier
+    def upgrade(lane: str, tier: str) -> None:
+        if RANK[tier] > RANK[result[lane]]:
+            result[lane] = tier
+
+    def primary() -> None:
+        for lane in PRIMARY:
+            upgrade(lane, "full")
+
+    def where_named(raw: str, tier: str) -> None:
+        for lane, platform in (("windows_arm64", "windows"), ("linux_arm64", "linux"), ("macos", "macos")):
+            if policy.mentions(raw, platform, read):
+                upgrade(lane, tier)
 
     for raw in paths:
-        path = raw.replace("\\", "/").lower()
-        if path.endswith(".md") or path.startswith("docs/"):
+        path = policy.normalize(raw)
+        if path == ".github/workflows/ci.yml":
+            return dict.fromkeys(LANES, "full")
+        path_kind = policy.kind(path)
+        if path_kind == "neutral" or path.startswith(KIT_ONLY):
+            continue
+        if path_kind == "baseline":
+            primary()
             continue
         # Shared portable contracts/domain get native smoke runs, not a duplicate
         # entire suite. Project/config/dependency changes always run full.
         if path.endswith((".csproj", ".props", ".targets", "packages.lock.json")):
-            return dict.fromkeys(PLATFORMS, "full")
+            return dict.fromkeys(LANES, "full")
         if path.startswith(CLOUD):
-            continue
-        if path.startswith(SHARED_NATIVE_CONTRACTS):
-            return dict.fromkeys(PLATFORMS, "full")
-        if path.startswith(PURE):
-            for platform in PLATFORMS:
-                upgrade(platform, "smoke")
+            # Cloud modules and AWS helpers ship on Linux; build-linux runs their tests.
+            upgrade("linux", "full")
+        elif path.startswith(SHARED_NATIVE_CONTRACTS):
+            return dict.fromkeys(LANES, "full")
+        elif path.startswith(PURE):
+            primary()
+            where_named(raw, "smoke")
+        elif path.startswith(PORTABLE):
+            primary()
+            where_named(raw, "full")
         elif path.startswith(APPLE + MAC_NATIVE):
             upgrade("macos", "full")
         elif path.startswith(WINDOWS) or path == "src/trackdub.inference.onnx/windowsml/windowsmlexecutionproviderbootstrapper.windows.cs":
+            upgrade("windows", "full")
             upgrade("windows_arm64", "full")
         elif path.startswith(LINUX):
+            upgrade("linux", "full")
             upgrade("linux_arm64", "full")
         elif path.startswith(OPENVINO):
+            primary()
             upgrade("windows_arm64", "full")
             upgrade("linux_arm64", "full")
             upgrade("macos", "smoke")
         else:
-            return dict.fromkeys(PLATFORMS, "full")
+            return dict.fromkeys(LANES, "full")
     return result
 
 
@@ -111,8 +155,8 @@ def main() -> None:
     tiers = classify(paths, args.event)
     print(f"Native CI tiers for {len(paths)} changed paths: {tiers}")
     with args.output.open("a", encoding="utf-8") as output:
-        for platform, tier in tiers.items():
-            output.write(f"{platform}={tier}\n")
+        for lane, tier in tiers.items():
+            output.write(f"{lane}={tier}\n")
 
 
 if __name__ == "__main__":
