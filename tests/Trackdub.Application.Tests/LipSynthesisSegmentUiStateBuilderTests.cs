@@ -76,6 +76,33 @@ public sealed class LipSynthesisSegmentUiStateBuilderTests
     }
 
     [Fact]
+    public void Build_shows_newer_skipped_no_face_over_earlier_synthesized()
+    {
+        Guid turnId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var segments = new[]
+        {
+            Segment(turnId, LipSynthesisSegmentStatus.Synthesized, now.AddMinutes(-2)),
+            Segment(turnId, LipSynthesisSegmentStatus.SkippedNoFace, now, skipReason: "no face")
+        };
+        var transcriptSegments = new[]
+        {
+            TranscriptSegment.Create(Guid.NewGuid(), 0, 1.5, 2.5, "hello", Guid.NewGuid())
+        };
+        var speakerTurns = new[]
+        {
+            new SpeakerTurn(turnId, Guid.NewGuid(), Guid.NewGuid(), 1.0, 3.0)
+        };
+
+        IReadOnlyList<LipSynthesisSegmentUiState>? uiStates = LipSynthesisSegmentUiStateBuilder.Build(
+            segments, transcriptSegments, speakerTurns);
+
+        LipSynthesisSegmentUiState uiState = Assert.Single(uiStates!);
+        Assert.Equal(LipSynthesisSegmentStatus.SkippedNoFace, uiState.Status);
+        Assert.Equal("no face", uiState.SkipReason);
+    }
+
+    [Fact]
     public void Build_shows_newest_skipped_target_not_selected_when_no_earlier_repair_exists()
     {
         Guid turnId = Guid.NewGuid();

@@ -71,11 +71,13 @@ public static class LipSynthesisSegmentUiStateBuilder
     private static LipSynthesisSegment SelectSegment(IEnumerable<LipSynthesisSegment> history)
     {
         LipSynthesisSegment[] rows = [.. history];
-        LipSynthesisSegment? synthesized = rows
-            .Where(static segment => segment.Status == LipSynthesisSegmentStatus.Synthesized)
+        // Only SkippedTargetNotSelected is transparent carry-forward history. Any other newer
+        // outcome (failure, no face, etc.) stops carry-forward in export, so keep it visible.
+        LipSynthesisSegment? latestMeaningful = rows
+            .Where(static segment => segment.Status != LipSynthesisSegmentStatus.SkippedTargetNotSelected)
             .OrderByDescending(static segment => segment.CreatedAtUtc)
             .FirstOrDefault();
-        return synthesized ?? rows.OrderByDescending(static segment => segment.CreatedAtUtc).First();
+        return latestMeaningful ?? rows.OrderByDescending(static segment => segment.CreatedAtUtc).First();
     }
 
     private static LipSynthesisSegment PickMoreInformative(LipSynthesisSegment current, LipSynthesisSegment candidate)

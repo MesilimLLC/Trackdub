@@ -142,7 +142,15 @@ public sealed class LipSynthesisExportRecompositionTests
         ProjectArtifact earlierC = scenario.AddTake(earlierRun, 2, scenario.Now);
         scenario.AddTake(earlierRun, 0, scenario.Now);
         ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        for (int i = 0; i < 3; i++)
+        {
+            scenario.AddSegment(earlierRun, i, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        }
+
         ProjectArtifact rerunA = scenario.AddTake(targetedRun, 0, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 1, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 2, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
 
         VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
             scenario.State(),
@@ -168,7 +176,15 @@ public sealed class LipSynthesisExportRecompositionTests
         ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
         scenario.AddTake(earlierRun, 1, scenario.Now);
         ProjectArtifact earlierC = scenario.AddTake(earlierRun, 2, scenario.Now);
+        for (int i = 0; i < 3; i++)
+        {
+            scenario.AddSegment(earlierRun, i, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        }
+
         ProjectArtifact replacementB = scenario.AddTake(targetedRun, 1, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 0, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 2, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
 
         VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
             scenario.State(),
@@ -187,9 +203,13 @@ public sealed class LipSynthesisExportRecompositionTests
     {
         var scenario = new RecompositionScenario(2);
         StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
-        scenario.AddSkippedRun(scenario.Now.AddHours(1));
+        StageRunRecord skippedRun = scenario.AddSkippedRun(scenario.Now.AddHours(1));
         ProjectArtifact earlierA = scenario.AddTake(earlierRun, 0, scenario.Now);
         ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(earlierRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(skippedRun, 0, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
+        scenario.AddSegment(skippedRun, 1, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
 
         VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
             scenario.State(),
@@ -283,6 +303,73 @@ public sealed class LipSynthesisExportRecompositionTests
     }
 
     [Fact]
+    public void Newer_run_skipped_for_another_reason_stops_earlier_take_carry_forward()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        scenario.AddTake(earlierRun, 0, scenario.Now);
+        scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(earlierRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        ProjectArtifact replacementB = scenario.AddTake(targetedRun, 1, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 0, LipSynthesisSegmentStatus.SkippedNoFace, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Single(turns);
+        Assert.Equal(replacementB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+        Assert.DoesNotContain(scenario.TurnIds[0], turns.Keys);
+    }
+
+    [Fact]
+    public void Newer_failed_outcome_stops_earlier_take_carry_forward()
+    {
+        var scenario = new RecompositionScenario(1);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord failedRun = scenario.AddFailedRun(scenario.Now.AddHours(1));
+        scenario.AddTake(earlierRun, 0, scenario.Now);
+        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(failedRun, 0, LipSynthesisSegmentStatus.Failed, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.Null(plan);
+    }
+
+    [Fact]
+    public void Missing_newer_synthesized_take_file_does_not_fall_back_to_earlier_take()
+    {
+        var scenario = new RecompositionScenario(2);
+        StageRunRecord earlierRun = scenario.AddCompletedRun(scenario.Now);
+        StageRunRecord targetedRun = scenario.AddPartiallyCompletedRun(scenario.Now.AddHours(1));
+        scenario.AddTake(earlierRun, 0, scenario.Now);
+        ProjectArtifact earlierB = scenario.AddTake(earlierRun, 1, scenario.Now);
+        scenario.AddSegment(earlierRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddSegment(earlierRun, 1, LipSynthesisSegmentStatus.Synthesized, scenario.Now);
+        scenario.AddTake(targetedRun, 0, scenario.Now.AddHours(1), seed: false);
+        scenario.AddSegment(targetedRun, 0, LipSynthesisSegmentStatus.Synthesized, scenario.Now.AddHours(1));
+        scenario.AddSegment(targetedRun, 1, LipSynthesisSegmentStatus.SkippedTargetNotSelected, scenario.Now.AddHours(1));
+
+        VideoRecompositionPlan? plan = LipSynthesisExportRecomposition.TryBuildPlan(
+            scenario.State(),
+            scenario.ArtifactStore);
+
+        Assert.NotNull(plan);
+        IReadOnlyDictionary<Guid, RecomposedTurn> turns = GetTurnsBySegment(plan);
+        Assert.Single(turns);
+        Assert.Equal(earlierB.RelativePath, turns[scenario.TurnIds[1]].PatchedClipRelativePath);
+        Assert.DoesNotContain(scenario.TurnIds[0], turns.Keys);
+    }
+
+    [Fact]
     public void Failed_run_takes_are_not_used_when_no_qualifying_run_exists()
     {
         var scenario = new RecompositionScenario(1);
@@ -355,6 +442,39 @@ public sealed class LipSynthesisExportRecompositionTests
 
         public List<StageRunRecord> StageRuns { get; } = [];
 
+        public List<LipSynthesisSegment> Segments { get; } = [];
+
+        public LipSynthesisSegment AddSegment(
+            StageRunRecord run,
+            int turnIndex,
+            LipSynthesisSegmentStatus status,
+            DateTimeOffset createdAtUtc,
+            Guid? segmentId = null)
+        {
+            Guid turnId = segmentId ?? TurnIds[turnIndex];
+            string relativePath = $"artifacts/lipsynthesis/{run.Id:D}/{turnId:D}.mp4";
+            var segment = new LipSynthesisSegment(
+                SegmentId: turnId,
+                Status: status,
+                SpeakerId: "spk-1",
+                TurnStart: TimeSpan.FromSeconds(1),
+                TurnEnd: TimeSpan.FromSeconds(3),
+                FaceConfidence: status == LipSynthesisSegmentStatus.Synthesized ? 0.9 : null,
+                PatchedClipRelativePath: status == LipSynthesisSegmentStatus.Synthesized ? relativePath : null,
+                SkipReason: status is LipSynthesisSegmentStatus.SkippedTargetNotSelected
+                    or LipSynthesisSegmentStatus.SkippedNoFace
+                    ? "skip"
+                    : null,
+                FailureReason: status == LipSynthesisSegmentStatus.Failed ? "failed" : null,
+                ProviderId: "prov",
+                ModelId: "model",
+                UsedExperimentalProvider: false,
+                CreatedAtUtc: createdAtUtc,
+                StageRunId: run.Id);
+            Segments.Add(segment);
+            return segment;
+        }
+
         public StageRunRecord AddCompletedRun(DateTimeOffset startedAtUtc)
         {
             StageRunRecord run = StageRunRecord.Start(ProjectId, StageNames.LipSynthesis, startedAtUtc)
@@ -421,8 +541,11 @@ public sealed class LipSynthesisExportRecompositionTests
             return artifact;
         }
 
-        public TranscriptProjectState State() =>
-            CreateState(ProjectId, MediaAsset, Artifacts, StageRuns, Turns);
+        public TranscriptProjectState State()
+        {
+            TranscriptProjectState state = CreateState(ProjectId, MediaAsset, Artifacts, StageRuns, Turns);
+            return Segments.Count == 0 ? state : state with { LipSynthesisSegments = Segments };
+        }
     }
 
     private static TranscriptProjectState CreateState(

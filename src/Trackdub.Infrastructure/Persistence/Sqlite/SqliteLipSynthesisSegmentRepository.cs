@@ -168,6 +168,7 @@ public sealed class SqliteLipSynthesisSegmentRepository(SqliteProjectDatabase da
     private static LipSynthesisSegment ReadSegment(SqliteDataReader reader)
     {
         int colSegmentId = reader.GetOrdinal("SegmentId");
+        int colStageRunId = reader.GetOrdinal("StageRunId");
         int colStatus = reader.GetOrdinal("Status");
         int colSpeakerId = reader.GetOrdinal("SpeakerId");
         int colTurnStartSeconds = reader.GetOrdinal("TurnStartSeconds");
@@ -194,7 +195,8 @@ public sealed class SqliteLipSynthesisSegmentRepository(SqliteProjectDatabase da
             ProviderId: reader.IsDBNull(colProviderId) ? null : reader.GetString(colProviderId),
             ModelId: reader.IsDBNull(colModelId) ? null : reader.GetString(colModelId),
             UsedExperimentalProvider: reader.GetInt64(colUsedExperimentalProvider) != 0,
-            CreatedAtUtc: DateTimeOffset.Parse(reader.GetString(colCreatedAtUtc)));
+            CreatedAtUtc: DateTimeOffset.Parse(reader.GetString(colCreatedAtUtc)),
+            StageRunId: Guid.Parse(reader.GetString(colStageRunId)));
     }
 
     private static void BindSegment(
