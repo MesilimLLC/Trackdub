@@ -10,7 +10,7 @@ using Trackdub.Inference.Onnx.Spleeter;
 
 namespace Trackdub.Benchmarks;
 
-/// <summary>One separation job: a 44.1 kHz PCM16 source and the two mono outputs to write.</summary>
+/// <summary>One separation job: a PCM16 source and the target/bed WAV paths to write in the engine's native layout.</summary>
 public sealed record SeparationEvalJob(string Id, string Input, string VocalsOutput, string BedOutput);
 
 /// <summary>Per-job timing and resource record. Written as one JSON line per job.</summary>
@@ -34,6 +34,24 @@ public sealed record SeparationEvalResult(
     /// Informational only: the peak still stands. Null when ticks stayed within cadence.
     /// </summary>
     public string? PeakWorkingSetSamplingWarning { get; init; }
+
+    /// <summary>Actual product output format, preserved so evaluation cannot silently treat every stem as mono.</summary>
+    public int? SampleRate { get; init; }
+
+    public int? ChannelCount { get; init; }
+
+    public string? EngineFamily { get; init; }
+
+    public string? SelectedModel { get; init; }
+
+    /// <summary>Process-dedicated GPU memory before and during the job, when the host can report it.</summary>
+    public long? PreRunGpuDedicatedBytes { get; init; }
+
+    public long? PeakGpuDedicatedBytes { get; init; }
+
+    public long? IncrementalGpuDedicatedBytes { get; init; }
+
+    public string? GpuMemorySamplingWarning { get; init; }
 }
 
 public sealed record SeparationEvalOptions(
@@ -45,16 +63,19 @@ public sealed record SeparationEvalOptions(
     string? ModelCacheDirectory,
     string? FfmpegPath,
     string? FfprobePath,
-    bool ShowHelp)
+    bool ShowHelp,
+    bool AllowNativeCudaWindows = false)
 {
     public const string Usage =
         "separation-eval --jobs <jobs.jsonl> --results <results.jsonl> [--model <alias>] [--provider <kind>] " +
-        "[--model-directory <dir>] [--model-cache-directory <dir>] [--ffmpeg <path>] [--ffprobe <path>]";
+        "[--model-directory <dir>] [--model-cache-directory <dir>] [--ffmpeg <path>] [--ffprobe <path>] " +
+        "[--allow-native-cuda-windows]";
 
     public static bool TryParse(IReadOnlyList<string> args, TextWriter error, out SeparationEvalOptions options)
     {
         string? jobs = null, results = null, provider = null, modelDirectory = null, modelCacheDirectory = null, ffmpeg = null, ffprobe = null;
         string model = SpleeterStemSeparationEngine.EngineFamilyName;
+        bool allowNativeCudaWindows = false;
         options = new SeparationEvalOptions("", "", null, model, null, null, null, null, ShowHelp: false);
 
         for (int index = 0; index < args.Count; index++)
@@ -64,6 +85,12 @@ public sealed record SeparationEvalOptions(
             {
                 options = options with { ShowHelp = true };
                 return true;
+            }
+
+            if (arg is "--allow-native-cuda-windows")
+            {
+                allowNativeCudaWindows = true;
+                continue;
             }
 
             if (index + 1 >= args.Count)
@@ -107,7 +134,9 @@ public sealed record SeparationEvalOptions(
             provider = ExecutionProviderTokens.ToCanonicalTag(parsedProvider);
         }
 
-        options = new SeparationEvalOptions(jobs, results, provider, model, modelDirectory, modelCacheDirectory, ffmpeg, ffprobe, ShowHelp: false);
+        options = new SeparationEvalOptions(
+            jobs, results, provider, model, modelDirectory, modelCacheDirectory, ffmpeg, ffprobe,
+            ShowHelp: false, AllowNativeCudaWindows: allowNativeCudaWindows);
         return true;
     }
 }
@@ -212,18 +241,11 @@ public static class SeparationEvalRunner
                 FfprobePath = options.FfprobePath,
                 HardwareOverrides = pins,
                 RequirePreferredExecutionProviders = pins is not null,
+                AllowNativeCudaTensorRtOnWindows = options.AllowNativeCudaWindows,
             });
 
             using IServiceScope scope = host.Services.CreateScope();
-            IStemSeparationEngineAdapter? engine = scope.ServiceProvider
-                .GetServices<IStemSeparationEngineAdapter>()
-                .FirstOrDefault(e => string.Equals(e.EngineFamily, SpleeterStemSeparationEngine.EngineFamilyName, StringComparison.OrdinalIgnoreCase));
-            if (engine is null)
-            {
-                error.WriteLine("No Spleeter stem-separation engine is registered.");
-                return 1;
-            }
-
+            IStemSeparationEngine engine = scope.ServiceProvider.GetRequiredService<IStemSeparationEngine>();
             IReadOnlyList<SeparationEvalResult> all = await RunJobsAsync(
                 jobs,
                 engine,
@@ -231,7 +253,8 @@ public static class SeparationEvalRunner
                 options.Model,
                 options.Provider,
                 results,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                scope.ServiceProvider.GetService<IProcessGpuMemoryReader>()).ConfigureAwait(false);
 
             int failed = all.Count(r => !r.Ok);
             output.WriteLine($"separation-eval: {all.Count - failed} ok, {failed} failed; results in {options.ResultsPath}");
@@ -252,24 +275,26 @@ public static class SeparationEvalRunner
 
     public static Task<IReadOnlyList<SeparationEvalResult>> RunJobsAsync(
         IReadOnlyList<SeparationEvalJob> jobs,
-        IStemSeparationEngineAdapter engine,
-        IWorkingSetSampler sampler,
-        string model,
-        string? provider,
-        TextWriter results,
-        CancellationToken cancellationToken) =>
-        RunJobsAsync(jobs, engine, sampler, model, provider, results, cancellationToken,
-            new WorkingSetPeakMonitorFactory());
-
-    internal static async Task<IReadOnlyList<SeparationEvalResult>> RunJobsAsync(
-        IReadOnlyList<SeparationEvalJob> jobs,
-        IStemSeparationEngineAdapter engine,
+        IStemSeparationEngine engine,
         IWorkingSetSampler sampler,
         string model,
         string? provider,
         TextWriter results,
         CancellationToken cancellationToken,
-        IWorkingSetPeakMonitorFactory monitorFactory)
+        IProcessGpuMemoryReader? gpuMemoryReader = null) =>
+        RunJobsAsync(jobs, engine, sampler, model, provider, results, cancellationToken,
+            new WorkingSetPeakMonitorFactory(), gpuMemoryReader);
+
+    internal static async Task<IReadOnlyList<SeparationEvalResult>> RunJobsAsync(
+        IReadOnlyList<SeparationEvalJob> jobs,
+        IStemSeparationEngine engine,
+        IWorkingSetSampler sampler,
+        string model,
+        string? provider,
+        TextWriter results,
+        CancellationToken cancellationToken,
+        IWorkingSetPeakMonitorFactory monitorFactory,
+        IProcessGpuMemoryReader? gpuMemoryReader = null)
     {
         ArgumentNullException.ThrowIfNull(jobs);
         ArgumentNullException.ThrowIfNull(engine);
@@ -283,7 +308,7 @@ public static class SeparationEvalRunner
             cancellationToken.ThrowIfCancellationRequested();
             SeparationEvalJob job = jobs[index];
             SeparationEvalResult result = await RunJobAsync(
-                    job, index, engine, sampler, model, provider, monitorFactory, cancellationToken)
+                    job, index, engine, sampler, model, provider, monitorFactory, cancellationToken, gpuMemoryReader)
                 .ConfigureAwait(false);
             all.Add(result);
             await results.WriteLineAsync(JsonSerializer.Serialize(result, JsonOptions)).ConfigureAwait(false);
@@ -296,15 +321,20 @@ public static class SeparationEvalRunner
     private static async Task<SeparationEvalResult> RunJobAsync(
         SeparationEvalJob job,
         int index,
-        IStemSeparationEngineAdapter engine,
+        IStemSeparationEngine engine,
         IWorkingSetSampler sampler,
         string model,
         string? provider,
         IWorkingSetPeakMonitorFactory monitorFactory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IProcessGpuMemoryReader? gpuMemoryReader = null)
     {
         long before = 0;
         IWorkingSetPeakMonitor? monitor = null;
+        long? gpuBefore = TryReadGpuBytes(gpuMemoryReader);
+        GpuPeakMonitor? gpuMonitor = gpuMemoryReader is null
+            ? null
+            : new GpuPeakMonitor(gpuMemoryReader, gpuBefore);
         var clock = Stopwatch.StartNew();
         try
         {
@@ -325,9 +355,14 @@ public static class SeparationEvalRunner
                 .ConfigureAwait(false);
             clock.Stop();
             long? peak = monitor.Stop();
+            long? gpuPeak = gpuMonitor?.Stop();
 
             StageRuntimeExecutionSummary? summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
             double wallMs = clock.Elapsed.TotalMilliseconds;
+            string? engineFamily = separated.Metadata is not null &&
+                separated.Metadata.TryGetValue("engine_family", out string? family)
+                ? family
+                : null;
             return new SeparationEvalResult(
                 job.Id, index, Ok: true, Error: null, wallMs, separated.DurationSeconds,
                 Rtf: separated.DurationSeconds > 0 ? wallMs / 1000.0 / separated.DurationSeconds : null,
@@ -336,11 +371,22 @@ public static class SeparationEvalRunner
                 separated.Metadata)
             {
                 PeakWorkingSetSamplingWarning = monitor?.SamplingWarning,
+                SampleRate = separated.SampleRate,
+                ChannelCount = separated.ChannelCount,
+                EngineFamily = engineFamily,
+                SelectedModel = summary?.ModelAlias,
+                PreRunGpuDedicatedBytes = gpuBefore,
+                PeakGpuDedicatedBytes = gpuPeak,
+                IncrementalGpuDedicatedBytes = gpuBefore is >= 0 && gpuPeak is >= 0
+                    ? Math.Max(0, gpuPeak.Value - gpuBefore.Value)
+                    : null,
+                GpuMemorySamplingWarning = gpuMonitor?.UnavailableReason,
             };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             monitor?.Stop();
+            gpuMonitor?.Stop();
             throw;
         }
         // Unrequested cancellations (e.g. an engine timing out on its own) are job
@@ -356,11 +402,37 @@ public static class SeparationEvalRunner
             System.ComponentModel.Win32Exception or
             System.Security.SecurityException)
         {
+            gpuMonitor?.Stop();
             return CreateFailedResult(job, index, provider, before, clock, monitor, ex);
         }
         finally
         {
             monitor?.Stop();
+            gpuMonitor?.Stop();
+        }
+    }
+
+    private static long? TryReadGpuBytes(IProcessGpuMemoryReader? reader)
+    {
+        if (reader is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return reader.ReadDedicatedGpuMemoryBytes();
+        }
+        catch (Exception exception) when (
+            exception is ObjectDisposedException or
+                         InvalidOperationException or
+                         NotSupportedException or
+                         System.ComponentModel.Win32Exception or
+                         UnauthorizedAccessException or
+                         System.Security.SecurityException or
+                         DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
         }
     }
 

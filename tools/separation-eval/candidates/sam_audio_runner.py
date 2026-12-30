@@ -12,14 +12,19 @@ runner never downloads model weights itself; the T5 text encoder named in config
 on first use. The code comes from the installed `sam_audio` package (facebookresearch/sam-audio); its revision is
 read from SAM_AUDIO_REPO when set and recorded.
 
-SAM-Audio is generative: a flow-matching transformer produces the prompted target and a residual from noise. Per job:
-  1. read the 44.1 kHz stereo input and resample to the model's 48 kHz;
-  2. separate the left and right channels as a batch of two (the model mixes its input to mono), prompt PROMPT,
-     no span prediction, no reranking, noise seeded per job so a rerun gives the same stems;
-  3. inputs longer than WINDOW_SECONDS (the training clip length) are separated in windows overlapping by
-     OVERLAP_SECONDS and joined with linear crossfades;
-  4. resample both stems back to 44.1 kHz; the dialogue is the target and the bed is either input minus target
-     (residual profiles) or the model's own residual stem (native profiles).
+SAM-Audio is generative: a flow-matching transformer produces the prompted target and a residual from noise.
+The official processor averages every input channel and the model returns one mono target/residual pair. Per job:
+  1. read the 44.1 kHz stereo input, resample to 48 kHz, and average all channels to one mono stream;
+  2. run that single stream once per window with prompt PROMPT, no span prediction, no reranking, and noise
+     seeded per job so a rerun gives the same stems;
+  3. join windows longer than WINDOW_SECONDS with linear crossfades;
+  4. resample the mono target/residual back to the legacy 44.1 kHz comparison protocol and duplicate each to
+     stereo. The `native` profiles use the model residual; `residual` profiles use a custom mix-minus-target
+     diagnostic and are not product SAM output.
+
+Trackdub's product C# evaluation preserves SAM-Audio's native 48 kHz mono layout. Use
+`Trackdub.Benchmarks separation-eval --model sam-audio` for product evidence; never present this compatibility
+runner's 44.1 kHz stereo protocol files as the C# product's SAM result.
 The licence (SAM License, Meta) and the training data (Meta-internal) are not cleared for shipping; this runner is
 for evaluation only.
 """
@@ -35,8 +40,8 @@ import runner_common as rc  # noqa: E402
 
 os.environ.setdefault("TQDM_DISABLE", "1")
 
-# candidate -> (checkpoint size, bed): "residual" is input minus target (passes the gate by construction);
-# "native" is the model's own generated residual stem, which a product would use but which is not additive.
+# candidate -> (checkpoint size, bed): "native" is the model's own generated residual stem, matching product
+# residual semantics; "residual" is a custom input-minus-target diagnostic, not the product's native residual.
 MODELS = {"sam-audio-small-residual": ("small", "residual"), "sam-audio-base-residual": ("base", "residual"),
           "sam-audio-small-native": ("small", "native"), "sam-audio-base-native": ("base", "native")}
 PROMPT = "speech"
@@ -140,19 +145,39 @@ class Separator:
         self.model = drop_unused_parts(torch, model).to(self.device).eval()
         self.processor = SAMAudioProcessor.from_pretrained(str(model_directory))
 
-    def separate_window(self, channels_48k):
+    def separate_window(self, audio_48k):
+        """Run SAM-Audio once on the official mean of every input channel, returning [target, residual]."""
         torch = self.torch
-        audios = [channels_48k[c:c + 1] for c in range(channels_48k.shape[0])]
-        batch = self.processor(audios=audios, descriptions=[PROMPT] * len(audios)).to(self.device)
+        if audio_48k.ndim == 2:
+            audio_48k = audio_48k.mean(dim=0)
+        if audio_48k.ndim != 1:
+            raise rc.RunnerError(f"expected one audio stream, got shape {tuple(audio_48k.shape)}")
+        n = audio_48k.shape[0]
+        # batch_audio applies wav.mean(0), so one (1, n) item is exactly one official mono stream.
+        batch = self.processor(audios=[audio_48k.unsqueeze(0)], descriptions=[PROMPT]).to(self.device)
         result = self.model.separate(batch, predict_spans=False, reranking_candidates=1)
-        n = channels_48k.shape[1]
+        target = self._one_mono_stream(result.target, "target", n)
+        residual = self._one_mono_stream(result.residual, "residual", n)
+        return torch.stack([target.float().cpu(), residual.float().cpu()])
+
+    def _one_mono_stream(self, stems, name: str, n: int):
+        torch = self.torch
+        if torch.is_tensor(stems):
+            if stems.ndim == 2 and stems.shape[0] == 1:
+                stems = stems[0]
+            elif stems.ndim != 1:
+                raise rc.RunnerError(f"SAM-Audio returned a {tuple(stems.shape)} {name}, not one mono stream")
+        else:
+            if len(stems) != 1:
+                raise rc.RunnerError(
+                    f"SAM-Audio returned {len(stems)} {name} streams; official mono separation returns one mono stream")
+            stems = stems[0]
+        stem = stems.reshape(-1)
         # SAM-Audio decodes whole codec frames; only that known trailing padding may be cropped.
         padded = n + (-n % self.processor.audio_hop_length)
-        stems = [t.reshape(-1) for t in [*result.target, *result.residual]]
-        for stem in stems:
-            if stem.numel() not in (n, padded):
-                raise rc.RunnerError(f"unexpected SAM-Audio stem length {stem.numel()}; expected {n} or {padded}")
-        return torch.stack([t[:n].float().cpu() for t in stems])
+        if stem.numel() not in (n, padded):
+            raise rc.RunnerError(f"unexpected SAM-Audio stem length {stem.numel()}; expected {n} or {padded}")
+        return stem[:n]
 
     def estimate(self, mix):
         import torchaudio
@@ -160,13 +185,17 @@ class Separator:
         torch = self.torch
         torch.manual_seed(SEED)
         x = torchaudio.functional.resample(mix, rc.SEPARATOR_SR, NATIVE_SR)
+        mono = x.mean(dim=0, keepdim=True)
         window, overlap = int(WINDOW_SECONDS * NATIVE_SR), int(OVERLAP_SECONDS * NATIVE_SR)
-        starts = window_starts(x.shape[1], window, overlap)
-        pieces = [self.separate_window(x[:, s:s + window]) for s in starts]
-        joined = crossfade_join(pieces, starts, x.shape[1], overlap)
+        starts = window_starts(mono.shape[1], window, overlap)
+        pieces = [self.separate_window(mono[:, s:s + window]) for s in starts]
+        joined = crossfade_join(pieces, starts, mono.shape[1], overlap)
         back = rc.fix_length(torch, torchaudio.functional.resample(joined, NATIVE_SR, rc.SEPARATOR_SR), mix.shape[1])
-        dialogue, native_bed = back[:mix.shape[0]], back[mix.shape[0]:]
-        return dialogue, (native_bed if self.bed == "native" else mix - dialogue)
+        dialogue = back[0].unsqueeze(0).repeat(mix.shape[0], 1)
+        if self.bed == "native":
+            return dialogue, back[1].unsqueeze(0).repeat(mix.shape[0], 1)
+        # Custom diagnostic only: this is not SAM-Audio's native residual and not the C# product's bed.
+        return dialogue, mix - dialogue
 
 
 def code_revision() -> str:
@@ -185,8 +214,15 @@ def metadata(model_directory: Path, model: str, xformers: str) -> dict:
             "checkpoint_sha256": rc.file_hash(checkpoint, "sha256"), "code_revision": code_revision(),
             "window_seconds": str(WINDOW_SECONDS), "overlap_seconds": str(OVERLAP_SECONDS), "seed": str(SEED),
             "options": "predict_spans=False, reranking_candidates=1, default ODE options",
-            "bed": ("the model's own residual stem (not additive)" if bed == "native"
-                    else "input mixture minus the prompted target, in the 44.1 kHz domain"),
+            "bed": ("the model's own native residual stem (not additive)" if bed == "native"
+                    else "custom input mixture minus the mono target in the 44.1 kHz protocol; not product SAM"),
+            "residual_semantics": ("native-residual" if bed == "native"
+                                   else "custom-mix-minus-target"),
+            "input_channel_mixing": "mean-all-channels",
+            "model_streams": "1",
+            "model_input_layout": "mono-48k",
+            "protocol_output_layout": "mono-duplicated-to-stereo-44.1k",
+            "product_output_note": "Trackdub.Benchmarks separation-eval preserves native 48 kHz mono; this runner is a compatibility candidate",
             "selected_provider": "cuda",
             "licence_note": "SAM License (Meta) and Meta-internal training data; evaluation only"}
 

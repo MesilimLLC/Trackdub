@@ -3,14 +3,17 @@ using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.SamAudio;
 
-/// <summary>Per-channel 48 kHz samples to separate, with the model directory and runtime plan to run them on.</summary>
+/// <summary>
+/// One mono 48 kHz sample stream to separate (the official processor's mean of all input channels),
+/// with the model directory and runtime plan to run it on. The Channels array has exactly one item.
+/// </summary>
 internal sealed record SamAudioSeparatorRequest(
     string ModelRootPath,
     StageRuntimePlan Plan,
     float[][] Channels,
     StemSeparationPrompt? Prompt = null);
 
-/// <summary>Speech and residual-bed samples, one array per input channel, at the model's 48 kHz.</summary>
+/// <summary>Mono speech target and native residual-bed samples at the model's 48 kHz, one array each.</summary>
 internal sealed record SamAudioSeparation(
     float[][] Speech,
     float[][] Bed,

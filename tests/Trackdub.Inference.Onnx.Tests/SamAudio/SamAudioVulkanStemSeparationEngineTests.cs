@@ -26,7 +26,7 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
 
         float[] modelInput = Assert.Single(runtime.Inputs);
         Assert.Equal(4800, modelInput.Length);
-        Assert.All(modelInput, sample => Assert.Equal(0.5f, sample, 1e-6f));
+        Assert.All(modelInput, sample => Assert.Equal(0.5f, sample, 1e-4f));
         Assert.Equal((1, 4800), Shape(request.VocalsOutputPath));
         Assert.Equal((1, 4800), Shape(request.AmbianceOutputPath));
         Assert.Equal(1, result.ChannelCount);

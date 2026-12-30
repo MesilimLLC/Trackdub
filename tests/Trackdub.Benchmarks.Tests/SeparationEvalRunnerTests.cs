@@ -152,6 +152,25 @@ public sealed class SeparationEvalRunnerTests
     }
 
     [Fact]
+    public async Task RunJobsAsync_RecordsProcessGpuMemoryIndependently()
+    {
+        var engine = new FakeEngine();
+        var gpu = new SequenceGpuReader(100, 150, 200);
+
+        IReadOnlyList<SeparationEvalResult> results = await SeparationEvalRunner.RunJobsAsync(
+            [new SeparationEvalJob("gpu", "a.wav", Out("gpu-v"), Out("gpu-b"))],
+            engine, new SequenceSampler(1), "sam-audio", "cuda", TextWriter.Null,
+            CancellationToken.None, new WarningMonitorFactory("working-set"), gpu);
+
+        SeparationEvalResult result = Assert.Single(results);
+        Assert.Equal(100, result.PreRunGpuDedicatedBytes);
+        Assert.True(result.PeakGpuDedicatedBytes >= 150);
+        Assert.Equal(result.PeakGpuDedicatedBytes - result.PreRunGpuDedicatedBytes,
+            result.IncrementalGpuDedicatedBytes);
+        Assert.Null(result.GpuMemorySamplingWarning);
+    }
+
+    [Fact]
     public async Task RunJobsAsync_WithoutProviderDoesNotRequireOne()
     {
         var engine = new FakeEngine();
@@ -285,6 +304,15 @@ public sealed class SeparationEvalRunnerTests
         private int next;
 
         public long CaptureWorkingSetBytes() => values[Math.Min(next++, values.Length - 1)];
+    }
+
+    private sealed class SequenceGpuReader(params long[] values) : IProcessGpuMemoryReader
+    {
+        private int next;
+
+        public long? ReadDedicatedGpuMemoryBytes() => values[Math.Min(next++, values.Length - 1)];
+
+        public string UnavailableReason => "test reader";
     }
 
     private sealed class FakeEngine : IStemSeparationEngineAdapter, IStageRuntimeExecutionReporter

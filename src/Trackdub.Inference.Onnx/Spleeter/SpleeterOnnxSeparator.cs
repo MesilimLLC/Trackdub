@@ -19,6 +19,7 @@ internal sealed class SpleeterOnnxSeparator : ISpleeterSeparator
         ArgumentNullException.ThrowIfNull(request);
 
         int originalLength = request.Left.Length;
+        int actualFrames = stftProcessor.GetReconstructionFrameCount(originalLength);
         int targetFrames = stftProcessor.GetTargetFrameCount(originalLength);
         int numSplits = targetFrames / SpleeterModelConstants.TimePad;
 
@@ -34,8 +35,9 @@ internal sealed class SpleeterOnnxSeparator : ISpleeterSeparator
         string? selectedProvider = null;
         string? bootstrapDetail = null;
 
-        float[] vocalsMono = new float[originalLength];
-        float[] accMono = new float[originalLength];
+        // Planar [left, right] outputs: separate_onnx.py reconstructs both channels, never a mono average.
+        float[] vocalsStereo = new float[2 * originalLength];
+        float[] accStereo = new float[2 * originalLength];
         float[] windowSum = new float[originalLength];
         int totalSteps = numSplits * 2;
         progress?.Report(new StemSeparationProgress(0, totalSteps, 0d, 1d));
@@ -82,16 +84,24 @@ internal sealed class SpleeterOnnxSeparator : ISpleeterSeparator
                 (split * 2) + 2, totalSteps,
                 (split + 1d) / numSplits, 1d));
 
+            int validFrames = Math.Clamp(
+                actualFrames - (split * SpleeterModelConstants.TimePad),
+                0,
+                SpleeterModelConstants.TimePad);
             stftProcessor.OverlapAddMaskedBlock(
                 block, vocalsResult.Mask, accResult.Mask,
-                vocalsMono, accMono, windowSum, cancellationToken);
+                vocalsStereo, accStereo, windowSum, validFrames, cancellationToken);
         }
 
-        SpleeterStftProcessor.NormalizeOverlapAdd(vocalsMono, accMono, windowSum);
+        SpleeterStftProcessor.NormalizeOverlapAdd(vocalsStereo, accStereo, windowSum);
 
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["selected_provider"] = selectedProvider ?? providerRequest.Provider.ToString()
+            ["selected_provider"] = selectedProvider ?? providerRequest.Provider.ToString(),
+            ["reconstruction_frames"] = actualFrames.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["model_padding_frames_excluded"] = (targetFrames - actualFrames).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["length_semantics"] = "official-istft-then-zero-pad-to-input-duration",
+            ["edge_semantics"] = "zero-where-window-sum-at-most-1e-7"
         };
 
         if (!string.IsNullOrWhiteSpace(bootstrapDetail))
@@ -100,8 +110,8 @@ internal sealed class SpleeterOnnxSeparator : ISpleeterSeparator
         }
 
         return new SpleeterSeparation(
-            vocalsMono,
-            accMono,
+            [vocalsStereo[..originalLength], vocalsStereo[originalLength..]],
+            [accStereo[..originalLength], accStereo[originalLength..]],
             request.SampleRate,
             numSplits,
             metadata);

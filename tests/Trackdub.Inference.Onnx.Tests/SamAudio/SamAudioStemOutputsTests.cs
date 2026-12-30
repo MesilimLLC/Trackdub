@@ -10,7 +10,7 @@ public sealed class SamAudioStemOutputsTests
     private static int ChannelCount(string path) => BitConverter.ToUInt16(File.ReadAllBytes(path), 22);
 
     [Fact]
-    public async Task A_stereo_bed_is_written_as_stereo_to_the_ambiance_music_and_raw_other_paths_while_speech_stays_mono()
+    public async Task Official_mono_target_and_native_residual_are_written_to_every_requested_stem()
     {
         string directory = Directory.CreateDirectory(Path.Join(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
         try
@@ -23,10 +23,10 @@ public sealed class SamAudioStemOutputsTests
                 MusicOutputPath: Path_("music.wav"),
                 RawStemOutputPaths: new Dictionary<string, string> { ["vocals"] = Path_("raw-vocals.wav"), ["other"] = Path_("raw-other.wav") });
 
-            await SamAudioStemOutputs.WriteAsync(request, new float[100], [new float[100], new float[100]], CancellationToken.None);
+            await SamAudioStemOutputs.WriteAsync(request, new float[100], new float[100], CancellationToken.None);
 
             Assert.Equal(
-                [1, 2, 2, 1, 2],
+                [1, 1, 1, 1, 1],
                 new[] { "vocals.wav", "ambiance.wav", "music.wav", "raw-vocals.wav", "raw-other.wav" }.Select(name => ChannelCount(Path_(name))));
         }
         finally
