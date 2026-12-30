@@ -60,6 +60,7 @@ public sealed class PinnedTrackedMouthCropProviderTests
     }
 
     [Theory]
+    [InlineData(1, 2500, false)]
     [InlineData(0, 2400, false)]
     [InlineData(0, 2500, true)]
     public async Task MappedSourceFramesRejectShiftAndExtra(long first, long second, bool extra)
