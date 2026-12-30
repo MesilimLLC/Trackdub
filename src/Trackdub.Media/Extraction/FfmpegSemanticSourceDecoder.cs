@@ -75,7 +75,7 @@ public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
             string af = FormattableString.Invariant($"atrim=start_pts={audioStart}:end_pts={audioEnd},ashowinfo@{sourceMarker},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=16000:async=0,asettb=1/16000,ashowinfo@{derivativeMarker}");
             ProcessResult audio = await Run(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "info", "-xerror",
                 "-copyts", "-filter_threads", "1", "-threads", "1", "-i", path, "-map", $"0:{audioStream}", "-vn", "-sn", "-dn", "-af", af,
-                "-c:a", "pcm_f32le", "-f", "f32le", "-fs", (count * sizeof(float) + 4096).ToString(CultureInfo.InvariantCulture), "-y", pcm], cancellationToken).ConfigureAwait(false);
+                "-c:a", "pcm_f32le", "-f", "f32le", "-fs", ((count * sizeof(float)) + 4096).ToString(CultureInfo.InvariantCulture), "-y", pcm], cancellationToken).ConfigureAwait(false);
             ValidateAudioLog(audio.StandardError, sourceMarker, audioStart, audioEnd, audioRate);
             ValidateAudioLog(audio.StandardError, derivativeMarker, 0, count, Rate);
             if (new FileInfo(pcm).Length != checked(count * sizeof(float)))
@@ -135,8 +135,8 @@ public sealed class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
             Number(video, "duration_ts") != source.DurationPts || Number(video, "width") != source.Width || Number(video, "height") != source.Height ||
             !SameRational(Value(video, "time_base"), source.TimeBaseNumerator, source.TimeBaseDenominator) ||
             (video.TryGetProperty("sample_aspect_ratio", out var sar) && sar.ToString() is not ("1:1" or "1/1" or "0:1" or "0/1")) ||
-            video.TryGetProperty("side_data_list", out var sides) && sides.EnumerateArray().Any(s =>
-                s.TryGetProperty("rotation", out var rot) && rot.GetInt32() != 0))
+            (video.TryGetProperty("side_data_list", out var sides) && sides.EnumerateArray().Any(s =>
+                s.TryGetProperty("rotation", out var rot) && rot.GetInt32() != 0)))
             throw new NotSupportedException("Video stream geometry or source clock differs from the reviewed map.");
         if (video.TryGetProperty("tags", out var tags) && tags.TryGetProperty("rotate", out var rotate) &&
             rotate.GetString() != "0")

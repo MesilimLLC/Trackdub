@@ -219,7 +219,7 @@ public sealed class NativeSemanticSamPromptService(
         int right = (int)Math.Ceiling(seed.Right * frame.Width), bottom = (int)Math.Ceiling(seed.Bottom * frame.Height);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         for (int y = top; y < bottom; y++)
-            hash.AppendData(frame.Pixels.AsSpan((y * frame.Width + left) * 4, (right - left) * 4));
+            hash.AppendData(frame.Pixels.AsSpan(((y * frame.Width) + left) * 4, (right - left) * 4));
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 }

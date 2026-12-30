@@ -44,7 +44,7 @@ internal static partial class FlorenceImageEvidence
             throw new ArgumentException("Selected target crop is outside the source frame.");
         byte[] crop = new byte[checked(w * h * 4)];
         for (int y = 0; y < h; y++)
-            pixels.AsSpan(((top + y) * frame.Width + left) * 4, w * 4).CopyTo(crop.AsSpan(y * w * 4));
+            pixels.AsSpan((((top + y) * frame.Width) + left) * 4, w * 4).CopyTo(crop.AsSpan(y * w * 4));
         return (crop, w, h);
     }
 
@@ -70,26 +70,26 @@ internal static partial class FlorenceImageEvidence
                 {
                     int xx = ix + dx - 1, yy = iy + dy - 1;
                     if (xx < 0 || xx >= width || yy < 0 || yy >= height) continue;
-                    int i = (yy * width + xx) * 4;
+                    int i = ((yy * width) + xx) * 4;
                     double q = hx[dx] * hy[dy];
                     r += q * rgba[i]; g += q * rgba[i + 1]; b += q * rgba[i + 2];
                 }
-                int at = y * size + x;
+                int at = (y * size) + x;
                 result[at] = Norm(r, .485, .229);
-                result[at + size * size] = Norm(g, .456, .224);
-                result[at + 2 * size * size] = Norm(b, .406, .225);
+                result[at + (size * size)] = Norm(g, .456, .224);
+                result[at + (2 * size * size)] = Norm(b, .406, .225);
             }
         }
         return result;
     }
 
     private static float Norm(double x, double mean, double std) =>
-        (float)((Math.Clamp(Math.Round(x), 0, 255) / 255 - mean) / std);
+        (float)(((Math.Clamp(Math.Round(x), 0, 255) / 255) - mean) / std);
     private static double Cubic(double x)
     {
         x = Math.Abs(x);
-        return x <= 1 ? 1.5 * x * x * x - 2.5 * x * x + 1 :
-            x < 2 ? -.5 * x * x * x + 2.5 * x * x - 4 * x + 2 : 0;
+        return x <= 1 ? (1.5 * x * x * x) - (2.5 * x * x) + 1 :
+            x < 2 ? (-.5 * x * x * x) + (2.5 * x * x) - (4 * x) + 2 : 0;
     }
     private static (int, double[]) Row(int x, int extent)
     {
