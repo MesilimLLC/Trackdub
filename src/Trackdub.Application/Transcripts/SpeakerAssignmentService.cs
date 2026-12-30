@@ -617,7 +617,7 @@ public sealed class SpeakerAssignmentService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // It may hold a face link the user ruled on, so an extra speaker is safer than reusing one.
+            // It may hold a face link for any of them, so an extra speaker is safer than reusing one.
             logger?.LogWarning("Speakers were not reused because the visual map could not be read.", ex);
             return;
         }
@@ -627,10 +627,8 @@ public sealed class SpeakerAssignmentService(
             .. matches.Values.Select(speaker => speaker.Id),
             .. merged.Select(entry => entry.MergedIntoSpeakerId),
             .. prior.VoiceAssignments.Concat(assignedSinceSnapshot).Select(assignment => assignment.SpeakerId),
-            // A face link the user has ruled on belongs to this voice. Untouched proposals are regenerated.
-            .. visualMap?.Map.Bindings
-                .Where(binding => binding.Status != BindingStatus.Proposed)
-                .Select(binding => binding.SpeakerId) ?? [],
+            // Pending proposals count too: confirming one later would link that face to whoever takes the ID.
+            .. visualMap?.Map.ReferencedSpeakers() ?? [],
             .. prior.Segments
                 .Where(segment => segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic)
                 .Select(segment => segment.SpeakerId)
