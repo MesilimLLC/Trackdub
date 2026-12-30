@@ -252,7 +252,7 @@ public sealed class SpeechAudioEnhancementStageHandler(
         string fallbackLabel = backend switch
         {
             SpeechAudioEnhancementBackend.DeepFilterNet => "DeepFilterNet speech enhancement",
-            _ => result.Backend.ToString(),
+            _ => backend.ToString(),
         };
 
         try
