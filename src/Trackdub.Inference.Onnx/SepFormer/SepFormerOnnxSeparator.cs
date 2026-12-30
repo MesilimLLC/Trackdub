@@ -296,11 +296,16 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
                     previousSource1Tail,
                     permutationWarning);
                 permutationWarning |= ambiguous;
-                previousSource0Tail = SourcePermutationCorrelator.TakeTail(s0chunk);
-                previousSource1Tail = SourcePermutationCorrelator.TakeTail(s1chunk);
+                int nextOverlap = Math.Max(0, chunkEnd - (chunkStart + SepChunkSamples - OverlapSamples));
+                previousSource0Tail = SourcePermutationCorrelator.TakeTail(s0chunk, nextOverlap);
+                previousSource1Tail = SourcePermutationCorrelator.TakeTail(s1chunk, nextOverlap);
             }
             else
             {
+                // A gap breaks identity evidence: never compare non-coincident audio.
+                if (previousSource0Tail is not null)
+                    permutationWarning = true;
+                previousSource0Tail = previousSource1Tail = null;
                 // Pass-through: no overlapping speech in this chunk
                 s0chunk = samples[chunkStart..chunkEnd];
                 s1chunk = samples[chunkStart..chunkEnd];

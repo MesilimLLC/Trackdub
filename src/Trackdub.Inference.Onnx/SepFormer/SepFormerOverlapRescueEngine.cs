@@ -130,6 +130,10 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
                     cancellationToken)
                 .ConfigureAwait(false);
 
+            // SepFormer can emit finite samples far outside the PCM16 range.
+            // Apply one common attenuation after stitching to preserve relative stem levels.
+            float outputGain = ApplyCommonPcm16Gain(separated.Source0, separated.Source1);
+
             await WaveAudioWriter.WriteMonoPcm16Async(
                 request.SourceCandidate0OutputPath,
                 separated.Source0,
@@ -141,7 +145,7 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
                 separated.SampleRate,
                 cancellationToken).ConfigureAwait(false);
 
-            IReadOnlyDictionary<string, string> metadata = BuildMetadata(plan, modelRootPath, separated);
+            IReadOnlyDictionary<string, string> metadata = BuildMetadata(plan, modelRootPath, separated, outputGain);
             LastExecutionSummary = CreateExecutionSummary(
                 plan,
                 metadata.TryGetValue("selected_provider", out string? selectedProvider)
@@ -168,6 +172,31 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
             DeleteOutputPaths(request);
             throw new InvalidOperationException("SepFormer overlap rescue failed.", ex);
         }
+    }
+
+    internal static float ApplyCommonPcm16Gain(float[] source0, float[] source1)
+    {
+        const float safePeak = 0.999f;
+        float peak = 0f;
+        foreach (float[] source in new[] { source0, source1 })
+        {
+            foreach (float sample in source)
+            {
+                if (!float.IsFinite(sample))
+                    throw new InvalidDataException("SepFormer returned a non-finite sample.");
+                peak = Math.Max(peak, Math.Abs(sample));
+            }
+        }
+
+        float gain = peak > safePeak ? safePeak / peak : 1f;
+        if (gain < 1f)
+        {
+            foreach (float[] source in new[] { source0, source1 })
+                for (int i = 0; i < source.Length; i++)
+                    source[i] *= gain;
+        }
+
+        return gain;
     }
 
     internal static void EnsurePlanReady(StageRuntimePlan plan)
@@ -208,7 +237,8 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
     private static IReadOnlyDictionary<string, string> BuildMetadata(
         StageRuntimePlan plan,
         string modelRootPath,
-        SepFormerSeparation separated)
+        SepFormerSeparation separated,
+        float outputGain)
     {
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -230,6 +260,9 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
                 metadata[key] = value;
             }
         }
+
+        // Engine-level post-stitch gain is authoritative; separator metadata must not mask it.
+        metadata["pcm16_output_gain"] = outputGain.ToString("R", CultureInfo.InvariantCulture);
 
         return metadata;
     }

@@ -51,40 +51,82 @@ internal static class LipSynthesisExportRecomposition
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(artifactStore);
 
-        StageRunRecord? latestRun = state.StageRuns
-            .Where(run => string.Equals(run.StageName, StageNames.LipSynthesis, StringComparison.OrdinalIgnoreCase))
-            .Where(run => run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted)
-            .OrderByDescending(run => run.CompletedAtUtc ?? run.StartedAtUtc)
-            .FirstOrDefault();
+        Guid projectId = state.ProjectState.Project.Id;
+        Guid? mediaAssetId = state.ProjectState.MediaAsset?.Id;
 
-        IReadOnlyList<ProjectArtifact> lipTakes = state.ProjectState.Artifacts
-            .Where(artifact => artifact.Kind == ArtifactKind.LipSynthesisTake)
-            .Where(artifact => latestRun is null || artifact.StageRunId == latestRun.Id)
-            .Where(artifact => artifactStore.Exists(artifact.RelativePath))
+        StageRunRecord[] lipSynthesisRuns = state.StageRuns
+            .Where(run => run.ProjectId == projectId)
+            .Where(run => string.Equals(run.StageName, StageNames.LipSynthesis, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        if (lipTakes.Count == 0)
+        StageRunRecord[] qualifyingRuns = lipSynthesisRuns
+            .Where(run => run.Status is StageRunStatus.Completed or StageRunStatus.PartiallyCompleted)
+            .OrderByDescending(run => run.CompletedAtUtc ?? run.StartedAtUtc)
+            .ThenByDescending(run => run.Id)
+            .ToArray();
+
+        var runRankById = new Dictionary<Guid, int>(qualifyingRuns.Length);
+        for (int i = 0; i < qualifyingRuns.Length; i++)
         {
-            return null;
+            runRankById[qualifyingRuns[i].Id] = i;
         }
 
         Dictionary<Guid, SpeakerTurn> turnsById = state.SpeakerTurns
+            .Where(turn => turn.ProjectId == projectId)
             .ToDictionary(turn => turn.Id);
 
-        var patchedTurns = new List<RecomposedTurn>();
-        foreach (ProjectArtifact artifact in lipTakes)
+        // Latest completed/partially completed run wins per turn. A targeted rerun records
+        // skipped turns as SkippedTargetNotSelected without writing a new take, so fall back
+        // to the most recent earlier qualifying take for any turn the latest run did not synthesize.
+        var selectedTakesBySegment = new Dictionary<Guid, RankedTake>();
+        foreach (ProjectArtifact artifact in state.ProjectState.Artifacts)
         {
-            if (!TryParseTurnSegmentId(artifact.Provenance, out Guid segmentId) ||
-                !turnsById.TryGetValue(segmentId, out SpeakerTurn? speakerTurn))
+            if (artifact.Kind != ArtifactKind.LipSynthesisTake ||
+                artifact.ProjectId != projectId ||
+                (mediaAssetId is Guid currentMediaAssetId && artifact.MediaAssetId != currentMediaAssetId))
             {
                 continue;
             }
 
+            int runRank;
+            if (lipSynthesisRuns.Length > 0)
+            {
+                if (artifact.StageRunId is not Guid stageRunId ||
+                    !runRankById.TryGetValue(stageRunId, out runRank))
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                // Legacy projects may hold takes without any recorded lip-synthesis stage runs.
+                runRank = int.MaxValue;
+            }
+
+            if (!TryParseTurnSegmentId(artifact.Provenance, out Guid segmentId) ||
+                !turnsById.ContainsKey(segmentId) ||
+                !artifactStore.Exists(artifact.RelativePath))
+            {
+                continue;
+            }
+
+            var candidate = new RankedTake(artifact, runRank);
+            if (!selectedTakesBySegment.TryGetValue(segmentId, out RankedTake existing) ||
+                IsPreferredTake(candidate, existing))
+            {
+                selectedTakesBySegment[segmentId] = candidate;
+            }
+        }
+
+        var patchedTurns = new List<RecomposedTurn>(selectedTakesBySegment.Count);
+        foreach (KeyValuePair<Guid, RankedTake> selected in selectedTakesBySegment)
+        {
+            SpeakerTurn speakerTurn = turnsById[selected.Key];
             patchedTurns.Add(new RecomposedTurn(
-                segmentId,
+                selected.Key,
                 TimeSpan.FromSeconds(speakerTurn.StartSeconds),
                 TimeSpan.FromSeconds(speakerTurn.EndSeconds),
-                artifact.RelativePath));
+                selected.Value.Artifact.RelativePath));
         }
 
         if (patchedTurns.Count == 0)
@@ -92,7 +134,19 @@ internal static class LipSynthesisExportRecomposition
             return null;
         }
 
-        patchedTurns.Sort(static (left, right) => left.Start.CompareTo(right.Start));
+        patchedTurns.Sort(static (left, right) =>
+        {
+            int startComparison = left.Start.CompareTo(right.Start);
+            if (startComparison != 0)
+            {
+                return startComparison;
+            }
+
+            int endComparison = left.End.CompareTo(right.End);
+            return endComparison != 0
+                ? endComparison
+                : left.SegmentId.CompareTo(right.SegmentId);
+        });
         return new VideoRecompositionPlan(
             state.ProjectState.MediaAsset?.SourceFileName ?? "source.mp4",
             patchedTurns);
@@ -116,6 +170,24 @@ internal static class LipSynthesisExportRecomposition
 
         return "Lip-synthesis repaired clips could not be composited into export video; output uses the original source footage.";
     }
+
+    private static bool IsPreferredTake(RankedTake candidate, RankedTake existing)
+    {
+        if (candidate.RunRank != existing.RunRank)
+        {
+            return candidate.RunRank < existing.RunRank;
+        }
+
+        int createdAtComparison = candidate.Artifact.CreatedAtUtc.CompareTo(existing.Artifact.CreatedAtUtc);
+        if (createdAtComparison != 0)
+        {
+            return createdAtComparison > 0;
+        }
+
+        return candidate.Artifact.Id.CompareTo(existing.Artifact.Id) > 0;
+    }
+
+    private readonly record struct RankedTake(ProjectArtifact Artifact, int RunRank);
 
     private static bool TryParseTurnSegmentId(string? provenance, out Guid segmentId)
     {

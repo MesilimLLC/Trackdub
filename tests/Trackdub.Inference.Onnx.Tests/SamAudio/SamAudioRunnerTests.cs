@@ -14,6 +14,9 @@ public sealed class SamAudioRunnerTests
         /// <summary>When set, the decoded stems follow the latent (target = its first channel per frame, residual = the negation) instead of being constant.</summary>
         public bool VaryingStems { get; init; }
 
+        /// <summary>Residual level by one-based decoder call, so a test can emulate a collapsed first separation attempt.</summary>
+        public Func<int, float>? BedLevel { get; init; }
+
         /// <summary>Called with the graph letter on every call, so a test can cancel at a chosen point of the run.</summary>
         public Action<char>? OnCall { get; init; }
 
@@ -62,7 +65,8 @@ public sealed class SamAudioRunnerTests
                 return (target, [.. target.Select(static v => -v)]);
             }
 
-            return ([.. Enumerable.Repeat(1f, samples)], [.. Enumerable.Repeat(0.5f, samples)]);
+            float bed = BedLevel?.Invoke(Decodes) ?? 0.5f;
+            return ([.. Enumerable.Repeat(1f, samples)], [.. Enumerable.Repeat(bed, samples)]);
         }
     }
 
@@ -171,6 +175,60 @@ public sealed class SamAudioRunnerTests
     }
 
     [Fact]
+    public void Runner_retries_an_anomalously_silent_native_residual()
+    {
+        // A seed can collapse the native residual to the codec noise floor even though the target is healthy.
+        // The first 30-second attempt uses six decoder chunks; the retry must not reuse that collapsed bed.
+        FakeGraphs graphs = new() { BedLevel = decode => decode <= 6 ? 0f : 0.25f };
+        List<StemSeparationProgress> reports = [];
+
+        SamAudioSeparation result = SamAudioSeparationRunner.Run(
+            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, new Progress(reports.Add), CancellationToken.None);
+
+        Assert.True(SamAudioResidualHealth.Rms(result.Bed.Single()) > 0.01);
+        Assert.Equal(12, graphs.Decodes); // two attempts x six decoder chunks; retry ran to completion
+        Assert.All(reports, report => Assert.Equal(3, report.TotalChunks));
+        Assert.Equal(3, reports[^1].CompletedChunks);
+        Assert.NotNull(result.Metadata);
+        Assert.Equal("2026", result.Metadata[SamAudioSeparationRunner.SeedMetadataKey]);
+        Assert.Equal("1", result.Metadata["sam_audio_seed_attempt"]);
+        Assert.Equal("false", result.Metadata["sam_audio_residual_collapsed"]);
+        Assert.False(string.IsNullOrWhiteSpace(result.Metadata[SamAudioSeparationRunner.ResidualRmsDbfsMetadataKey]));
+    }
+
+    [Fact]
+    public void Runner_stops_after_the_bounded_retry_when_the_residual_stays_silent()
+    {
+        FakeGraphs graphs = new() { BedLevel = static _ => 0f };
+
+        SamAudioSeparation result = SamAudioSeparationRunner.Run(
+            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
+
+        Assert.Equal(0, SamAudioResidualHealth.Rms(result.Bed.Single()));
+        Assert.Equal(12, graphs.Decodes); // two attempts x six decoder chunks, never an unbounded reroll
+        Assert.NotNull(result.Metadata);
+        Assert.Equal("2026", result.Metadata[SamAudioSeparationRunner.SeedMetadataKey]);
+        Assert.Equal("1", result.Metadata["sam_audio_seed_attempt"]);
+        Assert.Equal("true", result.Metadata["sam_audio_residual_collapsed"]);
+        Assert.Equal("-999.00", result.Metadata[SamAudioSeparationRunner.ResidualRmsDbfsMetadataKey]);
+    }
+
+    [Fact]
+    public void Runner_does_not_retry_a_healthy_native_residual()
+    {
+        FakeGraphs graphs = new();
+
+        SamAudioSeparation result = SamAudioSeparationRunner.Run(
+            [new float[30 * SamAudioModelConstants.SampleRate]], graphs, null, CancellationToken.None);
+
+        Assert.Equal(6, graphs.Decodes);
+        Assert.NotNull(result.Metadata);
+        Assert.Equal("1234", result.Metadata[SamAudioSeparationRunner.SeedMetadataKey]);
+        Assert.Equal("0", result.Metadata["sam_audio_seed_attempt"]);
+        Assert.Equal("false", result.Metadata["sam_audio_residual_collapsed"]);
+    }
+
+    [Fact]
     public void Runner_honours_cancellation_between_windows()
     {
         using CancellationTokenSource cts = new();
@@ -232,3 +290,4 @@ public sealed class SamAudioRunnerTests
         public void Report(StemSeparationProgress value) => report(value);
     }
 }
+

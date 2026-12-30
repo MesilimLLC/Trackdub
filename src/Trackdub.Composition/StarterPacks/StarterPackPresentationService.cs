@@ -281,7 +281,7 @@ public sealed class StarterPackPresentationService(
 
         // True exceptions only — real blockers, not every preferred-path miss.
         lines.AddRange(compatibilityReport.Stages
-            .Where(static stage => stage is { Runnable: false } or { FallbackApplied: true })
+            .Where(static stage => !stage.Runnable)
             .Select(static stage => stage.DescribeFallback())
             .Where(static message => !string.IsNullOrWhiteSpace(message)));
 
