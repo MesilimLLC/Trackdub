@@ -1,6 +1,11 @@
 using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Reflection;
+using System.Security.Cryptography;
+using Trackdub.Contracts.SemanticPrompts;
+using Trackdub.Contracts.VisualTracking;
+using Trackdub.Domain.SemanticPrompts;
+using Trackdub.Domain.VisualTracking;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -70,7 +75,7 @@ public sealed class TrackdubTuiTests : IDisposable
         }
     }
 
-    private TrackdubSessionFactory CreateFactory()
+    private TrackdubSessionFactory CreateFactory(Action<IServiceCollection>? configure = null)
     {
         var options = new TrackdubOptions
         {
@@ -83,6 +88,7 @@ public sealed class TrackdubTuiTests : IDisposable
                     new FakeStarterPackPresentationService()));
                 services.Replace(ServiceDescriptor.Singleton<IPipelineReadinessService>(
                     new FakePipelineReadinessService()));
+                configure?.Invoke(services);
             },
         };
         var services = new ServiceCollection();
@@ -350,6 +356,110 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.Equal(Trackdub.Domain.VisualTracking.BindingStatus.Confirmed, active.Map.Bindings.Single().Status);
         await Assert.ThrowsAsync<InvalidOperationException>(() => reopened.ReviewVisualBindingAsync(
             saved, 0, Trackdub.Domain.VisualTracking.BindingStatus.Rejected, token));
+    }
+
+    [Fact]
+    public async Task StageCurrentNativeSemanticPromptBindsCurrentSourceAndHoldsVerifiedMaskLease()
+    {
+        var token = TestContext.Current.CancellationToken;
+        string tempDir = CreateTempProjectDir();
+        string projectDir = Path.Join(tempDir, "semantic.trackdub");
+        Directory.CreateDirectory(projectDir);
+        string mediaPath = Path.Join(tempDir, "video.mp4");
+        await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 32], token);
+        using var factory = CreateFactory(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IAudioEventTagger>(new MissingSemanticAudio()));
+            services.Replace(ServiceDescriptor.Singleton<IVisualSemanticAnalyzer>(new MissingSemanticVisual()));
+            services.Replace(ServiceDescriptor.Singleton<ISemanticSourceDecoder>(new ExactTestSemanticDecoder()));
+        });
+        await using var session = factory.CreateSession(projectDir);
+        var state = await session.Workspace.CreateMediaSpineAsync(
+            new CreateTranscriptProjectRequest("sample", mediaPath), token);
+        var media = state.ProjectState.MediaAsset!;
+        var source = new VisualSourceKey(media.ProjectId, media.Id, media.FingerprintSha256,
+            1, 1, 16000, 0, 16000, 64, 64, 0, 1, 1, "test-rgba");
+        var speaker = await session.Services.GetRequiredService<Trackdub.Contracts.Transcripts.ISpeakerRepository>()
+            .CreateSpeakerAsync(media.ProjectId, token);
+        Guid track = Guid.NewGuid(), shot = Guid.NewGuid();
+        var region = new VisualInterval(4000, 8000);
+        byte[] pixels = new byte[3 * 336 * 336 * 4];
+        var artifact = new VisualConditioningArtifact(VisualConditioningKind.SegmentationMasks, track, null,
+            region, Convert.ToHexString(SHA256.HashData(pixels)), pixels.Length, "test",
+            VisualConditioningFrameProfile.SamTvRecipe, null);
+        await using var input = new MemoryStream(pixels);
+        await session.Services.GetRequiredService<IVisualConditioningArtifactStore>().PublishAsync(artifact, input, token);
+        var map = new VisualMap(source, [new(shot, new(0, 16000))],
+            [new(track, shot, "face", "test", [new(6000, .2, .2, .2, .2, .9)])],
+            [new(speaker.Id, track, region, BindingStatus.Confirmed)],
+            [new(speaker.Id, track, region, ActivityStatus.Visible)])
+        { ConditioningArtifacts = [artifact] };
+        var revision = await session.VisualMaps.PublishAsync(map, null, token);
+        var frame = new SourceRgbaFrame(6000, 64, 64, new byte[64 * 64 * 4]);
+        string frameHash = Convert.ToHexString(SHA256.HashData(frame.Pixels));
+        var samples = new float[16000];
+        string audioHash = Convert.ToHexString(SHA256.HashData(new byte[16000 * sizeof(float)]));
+        Task<CurrentNativeSemanticPromptLease> Stage(Guid revisionId, Guid trackId) =>
+            session.StageCurrentNativeSemanticPromptAsync(revisionId, speaker.Id, trackId, region,
+                frame, frameHash, new(0, 16000), samples, audioHash, token);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Stage(Guid.NewGuid(), track));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Stage(revision.Id, Guid.NewGuid()));
+        var lease = await Stage(revision.Id, track);
+        string? stagedPath = null;
+        try
+        {
+            Assert.Equal("speech", lease.Prompt.Text);
+            Assert.Contains("ced-unavailable-or-failed", lease.FallbackReasons);
+            Assert.Contains("florence-objects-unavailable-or-failed", lease.FallbackReasons);
+            stagedPath = Assert.Single(lease.Prompt.Video!.Frames).PixelsPath;
+            Assert.True(File.Exists(stagedPath));
+            Assert.Throws<ProjectLockedException>(() => ProjectLock.Acquire(projectDir));
+        }
+        finally { await lease.DisposeAsync(); }
+
+        Assert.Throws<ObjectDisposedException>(() => lease.Prompt);
+        Assert.False(File.Exists(stagedPath));
+        using (ProjectLock.Acquire(projectDir)) { }
+        using var preview = new StringWriter();
+        Assert.Empty(Program.BuildRootCommand().Parse(["semantic-prompt", "--project", projectDir,
+            "--revision", revision.Id.ToString(), "--speaker", speaker.Id.ToString(), "--track", track.ToString(),
+            "--start-pts", "4000", "--end-pts", "8000", "--frame-pts", "6000"]).Errors);
+        Assert.Equal(0, await ProjectHandler.PreviewSemanticPromptAsync(factory, projectDir, revision.Id, speaker.Id,
+            track, 4000, 8000, 6000, preview, token));
+        using var receipt = System.Text.Json.JsonDocument.Parse(preview.ToString());
+        Assert.False(receipt.RootElement.GetProperty("separationRun").GetBoolean());
+        Assert.Equal(6000L, receipt.RootElement.GetProperty("inputs").GetProperty("framePts").GetInt64());
+        Assert.Equal(4000, receipt.RootElement.GetProperty("inputs").GetProperty("audioSamples").GetInt32());
+        Assert.Equal(1, receipt.RootElement.GetProperty("maskFrameCount").GetInt32());
+        await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 33], token);
+        await Assert.ThrowsAnyAsync<Exception>(() => Stage(revision.Id, track));
+        using (ProjectLock.Acquire(projectDir)) { }
+    }
+
+    private sealed class ExactTestSemanticDecoder : ISemanticSourceDecoder
+    {
+        public Task<SemanticSourceInputs> DecodeAsync(string path, VisualSourceKey source, long pts,
+            VisualInterval audioRange, CancellationToken token)
+        {
+            var frame = new SourceRgbaFrame(pts, source.Width, source.Height, new byte[source.Width * source.Height * 4]);
+            var pcm = new float[checked((int)source.SampleRangeCovering(audioRange, 16000).Count)];
+            return Task.FromResult(new SemanticSourceInputs(frame, Convert.ToHexString(SHA256.HashData(frame.Pixels)),
+                audioRange, pcm, Convert.ToHexString(SHA256.HashData(new byte[pcm.Length * sizeof(float)])), 1));
+        }
+    }
+
+    private sealed class MissingSemanticAudio : IAudioEventTagger
+    {
+        public Task<AudioEventTaggingEvidence> TagAsync(string sourceSha256, ReadOnlyMemory<float> pcm,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("Missing test model.");
+    }
+
+    private sealed class MissingSemanticVisual : IVisualSemanticAnalyzer
+    {
+        public Task<VisualSemanticEvidence> DetectObjectsAsync(VisualSourceKey source, SourceRgbaFrame frame,
+            string frameSha256, CancellationToken cancellationToken) => throw new InvalidOperationException("Missing test model.");
+        public Task<SemanticTargetCaption> CaptionTargetAsync(SemanticPersonSeed seed, SourceRgbaFrame frame,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("Missing test model.");
     }
 
     [Fact]

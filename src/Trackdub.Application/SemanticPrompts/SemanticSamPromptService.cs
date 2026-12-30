@@ -102,24 +102,39 @@ public sealed class SemanticSamPromptService(IVisualConditioningFrameStager stag
             throw new ArgumentException("Semantic target does not match the reviewed conditioning request.");
         }
 
+        // An aligned caption from one part of a scene cannot choose the sound for a longer span.
+        string description = suggestion.AudioOrigin is not null &&
+            suggestion.AudioInputSha256 is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit) &&
+            suggestion.AudioSourceRange is VisualInterval range && range.Contains(request.Range)
+                ? suggestion.Description : "speech";
+        return await StageFramesAsync(description, reviewedSeedTrackId, request, temporal, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Optional semantic models may be absent; never invent their output. The existing reviewed
+    // visual stager must still provide the exact track and mask lease before using generic text+video.
+    internal Task<SemanticSamPromptLease> StageGenericReviewedAsync(Guid reviewedTrackId,
+        VisualConditioningStagingRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (reviewedTrackId == Guid.Empty || request.SpeakerId == Guid.Empty ||
+            request.RevisionId == Guid.Empty || request.Kind != VisualConditioningKind.SegmentationMasks)
+            throw new ArgumentException("Generic visual prompt requires a reviewed target request.");
+        return StageFramesAsync("speech", reviewedTrackId, request, null, cancellationToken);
+    }
+
+    private async Task<SemanticSamPromptLease> StageFramesAsync(string description, Guid reviewedTrackId,
+        VisualConditioningStagingRequest request, StemSeparationTemporalPrompt? temporal, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         var frames = await stager.StageAsync(request, cancellationToken).ConfigureAwait(false);
         try
         {
-            if (frames.TrackId != reviewedSeedTrackId || frames.RevisionId != request.RevisionId ||
+            if (frames.TrackId != reviewedTrackId || frames.RevisionId != request.RevisionId ||
                 frames.Kind != VisualConditioningKind.SegmentationMasks)
-            {
                 throw new InvalidOperationException("Semantic target is not the staged reviewed track.");
-            }
             var video = frames.CreateSamTvPrompt();
             if (video.Frames.Count == 0)
-            {
                 throw new InvalidOperationException("Semantic target has no staged visual frames.");
-            }
-            // An aligned caption from one part of a scene cannot choose the sound for a longer span.
-            string description = suggestion.AudioOrigin is not null &&
-                suggestion.AudioInputSha256 is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit) &&
-                suggestion.AudioSourceRange is VisualInterval range && range.Contains(request.Range)
-                    ? suggestion.Description : "speech";
             return new(frames, new(description, video, temporal));
         }
         catch

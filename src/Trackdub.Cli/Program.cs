@@ -170,6 +170,7 @@ internal static class Program
         rootCommand.Add(ConfigCommand.Create());
         rootCommand.Add(ProjectCommand.Create());
         rootCommand.Add(ProjectCommand.CreateVisualMapCommand());
+        rootCommand.Add(ProjectCommand.CreateSemanticPromptCommand());
         rootCommand.Add(ModelsCommand.Create());
         rootCommand.Add(ProvidersCommand.Create());
         rootCommand.Add(CacheCommand.Create());
