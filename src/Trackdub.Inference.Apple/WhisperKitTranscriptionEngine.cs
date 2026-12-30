@@ -87,14 +87,15 @@ public sealed class WhisperKitTranscriptionEngine(
         string variant = AppleNativeNextWaveModelSpecs.ResolveWhisperKitVariant(
             plan.Variant ?? resolvedDefaultVariant,
             allowUnquantizedTurbo);
-        string locale = SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(request.SourceLanguage);
+        string? sourceLanguage = SpeechAnalyzerAudioTranscriptionEngine.TryNormalizeLocale(request.SourceLanguage);
         string requestedAcceleration = AppleNativeNextWaveModelSpecs.MapRequestedAcceleration(plan.PlannedAcceleration);
         bool expectSpeech = request.Regions is null || request.Regions.Count > 0;
 
         AppleWorkerResponse response = await workerClient.TranscribeEngineAsync(
             engineFamily: EngineFamily,
             audioPath: request.NormalizedAudioPath,
-            locale: locale,
+            locale: null,
+            sourceLanguage: sourceLanguage,
             modelVariant: variant,
             modelDirectory: modelDirectory,
             requestedAcceleration: requestedAcceleration,
@@ -145,7 +146,7 @@ public sealed class WhisperKitTranscriptionEngine(
                 StartSeconds: start,
                 EndSeconds: end,
                 Text: item.Text.Trim(),
-                DetectedLanguage: payload.Locale));
+                DetectedLanguage: payload.Locale ?? sourceLanguage));
         }
 
         return segments;
@@ -168,9 +169,17 @@ public sealed class WhisperKitTranscriptionEngine(
             ? AppleNativeNextWaveModelSpecs.ParsePlannedAcceleration(accel?.Verified)
             : null;
 
+        string requestedAcceleration = accel?.Requested
+            ?? AppleNativeNextWaveModelSpecs.MapRequestedAcceleration(plan.PlannedAcceleration);
+        string? selectedProvider = AppleNativeExecutionReporting.ResolveActualProvider(
+            inferenceSucceeded: response.Ok,
+            requestedAcceleration: requestedAcceleration,
+            accel: accel,
+            cpuOnlyConfigurationEnforced: string.Equals(requestedAcceleration, "cpu", StringComparison.OrdinalIgnoreCase));
+
         return new StageRuntimeExecutionSummary(
             RequestedProvider: accel?.Requested ?? "automatic",
-            SelectedProvider: RuntimeBackendIds.AppleNative,
+            SelectedProvider: selectedProvider ?? "automatic",
             ModelId: plan.ModelId ?? AppleWorkerConstants.WhisperKitModelId,
             ModelAlias: plan.ModelAlias ?? EngineFamily,
             ModelVariant: resolvedVariant,

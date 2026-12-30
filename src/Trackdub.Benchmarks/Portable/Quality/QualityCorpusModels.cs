@@ -354,7 +354,9 @@ public sealed record QualityScoreReport
     public required string ModelRevision { get; init; }
     public string? ModelArtifactSha256 { get; init; }
     public required string RequestedProvider { get; init; }
+    public string? PlannedAcceleration { get; init; }
     public string? ActualProvider { get; init; }
+    public string? ExecutionVerificationLevel { get; init; }
     public string? OutputSha256 { get; init; }
     public required string NormalizerVersion { get; init; }
     public required QualityEvaluatorIdentity Evaluator { get; init; }

@@ -63,6 +63,98 @@ public sealed class AppleNativeNextWaveEnginesTests
     }
 
     [Fact]
+    public async Task WhisperKitTranscriptionEngine_OmitsDefaultEnglishWhenSourceLanguageMissing()
+    {
+        string tempWav = CreateTempDummyWavFile();
+        try
+        {
+            var fakeClient = new FakeNextWaveWorkerClient
+            {
+                TranscribeResponse = new AppleWorkerResponse(
+                    Id: "wk-1",
+                    ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
+                    WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
+                    BackendId: RuntimeBackendIds.AppleNative,
+                    Ok: true,
+                    Transcribe: new AppleTranscribePayload(
+                        Locale: "es",
+                        AudioDurationSeconds: 1.0,
+                        AudioSampleRateHz: 16_000,
+                        AudioChannels: 1,
+                        PrepareToAnalyzeMs: 1.0,
+                        AnalyzeSequenceMs: 10.0,
+                        FinalizeMs: 0.0,
+                        TotalInferenceMs: 11.0,
+                        FinalSegments:
+                        [
+                            new AppleTranscriptSegmentPayload(0.0, 1.0, "hola", true, 1),
+                        ],
+                        VolatileSegments: [],
+                        FullText: "hola",
+                        Cancelled: false)),
+            };
+            var engine = new WhisperKitTranscriptionEngine(fakeClient);
+            IReadOnlyList<RecognizedTranscriptSegment> segments = await engine.TranscribeAsync(
+                new AudioTranscriptionRequest(tempWav, [new SpeechRegion(0, 0.0, 1.0)]),
+                TestContext.Current.CancellationToken);
+
+            RecognizedTranscriptSegment segment = Assert.Single(segments);
+            Assert.Equal("es", segment.DetectedLanguage);
+            Assert.Null(fakeClient.LastTranscribeLocale);
+            Assert.Null(fakeClient.LastTranscribeSourceLanguage);
+        }
+        finally
+        {
+            File.Delete(tempWav);
+        }
+    }
+
+    [Fact]
+    public async Task WhisperKitTranscriptionEngine_ForwardsExplicitSourceLanguage()
+    {
+        string tempWav = CreateTempDummyWavFile();
+        try
+        {
+            var fakeClient = new FakeNextWaveWorkerClient
+            {
+                TranscribeResponse = new AppleWorkerResponse(
+                    Id: "wk-2",
+                    ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
+                    WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
+                    BackendId: RuntimeBackendIds.AppleNative,
+                    Ok: true,
+                    Transcribe: new AppleTranscribePayload(
+                        Locale: "es_ES",
+                        AudioDurationSeconds: 1.0,
+                        AudioSampleRateHz: 16_000,
+                        AudioChannels: 1,
+                        PrepareToAnalyzeMs: 1.0,
+                        AnalyzeSequenceMs: 10.0,
+                        FinalizeMs: 0.0,
+                        TotalInferenceMs: 11.0,
+                        FinalSegments:
+                        [
+                            new AppleTranscriptSegmentPayload(0.0, 1.0, "hola", true, 1),
+                        ],
+                        VolatileSegments: [],
+                        FullText: "hola",
+                        Cancelled: false)),
+            };
+            var engine = new WhisperKitTranscriptionEngine(fakeClient);
+            _ = await engine.TranscribeAsync(
+                new AudioTranscriptionRequest(tempWav, [new SpeechRegion(0, 0.0, 1.0)], SourceLanguage: "es"),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal("es_ES", fakeClient.LastTranscribeSourceLanguage);
+            Assert.Null(fakeClient.LastTranscribeLocale);
+        }
+        finally
+        {
+            File.Delete(tempWav);
+        }
+    }
+
+    [Fact]
     public async Task WhisperKitTranscriptionEngine_PropagatesMissingModelsWithoutFakingReadiness()
     {
         string tempWav = CreateTempDummyWavFile();
@@ -575,10 +667,15 @@ public sealed class AppleNativeNextWaveEnginesTests
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
+        public string? LastTranscribeLocale { get; private set; }
+
+        public string? LastTranscribeSourceLanguage { get; private set; }
+
         public Task<AppleWorkerResponse> TranscribeEngineAsync(
             string engineFamily,
             string audioPath,
-            string locale,
+            string? locale = null,
+            string? sourceLanguage = null,
             string? modelVariant = null,
             string? modelDirectory = null,
             string? requestedAcceleration = null,
@@ -589,6 +686,8 @@ public sealed class AppleNativeNextWaveEnginesTests
         {
             LastEngineFamily = engineFamily;
             LastModelVariant = modelVariant;
+            LastTranscribeLocale = locale;
+            LastTranscribeSourceLanguage = sourceLanguage;
             return Task.FromResult(TranscribeResponse ?? CreateWorkerFailure("unconfigured", "Unconfigured"));
         }
 

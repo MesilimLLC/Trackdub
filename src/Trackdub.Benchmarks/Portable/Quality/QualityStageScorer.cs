@@ -29,7 +29,9 @@ public sealed record QualityCandidateOutput
     public string? ModelRevision { get; init; }
     public string? ModelArtifactSha256 { get; init; }
     public string RequestedProvider { get; init; } = "cpu";
+    public string? PlannedAcceleration { get; init; }
     public string? ActualProvider { get; init; }
+    public string? ExecutionVerificationLevel { get; init; }
 }
 
 /// <summary>
@@ -1147,7 +1149,9 @@ public static class QualityStageScorer
             ModelRevision = candidate.ModelRevision ?? "unknown",
             ModelArtifactSha256 = candidate.ModelArtifactSha256,
             RequestedProvider = candidate.RequestedProvider,
+            PlannedAcceleration = candidate.PlannedAcceleration,
             ActualProvider = candidate.ActualProvider,
+            ExecutionVerificationLevel = candidate.ExecutionVerificationLevel,
             OutputSha256 = candidate.OutputSha256,
             NormalizerVersion = normalizerVersion,
             Evaluator = evaluator,

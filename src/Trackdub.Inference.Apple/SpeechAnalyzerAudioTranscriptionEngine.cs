@@ -208,6 +208,16 @@ public sealed class SpeechAnalyzerAudioTranscriptionEngine(
         return mapped;
     }
 
+    public static string? TryNormalizeLocale(string? sourceLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(sourceLanguage))
+        {
+            return null;
+        }
+
+        return NormalizeLocale(sourceLanguage);
+    }
+
     public static string NormalizeLocale(string? sourceLanguage)
     {
         if (string.IsNullOrWhiteSpace(sourceLanguage))
