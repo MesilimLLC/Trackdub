@@ -1,0 +1,43 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB3H429E0ZWJPY770SQ3G9XB",
+  "strategy": "manual-commit",
+  "branch": "autopilot/pr-1025",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Cli/Commands/ProjectCommand.cs",
+    "src/Trackdub.Cli/Handlers/ProjectHandler.cs",
+    "src/Trackdub.Cli/Program.cs",
+    "src/Trackdub.Sdk/TrackdubSession.RegionalSeparation.cs",
+    "tests/Trackdub.Sdk.Tests/TrackdubTuiTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 13666,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 716152,
+    "output_tokens": 2124,
+    "api_call_count": 5
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
