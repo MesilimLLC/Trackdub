@@ -93,9 +93,9 @@ class ScopeTests(unittest.TestCase):
         self.assert_tiers(["src/Trackdub.Inference.Onnx/ExecutionProviders/Windows/Bootstrapper.cs"],
                           "full", "skip", "skip", primary=("full", "skip"))
         self.assert_tiers(["src/Trackdub.Inference.Onnx/ExecutionProviders/Linux/Bootstrapper.cs"],
-                          "skip", "full", "skip", primary=("skip", "full"))
+                          "skip", "full", "skip", primary=("smoke", "full"))
         self.assert_tiers(["src/Trackdub.Inference.Onnx/ExecutionProviders/Mac/Bootstrapper.cs"],
-                          "skip", "skip", "full", primary=("skip", "skip"))
+                          "skip", "skip", "full", primary=("smoke", "skip"))
 
     def test_shared_native_contract_and_cloud_pin_full(self):
         self.assert_tiers(["src/Trackdub.Contracts/Hardware/Api.cs"], "full", "full", "full")

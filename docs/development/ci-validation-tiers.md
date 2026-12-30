@@ -17,7 +17,9 @@ Markdown outside the source trees, agent and editor folders (`.agents/`,
 config, and workflows no test parses. Portable-kit scripts, the kit build
 action and the benchmark Dockerfiles belong to the portable-kit workflow.
 `AGENTS.md`, the license policy, the ASR evidence folder and the workflows that
-architecture and benchmark tests parse run Windows x64 and Linux x64 only. A
+architecture and benchmark tests parse run Windows x64 and Linux x64 only.
+The workflow's `paths-ignore` still drops `**.md` and `docs/**`, so that rule
+only applies when those files change alongside other files. A
 guard test in `test_ci_tiers.py` fails if a build or test file starts naming a
 path on the skip list.
 
@@ -31,11 +33,16 @@ path on the skip list.
   detection, model manifests, and telemetry; macOS also exercises the Apple
   adapter. Portable application, CLI, SDK, benchmark and DubBench files follow
   the same rule with full suites. A portable file that names no platform runs
-  Windows x64 and Linux x64 only. A deleted or unreadable file counts as naming
+  Windows x64 and Linux x64 only, so a platform difference the file doesn't
+  name (a path separator, a case-sensitive file system) is caught by the
+  nightly full run, not the PR. A deleted or unreadable file counts as naming
   every platform. Every selected lane compiles the solution
   using the locked dependency graph. Windows smoke runs common checks once in the portable TFM and selects Windows-only WinML and GPU telemetry checks from the ONNX and Composition assemblies that actually build a Windows target.
-- Apple-only implementations run the full macOS suite only; Windows-only or
-  Linux-only provider code runs that OS's x64 and ARM64 suites only. OpenVINO
+- Apple-only implementations run the full macOS suite only; Windows-only
+  provider code runs the Windows x64 and ARM64 suites only. Linux and macOS
+  provider code under `ExecutionProviders/Linux` or `ExecutionProviders/Mac`
+  runs that OS's suites plus Windows x64 smoke, because those folders also
+  compile into the Windows-only TFM that only the Windows lanes build. OpenVINO
   runs Windows/Linux x64 and ARM64 full and macOS smoke. Shared inference,
   runtime, composition, media, infrastructure, `ci.yml`, CI scripts and unknown
   changes run all suites.

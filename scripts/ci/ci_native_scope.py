@@ -111,14 +111,21 @@ def classify(paths: list[str], event: str, read: policy.Reader = policy.read_rep
         elif path.startswith(PORTABLE):
             primary()
             where_named(raw, "full")
-        elif path.startswith(APPLE + MAC_NATIVE):
+        elif path.startswith(APPLE):
             upgrade("macos", "full")
+        elif path.startswith(MAC_NATIVE):
+            # ExecutionProviders/Mac also compiles into the Windows-only TFM, which only the
+            # Windows lanes build; smoke is enough to compile it there.
+            upgrade("macos", "full")
+            upgrade("windows", "smoke")
         elif path.startswith(WINDOWS) or path == "src/trackdub.inference.onnx/windowsml/windowsmlexecutionproviderbootstrapper.windows.cs":
             upgrade("windows", "full")
             upgrade("windows_arm64", "full")
         elif path.startswith(LINUX):
             upgrade("linux", "full")
             upgrade("linux_arm64", "full")
+            # ExecutionProviders/Linux also compiles into the Windows-only TFM.
+            upgrade("windows", "smoke")
         elif path.startswith(OPENVINO):
             primary()
             upgrade("windows_arm64", "full")
