@@ -165,6 +165,21 @@ public sealed class SqliteMediaAssetRepository(
         await SaveArtifactAsync(connection, null, artifact, cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task SaveArtifactsAtomicallyAsync(IReadOnlyList<ProjectArtifact> artifacts, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(artifacts);
+        await database.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnectionLease lease = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        using SqliteTransaction transaction = lease.Connection.BeginTransaction(deferred: false);
+        foreach (ProjectArtifact artifact in artifacts)
+        {
+            await SaveArtifactAsync(lease.Connection, transaction, artifact, cancellationToken, createOnly: true).ConfigureAwait(false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        transaction.Commit();
+    }
+
     internal static async Task SaveArtifactAsync(SqliteConnection connection, SqliteTransaction? transaction,
         ProjectArtifact artifact, CancellationToken cancellationToken, bool createOnly = false)
     {

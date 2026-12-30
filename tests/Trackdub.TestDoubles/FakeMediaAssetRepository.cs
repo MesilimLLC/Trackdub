@@ -73,6 +73,19 @@ public sealed class FakeMediaAssetRepository : IMediaAssetRepository
         return Task.CompletedTask;
     }
 
+    public Task SaveArtifactsAtomicallyAsync(IReadOnlyList<ProjectArtifact> batch, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var ids = artifacts.Select(a => a.Id).ToHashSet();
+        if (batch.Any(a => !ids.Add(a.Id)))
+        {
+            throw new InvalidOperationException("Duplicate artifact ID.");
+        }
+
+        artifacts.AddRange(batch);
+        return Task.CompletedTask;
+    }
+
     public Task DeleteArtifactAsync(Guid artifactId, CancellationToken cancellationToken)
     {
         artifacts.RemoveAll(a => a.Id == artifactId);

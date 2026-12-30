@@ -232,7 +232,153 @@ def run(args: argparse.Namespace) -> None:
     (args.output / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
-def main() -> None:
+def acceptance(spec_path: Path, run_path: Path) -> dict:
+    """Score committed workflow outputs against independently pinned case expectations."""
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    run_data = json.loads(run_path.read_text(encoding="utf-8"))
+    if spec["schemaVersion"] != 1 or run_data["schemaVersion"] != 1:
+        raise ValueError("Unsupported acceptance schema")
+    if run_data["suiteSha256"] != digest(spec_path):
+        raise ValueError("Run does not match the acceptance suite")
+    scope = run_data["scope"]
+    if scope not in {"workflow", "candidate-only"}:
+        raise ValueError("Expected workflow or candidate-only evidence")
+    thresholds = spec["thresholds"]
+    for key in ("minTargetGainDb", "minTargetMarginDb", "minBackgroundSdrDb"):
+        if not math.isfinite(thresholds[key]) or thresholds[key] <= 0:
+            raise ValueError(f"{key} must be positive and finite")
+    max_level_delta_db = thresholds.get("maxTargetLevelDeltaDb", 6.0)
+    if not math.isfinite(max_level_delta_db) or max_level_delta_db <= 0:
+        raise ValueError("maxTargetLevelDeltaDb must be positive and finite")
+
+    def indexed(rows: list[dict]) -> dict[str, dict]:
+        result = {row["id"]: row for row in rows}
+        if len(result) != len(rows):
+            raise ValueError("Duplicate case ID")
+        return result
+
+    expected = indexed(spec["cases"])
+    actual = indexed(run_data["cases"])
+    if actual.keys() - expected.keys():
+        raise ValueError("Unexpected case IDs")
+
+    def file(entry: dict, base: Path) -> Path:
+        path = base / entry["path"]
+        if digest(path) != entry["sha256"]:
+            raise ValueError("Audio SHA-256 mismatch")
+        return path
+
+    def audio(path: Path, samples: int) -> np.ndarray:
+        data = read(path)
+        if len(data) != samples:
+            raise ValueError("Unexpected audio length")
+        return data.astype(np.float64)
+
+    def snr(reference: np.ndarray, error: np.ndarray) -> float:
+        energy = float(reference @ reference)
+        if energy < 1e-10:
+            raise ValueError("Silent background reference")
+        return 10 * math.log10(energy / max(float(error @ error), 1e-12))
+
+    kinds = {"confirmed", "absent", "ambiguous"}
+    seen = set()
+    results = []
+    for case_id, case in expected.items():
+        kind = case["kind"]
+        if kind not in kinds:
+            raise ValueError(f"Unknown case kind for {case_id}")
+        seen.add(kind)
+        row = {"id": case_id, "kind": kind, "status": "Unverified"}
+        results.append(row)
+        observed = actual.get(case_id)
+        if observed is None or observed["decision"] == "not-run":
+            row["reason"] = "Missing workflow result"
+            continue
+        decision = observed["decision"]
+        valid = {"published", "review", "preserved", "failed"} if scope == "workflow" else {"candidate", "failed"}
+        if decision not in valid:
+            raise ValueError(f"Unknown decision for {case_id}")
+        row["decision"] = decision
+        if decision == "failed":
+            row.update(status="Fail", reason="Workflow failed")
+            continue
+
+        original = file(case["original"], spec_path.parent)
+        if kind != "confirmed":
+            if scope == "candidate-only":
+                row["reason"] = "Preservation requires workflow evidence"
+                continue
+            file(observed["delivered"], run_path.parent)
+            preserved = observed["delivered"]["sha256"] == case["original"]["sha256"]
+            row["originalBytesPreserved"] = preserved
+            passed = preserved and decision in {"review", "preserved"}
+            row.update(status="Pass" if passed else "Fail",
+                       reason=None if passed else "Uncertain target must preserve original audio")
+            continue
+
+        if scope == "workflow" and decision != "published":
+            row.update(status="Fail", reason="Expected a published rescue for the confirmed target")
+            continue
+        samples = case["samples"]
+        if type(samples) is not int or samples <= 0:
+            raise ValueError("Expected a positive sample count")
+        mixture = audio(original, samples)
+        target = audio(file(case["target"], spec_path.parent), samples)
+        stem = audio(file(observed["targetStem"], run_path.parent), samples)
+        if np.var(stem) < 1e-10:
+            row.update(status="Fail", reason="Rescued target stem is silent")
+            continue
+        competing = case["competitors"]
+        if not competing:
+            raise ValueError("Confirmed case needs a competing speech reference")
+        target_score = si_sdr(stem, target)
+        competing_score = max(si_sdr(stem, audio(file(ref, spec_path.parent), samples)) for ref in competing)
+        gain = target_score - si_sdr(mixture, target)
+        margin = target_score - competing_score
+        row.update(targetGainDb=gain, targetSiSdrDb=target_score,
+                   strongestCompetitorSiSdrDb=competing_score, targetMarginDb=margin)
+        target_passed = gain >= thresholds["minTargetGainDb"] and margin >= thresholds["minTargetMarginDb"]
+        if scope == "candidate-only":
+            row.update(status="Unverified" if target_passed else "Fail",
+                       reason="Background and publication require workflow evidence")
+            continue
+
+        # The delivered mix must contain the time-aligned stem at its publication gain.
+        # Verify target level against the reference and compare the remainder to the background.
+        target_energy = float(target @ target)
+        if target_energy < 1e-10:
+            raise ValueError("Silent target reference")
+        target_level_delta_db = 10 * math.log10(float(stem @ stem) / target_energy)
+        row["targetLevelDeltaDb"] = target_level_delta_db
+        level_passed = abs(target_level_delta_db) <= max_level_delta_db
+        bed = audio(file(case["background"], spec_path.parent), samples)
+        delivered = file(observed["delivered"], run_path.parent)
+        residual = audio(delivered, samples) - stem
+        bed_sdr = snr(bed, residual - bed)
+        row["backgroundSdrDb"] = bed_sdr
+        passed = target_passed and level_passed and bed_sdr >= thresholds["minBackgroundSdrDb"]
+        row["status"] = "Pass" if passed else "Fail"
+        if not passed:
+            if not target_passed:
+                row["reason"] = "Target gain or margin below threshold"
+            elif not level_passed:
+                row["reason"] = "Target level delta exceeds threshold"
+            else:
+                row["reason"] = "Background SDR below threshold"
+
+    missing = sorted(kinds - seen)
+    if any(row["status"] == "Fail" for row in results):
+        status = "Fail"
+    elif missing or scope != "workflow" or any(row["status"] != "Pass" for row in results):
+        status = "Unverified"
+    else:
+        status = "Pass"
+    return {"schemaVersion": 1, "status": status, "scope": scope,
+            "suiteSha256": digest(spec_path), "runSha256": digest(run_path),
+            "thresholds": thresholds, "missingCaseKinds": missing, "results": results}
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     prep = commands.add_parser("prepare")
@@ -244,14 +390,26 @@ def main() -> None:
     bench.add_argument("--weights", type=Path, required=True)
     bench.add_argument("--voxlock-source", type=Path)
     bench.add_argument("--output", type=Path, required=True)
+    accept = commands.add_parser("accept", help="Score published workflow outputs against pinned references")
+    accept.add_argument("--spec", type=Path, required=True)
+    accept.add_argument("--run", type=Path, required=True)
+    accept.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.spec, args.output)
-    else:
+    elif args.command == "run":
         if args.model.startswith("voxlock") and args.voxlock_source is None:
             parser.error("--voxlock-source required for VoxLock")
         run(args)
+    else:
+        report = acceptance(args.spec, args.run)
+        with args.output.open("x", encoding="utf-8") as stream:
+            json.dump(report, stream, indent=2, allow_nan=False)
+            stream.write("\n")
+        print(report["status"])
+        return 0 if report["status"] == "Pass" else 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

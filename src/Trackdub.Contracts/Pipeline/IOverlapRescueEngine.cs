@@ -18,7 +18,11 @@ public sealed record OverlapRescueTarget(
     string? EnrollmentAudioPath = null,
     Guid? VisualTrackId = null,
     IReadOnlyList<OverlapRescueMouthFrame>? MouthFrames = null,
-    StemSeparationVideoPrompt? MaskedVideo = null);
+    StemSeparationVideoPrompt? MaskedVideo = null)
+{
+    /// <summary>SHA-256 of the independently selected enrollment WAV.</summary>
+    public string? EnrollmentAudioSha256 { get; init; }
+}
 
 /// <summary>A validated grayscale mouth crop (96 x 96 uint8) at a region-relative timestamp.</summary>
 public sealed record OverlapRescueMouthFrame(double TimestampSeconds, string PixelsPath, string Sha256);
@@ -41,26 +45,35 @@ public sealed record OverlapRescueRequest(
 {
     public const int MaximumSourceCount = 16;
 
-    /// <summary>Null preserves the existing two-source, blind separation request.</summary>
+    /// <summary>Null preserves the legacy two-source blind request. A single explicit target
+    /// requires an empty second legacy output path, not a dummy candidate.</summary>
     public IReadOnlyList<OverlapRescueSourceRequest>? Sources { get; init; }
 
     public IReadOnlyList<OverlapRescueSourceRequest> GetSources()
     {
+        if (Sources is null && string.IsNullOrWhiteSpace(SourceCandidate1OutputPath))
+        {
+            throw new ArgumentException("A legacy blind request requires a second output path. A single target requires an explicit Sources list.", nameof(Sources));
+        }
+
         OverlapRescueSourceRequest[] sources = Sources?.ToArray() ??
             [new(0, SourceCandidate0OutputPath), new(1, SourceCandidate1OutputPath)];
 
-        if (sources.Length is < 2 or > MaximumSourceCount)
+        if (sources.Length is < 1 or > MaximumSourceCount ||
+            (sources.Length == 1 && sources[0].Target is null))
         {
-            throw new ArgumentException("Overlap rescue requires between two and sixteen candidate slots.", nameof(Sources));
+            throw new ArgumentException("Overlap rescue requires two to sixteen blind slots, or one to sixteen explicit targets.", nameof(Sources));
         }
 
         StringComparison pathComparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
         if (!string.Equals(sources[0].OutputPath, SourceCandidate0OutputPath, pathComparison) ||
-            !string.Equals(sources[1].OutputPath, SourceCandidate1OutputPath, pathComparison))
+            (sources.Length == 1
+                ? !string.IsNullOrEmpty(SourceCandidate1OutputPath)
+                : !string.Equals(sources[1].OutputPath, SourceCandidate1OutputPath, pathComparison)))
         {
-            throw new ArgumentException("First two output paths must match the legacy request paths.", nameof(Sources));
+            throw new ArgumentException("Legacy output paths must match the requested slots; a single target has no second output.", nameof(Sources));
         }
 
         var paths = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);

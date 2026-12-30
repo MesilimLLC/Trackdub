@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Projects;
 using Trackdub.Domain.VisualTracking;
@@ -68,6 +69,28 @@ public sealed class SqliteVisualMapTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AssociationProvenanceSurvivesPublicationAndExplicitReview()
+    {
+        var map = Map();
+        var proposed = map.Bindings.Single() with
+        {
+            Status = BindingStatus.Proposed,
+            AssociationEvidence = new(90000, "isolated-v1", [new string('b', 64)],
+                [new string('c', 64)], ["independent-speaking-test"])
+        };
+        var saved = await Open().PublishAsync(map with { Bindings = [proposed] }, null, Token);
+        var loaded = await Open().ReadAsync(project, asset, saved.Id, Token);
+        var evidence = loaded!.Map.Bindings.Single().AssociationEvidence!;
+        Assert.Equal(proposed.AssociationEvidence.PolicyVersion, evidence.PolicyVersion);
+        Assert.Equal(proposed.AssociationEvidence.AudioEvidenceSha256.ToArray(), evidence.AudioEvidenceSha256.ToArray());
+        Assert.Equal(proposed.AssociationEvidence.VisualEvidenceSha256.ToArray(), evidence.VisualEvidenceSha256.ToArray());
+        var review = await Open().PublishAsync(loaded.Map.ReviewBinding(0, BindingStatus.Confirmed), saved.Id, Token);
+        var confirmed = await Open().ReadAsync(project, asset, review.Id, Token);
+        Assert.Equal(BindingStatus.Confirmed, confirmed!.Map.Bindings.Single().Status);
+        Assert.Equal("independent-speaking-test", Assert.Single(confirmed.Map.Bindings.Single().AssociationEvidence!.VisualProducerVersions));
+    }
+
+    [Fact]
     public async Task Damaged_or_missing_evidence_is_not_returned_as_valid()
     {
         var saved = await Open().PublishAsync(Map(), null, Token);
@@ -113,5 +136,34 @@ public sealed class SqliteVisualMapTests : IAsyncLifetime
         await Assert.ThrowsAsync<InvalidOperationException>(() => Open().PublishAsync(
             map with { Bindings = [map.Bindings.Single() with { SpeakerId = Guid.NewGuid() }] }, first.Id, Token));
         Assert.Equal(first.Id, (await Open().ReadAsync(project, asset, null, Token))!.Id);
+    }
+    [Fact]
+    public async Task ConditioningReferencesRoundTripAndFailClosedOnDamagedBytes()
+    {
+        var first = await Open().PublishAsync(Map(), null, Token);
+        byte[] bytes = [1, 2, 3];
+        var reference = new VisualConditioningArtifact(VisualConditioningKind.MouthFrames, track, null,
+            new(0, 45000), Convert.ToHexString(SHA256.HashData(bytes)), bytes.Length,
+            "extractor-v1", "gray-96-v1", null);
+        var map = Map() with
+        {
+            ConditioningArtifacts = [reference],
+            ConditioningGaps = [new(reference.Kind, track, null, new(45000, 90000), VisualConditioningGapReason.Occluded)]
+        };
+        string path = new FileSystemArtifactStore(root).GetPath(reference.RelativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => Open().PublishAsync(map, first.Id, Token));
+        Assert.Equal(first.Id, await Open().GetCurrentIdAsync(project, asset, Token));
+
+        await File.WriteAllBytesAsync(path, bytes, Token);
+        var saved = await Open().PublishAsync(map, first.Id, Token);
+        var reopened = await Open().ReadAsync(project, asset, saved.Id, Token);
+        Assert.Equal(reference, Assert.Single(reopened!.Map.ConditioningArtifacts));
+        Assert.Equal(map.ConditioningGaps.Single(), Assert.Single(reopened.Map.ConditioningGaps));
+        Assert.Empty((await Open().ReadAsync(project, asset, first.Id, Token))!.Map.ConditioningArtifacts);
+
+        await File.WriteAllBytesAsync(path, new byte[] { 1, 2, 4 }, Token);
+        await Assert.ThrowsAsync<InvalidDataException>(() => Open().ReadAsync(project, asset, saved.Id, Token));
+        Assert.Equal(saved.Id, await Open().GetCurrentIdAsync(project, asset, Token));
     }
 }

@@ -9,9 +9,11 @@ internal static class OverlapMouthFrames
     internal const int ModelSize = 112;
     private const int FramesPerSecond = 25;
     internal const int FrameValues = ModelSize * ModelSize;
+    internal const int FalconSize = 88;
+    internal static int ValuesPerFrame(bool falcon) => falcon ? FalconSize * FalconSize : FrameValues;
 
     public static bool TryRead(OverlapRescueTarget target, int sampleCount, int sampleRate,
-        out float[]? frames, out string reason)
+        out float[]? frames, out string reason, bool falcon = false)
     {
         frames = null;
         if (target.VisualTrackId is null || target.MouthFrames is not { } provided)
@@ -27,7 +29,8 @@ internal static class OverlapMouthFrames
             return false;
         }
 
-        var result = new float[checked(expected * FrameValues)];
+        int frameValues = ValuesPerFrame(falcon);
+        var result = new float[checked(expected * frameValues)];
         for (int i = 0; i < expected; i++)
         {
             OverlapRescueMouthFrame frame = provided[i];
@@ -61,7 +64,15 @@ internal static class OverlapMouthFrames
                     return false;
                 }
 
-                ResizeAndNormalize(bytes, result.AsSpan(i * FrameValues, FrameValues));
+                Span<float> destination = result.AsSpan(i * frameValues, frameValues);
+                if (falcon)
+                {
+                    CropAndNormalizeFalcon(bytes, destination);
+                }
+                else
+                {
+                    ResizeAndNormalize(bytes, destination);
+                }
             }
             catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
             {
@@ -85,27 +96,39 @@ internal static class OverlapMouthFrames
         return true;
     }
 
-    public static float[] Window(float[] frames, int startSample, int windowSamples, int sampleRate)
+    public static float[] Window(float[] frames, int startSample, int windowSamples, int sampleRate, bool falcon = false)
     {
         int startFrame = startSample * FramesPerSecond / sampleRate;
         int frameCount = windowSamples * FramesPerSecond / sampleRate;
-        int available = frames.Length / FrameValues;
+        int frameValues = ValuesPerFrame(falcon);
+        int available = frames.Length / frameValues;
         if (available == 0)
         {
             throw new ArgumentException("The frames array must contain at least one frame.", nameof(frames));
         }
 
-        var window = new float[checked(frameCount * FrameValues)];
+        var window = new float[checked(frameCount * frameValues)];
         for (int i = 0; i < frameCount; i++)
         {
             // Only pad beyond the measured region, where the audio input is also zero-padded.
             int source = Math.Min(startFrame + i, available - 1);
-            frames.AsSpan(source * FrameValues, FrameValues).CopyTo(window.AsSpan(i * FrameValues, FrameValues));
+            frames.AsSpan(source * frameValues, frameValues).CopyTo(window.AsSpan(i * frameValues, frameValues));
         }
 
         return window;
     }
 
+    private static void CropAndNormalizeFalcon(byte[] source, Span<float> output)
+    {
+        const int margin = (SourceSize - FalconSize) / 2;
+        for (int y = 0; y < FalconSize; y++)
+        {
+            for (int x = 0; x < FalconSize; x++)
+            {
+                output[(y * FalconSize) + x] = ((source[((y + margin) * SourceSize) + x + margin] / 255f) - 0.421f) / 0.165f;
+            }
+        }
+    }
     private static void ResizeAndNormalize(byte[] source, Span<float> output)
     {
         for (int y = 0; y < ModelSize; y++)

@@ -50,7 +50,7 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
             .Run(() =>
             {
                 SamAudioTvConditioning? conditioning = isSmallTv
-                    ? SamAudioTvConditioning.Load(request.ModelRootPath, request.Prompt, leases.Open, cancellationToken)
+                    ? SamAudioTvConditioning.Load(request.ModelRootPath, request.Prompt, request.Channels.Single().Length, leases.Open, cancellationToken)
                     : null;
                 SamAudioPrompt prompt = conditioning?.Text ?? SamAudioPrompt.Load(request.ModelRootPath);
                 OrtSamAudioGraphs graphs = new(leases.Open, prompt, conditioning);

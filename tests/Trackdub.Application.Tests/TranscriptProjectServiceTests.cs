@@ -801,6 +801,19 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
             return Task.CompletedTask;
         }
 
+        public Task SaveRevisionIfCurrentAsync(TranscriptRevision revision, IReadOnlyList<TranscriptSegment> segments,
+            TranscriptWriteExpectation expected, CancellationToken cancellationToken)
+        {
+            var current = Revisions.Where(r => r.ProjectId == revision.ProjectId).MaxBy(r => r.RevisionNumber);
+            IReadOnlyList<TranscriptSegment> persisted = current is null ? [] : SegmentsByRevisionId[current.Id];
+            if (current?.Id != expected.RevisionId || revision.RevisionNumber <= (current?.RevisionNumber ?? 0) ||
+                !TranscriptCommitGate.AssignmentSnapshot(persisted).SequenceEqual(expected.Assignments))
+            {
+                throw new InvalidOperationException("Transcript changed.");
+            }
+            return SaveRevisionAsync(revision, segments, cancellationToken);
+        }
+
         public Task ReassignSpeakerAsync(Guid projectId, Guid sourceSpeakerId, Guid targetSpeakerId, CancellationToken cancellationToken)
         {
             foreach (TranscriptRevision revision in Revisions.Where(revision => revision.ProjectId == projectId))
