@@ -17,7 +17,8 @@ Media → Application, Analyzers, Contracts, Domain
 Media.Playback → Application, Domain
 Inference → Contracts, Domain
 Inference.Apple → Inference, Contracts, Domain
-Inference.Onnx → Inference, Contracts, Domain
+Inference.Ggml → Inference, Contracts, Domain
+Inference.Onnx → Inference, Inference.Ggml, Contracts, Domain
 Inference.OpenVino → Inference, Contracts, Domain
 AfxWorker → Contracts, Infrastructure
 InferenceWorker → Inference.Onnx

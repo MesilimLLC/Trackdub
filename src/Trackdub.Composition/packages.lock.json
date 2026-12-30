@@ -368,6 +368,14 @@
           "Trackdub.Inference": "[1.0.0, )"
         }
       },
+      "trackdub.inference.ggml": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
       "trackdub.inference.onnx": {
         "type": "Project",
         "dependencies": {
@@ -381,7 +389,8 @@
           "System.Numerics.Tensors": "[11.0.1, )",
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
-          "Trackdub.Inference": "[1.0.0, )"
+          "Trackdub.Inference": "[1.0.0, )",
+          "Trackdub.Inference.Ggml": "[1.0.0, )"
         }
       },
       "trackdub.inference.openvino": {
@@ -1304,6 +1313,14 @@
           "Trackdub.Inference": "[1.0.0, )"
         }
       },
+      "trackdub.inference.ggml": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
       "trackdub.inference.onnx": {
         "type": "Project",
         "dependencies": {
@@ -1314,7 +1331,8 @@
           "System.Numerics.Tensors": "[11.0.1, )",
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
-          "Trackdub.Inference": "[1.0.0, )"
+          "Trackdub.Inference": "[1.0.0, )",
+          "Trackdub.Inference.Ggml": "[1.0.0, )"
         }
       },
       "trackdub.inference.openvino": {

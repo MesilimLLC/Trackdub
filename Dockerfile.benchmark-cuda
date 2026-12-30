@@ -22,6 +22,7 @@ COPY src/Trackdub.Composition/Trackdub.Composition.csproj src/Trackdub.Compositi
 COPY src/Trackdub.Infrastructure/Trackdub.Infrastructure.csproj src/Trackdub.Infrastructure/
 COPY src/Trackdub.Inference/Trackdub.Inference.csproj src/Trackdub.Inference/
 COPY src/Trackdub.Inference.Apple/Trackdub.Inference.Apple.csproj src/Trackdub.Inference.Apple/
+COPY src/Trackdub.Inference.Ggml/Trackdub.Inference.Ggml.csproj src/Trackdub.Inference.Ggml/
 COPY src/Trackdub.Inference.OpenVino/Trackdub.Inference.OpenVino.csproj src/Trackdub.Inference.OpenVino/
 COPY src/Trackdub.Inference.Onnx/Trackdub.Inference.Onnx.csproj src/Trackdub.Inference.Onnx/
 COPY src/Trackdub.InferenceWorker/Trackdub.InferenceWorker.csproj src/Trackdub.InferenceWorker/
@@ -41,6 +42,7 @@ COPY src/Trackdub.Composition/packages.lock.json src/Trackdub.Composition/
 COPY src/Trackdub.Infrastructure/packages.lock.json src/Trackdub.Infrastructure/
 COPY src/Trackdub.Inference/packages.lock.json src/Trackdub.Inference/
 COPY src/Trackdub.Inference.Apple/packages.lock.json src/Trackdub.Inference.Apple/
+COPY src/Trackdub.Inference.Ggml/packages.lock.json src/Trackdub.Inference.Ggml/
 COPY src/Trackdub.Inference.OpenVino/packages.lock.json src/Trackdub.Inference.OpenVino/
 COPY src/Trackdub.Inference.Onnx/packages.lock.json src/Trackdub.Inference.Onnx/
 COPY src/Trackdub.InferenceWorker/packages.lock.json src/Trackdub.InferenceWorker/

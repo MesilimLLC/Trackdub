@@ -38,6 +38,7 @@ public sealed class BackendBoundaryTests
 
     [Theory]
     [InlineData("Trackdub.Inference.Apple")]
+    [InlineData("Trackdub.Inference.Ggml")]
     [InlineData("Trackdub.Inference.OpenVino")]
     public void NativeBackend_ReferencesOnlyNeutralProjectsAndExcludesOnnxTransitively(string projectName)
     {
@@ -74,6 +75,7 @@ public sealed class BackendBoundaryTests
     [Theory]
     [InlineData("Trackdub.Inference")]
     [InlineData("Trackdub.Inference.Apple")]
+    [InlineData("Trackdub.Inference.Ggml")]
     [InlineData("Trackdub.Inference.OpenVino")]
     public void NeutralAndNativeProjects_CarryNoOnnxPackagesOrNamespaces(string projectName)
     {
@@ -193,11 +195,13 @@ public sealed class BackendBoundaryTests
         Assert.True(graph.ContainsKey(hostProject), $"Expected project '{hostProject}' in src graph.");
         HashSet<string> closure = CollectTransitiveDependencies(graph, hostProject);
         Assert.DoesNotContain("Trackdub.Inference.Apple", closure);
+        Assert.DoesNotContain("Trackdub.Inference.Ggml", closure);
         Assert.DoesNotContain("Trackdub.Inference.OpenVino", closure);
     }
 
     [Theory]
     [InlineData("Trackdub.Inference.Apple")]
+    [InlineData("Trackdub.Inference.Ggml")]
     [InlineData("Trackdub.Inference.OpenVino")]
     public void NativeBackend_LockFileCoversPortableRidsWithoutOnnxDependencies(string projectName)
     {

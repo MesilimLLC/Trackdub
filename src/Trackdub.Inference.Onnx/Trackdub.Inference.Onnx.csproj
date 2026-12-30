@@ -39,6 +39,7 @@
     <ProjectReference Include="..\Trackdub.Contracts\Trackdub.Contracts.csproj" />
     <ProjectReference Include="..\Trackdub.Domain\Trackdub.Domain.csproj" />
     <ProjectReference Include="..\Trackdub.Inference\Trackdub.Inference.csproj" />
+    <ProjectReference Include="..\Trackdub.Inference.Ggml\Trackdub.Inference.Ggml.csproj" />
   </ItemGroup>
 
   <ItemGroup>

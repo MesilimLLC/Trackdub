@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Ggml.Vulkan;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.AudioCpp;
 using Trackdub.Inference.Onnx.SamAudio;

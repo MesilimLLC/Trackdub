@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeIdentifiers>win-x64;win-arm64;linux-x64;linux-arm64;osx-x64;osx-arm64</RuntimeIdentifiers>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Trackdub.Inference\Trackdub.Inference.csproj" />
+    <ProjectReference Include="..\Trackdub.Contracts\Trackdub.Contracts.csproj" />
+    <ProjectReference Include="..\Trackdub.Domain\Trackdub.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Trackdub.Inference.Onnx" />
+    <InternalsVisibleTo Include="Trackdub.Inference.Ggml.Tests" />
+    <InternalsVisibleTo Include="Trackdub.Inference.Onnx.Tests" />
+    <InternalsVisibleTo Include="Trackdub.Composition.Tests" />
+  </ItemGroup>
+
+</Project>

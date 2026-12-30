@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Trackdub.Domain;
 
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.Vulkan;
 
 internal enum VulkanDeviceType
 {

@@ -196,7 +196,7 @@ public static partial class CompositionRoot
                 sp.GetRequiredService<OnnxExecutionProviderSmokeTester>(),
                 sp.GetRequiredService<ISamAudioCppRuntime>()));
         services.TryAddSingleton<IAudioCppVulkanHost>(sp =>
-            new AudioCppVulkanHost(AudioCppLibraryLocator.FromEnvironment(AudioCppDirectory(sp))));
+            AudioCppVulkanHost.FromComponentDirectory(AudioCppDirectory(sp)));
         services.TryAddSingleton<ISamAudioCppRuntime>(sp =>
             new SamAudioCppRuntime(
                 sp.GetRequiredService<IAudioCppVulkanHost>(),
