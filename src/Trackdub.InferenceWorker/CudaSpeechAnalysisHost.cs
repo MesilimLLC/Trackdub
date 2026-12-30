@@ -5,6 +5,7 @@ using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.CosyVoice;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Onnx.OpusMt;
+using Trackdub.Inference.Onnx.OverlapRescue;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Qwen3Tts;
 using Trackdub.Inference.Onnx.SileroVad;
@@ -29,6 +30,19 @@ internal static class CudaSpeechAnalysisHost
             var detection = InferenceWorkerProtocol.FromPayload<SpeechRegionDetectionRequest>(request.Request);
             var regions = await detector.DetectAsync(detection, plan, cancellationToken).ConfigureAwait(false);
             return Respond(message.Id, regions, detector.LastExecutionSummary);
+        }
+
+        if (plan.Stage == RuntimeStage.OverlapRescue)
+        {
+            FixedWindowOverlapRescueEngine engine = plan.EngineFamily?.ToLowerInvariant() switch
+            {
+                Libri3MixOverlapRescueEngine.EngineFamilyName => new Libri3MixOverlapRescueEngine(),
+                AvMossFormerOverlapRescueEngine.EngineFamilyName => new AvMossFormerOverlapRescueEngine(),
+                _ => throw new NotSupportedException("Unknown overlap rescue engine family.")
+            };
+            var rescue = InferenceWorkerProtocol.FromPayload<OverlapRescueRequest>(request.Request);
+            OverlapRescueResult result = await engine.RescueAsync(rescue, plan, null, cancellationToken).ConfigureAwait(false);
+            return Respond(message.Id, result, engine.LastExecutionSummary);
         }
 
         if (plan.Stage != RuntimeStage.Diarization)

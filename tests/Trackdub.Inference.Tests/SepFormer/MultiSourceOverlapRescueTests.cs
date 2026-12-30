@@ -1,6 +1,7 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.OverlapRescue;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Tests.SepFormer;
@@ -98,14 +99,17 @@ public sealed class MultiSourceOverlapRescueTests
                 Status = StageRuntimePlanStatus.Ready,
                 EngineFamily = Libri3MixOverlapRescueEngine.EngineFamilyName,
                 ModelEntryPath = model,
-                ExecutionProvider = ExecutionProviderKind.Cpu
+                ExecutionProvider = OptInProvider(),
+                HasExplicitProviderPreference = true,
+                RequirePreferredExecutionProvider = true
             };
-            var engine = new Libri3MixOverlapRescueEngine();
+            using var worker = CreateOptInWorker();
+            var engine = new Libri3MixOverlapRescueEngine(worker);
             OverlapRescueResult result = await engine.RescueAsync(request, plan, null, TestContext.Current.CancellationToken);
             Assert.Equal(3, result.CandidateOutcomes!.Count);
             Assert.Equal(8000, result.SampleRate);
             Assert.All(paths, path => Assert.True(new FileInfo(path).Length > 44 && File.ReadAllBytes(path).Skip(44).Any(static value => value != 0)));
-            Assert.Equal("cpu", engine.LastExecutionSummary!.SelectedProvider, ignoreCase: true);
+            Assert.Equal(OptInProvider().ToString(), engine.LastExecutionSummary!.SelectedProvider, ignoreCase: true);
         }
         finally
         {
@@ -170,19 +174,35 @@ public sealed class MultiSourceOverlapRescueTests
                 Status = StageRuntimePlanStatus.Ready,
                 EngineFamily = AvMossFormerOverlapRescueEngine.EngineFamilyName,
                 ModelEntryPath = model,
-                ExecutionProvider = ExecutionProviderKind.Cpu
+                ExecutionProvider = OptInProvider(),
+                HasExplicitProviderPreference = true,
+                RequirePreferredExecutionProvider = true
             };
-            var engine = new AvMossFormerOverlapRescueEngine();
+            using var worker = CreateOptInWorker();
+            var engine = new AvMossFormerOverlapRescueEngine(worker);
             OverlapRescueResult result = await engine.RescueAsync(request, plan, null, TestContext.Current.CancellationToken);
             Assert.Equal(OverlapRescueCandidateStatus.Completed, result.CandidateOutcomes![0].Status);
             Assert.Equal(OverlapRescueCandidateStatus.Skipped, result.CandidateOutcomes[1].Status);
             Assert.True(new FileInfo(visible).Length > 44 && File.ReadAllBytes(visible).Skip(44).Any(static value => value != 0));
             Assert.False(File.Exists(offscreen));
-            Assert.Equal("cpu", engine.LastExecutionSummary!.SelectedProvider, ignoreCase: true);
+            Assert.Equal(OptInProvider().ToString(), engine.LastExecutionSummary!.SelectedProvider, ignoreCase: true);
         }
         finally
         {
             Directory.Delete(directory, recursive: true);
         }
     }
+    private static InferenceWorkerClient? CreateOptInWorker() =>
+        OptInProvider() == ExecutionProviderKind.Cuda &&
+        Environment.GetEnvironmentVariable("TRACKDUB_INFERENCE_WORKER_PATH") is { Length: > 0 } path
+            ? new InferenceWorkerClient(path)
+            : null;
+
+    private static ExecutionProviderKind OptInProvider() =>
+        Environment.GetEnvironmentVariable("TRACKDUB_TEST_OVERLAP_PROVIDER")?.ToLowerInvariant() switch
+        {
+            null or "cpu" => ExecutionProviderKind.Cpu,
+            "cuda" => ExecutionProviderKind.Cuda,
+            _ => throw new InvalidOperationException("The opt-in native overlap test supports CPU or CUDA.")
+        };
 }
