@@ -148,6 +148,10 @@ public static class ShotFaceTrackBuilder
 
     private static double Iou(VisualObservation first, VisualObservation second)
     {
+        if (first.X == second.X && first.Y == second.Y && first.Width == second.Width && first.Height == second.Height)
+        {
+            return 1;
+        }
         double width = Math.Max(0, Math.Min(first.X + first.Width, second.X + second.Width) - Math.Max(first.X, second.X));
         double height = Math.Max(0, Math.Min(first.Y + first.Height, second.Y + second.Height) - Math.Max(first.Y, second.Y));
         double intersection = width * height;
