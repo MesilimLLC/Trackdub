@@ -48,11 +48,11 @@ internal static class VoxLockEnrollment
             float[] audio = new float[frames];
             for (int index = 0; index < frames; index++)
             {
-                int offset = checked((int)layout.DataStart + index * layout.BlockAlign);
+                int offset = checked((int)layout.DataStart + (index * layout.BlockAlign));
                 int sum = 0;
                 for (int channel = 0; channel < layout.ChannelCount; channel++)
                 {
-                    sum += BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(offset + channel * 2, 2));
+                    sum += BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(offset + (channel * 2), 2));
                 }
 
                 audio[index] = (float)(sum / (32768d * layout.ChannelCount));
@@ -99,7 +99,7 @@ internal static class VoxLockEnrollment
         {
             for (int i = 0; i < FrameSamples; i++)
             {
-                float sample = samples[frame * FrameSamples + i];
+                float sample = samples[(frame * FrameSamples) + i];
                 energies[frame] += sample * (double)sample;
             }
         }

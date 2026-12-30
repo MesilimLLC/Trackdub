@@ -16,7 +16,7 @@ internal static class VoxLockOnnxIsolation
     private const float Gain = -0.5f;
     private static readonly float[] WindowPower = Enumerable.Range(0, Fft).Select(static index =>
     {
-        float window = (float)(0.5d - 0.5d * Math.Cos(2d * Math.PI * index / Fft));
+        float window = (float)(0.5d - (0.5d * Math.Cos(2d * Math.PI * index / Fft)));
         return window * window;
     }).ToArray();
 
@@ -41,10 +41,10 @@ internal static class VoxLockOnnxIsolation
         // Centered STFT, reflect at both original boundaries. The entire region is available;
         // offline overlap-add is algebraically equivalent to streaming finalization.
         float[] padded = ReflectPad(samples);
-        int frames = 1 + (padded.Length - Fft) / Hop;
+        int frames = 1 + ((padded.Length - Fft) / Hop);
         float[] accumulated = new float[padded.Length];
         float[] envelope = new float[padded.Length];
-        int framesBeforeFlush = 1 + (samples.Length + Pad - Fft) / Hop;
+        int framesBeforeFlush = 1 + ((samples.Length + Pad - Fft) / Hop);
         for (int firstFrame = 0; firstFrame < frames;)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -52,7 +52,7 @@ internal static class VoxLockOnnxIsolation
             // can depend on the exact segment length, even with identical STFT frames.
             int boundary = firstFrame < framesBeforeFlush ? framesBeforeFlush : frames;
             int count = Math.Min(FramesPerRun, boundary - firstFrame);
-            int length = (count - 1) * Hop + Fft;
+            int length = ((count - 1) * Hop) + Fft;
             float[] segment = padded.AsSpan(firstFrame * Hop, length).ToArray();
             var inputs = new List<NamedOnnxValue>
             {
@@ -73,7 +73,7 @@ internal static class VoxLockOnnxIsolation
                 int offset = (firstFrame + frame) * Hop;
                 for (int i = 0; i < Fft; i++)
                 {
-                    accumulated[offset + i] += output[frame * Fft + i];
+                    accumulated[offset + i] += output[(frame * Fft) + i];
                     envelope[offset + i] += WindowPower[i];
                 }
             }
@@ -101,7 +101,7 @@ internal static class VoxLockOnnxIsolation
             throw new ArgumentException("The region must exceed 256 samples.", nameof(samples));
         }
 
-        var result = new float[samples.Length + 2 * Pad];
+        var result = new float[samples.Length + (2 * Pad)];
         for (int i = 0; i < Pad; i++)
         {
             result[i] = samples[Pad - i];
