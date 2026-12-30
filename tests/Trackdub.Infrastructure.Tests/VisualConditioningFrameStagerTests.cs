@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using Trackdub.Application.VisualTracking;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.VisualTracking;
 using Trackdub.Infrastructure.FileSystem;
@@ -163,6 +164,42 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => test.Stager.StageAsync(test.Request, Token));
     }
 
+    [Fact]
+    public async Task PublishedTrackMasksAreReusableThroughExistingSamTvLease()
+    {
+        var test = await MakeAsync(VisualConditioningKind.SegmentationMasks, new byte[3 * 336 * 336 * 4],
+            25, VisualConditioningFrameStager.SamTvRecipe);
+        var initial = test.Maps.Revision;
+        var track = initial.Map.Tracks.Single();
+        var plan = VisualFrameGridPlan.Build(initial.Map.Source, initial.Map.Shots.Single(),
+            test.Request.Range, 4, 12, [100, 125]);
+        byte[] pixels = new byte[3 * 336 * 336 * 4];
+        BinaryPrimitives.WriteSingleLittleEndian(pixels.AsSpan(0, 4), .25f);
+        var inputPath = Path.Join(root, "new-mask.f32");
+        await File.WriteAllBytesAsync(inputPath, pixels, Token);
+        string digest = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+        var store = new VisualConditioningArtifactStore(new FileSystemArtifactStore(root));
+        var publisher = new VisualConditioningPublicationService(test.Maps, store);
+        var updated = await publisher.PublishAsync(initial.Id, track.Id, plan,
+            VisualConditioningKind.SegmentationMasks, "pinned-sam3", null,
+            [new(100, inputPath, digest, null), new(125, inputPath, digest, null)], Token);
+        Assert.Equal(initial.Map.Bindings, updated.Map.Bindings);
+        Assert.Equal(initial.Map.Activity, updated.Map.Activity);
+        Assert.NotEqual(initial.Id, updated.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => test.Stager.StageAsync(test.Request, Token));
+        await using var lease = await test.Stager.StageAsync(test.Request with { RevisionId = updated.Id }, Token);
+        var prompt = lease.CreateSamTvPrompt();
+        Assert.Equal(new double[] { 0, .25 }, prompt.Frames.Select(f => f.TimestampSeconds));
+        foreach (var frame in lease.Frames)
+        {
+            Assert.Equal(digest, frame.Sha256);
+            Assert.Equal(pixels, await File.ReadAllBytesAsync(frame.Path, Token));
+        }
+        await using var old = await store.OpenVerifiedAsync(initial.Map.ConditioningArtifacts[0], Token);
+        Assert.Equal(0, old.ReadByte());
+    }
+
+
     public void Dispose()
     {
         if (Directory.Exists(root))
@@ -183,7 +220,12 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
         public Task<VisualMapRevision?> ReadAsync(Guid projectId, Guid assetId, Guid? revisionId, CancellationToken cancellationToken) =>
             Task.FromResult<VisualMapRevision?>(Revision);
 
-        public Task<VisualMapRevision> PublishAsync(VisualMap map, Guid? expectedParent, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
+        public Task<VisualMapRevision> PublishAsync(VisualMap map, Guid? expectedParent, CancellationToken cancellationToken)
+        {
+            if (expectedParent != Revision.Id) throw new InvalidOperationException("Stale revision.");
+            map.Validate();
+            Revision = new(Guid.NewGuid(), Revision.Id, DateTimeOffset.UtcNow, map);
+            return Task.FromResult(Revision);
+        }
     }
 }
