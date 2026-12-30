@@ -80,5 +80,4 @@ public sealed class SourcePermutationCorrelatorTests
         Assert.True(next.Ambiguous);
         Assert.Same(current1, next.Source0);
     }
-
 }
