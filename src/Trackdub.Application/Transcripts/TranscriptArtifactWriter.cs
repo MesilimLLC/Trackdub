@@ -1,7 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using Trackdub.Application.Projects;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.Transcripts;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
@@ -75,11 +77,13 @@ public sealed record RawAsrTranscriptArtifactReadRequest
 public sealed class TranscriptArtifactWriter(
     IArtifactStore artifactStore,
     IFileFingerprintService fileFingerprintService,
-    IMediaAssetRepository mediaAssetRepository)
+    IMediaAssetRepository mediaAssetRepository,
+    ISpeakerRepository? speakerRepository = null)
 {
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IFileFingerprintService fileFingerprintService = fileFingerprintService ?? throw new ArgumentNullException(nameof(fileFingerprintService));
     private readonly IMediaAssetRepository mediaAssetRepository = mediaAssetRepository ?? throw new ArgumentNullException(nameof(mediaAssetRepository));
+    private readonly ISpeakerRepository? speakerRepository = speakerRepository;
 
     public Task UpdateProjectUiSettingsAsync(
         TrackdubProject project,
@@ -144,6 +148,48 @@ public sealed class TranscriptArtifactWriter(
         return $"generated-vad:source-audio={inputAudioArtifact.Id:D}:source-sha256={inputAudioArtifact.Sha256}";
     }
 
+    internal static bool SpeechRegionsProvenanceMatchesInputAudio(
+        string provenance,
+        ProjectArtifact inputAudioArtifact)
+    {
+        ArgumentNullException.ThrowIfNull(inputAudioArtifact);
+        if (string.IsNullOrWhiteSpace(provenance))
+        {
+            return false;
+        }
+
+        if (string.Equals(provenance, GetSpeechRegionsProvenance(inputAudioArtifact), StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        string? provenanceSha256 = GetSpeechRegionsSourceSha256FromProvenance(provenance);
+        return provenanceSha256 is not null &&
+               string.Equals(provenanceSha256, inputAudioArtifact.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static string? GetSpeechRegionsSourceSha256FromProvenance(string provenance)
+    {
+        const string marker = ":source-sha256=";
+        const int sha256HexLength = 64;
+        int index = provenance.IndexOf(marker, StringComparison.Ordinal);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        int start = index + marker.Length;
+        int end = start;
+        while (end < provenance.Length &&
+               end - start < sha256HexLength &&
+               char.IsAsciiHexDigit(provenance[end]))
+        {
+            end++;
+        }
+
+        return end - start == sha256HexLength ? provenance[start..end] : null;
+    }
+
     internal static string GetRawAsrProvenance(RawAsrTranscriptArtifactLineage lineage)
     {
         ArgumentNullException.ThrowIfNull(lineage);
@@ -161,12 +207,11 @@ public sealed class TranscriptArtifactWriter(
         IReadOnlyList<ProjectArtifact> projectArtifacts = await mediaAssetRepository
             .GetArtifactsAsync(projectId, cancellationToken)
             .ConfigureAwait(false);
-        string? expectedProvenance = expectedInputAudioArtifact is not null
-            ? GetSpeechRegionsProvenance(expectedInputAudioArtifact)
-            : null;
         ProjectArtifact? artifact = projectArtifacts
             .Where(a => a.Kind == ArtifactKind.SpeechRegions)
-            .Where(a => expectedProvenance is null || string.Equals(a.Provenance, expectedProvenance, StringComparison.Ordinal))
+            .Where(a => expectedInputAudioArtifact is null ||
+                        (a.Provenance is not null &&
+                         SpeechRegionsProvenanceMatchesInputAudio(a.Provenance, expectedInputAudioArtifact)))
             .OrderByDescending(a => a.CreatedAtUtc)
             .FirstOrDefault();
         if (artifact is null || !artifactStore.Exists(artifact.RelativePath))
@@ -191,6 +236,36 @@ public sealed class TranscriptArtifactWriter(
         return new SpeechRegionsArtifactSnapshot(document.Regions, document.StageRunId);
     }
 
+    public async Task<SpeechRegionsArtifactSnapshot?> TryReadSpeechRegionsSnapshotForStageRunAsync(
+        Guid projectId,
+        Guid vadStageRunId,
+        ProjectArtifact? expectedInputAudioArtifact,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ProjectArtifact> projectArtifacts = await mediaAssetRepository
+            .GetArtifactsAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        ProjectArtifact? artifact = projectArtifacts
+            .Where(a => a.Kind == ArtifactKind.SpeechRegions)
+            .Where(a => expectedInputAudioArtifact is null ||
+                        (a.Provenance is not null &&
+                         SpeechRegionsProvenanceMatchesInputAudio(a.Provenance, expectedInputAudioArtifact)))
+            .Where(a => a.StageRunId == vadStageRunId)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .FirstOrDefault();
+        if (artifact is null || !artifactStore.Exists(artifact.RelativePath))
+        {
+            return null;
+        }
+
+        SpeechRegionsArtifactDocument? document = await TryReadSpeechRegionsDocumentAsync(
+            artifact,
+            cancellationToken).ConfigureAwait(false);
+        return document is null || document.StageRunId != vadStageRunId
+            ? null
+            : new SpeechRegionsArtifactSnapshot(document.Regions, document.StageRunId);
+    }
+
     private async Task<SpeechRegionsArtifactDocument?> TryReadSpeechRegionsDocumentAsync(
         ProjectArtifact artifact,
         CancellationToken cancellationToken)
@@ -200,7 +275,12 @@ public sealed class TranscriptArtifactWriter(
             SpeechRegionsArtifactDocument? document = await artifactStore
                 .ReadJsonAsync<SpeechRegionsArtifactDocument>(artifact.RelativePath, cancellationToken)
                 .ConfigureAwait(false);
-            return document?.Regions is null ? null : document;
+            if (document?.Regions is not { } regions || regions.Any(static region => region is null))
+            {
+                return null;
+            }
+
+            return document;
         }
         catch (InvalidDataException)
         {
@@ -210,38 +290,171 @@ public sealed class TranscriptArtifactWriter(
         }
     }
 
+    public Task<DiarizationResult?> TryReadDiarizationResultAsync(
+        Guid projectId,
+        Guid? expectedVadStageRunId,
+        CancellationToken cancellationToken) =>
+        TryReadDiarizationResultAsync(
+            projectId,
+            expectedVadStageRunId,
+            currentSpeechRegions: null,
+            expectedVadInputAudioArtifact: null,
+            cancellationToken);
+
     public async Task<DiarizationResult?> TryReadDiarizationResultAsync(
         Guid projectId,
         Guid? expectedVadStageRunId,
+        IReadOnlyList<SpeechRegion>? currentSpeechRegions,
+        ProjectArtifact? expectedVadInputAudioArtifact,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ProjectArtifact> projectArtifacts = await mediaAssetRepository
             .GetArtifactsAsync(projectId, cancellationToken)
             .ConfigureAwait(false);
-        ProjectArtifact? artifact = projectArtifacts
+        ProjectArtifact[] diarizationArtifacts = projectArtifacts
             .Where(a => a.Kind == ArtifactKind.DiarizationResult)
             .OrderByDescending(a => a.CreatedAtUtc)
-            .FirstOrDefault();
-        if (artifact is null || !artifactStore.Exists(artifact.RelativePath))
+            .ToArray();
+        Guid? effectiveExpectedVadRunId = expectedVadStageRunId is Guid runId && runId != Guid.Empty
+            ? runId
+            : null;
+        IReadOnlySet<Guid>? resolvableSpeakerIds = speakerRepository is not null && diarizationArtifacts.Length > 0
+            ? await LoadResolvableSpeakerIdsAsync(projectId, cancellationToken).ConfigureAwait(false)
+            : null;
+
+        foreach (ProjectArtifact artifact in diarizationArtifacts)
+        {
+            if (!artifactStore.Exists(artifact.RelativePath))
+            {
+                continue;
+            }
+
+            DiarizationResultArtifactDocument? document = await TryReadDiarizationDocumentAsync(
+                artifact,
+                cancellationToken).ConfigureAwait(false);
+            if (!IsUsableDiarizationDocument(document))
+            {
+                continue;
+            }
+
+            if (resolvableSpeakerIds is not null &&
+                !DiarizationSpeakersResolve(document, resolvableSpeakerIds))
+            {
+                continue;
+            }
+
+            if (effectiveExpectedVadRunId is Guid expectedRunId &&
+                document.VadStageRunId == expectedRunId)
+            {
+                return new DiarizationResult(document.Speakers, document.Turns);
+            }
+        }
+
+        if (currentSpeechRegions is null or { Count: 0 })
         {
             return null;
         }
 
-        DiarizationResultArtifactDocument? document = await artifactStore
-            .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
-            .ConfigureAwait(false);
-        if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+        foreach (ProjectArtifact artifact in diarizationArtifacts)
         {
-            return null;
+            if (!artifactStore.Exists(artifact.RelativePath))
+            {
+                continue;
+            }
+
+            DiarizationResultArtifactDocument? document = await TryReadDiarizationDocumentAsync(
+                artifact,
+                cancellationToken).ConfigureAwait(false);
+            if (!IsUsableDiarizationDocument(document))
+            {
+                continue;
+            }
+
+            if (resolvableSpeakerIds is not null &&
+                !DiarizationSpeakersResolve(document, resolvableSpeakerIds))
+            {
+                continue;
+            }
+
+            if (document.VadStageRunId is not Guid diarizationVadRunId)
+            {
+                continue;
+            }
+
+            SpeechRegionsArtifactSnapshot? diarizationSpeechRegions = await TryReadSpeechRegionsSnapshotForStageRunAsync(
+                projectId,
+                diarizationVadRunId,
+                expectedVadInputAudioArtifact,
+                cancellationToken).ConfigureAwait(false);
+            if (diarizationSpeechRegions is null)
+            {
+                continue;
+            }
+
+            if (!SpeechRegionTimelineComparer.AreEquivalent(diarizationSpeechRegions.Regions, currentSpeechRegions))
+            {
+                continue;
+            }
+
+            return new DiarizationResult(document.Speakers, document.Turns);
         }
 
-        if (expectedVadStageRunId is Guid expectedRunId && document.VadStageRunId != expectedRunId)
-        {
-            return null;
-        }
-
-        return new DiarizationResult(document.Speakers, document.Turns);
+        return null;
     }
+
+    private async Task<DiarizationResultArtifactDocument?> TryReadDiarizationDocumentAsync(
+        ProjectArtifact artifact,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await artifactStore
+                .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            // A malformed historical candidate cannot be recovered. Treat it as absent so
+            // older or fallback lineage can still be used; storage and cancellation failures propagate.
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlySet<Guid>> LoadResolvableSpeakerIdsAsync(
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        ISpeakerRepository repository = speakerRepository
+            ?? throw new InvalidOperationException("A speaker repository is required to validate diarization speakers.");
+        IReadOnlyList<ProjectSpeaker> activeSpeakers = await repository
+            .ListSpeakersAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        HashSet<Guid> activeIds = activeSpeakers.Select(static speaker => speaker.Id).ToHashSet();
+        IReadOnlyList<MergedSpeakerEntry> mergedSpeakers = await repository
+            .ListMergedSpeakersAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        HashSet<Guid> resolvableIds = [.. activeIds];
+        foreach (MergedSpeakerEntry entry in mergedSpeakers.Where(entry => activeIds.Contains(entry.MergedIntoSpeakerId)))
+        {
+            resolvableIds.Add(entry.Speaker.Id);
+        }
+
+        return resolvableIds;
+    }
+
+    private static bool IsUsableDiarizationDocument(
+        [NotNullWhen(true)] DiarizationResultArtifactDocument? document) =>
+        document is not null &&
+        document.Speakers is { Count: > 0 } speakers &&
+        document.Turns is { Count: > 0 } turns &&
+        speakers.All(static speaker => speaker is not null) &&
+        turns.All(static turn => turn is not null);
+
+    private static bool DiarizationSpeakersResolve(
+        DiarizationResultArtifactDocument document,
+        IReadOnlySet<Guid> resolvableSpeakerIds) =>
+        document.Speakers.All(speaker => resolvableSpeakerIds.Contains(speaker.Id)) &&
+        document.Turns.All(turn => resolvableSpeakerIds.Contains(turn.SpeakerId));
 
     internal async Task<bool> IsDiarizationTimelineUneditedAsync(
         TranscriptProjectState state, CancellationToken cancellationToken)
@@ -273,8 +486,10 @@ public sealed class TranscriptArtifactWriter(
 
             DiarizationResultArtifactDocument? document = await artifactStore
                 .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken).ConfigureAwait(false);
-            return document?.StageRunId == run && document.Turns is not null &&
-                document.Turns.OrderBy(t => t.Id).SequenceEqual(state.SpeakerTurns.OrderBy(t => t.Id));
+            return document?.StageRunId == run &&
+                document.Turns is { } turns &&
+                turns.All(static turn => turn is not null) &&
+                turns.OrderBy(static t => t.Id).SequenceEqual(state.SpeakerTurns.OrderBy(static t => t.Id));
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {

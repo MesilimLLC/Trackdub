@@ -3,6 +3,7 @@ using Trackdub.Application.Transcripts.Pipeline;
 using Trackdub.Application.Transcripts.Stages;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.Projects;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.AudioQuality;
@@ -10,6 +11,7 @@ using Trackdub.Domain.Media;
 using Trackdub.Domain.Projects;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
+using Trackdub.Domain.Transcript;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Application.Tests;
@@ -23,7 +25,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     [InlineData(StageNames.Translation)]
     public async Task GenerateTranscriptStageAsync_throws_for_unsupported_stage(string stageName)
     {
-        (TranscriptGenerationService service, _) = CreateMinimalService();
+        (TranscriptGenerationService service, _, _) = CreateMinimalService();
         TranscriptGenerationContext context = CreateContext();
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -44,7 +46,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var vadDetector = new FakeSpeechRegionDetector();
         vadDetector.SetRegions(new SpeechRegion(0, 0.0d, 1.0d));
         var transcriptionEngine = new CapturingTranscriptionEngine();
-        (TranscriptGenerationService service, _) = CreateMinimalService(
+        (TranscriptGenerationService service, _, _) = CreateMinimalService(
             transcriptionEngine,
             vadDetector: vadDetector,
             artifactStore: CreateArtifactStoreWithAudio());
@@ -70,7 +72,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var vadDetector = new FakeSpeechRegionDetector();
         vadDetector.SetRegions(new SpeechRegion(0, 0.0d, 1.0d));
         var transcriptionEngine = new CapturingTranscriptionEngine();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             vadDetector: vadDetector,
             artifactStore: CreateArtifactStoreWithAudio());
@@ -105,7 +107,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var detector = new FakeSpeechRegionDetector();
         detector.SetRegions(new SpeechRegion(0, 0.0d, 1.0d));
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             vadDetector: detector,
             artifactStore: artifactStore);
         TranscriptGenerationContext context = CreateContext();
@@ -144,7 +146,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var transcriptionEngine = new CapturingTranscriptionEngine();
         var stageRunStore = new FakeProjectStageRunStore();
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             stageRunStore: stageRunStore,
             vadDetector: detector,
@@ -186,18 +188,32 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     public async Task GenerateTranscriptStageAsync_asr_ignores_diarization_without_current_vad_lineage()
     {
         var transcriptionEngine = new CapturingTranscriptionEngine();
+        var speakerRepository = new FakeSpeakerRepository();
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
         var stageRunStore = new FakeProjectStageRunStore();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             stageRunStore: stageRunStore,
-            artifactStore: artifactStore);
+            artifactStore: artifactStore,
+            speakerRepository: speakerRepository);
         TranscriptGenerationContext context = CreateContext();
         DateTimeOffset now = DateTimeOffset.UtcNow;
+        StageRunRecord staleVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddSeconds(-2))
+            .Complete(now.AddSeconds(-2));
         StageRunRecord vadRun = StageRunRecord
             .Start(context.Project.Id, StageNames.Vad, now)
             .Complete(now);
+        await stageRunStore.CreateAsync(staleVadRun, TestContext.Current.CancellationToken);
         await stageRunStore.CreateAsync(vadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                [new SpeechRegion(0, 0.6d, 0.9d)],
+                staleVadRun,
+                context.AudioRoutingPlan.VadAudioArtifact),
+            TestContext.Current.CancellationToken);
         await artifactWriter.WriteSpeechRegionsArtifactAsync(
             new SpeechRegionsArtifactWriteRequest(
                 context.Project,
@@ -207,6 +223,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
                 context.AudioRoutingPlan.VadAudioArtifact),
             TestContext.Current.CancellationToken);
         ProjectSpeaker staleSpeaker = ProjectSpeaker.Create(context.Project.Id, "Stale speaker", now);
+        speakerRepository.Seed([staleSpeaker]);
         SpeakerTurn staleTurn = SpeakerTurn.Create(
             context.Project.Id,
             staleSpeaker.Id,
@@ -219,7 +236,8 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
                 MediaAsset = context.MediaAsset,
                 Speakers = [staleSpeaker],
                 Turns = [staleTurn],
-                StageRunId = Guid.NewGuid()
+                StageRunId = Guid.NewGuid(),
+                VadStageRunId = staleVadRun.Id
             },
             TestContext.Current.CancellationToken);
 
@@ -229,7 +247,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             context.NormalizedAudioArtifact,
             context.AudioRoutingPlan,
             StageNames.Asr,
-            enableSpeakerDiarization: false,
+            enableSpeakerDiarization: true,
             InferenceModelPreferences.Empty,
             TestContext.Current.CancellationToken);
 
@@ -237,10 +255,780 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     }
 
     [Fact]
+    public async Task GenerateTranscriptStageAsync_asr_recovers_diarization_after_refreshed_vad_with_same_regions()
+    {
+        var transcriptionEngine = new MultiRegionTranscriptionEngine();
+        var speakerRepository = new FakeSpeakerRepository();
+        FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
+        var stageRunStore = new FakeProjectStageRunStore();
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, FakeTranscriptRepository transcriptRepository) = CreateMinimalService(
+            transcriptionEngine,
+            stageRunStore: stageRunStore,
+            artifactStore: artifactStore,
+            speakerRepository: speakerRepository);
+        TranscriptGenerationContext context = CreateContext(durationSeconds: 24.5d);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact diarizationVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact asrVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        TranscriptAudioRoutingPlan asrRoutingPlan = TranscriptAudioRoutingPlan.Raw(
+            asrVadAudio,
+            SpeechAudioSourceKind.FullMix);
+        SpeechRegion[] regions =
+        [
+            new(0, 0.35d, 0.77d),
+            new(1, 1.0d, 2.5d),
+            new(2, 4.0d, 6.5d),
+            new(3, 8.0d, 10.0d),
+            new(4, 11.0d, 12.5d),
+            new(5, 14.5d, 18.0d),
+        ];
+        StageRunRecord diarizationVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddSeconds(-2))
+            .Complete(now.AddSeconds(-2));
+        StageRunRecord refreshedVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await stageRunStore.CreateAsync(diarizationVadRun, TestContext.Current.CancellationToken);
+        await stageRunStore.CreateAsync(refreshedVadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                diarizationVadRun,
+                diarizationVadAudio),
+            TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                refreshedVadRun,
+                asrVadAudio),
+            TestContext.Current.CancellationToken);
+
+        var speakerOne = ProjectSpeaker.Create(context.Project.Id, "Speaker 1", now);
+        var speakerTwo = ProjectSpeaker.Create(context.Project.Id, "Speaker 2", now.AddMilliseconds(1));
+        speakerRepository.Seed([speakerOne, speakerTwo]);
+        await artifactWriter.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speakerOne, speakerTwo],
+                Turns =
+                [
+                    SpeakerTurn.Create(context.Project.Id, speakerOne.Id, 0.319d, 7.418d),
+                    SpeakerTurn.Create(context.Project.Id, speakerTwo.Id, 7.737d, 13.002d),
+                    SpeakerTurn.Create(context.Project.Id, speakerTwo.Id, 13.799d, 24.328d),
+                ],
+                StageRunId = Guid.NewGuid(),
+                VadStageRunId = diarizationVadRun.Id
+            },
+            TestContext.Current.CancellationToken);
+
+        await service.GenerateTranscriptStageAsync(
+            context.Project,
+            context.MediaAsset,
+            context.NormalizedAudioArtifact,
+            asrRoutingPlan,
+            StageNames.Asr,
+            enableSpeakerDiarization: true,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, transcriptionEngine.ReceivedRegions.Count);
+        Assert.NotEqual(diarizationVadAudio.Id, asrVadAudio.Id);
+        TranscriptRevision revision = Assert.Single(transcriptRepository.Revisions);
+        IReadOnlyList<TranscriptSegment> saved = await transcriptRepository.GetSegmentsAsync(
+            revision.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(2, saved.Count);
+        Assert.Contains(saved, segment => segment.SpeakerId == speakerOne.Id);
+        Assert.Contains(saved, segment => segment.SpeakerId == speakerTwo.Id);
+        Assert.False(saved.All(segment => segment.SpeakerId == speakerOne.Id));
+    }
+
+    [Fact]
+    public async Task TryReadDiarizationResultAsync_skips_malformed_historical_candidate()
+    {
+        var artifactStore = new FakeArtifactStore();
+        var mediaRepository = new FakeMediaAssetRepository();
+        var writer = new TranscriptArtifactWriter(
+            artifactStore,
+            new FakeFileFingerprintService(new FileFingerprint("hash", 1, DateTimeOffset.UtcNow)),
+            mediaRepository);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact olderVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact currentVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        SpeechRegion[] regions = [new(0, 0.1d, 0.9d)];
+        StageRunRecord olderVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddMinutes(-3))
+            .Complete(now.AddMinutes(-3));
+        StageRunRecord newerVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddMinutes(-2))
+            .Complete(now.AddMinutes(-2));
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(context.Project, context.MediaAsset, regions, olderVadRun, olderVadAudio),
+            TestContext.Current.CancellationToken);
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(context.Project, context.MediaAsset, regions, newerVadRun, currentVadAudio),
+            TestContext.Current.CancellationToken);
+        ProjectSpeaker speaker = ProjectSpeaker.Create(context.Project.Id, "Speaker 1", now);
+        StageRunRecord olderDiarizationRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Diarization, now.AddMinutes(-3))
+            .Complete(now.AddMinutes(-3));
+        StageRunRecord newerDiarizationRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Diarization, now.AddMinutes(-2))
+            .Complete(now.AddMinutes(-2));
+        await writer.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speaker],
+                Turns = [SpeakerTurn.Create(context.Project.Id, speaker.Id, 0.1d, 0.9d)],
+                StageRunId = olderDiarizationRun.Id,
+                VadStageRunId = olderVadRun.Id,
+            },
+            TestContext.Current.CancellationToken);
+        await writer.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speaker],
+                Turns = [SpeakerTurn.Create(context.Project.Id, speaker.Id, 0.1d, 0.9d)],
+                StageRunId = newerDiarizationRun.Id,
+                VadStageRunId = newerVadRun.Id,
+            },
+            TestContext.Current.CancellationToken);
+        await SetArtifactCreatedAtAsync(mediaRepository, ArtifactKind.DiarizationResult, olderDiarizationRun.Id, now.AddMinutes(-3));
+        await SetArtifactCreatedAtAsync(mediaRepository, ArtifactKind.DiarizationResult, newerDiarizationRun.Id, now.AddMinutes(-1));
+        artifactStore.Seed(ProjectArtifactPaths.GetDiarizationResultRelativePath(newerDiarizationRun.Id), [0xFF, 0x00]);
+
+        DiarizationResult? result = await writer.TryReadDiarizationResultAsync(
+            context.Project.Id,
+            newerVadRun.Id,
+            regions,
+            currentVadAudio,
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result);
+        Assert.Equal(speaker.Id, Assert.Single(result.Speakers).Id);
+    }
+
+    [Fact]
+    public async Task TryReadDiarizationResultAsync_skips_historical_candidate_with_deleted_speakers()
+    {
+        var artifactStore = new FakeArtifactStore();
+        var mediaRepository = new FakeMediaAssetRepository();
+        var speakerRepository = new FakeSpeakerRepository();
+        var writer = new TranscriptArtifactWriter(
+            artifactStore,
+            new FakeFileFingerprintService(new FileFingerprint("hash", 1, DateTimeOffset.UtcNow)),
+            mediaRepository,
+            speakerRepository);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact olderVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact currentVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        SpeechRegion[] regions = [new(0, 0.1d, 0.9d)];
+        StageRunRecord olderVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddMinutes(-3))
+            .Complete(now.AddMinutes(-3));
+        StageRunRecord newerVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddMinutes(-2))
+            .Complete(now.AddMinutes(-2));
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(context.Project, context.MediaAsset, regions, olderVadRun, olderVadAudio),
+            TestContext.Current.CancellationToken);
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(context.Project, context.MediaAsset, regions, newerVadRun, currentVadAudio),
+            TestContext.Current.CancellationToken);
+        ProjectSpeaker activeSpeaker = ProjectSpeaker.Create(context.Project.Id, "Active speaker", now);
+        ProjectSpeaker deletedSpeaker = ProjectSpeaker.Create(context.Project.Id, "Deleted speaker", now.AddMilliseconds(1));
+        speakerRepository.Seed([activeSpeaker]);
+        StageRunRecord olderDiarizationRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Diarization, now.AddMinutes(-3))
+            .Complete(now.AddMinutes(-3));
+        StageRunRecord newerDiarizationRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Diarization, now.AddMinutes(-2))
+            .Complete(now.AddMinutes(-2));
+        await writer.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [activeSpeaker],
+                Turns = [SpeakerTurn.Create(context.Project.Id, activeSpeaker.Id, 0.1d, 0.9d)],
+                StageRunId = olderDiarizationRun.Id,
+                VadStageRunId = olderVadRun.Id,
+            },
+            TestContext.Current.CancellationToken);
+        await writer.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [deletedSpeaker],
+                Turns = [SpeakerTurn.Create(context.Project.Id, deletedSpeaker.Id, 0.1d, 0.9d)],
+                StageRunId = newerDiarizationRun.Id,
+                VadStageRunId = newerVadRun.Id,
+            },
+            TestContext.Current.CancellationToken);
+        await SetArtifactCreatedAtAsync(mediaRepository, ArtifactKind.DiarizationResult, olderDiarizationRun.Id, now.AddMinutes(-3));
+        await SetArtifactCreatedAtAsync(mediaRepository, ArtifactKind.DiarizationResult, newerDiarizationRun.Id, now.AddMinutes(-1));
+
+        DiarizationResult? result = await writer.TryReadDiarizationResultAsync(
+            context.Project.Id,
+            newerVadRun.Id,
+            regions,
+            currentVadAudio,
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result);
+        Assert.Equal(activeSpeaker.Id, Assert.Single(result.Speakers).Id);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, false, false, true)]
+    public async Task TryReadDiarizationResultAsync_skips_historical_candidate_with_null_collections(
+        bool nullSpeakers,
+        bool nullTurns,
+        bool nullSpeakerEntry,
+        bool nullTurnEntry)
+    {
+        var artifactStore = new FakeArtifactStore();
+        var mediaRepository = new FakeMediaAssetRepository();
+        var speakerRepository = new FakeSpeakerRepository();
+        var writer = new TranscriptArtifactWriter(
+            artifactStore,
+            new FakeFileFingerprintService(new FileFingerprint("hash", 1, DateTimeOffset.UtcNow)),
+            mediaRepository,
+            speakerRepository);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact olderVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact currentVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        SpeechRegion[] regions = [new(0, 0.1d, 0.9d)];
+        StageRunRecord olderVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddMinutes(-3))
+            .Complete(now.AddMinutes(-3));
+        StageRunRecord newerVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddMinutes(-2))
+            .Complete(now.AddMinutes(-2));
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(context.Project, context.MediaAsset, regions, olderVadRun, olderVadAudio),
+            TestContext.Current.CancellationToken);
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(context.Project, context.MediaAsset, regions, newerVadRun, currentVadAudio),
+            TestContext.Current.CancellationToken);
+        ProjectSpeaker speaker = ProjectSpeaker.Create(context.Project.Id, "Speaker 1", now);
+        speakerRepository.Seed([speaker]);
+        SpeakerTurn validTurn = SpeakerTurn.Create(context.Project.Id, speaker.Id, 0.1d, 0.9d);
+        StageRunRecord olderDiarizationRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Diarization, now.AddMinutes(-3))
+            .Complete(now.AddMinutes(-3));
+        StageRunRecord newerDiarizationRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Diarization, now.AddMinutes(-2))
+            .Complete(now.AddMinutes(-2));
+        await writer.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speaker],
+                Turns = [validTurn],
+                StageRunId = olderDiarizationRun.Id,
+                VadStageRunId = olderVadRun.Id,
+            },
+            TestContext.Current.CancellationToken);
+        await writer.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speaker],
+                Turns = [SpeakerTurn.Create(context.Project.Id, speaker.Id, 0.1d, 0.9d)],
+                StageRunId = newerDiarizationRun.Id,
+                VadStageRunId = newerVadRun.Id,
+            },
+            TestContext.Current.CancellationToken);
+        await SetArtifactCreatedAtAsync(mediaRepository, ArtifactKind.DiarizationResult, olderDiarizationRun.Id, now.AddMinutes(-3));
+        await SetArtifactCreatedAtAsync(mediaRepository, ArtifactKind.DiarizationResult, newerDiarizationRun.Id, now.AddMinutes(-1));
+        string newerPath = ProjectArtifactPaths.GetDiarizationResultRelativePath(newerDiarizationRun.Id);
+        string speakerJson = System.Text.Json.JsonSerializer.Serialize(speaker);
+        string turnJson = System.Text.Json.JsonSerializer.Serialize(validTurn);
+        string speakersJson = nullSpeakers
+            ? "null"
+            : nullSpeakerEntry
+                ? $"[{speakerJson},null]"
+                : $"[{speakerJson}]";
+        string turnsJson = nullTurns
+            ? "null"
+            : nullTurnEntry
+                ? $"[{turnJson},null]"
+                : $"[{turnJson}]";
+        artifactStore.Seed(
+            newerPath,
+            System.Text.Encoding.UTF8.GetBytes(
+                $$"""
+                {"StageRunId":"{{newerDiarizationRun.Id}}","Speakers":{{speakersJson}},"Turns":{{turnsJson}},"CreatedAtUtc":"{{now:O}}","VadStageRunId":"{{newerVadRun.Id}}"}
+                """));
+
+        DiarizationResult? result = await writer.TryReadDiarizationResultAsync(
+            context.Project.Id,
+            newerVadRun.Id,
+            regions,
+            currentVadAudio,
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result);
+        Assert.Equal(speaker.Id, Assert.Single(result.Speakers).Id);
+        Assert.NotNull(Assert.Single(result.Turns));
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptStageAsync_asr_recovers_nested_overlapping_turns_without_throwing()
+    {
+        var transcriptionEngine = new MultiRegionTranscriptionEngine();
+        var speakerRepository = new FakeSpeakerRepository();
+        FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
+        var stageRunStore = new FakeProjectStageRunStore();
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
+            transcriptionEngine,
+            stageRunStore: stageRunStore,
+            artifactStore: artifactStore,
+            speakerRepository: speakerRepository);
+        TranscriptGenerationContext context = CreateContext(durationSeconds: 24.5d);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact diarizationVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact asrVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        TranscriptAudioRoutingPlan asrRoutingPlan = TranscriptAudioRoutingPlan.Raw(
+            asrVadAudio,
+            SpeechAudioSourceKind.FullMix);
+        SpeechRegion[] regions = [new(0, 0.0d, 20.0d)];
+        StageRunRecord diarizationVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddSeconds(-2))
+            .Complete(now.AddSeconds(-2));
+        StageRunRecord refreshedVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await stageRunStore.CreateAsync(diarizationVadRun, TestContext.Current.CancellationToken);
+        await stageRunStore.CreateAsync(refreshedVadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                diarizationVadRun,
+                diarizationVadAudio),
+            TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                refreshedVadRun,
+                asrVadAudio),
+            TestContext.Current.CancellationToken);
+
+        ProjectSpeaker speakerOne = ProjectSpeaker.Create(context.Project.Id, "Speaker 1", now);
+        ProjectSpeaker speakerTwo = ProjectSpeaker.Create(context.Project.Id, "Speaker 2", now.AddMilliseconds(1));
+        ProjectSpeaker speakerThree = ProjectSpeaker.Create(context.Project.Id, "Speaker 3", now.AddMilliseconds(2));
+        speakerRepository.Seed([speakerOne, speakerTwo, speakerThree]);
+        await artifactWriter.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speakerOne, speakerTwo, speakerThree],
+                Turns =
+                [
+                    SpeakerTurn.Create(context.Project.Id, speakerOne.Id, 0d, 20d),
+                    SpeakerTurn.Create(context.Project.Id, speakerTwo.Id, 1d, 5d),
+                    SpeakerTurn.Create(context.Project.Id, speakerThree.Id, 2d, 3d),
+                ],
+                StageRunId = Guid.NewGuid(),
+                VadStageRunId = diarizationVadRun.Id
+            },
+            TestContext.Current.CancellationToken);
+
+        await service.GenerateTranscriptStageAsync(
+            context.Project,
+            context.MediaAsset,
+            context.NormalizedAudioArtifact,
+            asrRoutingPlan,
+            StageNames.Asr,
+            enableSpeakerDiarization: true,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken);
+
+        Assert.NotEmpty(transcriptionEngine.ReceivedRegions);
+        Assert.True(
+            transcriptionEngine.ReceivedRegions.Sum(static region => region.EndSeconds - region.StartSeconds) >= 20d);
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptStageAsync_asr_skips_historical_snapshot_with_null_regions()
+    {
+        var transcriptionEngine = new MultiRegionTranscriptionEngine();
+        var speakerRepository = new FakeSpeakerRepository();
+        FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
+        var stageRunStore = new FakeProjectStageRunStore();
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
+            transcriptionEngine,
+            stageRunStore: stageRunStore,
+            artifactStore: artifactStore,
+            speakerRepository: speakerRepository);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact diarizationVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact asrVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        TranscriptAudioRoutingPlan asrRoutingPlan = TranscriptAudioRoutingPlan.Raw(
+            asrVadAudio,
+            SpeechAudioSourceKind.FullMix);
+        StageRunRecord diarizationVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddSeconds(-2))
+            .Complete(now.AddSeconds(-2));
+        StageRunRecord refreshedVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await stageRunStore.CreateAsync(diarizationVadRun, TestContext.Current.CancellationToken);
+        await stageRunStore.CreateAsync(refreshedVadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                [new SpeechRegion(0, 0.6d, 0.9d)],
+                diarizationVadRun,
+                diarizationVadAudio),
+            TestContext.Current.CancellationToken);
+        artifactStore.Seed(
+            ProjectArtifactPaths.GetSpeechRegionsRelativePath(diarizationVadRun.Id),
+            System.Text.Encoding.UTF8.GetBytes(
+                $$"""
+                {"StageRunId":"{{diarizationVadRun.Id}}","Regions":[null],"GeneratedAtUtc":"{{now:O}}"}
+                """));
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                [new SpeechRegion(0, 0.1d, 0.3d)],
+                refreshedVadRun,
+                asrVadAudio),
+            TestContext.Current.CancellationToken);
+
+        ProjectSpeaker speaker = ProjectSpeaker.Create(context.Project.Id, "Speaker 1", now);
+        speakerRepository.Seed([speaker]);
+        await artifactWriter.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speaker],
+                Turns = [SpeakerTurn.Create(context.Project.Id, speaker.Id, 0.6d, 0.9d)],
+                StageRunId = Guid.NewGuid(),
+                VadStageRunId = diarizationVadRun.Id
+            },
+            TestContext.Current.CancellationToken);
+
+        await service.GenerateTranscriptStageAsync(
+            context.Project,
+            context.MediaAsset,
+            context.NormalizedAudioArtifact,
+            asrRoutingPlan,
+            StageNames.Asr,
+            enableSpeakerDiarization: true,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken);
+
+        SpeechRegion received = Assert.Single(transcriptionEngine.ReceivedRegions);
+        Assert.Equal(0.1d, received.StartSeconds, 6);
+        Assert.Equal(0.3d, received.EndSeconds, 6);
+    }
+
+    [Fact]
+    public async Task TryReadSpeechRegionsSnapshotForStageRunAsync_rejects_document_from_another_run()
+    {
+        var artifactStore = new FakeArtifactStore();
+        var mediaRepository = new FakeMediaAssetRepository();
+        var writer = new TranscriptArtifactWriter(
+            artifactStore,
+            new FakeFileFingerprintService(new FileFingerprint("hash", 1, DateTimeOffset.UtcNow)),
+            mediaRepository);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        SpeechRegion[] regions = [new(0, 0.1d, 0.9d)];
+        StageRunRecord vadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await writer.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                vadRun,
+                context.NormalizedAudioArtifact),
+            TestContext.Current.CancellationToken);
+        artifactStore.Seed(
+            ProjectArtifactPaths.GetSpeechRegionsRelativePath(vadRun.Id),
+            System.Text.Encoding.UTF8.GetBytes(
+                $$"""
+                {"StageRunId":"{{Guid.NewGuid()}}","Regions":[{"Index":0,"StartSeconds":0.1,"EndSeconds":0.9}],"GeneratedAtUtc":"{{now:O}}"}
+                """));
+
+        SpeechRegionsArtifactSnapshot? snapshot = await writer.TryReadSpeechRegionsSnapshotForStageRunAsync(
+            context.Project.Id,
+            vadRun.Id,
+            context.NormalizedAudioArtifact,
+            TestContext.Current.CancellationToken);
+
+        Assert.Null(snapshot);
+    }
+
+    private static Task SetArtifactCreatedAtAsync(
+        FakeMediaAssetRepository mediaRepository,
+        ArtifactKind kind,
+        Guid stageRunId,
+        DateTimeOffset createdAtUtc)
+    {
+        ProjectArtifact artifact = mediaRepository.Artifacts.Single(
+            candidate => candidate.Kind == kind && candidate.StageRunId == stageRunId);
+        return mediaRepository.SaveArtifactAsync(
+            artifact with { CreatedAtUtc = createdAtUtc },
+            TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptStageAsync_asr_uses_latest_vad_snapshot_when_audio_artifact_id_refreshed()
+    {
+        var detector = new FakeSpeechRegionDetector();
+        detector.SetException(new InvalidOperationException("VAD should not rerun for a matching source hash."));
+        var transcriptionEngine = new MultiRegionTranscriptionEngine();
+        FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
+        var stageRunStore = new FakeProjectStageRunStore();
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
+            transcriptionEngine,
+            stageRunStore: stageRunStore,
+            vadDetector: detector,
+            artifactStore: artifactStore);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact historicalVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact refreshedVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        TranscriptAudioRoutingPlan asrRoutingPlan = TranscriptAudioRoutingPlan.Raw(
+            refreshedVadAudio,
+            SpeechAudioSourceKind.FullMix);
+        SpeechRegion[] regions =
+        [
+            new(0, 0.35d, 0.77d),
+            new(1, 1.0d, 2.5d),
+        ];
+        StageRunRecord vadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await stageRunStore.CreateAsync(vadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                regions,
+                vadRun,
+                historicalVadAudio),
+            TestContext.Current.CancellationToken);
+
+        await service.GenerateTranscriptStageAsync(
+            context.Project,
+            context.MediaAsset,
+            context.NormalizedAudioArtifact,
+            asrRoutingPlan,
+            StageNames.Asr,
+            enableSpeakerDiarization: false,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, detector.DetectCallCount);
+        Assert.Equal(regions, transcriptionEngine.ReceivedRegions);
+    }
+
+    [Theory]
+    [InlineData("generated-vad:source-audio=11111111-1111-1111-1111-111111111111:source-sha256=ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c", "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c")]
+    [InlineData("generated-vad:source-audio=11111111-1111-1111-1111-111111111111:source-sha256=ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c:version=2", "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c")]
+    [InlineData("generated-vad:source-audio=11111111-1111-1111-1111-111111111111:source-sha256=short", null)]
+    public void GetSpeechRegionsSourceSha256FromProvenance_extracts_exact_sha256(string provenance, string? expected)
+    {
+        Assert.Equal(expected, TranscriptArtifactWriter.GetSpeechRegionsSourceSha256FromProvenance(provenance));
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptStageAsync_asr_ignores_diarization_when_vad_timeline_changed()
+    {
+        var transcriptionEngine = new MultiRegionTranscriptionEngine();
+        var speakerRepository = new FakeSpeakerRepository();
+        FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
+        var stageRunStore = new FakeProjectStageRunStore();
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, FakeTranscriptRepository transcriptRepository) = CreateMinimalService(
+            transcriptionEngine,
+            stageRunStore: stageRunStore,
+            artifactStore: artifactStore,
+            speakerRepository: speakerRepository);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        const string sharedVadSha256 = "ed5ae9e715969f51fc330fdb2912c1e0b2f7c86642890e59c4bfc8c32e21f66c";
+        ProjectArtifact diarizationVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        ProjectArtifact asrVadAudio = context.NormalizedAudioArtifact with
+        {
+            Id = Guid.NewGuid(),
+            Sha256 = sharedVadSha256,
+        };
+        TranscriptAudioRoutingPlan asrRoutingPlan = TranscriptAudioRoutingPlan.Raw(
+            asrVadAudio,
+            SpeechAudioSourceKind.FullMix);
+        StageRunRecord diarizationVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddSeconds(-2))
+            .Complete(now.AddSeconds(-2));
+        StageRunRecord refreshedVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await stageRunStore.CreateAsync(diarizationVadRun, TestContext.Current.CancellationToken);
+        await stageRunStore.CreateAsync(refreshedVadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                [new SpeechRegion(0, 0.6d, 0.9d)],
+                diarizationVadRun,
+                diarizationVadAudio),
+            TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                [new SpeechRegion(0, 0.1d, 0.3d)],
+                refreshedVadRun,
+                asrVadAudio),
+            TestContext.Current.CancellationToken);
+
+        ProjectSpeaker defaultSpeaker = ProjectSpeaker.Create(context.Project.Id, "Default speaker", now.AddSeconds(-1));
+        var speakerOne = ProjectSpeaker.Create(context.Project.Id, "Speaker 1", now);
+        var speakerTwo = ProjectSpeaker.Create(context.Project.Id, "Speaker 2", now.AddMilliseconds(1));
+        speakerRepository.Seed([defaultSpeaker, speakerOne, speakerTwo]);
+        await artifactWriter.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speakerOne, speakerTwo],
+                Turns =
+                [
+                    SpeakerTurn.Create(context.Project.Id, speakerOne.Id, 0.6d, 0.7d),
+                    SpeakerTurn.Create(context.Project.Id, speakerTwo.Id, 0.75d, 0.9d),
+                ],
+                StageRunId = Guid.NewGuid(),
+                VadStageRunId = diarizationVadRun.Id
+            },
+            TestContext.Current.CancellationToken);
+
+        await service.GenerateTranscriptStageAsync(
+            context.Project,
+            context.MediaAsset,
+            context.NormalizedAudioArtifact,
+            asrRoutingPlan,
+            StageNames.Asr,
+            enableSpeakerDiarization: true,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken);
+
+        TranscriptRevision revision = Assert.Single(transcriptRepository.Revisions);
+        IReadOnlyList<TranscriptSegment> saved = await transcriptRepository.GetSegmentsAsync(
+            revision.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Single(saved);
+        Guid assignedSpeaker = Assert.Single(
+            saved.Select(static segment => segment.SpeakerId ?? Guid.Empty).Distinct());
+        Assert.NotEqual(Guid.Empty, assignedSpeaker);
+        Assert.NotEqual(speakerOne.Id, assignedSpeaker);
+        Assert.NotEqual(speakerTwo.Id, assignedSpeaker);
+    }
+
+    [Fact]
     public async Task GenerateTranscriptStageAsync_text_refinement_rejects_raw_asr_from_another_audio_route()
     {
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             artifactStore: artifactStore);
         TranscriptGenerationContext context = CreateContext();
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -290,7 +1078,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var detector = new FakeSpeechRegionDetector();
         var stageRunStore = new FakeProjectStageRunStore();
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, _) = CreateMinimalService(
+        (TranscriptGenerationService service, _, _) = CreateMinimalService(
             stageRunStore: stageRunStore,
             vadDetector: detector,
             artifactStore: artifactStore);
@@ -315,7 +1103,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     {
         var transcriptionEngine = new SegmentReturningTranscriptionEngine();
         var stageRunStore = new FakeProjectStageRunStore();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             stageRunStore: stageRunStore);
         TranscriptGenerationContext context = CreateContext();
@@ -422,7 +1210,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     {
         var stageRunStore = new FakeProjectStageRunStore();
         var transcriptionEngine = new SegmentReturningTranscriptionEngine();
-        (TranscriptGenerationService service, TranscriptArtifactWriter localArtifactWriter) =
+        (TranscriptGenerationService service, TranscriptArtifactWriter localArtifactWriter, _) =
             CreateMinimalService(transcriptionEngine: transcriptionEngine, stageRunStore: stageRunStore);
         TranscriptGenerationContext context = CreateContext();
         StageRunRecord vadRun = StageRunRecord
@@ -462,23 +1250,27 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         }
     }
 
-    private (TranscriptGenerationService Service, TranscriptArtifactWriter ArtifactWriter) CreateMinimalService(
+    private (TranscriptGenerationService Service, TranscriptArtifactWriter ArtifactWriter, FakeTranscriptRepository TranscriptRepository) CreateMinimalService(
         IAudioTranscriptionEngine? transcriptionEngine = null,
         FakeProjectStageRunStore? stageRunStore = null,
         FakeSpeechRegionDetector? vadDetector = null,
-        FakeArtifactStore? artifactStore = null)
+        FakeArtifactStore? artifactStore = null,
+        FakeTranscriptRepository? transcriptRepository = null,
+        FakeSpeakerRepository? speakerRepository = null)
     {
         artifactStore ??= new FakeArtifactStore();
         var mediaRepository = new FakeMediaAssetRepository();
         stageRunStore ??= new FakeProjectStageRunStore();
+        speakerRepository ??= new FakeSpeakerRepository();
         var artifactWriter = new TranscriptArtifactWriter(
             artifactStore,
             new FakeFileFingerprintService(new FileFingerprint("hash", 1, DateTimeOffset.UtcNow)),
-            mediaRepository);
-        var transcriptRepository = new FakeTranscriptRepository();
+            mediaRepository,
+            speakerRepository);
+        transcriptRepository ??= new FakeTranscriptRepository();
         var asrHandler = new AsrStageHandler(transcriptionEngine ?? new StubAudioTranscriptionEngine(), stageRunStore);
         var speakerAssignmentService = new SpeakerAssignmentService(
-            new FakeSpeakerRepository(),
+            speakerRepository,
             transcriptRepository,
             new SegmentEditingService(transcriptRepository, new FakeTtsTakeRepository(), artifactWriter),
             artifactStore,
@@ -526,7 +1318,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             new FakePipelinePreFlightChecker(),
             stageRunStore,
             mediaRepository,
-            new FakeSpeakerRepository()), artifactWriter);
+            speakerRepository), artifactWriter, transcriptRepository);
     }
 
     private FakeArtifactStore CreateArtifactStoreWithAudio()
@@ -544,7 +1336,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         }
     }
 
-    private static TranscriptGenerationContext CreateContext()
+    private static TranscriptGenerationContext CreateContext(double durationSeconds = 1.0d)
     {
         Guid projectId = Guid.NewGuid();
         Guid mediaAssetId = Guid.NewGuid();
@@ -559,7 +1351,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             100,
             now,
             "mp4",
-            1.0d,
+            durationSeconds,
             HasAudio: true,
             HasVideo: true,
             now);
@@ -571,7 +1363,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             "artifacts/audio.wav",
             "audio-hash",
             100,
-            1.0d,
+            durationSeconds,
             16000,
             1,
             now);
@@ -605,6 +1397,30 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         {
             ReceivedRegions = [.. regions];
             return Task.FromResult<IReadOnlyList<RecognizedTranscriptSegment>>([]);
+        }
+    }
+
+    private sealed class MultiRegionTranscriptionEngine : IAudioTranscriptionEngine
+    {
+        public IReadOnlyList<SpeechRegion> ReceivedRegions { get; private set; } = [];
+
+        public Task<IReadOnlyList<RecognizedTranscriptSegment>> TranscribeAsync(
+            string normalizedAudioPath,
+            IReadOnlyList<SpeechRegion> regions,
+            CancellationToken cancellationToken)
+        {
+            ReceivedRegions = [.. regions];
+            List<RecognizedTranscriptSegment> segments = regions
+                .OrderBy(static region => region.Index)
+                .Select(static region => new RecognizedTranscriptSegment(
+                    region.Index,
+                    region.StartSeconds,
+                    region.EndSeconds,
+                    $"segment-{region.Index}",
+                    "en",
+                    []))
+                .ToList();
+            return Task.FromResult<IReadOnlyList<RecognizedTranscriptSegment>>(segments);
         }
     }
 

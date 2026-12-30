@@ -989,12 +989,16 @@ public static class TranscriptWorkflowUtilities
                     gapSeconds <= DiarizedTranscriptMergeGapSeconds &&
                     mergedDurationSeconds <= MaxDiarizedTranscriptRegionSeconds)
                 {
-                    drafts[^1] = previous with { EndSeconds = Math.Max(previous.EndSeconds, end) };
+                    drafts[^1] = previous with
+                    {
+                        EndSeconds = Math.Max(previous.EndSeconds, end),
+                        OriginalEndSeconds = Math.Max(previous.OriginalEndSeconds, end)
+                    };
                     continue;
                 }
             }
 
-            drafts.Add(new TranscriptRegionDraft(start, end, turn.SpeakerId));
+            drafts.Add(new TranscriptRegionDraft(start, end, turn.SpeakerId, start, end));
         }
 
         IReadOnlyList<TranscriptRegionDraft> expandedDrafts = ExpandTranscriptRegionDrafts(drafts, durationSeconds);
@@ -1021,44 +1025,92 @@ public static class TranscriptWorkflowUtilities
             return [];
         }
 
-        TranscriptRegionDraft[] expandedDrafts = drafts
-            .ToArray();
-        for (int index = 0; index < expandedDrafts.Length; index++)
-        {
-            TranscriptRegionDraft draft = expandedDrafts[index];
-            expandedDrafts[index] = draft with
+        List<TranscriptRegionDraft> expandedDrafts = drafts
+            .Select(draft => draft with
             {
                 StartSeconds = Math.Max(0d, draft.StartSeconds - DiarizedTranscriptRegionPaddingSeconds),
                 EndSeconds = Math.Min(durationSeconds, draft.EndSeconds + DiarizedTranscriptRegionPaddingSeconds)
-            };
-        }
+            })
+            .ToList();
 
-        for (int index = 1; index < expandedDrafts.Length; index++)
+        while (expandedDrafts.Count > 1)
         {
-            TranscriptRegionDraft previous = expandedDrafts[index - 1];
-            TranscriptRegionDraft current = expandedDrafts[index];
-            if (current.StartSeconds >= previous.EndSeconds)
+            bool overlapResolved = false;
+            for (int index = 1; index < expandedDrafts.Count; index++)
             {
-                continue;
+                TranscriptRegionDraft previous = expandedDrafts[index - 1];
+                TranscriptRegionDraft current = expandedDrafts[index];
+                if (current.StartSeconds >= previous.EndSeconds)
+                {
+                    continue;
+                }
+
+                if (current.StartSeconds >= previous.StartSeconds &&
+                    current.EndSeconds <= previous.EndSeconds)
+                {
+                    // A nested turn must not truncate the outer turn or collapse itself to
+                    // zero length. Carve the outer turn around the nested span so both
+                    // speakers stay represented without losing speech coverage.
+                    List<TranscriptRegionDraft> pieces = [];
+                    if (current.StartSeconds > previous.StartSeconds)
+                    {
+                        pieces.Add(previous with { EndSeconds = current.StartSeconds });
+                    }
+
+                    pieces.Add(current);
+                    if (previous.EndSeconds > current.EndSeconds)
+                    {
+                        pieces.Add(previous with { StartSeconds = current.EndSeconds });
+                    }
+
+                    expandedDrafts.RemoveRange(index - 1, 2);
+                    expandedDrafts.InsertRange(index - 1, pieces);
+                    expandedDrafts.RemoveAll(static draft => draft.EndSeconds <= draft.StartSeconds);
+                    expandedDrafts.Sort(static (left, right) => left.StartSeconds.CompareTo(right.StartSeconds));
+                    overlapResolved = true;
+                    break;
+                }
+
+                double boundary = Math.Clamp(
+                    (previous.OriginalEndSeconds + current.OriginalStartSeconds) / 2d,
+                    Math.Max(previous.StartSeconds, current.StartSeconds),
+                    Math.Min(previous.EndSeconds, current.EndSeconds));
+                expandedDrafts[index - 1] = previous with
+                {
+                    EndSeconds = Math.Min(previous.EndSeconds, boundary)
+                };
+                expandedDrafts[index] = current with
+                {
+                    StartSeconds = Math.Max(current.StartSeconds, boundary)
+                };
+                // A collapsed draft can nest inside the next span and be reinserted unchanged.
+                // Drop it before the next scan so planning cannot loop on a zero-width region.
+                expandedDrafts.RemoveAll(static draft => draft.EndSeconds <= draft.StartSeconds);
+                // A split can move this draft past the next one. Restore start order so the
+                // following scan does not clamp an inverted range.
+                expandedDrafts.Sort(static (left, right) => left.StartSeconds.CompareTo(right.StartSeconds));
+                overlapResolved = true;
+                break;
             }
 
-            double boundary = Math.Clamp(
-                (drafts[index - 1].EndSeconds + drafts[index].StartSeconds) / 2d,
-                previous.StartSeconds,
-                current.EndSeconds);
-            expandedDrafts[index - 1] = previous with { EndSeconds = Math.Min(previous.EndSeconds, boundary) };
-            expandedDrafts[index] = current with { StartSeconds = Math.Max(current.StartSeconds, boundary) };
+            if (!overlapResolved)
+            {
+                break;
+            }
         }
 
         return expandedDrafts
             .Where(static draft => draft.EndSeconds > draft.StartSeconds)
+            .OrderBy(static draft => draft.StartSeconds)
             .ToArray();
     }
 
     private sealed record TranscriptRegionDraft(
         double StartSeconds,
         double EndSeconds,
-        Guid SpeakerId);
+        Guid SpeakerId,
+        double OriginalStartSeconds,
+        double OriginalEndSeconds);
 }
 
 public sealed record StemAudioRoute(
