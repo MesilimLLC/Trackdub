@@ -113,7 +113,9 @@ public static class SpeakerVisualAssociationProposer
         {
             var candidates = support.Where(kv => kv.Key.Track == track.Id).Select(kv =>
                 (Speaker: kv.Key.Speaker, Support: kv.Value, Duration: kv.Value.Sum(s => s.Range.End - s.Range.Start)))
-                .OrderByDescending(item => item.Duration).ToArray();
+                .OrderByDescending(item => item.Duration)
+                .ThenBy(item => item.Speaker)
+                .ToArray();
             if (candidates.Length == 0)
             {
                 diagnostics.Add(new(track.Id, null, 0, 0, VisualAssociationOutcome.NoIndependentEvidence));
