@@ -620,6 +620,85 @@ public sealed class SpeakerDiarizationStageTests
         }
     }
 
+    // The pipeline and the standalone stage identify speakers through CreateDiarizationAsync, with no project state.
+    [Theory]
+    [InlineData("untouched", false)]
+    [InlineData("untouched", true)]
+    [InlineData("renamed", false)]
+    [InlineData("renamed-overlapping", false)]
+    public async Task CreateDiarizationAsync_does_not_accumulate_speakers_in_sqlite(string scenario, bool placeholderFirst)
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string root = Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N"));
+        var database = new SqliteProjectDatabase(root);
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProjectRepository(database).InitializeAsync(new TrackdubProject(projectId, "Test Project", now, now), token);
+        var speakers = new SqliteSpeakerRepository(database);
+        var transcripts = new SqliteTranscriptRepository(database);
+        if (placeholderFirst)
+        {
+            ProjectSpeaker placeholder = await speakers.EnsureDefaultSpeakerAsync(projectId, token);
+            TranscriptRevision revision = TranscriptRevision.Create(projectId, null, 1, now);
+            await transcripts.SaveRevisionAsync(revision,
+                [TranscriptSegment.Create(revision.Id, 0, 0, 5.8, "Hello", placeholder.Id, "en",
+                    speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic)],
+                token);
+        }
+
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        SpeakerAssignmentService service = BuildSpeakerAssignmentService(
+            speakers,
+            new SqliteProjectStageRunStore(database),
+            scenario == "renamed" ? new NonOverlappingDiarizationEngine() : null,
+            transcripts: transcripts);
+
+        async Task<DiarizationResult> IdentifyAsync()
+        {
+            DiarizationResult result = (await service.CreateDiarizationAsync(projectId, mediaAssetId, "audio.wav", 30,
+                [new SpeechRegion(0, 0, 12)], null, null, false, null, token))!;
+            await BuildArtifactWriter().WriteDiarizationArtifactAsync(new DiarizationArtifactWriteRequest
+            {
+                ProjectId = projectId,
+                MediaAsset = state.ProjectState.MediaAsset!,
+                Speakers = result.Speakers,
+                Turns = result.Turns,
+                StageRunId = result.Turns[0].StageRunId!.Value
+            }, token);
+            return result;
+        }
+
+        Guid[] detected = (await IdentifyAsync()).Turns.Select(turn => turn.SpeakerId).ToArray();
+        if (scenario != "untouched")
+        {
+            await speakers.RenameSpeakerAsync(projectId, detected[1], "Alice", token);
+        }
+
+        for (int run = 0; run < 3; run++)
+        {
+            DiarizationResult result = await IdentifyAsync();
+
+            var all = await speakers.ListSpeakersAsync(projectId, token);
+            var turns = await speakers.ListTurnsAsync(projectId, token);
+            Guid[] silent = all.Select(speaker => speaker.Id).Except(turns.Select(turn => turn.SpeakerId)).ToArray();
+            if (scenario == "renamed-overlapping")
+            {
+                Assert.Equal([detected[1]], silent);
+                Assert.Equal(3, all.Count);
+            }
+            else
+            {
+                Assert.Empty(silent);
+                Assert.Equal(detected, turns.Select(turn => turn.SpeakerId));
+                Assert.Equal(2, result.Speakers.Count);
+            }
+
+            if (scenario != "untouched")
+            {
+                Assert.Equal("Alice", all.Single(speaker => speaker.Id == detected[1]).DisplayName);
+            }
+        }
+    }
+
     private sealed class HookedDiarizationEngine(ISpeakerDiarizationEngine inner) : ISpeakerDiarizationEngine
     {
         public Func<Task>? DuringDiarization { get; set; }

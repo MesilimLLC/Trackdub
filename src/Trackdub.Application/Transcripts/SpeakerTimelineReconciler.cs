@@ -3,41 +3,61 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.Transcript;
+using Trackdub.Domain.Tts;
 
 namespace Trackdub.Application.Transcripts;
+
+/// <summary>What the project already held about its speakers before a diarization run replaces the turns.</summary>
+internal sealed record PriorDiarization(
+    Guid ProjectId,
+    Guid? MediaAssetId,
+    bool SourceAvailable,
+    IReadOnlyList<SpeakerTurn> Turns,
+    IReadOnlyList<TranscriptSegment> Segments,
+    IReadOnlyList<ProjectArtifact> Artifacts,
+    IReadOnlyList<VoiceAssignment> VoiceAssignments)
+{
+    public static PriorDiarization From(TranscriptProjectState state) => new(
+        state.ProjectState.Project.Id,
+        state.ProjectState.MediaAsset?.Id,
+        state.ProjectState.SourceStatus == SourceMediaStatus.Available,
+        state.SpeakerTurns,
+        state.TranscriptSegments,
+        state.ProjectState.Artifacts,
+        state.VoiceAssignments);
+}
 
 internal static class SpeakerTimelineReconciler
 {
     // Only a complete, isolated replay on the same asset proves continuity here.
     // Cluster keys group the new run but never identify an old speaker.
     internal static Dictionary<string, ProjectSpeaker> Match(
-        TranscriptProjectState? previous,
+        PriorDiarization? previous,
         IReadOnlyList<ProjectSpeaker> activeSpeakers,
         IReadOnlyList<DiarizedSpeakerTurn> current)
     {
         var matches = new Dictionary<string, ProjectSpeaker>(StringComparer.OrdinalIgnoreCase);
-        if (previous is null || previous.ProjectState.SourceStatus != SourceMediaStatus.Available ||
-            previous.ProjectState.MediaAsset is not { } media || previous.SpeakerTurns.Count == 0)
+        if (previous is not { SourceAvailable: true, MediaAssetId: Guid mediaAssetId } || previous.Turns.Count == 0)
         {
             return matches;
         }
 
-        Guid projectId = previous.ProjectState.Project.Id;
-        Guid? run = previous.SpeakerTurns[0].StageRunId;
+        Guid projectId = previous.ProjectId;
+        Guid? run = previous.Turns[0].StageRunId;
         if (run is null || run == Guid.Empty ||
-            previous.SpeakerTurns.Any(t => t.ProjectId != projectId || t.StageRunId != run) ||
-            !previous.ProjectState.Artifacts.Any(a => a.ProjectId == projectId && a.MediaAssetId == media.Id &&
+            previous.Turns.Any(t => t.ProjectId != projectId || t.StageRunId != run) ||
+            !previous.Artifacts.Any(a => a.ProjectId == projectId && a.MediaAssetId == mediaAssetId &&
                 a.Kind == ArtifactKind.DiarizationResult && a.StageRunId == run))
         {
             return matches;
         }
         var speakers = activeSpeakers.Where(s => s.ProjectId == projectId).ToDictionary(s => s.Id);
-        var prior = previous.SpeakerTurns.OrderBy(t => t.StartSeconds).ToArray();
+        var prior = previous.Turns.OrderBy(t => t.StartSeconds).ToArray();
         var incoming = current.OrderBy(t => t.StartSeconds).ToArray();
         var oldConflicts = Conflicts(prior.Select(t => (t.StartSeconds, t.EndSeconds, t.SpeakerId)));
         var newConflicts = Conflicts(incoming.Select(t => (t.StartSeconds, t.EndSeconds, t.NormalizedSpeakerKey)),
             StringComparer.OrdinalIgnoreCase);
-        ExcludeConflictingEdits(previous.TranscriptSegments, prior, oldConflicts);
+        ExcludeConflictingEdits(previous.Segments, prior, oldConflicts);
 
         var byFirstStart = prior.GroupBy(t => t.SpeakerId)
             .Where(group => !oldConflicts.Contains(group.Key) && !group.Any(t => t.HasOverlap))

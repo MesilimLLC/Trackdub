@@ -243,18 +243,21 @@ public sealed class TranscriptArtifactWriter(
         return new DiarizationResult(document.Speakers, document.Turns);
     }
 
+    internal Task<IReadOnlyList<ProjectArtifact>> ListProjectArtifactsAsync(Guid projectId, CancellationToken cancellationToken) =>
+        mediaAssetRepository.GetArtifactsAsync(projectId, cancellationToken);
+
     internal async Task<bool> IsDiarizationTimelineUneditedAsync(
-        TranscriptProjectState state, CancellationToken cancellationToken)
+        PriorDiarization prior, CancellationToken cancellationToken)
     {
-        Guid projectId = state.ProjectState.Project.Id;
-        if (state.ProjectState.MediaAsset is not { } media || state.SpeakerTurns.Count == 0 ||
-            state.SpeakerTurns[0].StageRunId is not Guid run || run == Guid.Empty)
+        Guid projectId = prior.ProjectId;
+        if (prior.MediaAssetId is not Guid mediaAssetId || prior.Turns.Count == 0 ||
+            prior.Turns[0].StageRunId is not Guid run || run == Guid.Empty)
         {
             return false;
         }
 
-        ProjectArtifact[] artifacts = state.ProjectState.Artifacts.Where(a => a.ProjectId == projectId &&
-            a.MediaAssetId == media.Id && a.Kind == ArtifactKind.DiarizationResult && a.StageRunId == run).ToArray();
+        ProjectArtifact[] artifacts = prior.Artifacts.Where(a => a.ProjectId == projectId &&
+            a.MediaAssetId == mediaAssetId && a.Kind == ArtifactKind.DiarizationResult && a.StageRunId == run).ToArray();
         if (artifacts.Length != 1 || !artifactStore.Exists(artifacts[0].RelativePath))
         {
             return false;
@@ -274,7 +277,7 @@ public sealed class TranscriptArtifactWriter(
             DiarizationResultArtifactDocument? document = await artifactStore
                 .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken).ConfigureAwait(false);
             return document?.StageRunId == run && document.Turns is not null &&
-                document.Turns.OrderBy(t => t.Id).SequenceEqual(state.SpeakerTurns.OrderBy(t => t.Id));
+                document.Turns.OrderBy(t => t.Id).SequenceEqual(prior.Turns.OrderBy(t => t.Id));
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {

@@ -36,6 +36,7 @@ public sealed class SpeakerAssignmentService(
     private readonly ISpeakerConsentService? speakerConsentService = speakerConsentService;
     private readonly IVoiceAssignmentRepository? voiceAssignmentRepository = voiceAssignmentRepository;
     private readonly IVisualMapRepository? visualMapRepository = visualMapRepository;
+    private readonly ITranscriptRepository transcriptRepository = transcriptRepository ?? throw new ArgumentNullException(nameof(transcriptRepository));
     private readonly SegmentEditingService segmentEditingService = segmentEditingService ?? throw new ArgumentNullException(nameof(segmentEditingService));
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IProjectStageRunStore stageRunStore = stageRunStore ?? throw new ArgumentNullException(nameof(stageRunStore));
@@ -456,15 +457,13 @@ public sealed class SpeakerAssignmentService(
             IReadOnlyList<ProjectSpeaker> activeSpeakers = await speakerRepository
                 .ListSpeakersAsync(projectId, cancellationToken)
                 .ConfigureAwait(false);
-            TranscriptProjectState? verifiedPrior = rerun is { } candidateReplay &&
-                await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(candidateReplay.State, cancellationToken).ConfigureAwait(false)
-                ? candidateReplay.State : null;
-            var matches = SpeakerTimelineReconciler.Match(verifiedPrior, activeSpeakers, diarizedTurns);
-            if (rerun is { State: var priorState })
-            {
-                await ReuseUntouchedSpeakersAsync(priorState, activeSpeakers, diarizedTurns, matches, cancellationToken)
-                    .ConfigureAwait(false);
-            }
+            PriorDiarization prior = rerun is { State: var priorState }
+                ? PriorDiarization.From(priorState)
+                : await LoadPriorDiarizationAsync(projectId, mediaAssetId, cancellationToken).ConfigureAwait(false);
+            bool unedited = await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(prior, cancellationToken).ConfigureAwait(false);
+            var matches = SpeakerTimelineReconciler.Match(unedited ? prior : null, activeSpeakers, diarizedTurns);
+            await ReuseUntouchedSpeakersAsync(prior, activeSpeakers, diarizedTurns, matches, cancellationToken)
+                .ConfigureAwait(false);
             HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -562,36 +561,58 @@ public sealed class SpeakerAssignmentService(
         }
     }
 
+    // Transcription identifies speakers without an open project state. The audio it diarizes belongs to the
+    // current media asset, so the source counts as available.
+    private async Task<PriorDiarization> LoadPriorDiarizationAsync(
+        Guid projectId,
+        Guid mediaAssetId,
+        CancellationToken cancellationToken)
+    {
+        TranscriptRevision? revision = await transcriptRepository
+            .GetCurrentRevisionAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        return new PriorDiarization(
+            projectId,
+            mediaAssetId,
+            SourceAvailable: true,
+            await speakerRepository.ListTurnsAsync(projectId, cancellationToken).ConfigureAwait(false),
+            revision is null
+                ? []
+                : await transcriptRepository.GetSegmentsAsync(revision.Id, cancellationToken).ConfigureAwait(false),
+            await transcriptArtifactWriter.ListProjectArtifactsAsync(projectId, cancellationToken).ConfigureAwait(false),
+            VoiceAssignments: []);
+    }
+
     // A generated "Speaker N" that the user never worked with carries no identity worth keeping, so an unmatched
     // cluster takes it over, closest in time first. This is not a continuity claim like SpeakerTimelineReconciler's.
     // Creating another speaker instead would strand this one without turns, and it cannot be deleted while
     // earlier transcript revisions reference it.
     private async Task ReuseUntouchedSpeakersAsync(
-        TranscriptProjectState state,
+        PriorDiarization prior,
         IReadOnlyList<ProjectSpeaker> activeSpeakers,
         IReadOnlyList<DiarizedSpeakerTurn> turns,
         Dictionary<string, ProjectSpeaker> matches,
         CancellationToken cancellationToken)
     {
-        Guid projectId = state.ProjectState.Project.Id;
+        Guid projectId = prior.ProjectId;
         var merged = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
         // Voice assignments are not serialized with diarization, so the snapshot may predate one.
         IReadOnlyList<VoiceAssignment> assignedSinceSnapshot = voiceAssignmentRepository is null
             ? []
             : await voiceAssignmentRepository.GetAllAsync(projectId, cancellationToken).ConfigureAwait(false);
-        VisualMapRevision? visualMap = visualMapRepository is null || state.ProjectState.MediaAsset is not { } media
+        VisualMapRevision? visualMap = visualMapRepository is null || prior.MediaAssetId is not Guid mediaAssetId
             ? null
-            : await visualMapRepository.ReadAsync(projectId, media.Id, null, cancellationToken).ConfigureAwait(false);
+            : await visualMapRepository.ReadAsync(projectId, mediaAssetId, null, cancellationToken).ConfigureAwait(false);
         HashSet<Guid> kept =
         [
             .. matches.Values.Select(speaker => speaker.Id),
             .. merged.Select(entry => entry.MergedIntoSpeakerId),
-            .. state.VoiceAssignments.Concat(assignedSinceSnapshot).Select(assignment => assignment.SpeakerId),
+            .. prior.VoiceAssignments.Concat(assignedSinceSnapshot).Select(assignment => assignment.SpeakerId),
             // A face link the user has ruled on belongs to this voice. Untouched proposals are regenerated.
             .. visualMap?.Map.Bindings
                 .Where(binding => binding.Status != BindingStatus.Proposed)
                 .Select(binding => binding.SpeakerId) ?? [],
-            .. state.TranscriptSegments
+            .. prior.Segments
                 .Where(segment => segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic)
                 .Select(segment => segment.SpeakerId)
                 .OfType<Guid>(),
@@ -620,7 +641,7 @@ public sealed class SpeakerAssignmentService(
             .GroupBy(turn => turn.NormalizedSpeakerKey, StringComparer.OrdinalIgnoreCase)
             .Where(cluster => !matches.ContainsKey(cluster.Key))
             .ToArray();
-        ILookup<Guid, SpeakerTurn> priorTurns = state.SpeakerTurns.ToLookup(turn => turn.SpeakerId);
+        ILookup<Guid, SpeakerTurn> priorTurns = prior.Turns.ToLookup(turn => turn.SpeakerId);
         var candidates = clusters
             .SelectMany((cluster, clusterIndex) => untouched.Select((speaker, speakerIndex) => new
             {
