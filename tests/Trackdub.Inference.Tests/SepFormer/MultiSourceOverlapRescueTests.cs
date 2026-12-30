@@ -214,14 +214,14 @@ public sealed class MultiSourceOverlapRescueTests
             byte[] pixels = new byte[96 * 96];
             for (int y = 4; y < 92; y++)
             {
-                pixels.AsSpan(y * 96 + 4, 88).Fill(200);
+                pixels.AsSpan((y * 96) + 4, 88).Fill(200);
             }
             File.WriteAllBytes(path, pixels);
             var target = new OverlapRescueTarget(Guid.NewGuid(), VisualTrackId: Guid.NewGuid(),
                 MouthFrames: [new(0, path, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels)))]);
             Assert.True(OverlapMouthFrames.TryRead(target, 640, 16000, out float[]? frames, out _, falcon: true));
             Assert.Equal(88 * 88, frames!.Length);
-            Assert.All(frames, value => Assert.Equal((200f / 255f - 0.421f) / 0.165f, value, 5));
+            Assert.All(frames, value => Assert.Equal(((200f / 255f) - 0.421f) / 0.165f, value, 5));
             float[] window = OverlapMouthFrames.Window(frames, 0, 32000, 16000, falcon: true);
             Assert.Equal(50 * 88 * 88, window.Length);
             Assert.Equal(frames[0], window[^1]);
