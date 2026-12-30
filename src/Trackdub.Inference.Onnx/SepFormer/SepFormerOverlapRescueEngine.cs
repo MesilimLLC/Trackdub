@@ -250,7 +250,6 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
             ["variant"] = plan.Variant ?? "default",
             ["chunk_count"] = separated.ChunkCount.ToString(CultureInfo.InvariantCulture),
             ["permutation_warning"] = separated.PermutationWarning.ToString(CultureInfo.InvariantCulture),
-            ["pcm16_output_gain"] = outputGain.ToString("R", CultureInfo.InvariantCulture),
             ["mode"] = "overlap-rescue"
         };
 
@@ -261,6 +260,9 @@ public sealed class SepFormerOverlapRescueEngine : IOverlapRescueEngineAdapter, 
                 metadata[key] = value;
             }
         }
+
+        // Engine-level post-stitch gain is authoritative; separator metadata must not mask it.
+        metadata["pcm16_output_gain"] = outputGain.ToString("R", CultureInfo.InvariantCulture);
 
         return metadata;
     }
