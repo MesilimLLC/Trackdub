@@ -1,0 +1,45 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB25A3FXG9ZJQRX60HAK1NMX",
+  "session_id": "85aa9a57-98ec-4e40-943d-f2e23de0911c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T00:24:06.8540103Z",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/Transcripts/EnrolledOverlapRescue.cs",
+    "tests/Trackdub.Application.Tests/ShotFaceTrackerTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-hydrogen-medium",
+  "turn_id": "79a6d9817e72",
+  "checkpoint_transcript_start": 560,
+  "transcript_lines_at_start": 560,
+  "token_usage": {
+    "input_tokens": 158338,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1130283,
+    "output_tokens": 2010,
+    "api_call_count": 7
+  },
+  "session_token_usage": {
+    "input_tokens": 1426474,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 28985334,
+    "output_tokens": 90660,
+    "api_call_count": 200
+  },
+  "redaction": {
+    "replacements": 20,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 1,
+      "credentialed_uri": 0,
+      "entropy": 19,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
