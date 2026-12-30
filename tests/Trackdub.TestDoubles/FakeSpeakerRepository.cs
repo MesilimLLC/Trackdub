@@ -13,6 +13,7 @@ public sealed class FakeSpeakerRepository : ISpeakerRepository
 
     public IReadOnlyList<ProjectSpeaker> Speakers => speakers;
     public IReadOnlyList<SpeakerTurn> Turns => turns;
+    public Action? BeforeReplace { get; set; }
 
     /// <summary>Seed speakers and turns without going through <see cref="ReplaceDiarizationAsync"/>.</summary>
     public void Seed(IEnumerable<ProjectSpeaker> seedSpeakers, IEnumerable<SpeakerTurn>? seedTurns = null)
@@ -161,14 +162,11 @@ public sealed class FakeSpeakerRepository : ISpeakerRepository
         IReadOnlyList<SpeakerTurn> newTurns,
         CancellationToken cancellationToken)
     {
-        bool preserveExistingSpeakers = speakers.Any(s => s.ProjectId == projectId);
-        if (!preserveExistingSpeakers)
-        {
-            speakers.RemoveAll(s => s.ProjectId == projectId);
-        }
-
+        BeforeReplace?.Invoke();
         turns.RemoveAll(t => t.ProjectId == projectId);
-        speakers.AddRange(newSpeakers);
+        // Mirror SQLite INSERT OR IGNORE when a rerun retains a speaker.
+        HashSet<Guid> existing = speakers.Select(s => s.Id).ToHashSet();
+        speakers.AddRange(newSpeakers.Where(s => existing.Add(s.Id)));
         turns.AddRange(newTurns);
         return Task.CompletedTask;
     }

@@ -355,4 +355,7 @@ public sealed record TranscriptProjectState(
 {
     /// <summary>Stored revision only. Load and validate evidence before consuming it.</summary>
     public Guid? VisualMapRevisionId { get; init; }
+
+    // The raw database identity snapshot must not be confused with UI default assignments.
+    internal IReadOnlyList<(Guid Id, Guid? SpeakerId, SpeakerAssignmentOrigin Origin)>? PersistedSpeakerAssignments { get; init; }
 }
