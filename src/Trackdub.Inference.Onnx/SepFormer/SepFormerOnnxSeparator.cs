@@ -10,8 +10,7 @@
 //   input  "waveform"     : [1, time]         float32
 //   output "segmentation" : [1, frames, 7]    float32  (pyannote/segmentation-3.0)
 //     normalized log probabilities: 0=silence, 1..3=single speaker, 4..6=two-speaker pairs.
-//   At SR=16000, 10s window frame count is measured at runtime (~589 frames in export).
-//   OsdSamplesPerFrame = SR * OsdWindowSeconds / OsdFrameCount — must be measured at runtime.
+//   Pinned 16 kHz, 10-second export: 589 cells, 270-sample hop, first cell starts at 360.
 
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
@@ -25,7 +24,7 @@ namespace Trackdub.Inference.Onnx.SepFormer;
 
 internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
 {
-    private const int OsdWindowSamples = 16000 * 10;   // 10-second OSD window
+    private const int OsdWindowSamples = PyannoteOverlapDecoder.WindowSamples;
     internal const int SepChunkSamples = 16000 * 4;    // 4-second SepFormer chunks
     private const int OverlapSamples = 16000 / 2;      // 0.5-second crossfade overlap
     private const float OsdOverlapThreshold = 0.5f;
@@ -121,9 +120,12 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
         var overlapRegions = new List<(int Start, int End)>();
         int totalSamples = samples.Length;
 
+        string? graphHash = await SessionPoolKey.HashModelContentAsync(osdPath, cancellationToken).ConfigureAwait(false);
+        PyannoteOverlapDecoder.EnsurePinnedGraph(graphHash);
         using OnnxExecutionSessionFactory.SingleSessionLease osdLease = await OnnxExecutionSessionFactory
             .CreatePooledSingleAsync(providerRequest.ToSessionRequest("sepformer-osd", cancellationToken), osdPath)
             .ConfigureAwait(false);
+        PyannoteOverlapDecoder.EnsurePinnedGraph(osdLease.ResolvedPoolKey?.ModelContentHash);
         string selectedProvider = osdLease.SelectedProvider;
         string? bootstrapDetail = osdLease.BootstrapDetail;
 
@@ -153,6 +155,7 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
 
             Tensor<float> segTensor = outputs.Single(output => output.Name == "segmentation").AsTensor<float>();
             if (segTensor.Dimensions.Length != 3 || segTensor.Dimensions[0] != 1 ||
+                segTensor.Dimensions[1] != PyannoteOverlapDecoder.FrameCount ||
                 segTensor.Dimensions[2] != PyannoteOverlapDecoder.ClassCount)
             {
                 throw new InvalidOperationException("Unexpected pyannote segmentation shape; refusing to gate separation on an unknown graph.");
@@ -161,7 +164,14 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
             overlapRegions.AddRange(PyannoteOverlapDecoder.DecodeWindow(segTensor.ToArray(), segTensor.Dimensions[1],
                 windowStart, OsdWindowSamples, windowLen, OsdOverlapThreshold, evidence));
 
-            windowStart = windowEnd;
+            if (windowEnd == totalSamples)
+            {
+                break;
+            }
+
+            // Overlap input windows by 970 samples, but never duplicate output cells.
+            // Advancing by a whole 589-cell grid keeps interior sample coverage contiguous.
+            windowStart = checked(windowStart + PyannoteOverlapDecoder.WindowAdvanceSamples);
         }
 
         return (evidence is null ? MergeAdjacentRegions(overlapRegions) : overlapRegions, selectedProvider, bootstrapDetail);
