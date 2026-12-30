@@ -646,6 +646,56 @@
       }
     },
     {
+      "model_id": "ggerganov/whisper.cpp-small",
+      "display_name": "Whisper Small (whisper.cpp Vulkan)",
+      "task": "asr",
+      "engine_family": "whisper-cpp",
+      "capabilities": [
+        "asr",
+        "language-detection"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "auto"
+        ]
+      },
+      "tier": "balanced",
+      "lane": "commercial",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "commercial_license_evidence_url": "https://huggingface.co/ggerganov/whisper.cpp/raw/5359861c739e955e79d9a303bcbc70fb988958b1/README.md",
+      "audit_notes": "Pinned conversion repository card declares license: mit; upstream OpenAI Whisper is MIT. Exact ggml-small.bin hash and byte length verified against the pinned revision. Explicit-only Vulkan validation lane; no automatic selection, quality, performance, or vendor parity claim.",
+      "source_url": "https://huggingface.co/ggerganov/whisper.cpp",
+      "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+      "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+      "aliases": [
+        "whisper-cpp",
+        "whisper-cpp-small"
+      ],
+      "root_path": "../../../../models/whisper-cpp-small",
+      "benchmark_entry": "ggml-small.bin",
+      "expected_runtime": "whisper-cpp-vulkan",
+      "explicit_selection_only": true,
+      "download_files": [
+        "ggml-small.bin"
+      ],
+      "variants": [],
+      "download_file_hashes": {
+        "ggml-small.bin": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "ggml-small.bin": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin"
+      }
+    },
+    {
       "model_id": "tonythethompson/qwen3-asr-0.6b-onnx",
       "display_name": "Qwen3 ASR 0.6B (Balanced)",
       "task": "asr",

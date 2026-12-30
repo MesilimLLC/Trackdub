@@ -56,7 +56,7 @@ public sealed class RuntimeModelBootstrapService(
             return plan.IsRunnable() ? null : CreateAppleStatus(plan);
         }
 
-        if (!RuntimeBackendIds.IsOnnx(plan.BackendId))
+        if (!UsesManifestFileProvisioning(plan))
         {
             return plan.IsRunnable() ? null : CreateContributorStatus(request, plan);
         }
@@ -109,7 +109,7 @@ public sealed class RuntimeModelBootstrapService(
             return await AcquireAppleAssetAsync(request, plan, cancellationToken).ConfigureAwait(false);
         }
 
-        if (!RuntimeBackendIds.IsOnnx(plan.BackendId))
+        if (!UsesManifestFileProvisioning(plan))
         {
             return CreateContributorStatus(request, plan);
         }
@@ -287,7 +287,7 @@ public sealed class RuntimeModelBootstrapService(
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceModelPath);
 
         StageRuntimePlan plan = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
-        if (!RuntimeBackendIds.IsOnnx(plan.BackendId) && !RuntimeBackendIds.IsAppleNative(plan.BackendId))
+        if (!UsesManifestFileProvisioning(plan) && !RuntimeBackendIds.IsAppleNative(plan.BackendId))
         {
             return CreateContributorStatus(request, plan);
         }
@@ -325,7 +325,7 @@ public sealed class RuntimeModelBootstrapService(
                 isAvailable: false,
                 canAutoDownload: true,
                 canImportSingleFile: false,
-                "This model requires multiple package files and cannot be imported as a single ONNX file.");
+                "This model requires multiple package files and cannot be imported as a single model file.");
         }
 
         string sourcePath = Path.GetFullPath(sourceModelPath);
@@ -337,49 +337,79 @@ public sealed class RuntimeModelBootstrapService(
         string modelRootPath = ResolveModelRootPath(entry);
         string destinationPath = ResolveModelFilePath(modelRootPath, selectedEntryRelativePath);
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-        if (!sourcePath.Equals(destinationPath, StringComparison.OrdinalIgnoreCase))
+        string? temporaryPath = null;
+        try
         {
-            await using FileStream sourceStream = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-            await using FileStream destinationStream = File.Open(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None);
-            await sourceStream.CopyToAsync(destinationStream, cancellationToken).ConfigureAwait(false);
-        }
+            string verificationPath = destinationPath;
+            if (!FilePathComparison.AreSame(sourcePath, destinationPath))
+            {
+                temporaryPath = $"{destinationPath}.{Guid.NewGuid():N}.import.tmp";
+                await using (FileStream sourceStream = File.Open(sourcePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                await using (FileStream temporaryStream = File.Open(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    await sourceStream.CopyToAsync(temporaryStream, cancellationToken).ConfigureAwait(false);
+                }
 
-        HashVerificationResult importHashResult = await hashVerifier
-            .VerifyAsync(entry.Sha256, destinationPath, cancellationToken)
-            .ConfigureAwait(false);
-        if (!importHashResult.IsValid)
+                verificationPath = temporaryPath;
+            }
+
+            HashVerificationResult importHashResult = await hashVerifier
+                .VerifyAsync(entry.Sha256, verificationPath, cancellationToken)
+                .ConfigureAwait(false);
+            if (!importHashResult.IsValid)
+            {
+                logger?.LogError(
+                    $"Hash verification failed for imported '{entry.ModelId}': {importHashResult.FailureReason} " +
+                    $"(expected={importHashResult.ExpectedSha256}, actual={importHashResult.ActualSha256})");
+                return CreateStatus(
+                    request,
+                    plan,
+                    entry,
+                    selectedEntryRelativePath,
+                    ResolveModelRootPath(entry),
+                    isAvailable: false,
+                    canAutoDownload: true,
+                    canImportSingleFile: true,
+                    $"Hash verification failed for the imported file: {importHashResult.FailureReason}");
+            }
+
+            if (temporaryPath is not null)
+            {
+                File.Move(temporaryPath, destinationPath, overwrite: true);
+                temporaryPath = null;
+            }
+
+            if (importHashResult.WasVerified)
+            {
+                logger?.LogInformation($"Hash verified for imported '{entry.ModelId}': {importHashResult.ExpectedSha256}");
+            }
+
+            FileFingerprint fingerprint = await fingerprintService
+                .ComputeAsync(destinationPath, cancellationToken)
+                .ConfigureAwait(false);
+            await modelCacheRegistrar.RegisterAsync(
+                new LocalModelCacheRecord(
+                    entry.ModelId,
+                    modelRootPath,
+                    string.IsNullOrWhiteSpace(entry.Revision) ? "manual-import" : entry.Revision,
+                    ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry, fingerprint.Sha256),
+                    DateTimeOffset.UtcNow),
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
         {
-            logger?.LogError(
-                $"Hash verification failed for imported '{entry.ModelId}': {importHashResult.FailureReason} " +
-                $"(expected={importHashResult.ExpectedSha256}, actual={importHashResult.ActualSha256})");
-            return CreateStatus(
-                request,
-                plan,
-                entry,
-                selectedEntryRelativePath,
-                ResolveModelRootPath(entry),
-                isAvailable: false,
-                canAutoDownload: true,
-                canImportSingleFile: true,
-                $"Hash verification failed for the imported file: {importHashResult.FailureReason}");
+            if (temporaryPath is not null)
+            {
+                try
+                {
+                    File.Delete(temporaryPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger?.LogWarning($"Could not remove temporary import file '{temporaryPath}': {ex.Message}");
+                }
+            }
         }
-
-        if (importHashResult.WasVerified)
-        {
-            logger?.LogInformation($"Hash verified for imported '{entry.ModelId}': {importHashResult.ExpectedSha256}");
-        }
-
-        FileFingerprint fingerprint = await fingerprintService
-            .ComputeAsync(destinationPath, cancellationToken)
-            .ConfigureAwait(false);
-        await modelCacheRegistrar.RegisterAsync(
-            new LocalModelCacheRecord(
-                entry.ModelId,
-                modelRootPath,
-                string.IsNullOrWhiteSpace(entry.Revision) ? "manual-import" : entry.Revision,
-                ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry, fingerprint.Sha256),
-                DateTimeOffset.UtcNow),
-            cancellationToken).ConfigureAwait(false);
 
         RequiredRuntimeModelStatus? remaining = await GetRequiredModelStatusAsync(request, cancellationToken).ConfigureAwait(false);
         return remaining ?? CreateStatus(
@@ -740,6 +770,9 @@ public sealed class RuntimeModelBootstrapService(
             RequiresUserConsent: false,
             HelpText: "Apple assets are managed by the Trackdub Apple worker.",
             FailureReason: plan.Fallback?.Detail);
+
+    private static bool UsesManifestFileProvisioning(StageRuntimePlan plan) =>
+        RuntimeBackendIds.IsOnnx(plan.BackendId) || RuntimeBackendIds.IsGgml(plan.BackendId);
 
     private static RequiredRuntimeModelStatus CreateContributorStatus(RuntimeModelRequest request, StageRuntimePlan plan) =>
         new(

@@ -636,6 +636,99 @@ public sealed class RuntimeModelBootstrapServiceTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task GetRequiredModelStatusAsync_ggml_file_model_uses_manifest_provisioning_not_contributor_manual_status()
+    {
+        BundledModelManifestRegistry registry = CreateRegistryWithSha256(ValidSha256, singleFile: true);
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        var service = new RuntimeModelBootstrapService(
+            new QueueRuntimePlanner(CreateGgmlPlan(StageRuntimePlanStatus.DownloadRequired)),
+            registry,
+            new RecordingModelDownloader(),
+            new RecordingModelCacheRegistrar(),
+            new StaticFileFingerprintService(),
+            storagePaths,
+            hashVerifier: new ModelHashVerifier());
+
+        RequiredRuntimeModelStatus? status = await service.GetRequiredModelStatusAsync(
+            new RuntimeModelRequest(RuntimeStage.Asr, "example", RequirePreferredModelAlias: true));
+
+        Assert.NotNull(status);
+        Assert.False(status!.IsAvailable);
+        Assert.True(status.CanAutoDownload, $"Failure={status.FailureReason}; Help={status.HelpText}; Expected={status.ExpectedFileName}");
+        Assert.True(status.CanImportSingleFile);
+        Assert.Equal("onnx/model_q4.onnx", status.ExpectedFileName);
+        Assert.DoesNotContain("managed by the backend", status.HelpText ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ImportRequiredModelAsync_ggml_single_file_model_verifies_hash_and_registers_cache()
+    {
+        const string oneByteSha256 = "4bf5122f344554c53bde2ebb8cd2b7e3d1600ad631c385a5d7cce23c7785459a";
+        BundledModelManifestRegistry registry = CreateRegistryWithSha256(oneByteSha256, singleFile: true);
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string source = Path.Join(tempRoot, "user-whisper.bin");
+        await File.WriteAllBytesAsync(source, [1], TestContext.Current.CancellationToken);
+        string entry = Path.Join(storagePaths.ModelCacheDirectory, "example", "model", "onnx", "model_q4.onnx");
+        var registrar = new RecordingModelCacheRegistrar();
+        var service = new RuntimeModelBootstrapService(
+            new QueueRuntimePlanner(
+                CreateGgmlPlan(StageRuntimePlanStatus.DownloadRequired),
+                CreateGgmlPlan(StageRuntimePlanStatus.Ready, entry)),
+            registry,
+            new RecordingModelDownloader(),
+            registrar,
+            new StaticFileFingerprintService(),
+            storagePaths,
+            hashVerifier: new ModelHashVerifier());
+
+        RequiredRuntimeModelStatus result = await service.ImportRequiredModelAsync(
+            new RuntimeModelRequest(RuntimeStage.Asr, "example", RequirePreferredModelAlias: true),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsAvailable, $"FailureReason={result.FailureReason}");
+        Assert.NotNull(registrar.LastRecord);
+        Assert.Equal(oneByteSha256, registrar.LastRecord!.Sha256);
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(entry, TestContext.Current.CancellationToken));
+        Assert.Equal(new byte[] { 1 }, await File.ReadAllBytesAsync(source, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task ImportRequiredModelAsync_rejected_ggml_import_preserves_existing_model_and_removes_temporary_file()
+    {
+        BundledModelManifestRegistry registry = CreateRegistryWithSha256(MismatchedSha256, singleFile: true);
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string entry = Path.Join(storagePaths.ModelCacheDirectory, "example", "model", "onnx", "model_q4.onnx");
+        Directory.CreateDirectory(Path.GetDirectoryName(entry)!);
+        byte[] installed = [9, 9];
+        await File.WriteAllBytesAsync(entry, installed, TestContext.Current.CancellationToken);
+        string source = Path.Join(tempRoot, "user-wrong-whisper.bin");
+        await File.WriteAllBytesAsync(source, [1], TestContext.Current.CancellationToken);
+        var registrar = new RecordingModelCacheRegistrar();
+        var service = new RuntimeModelBootstrapService(
+            new QueueRuntimePlanner(
+                CreateGgmlPlan(StageRuntimePlanStatus.DownloadRequired),
+                CreateGgmlPlan(StageRuntimePlanStatus.Ready, entry)),
+            registry,
+            new RecordingModelDownloader(),
+            registrar,
+            new StaticFileFingerprintService(),
+            storagePaths,
+            hashVerifier: new ModelHashVerifier());
+
+        RequiredRuntimeModelStatus result = await service.ImportRequiredModelAsync(
+            new RuntimeModelRequest(RuntimeStage.Asr, "example", RequirePreferredModelAlias: true),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsAvailable);
+        Assert.Contains("Hash verification failed", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(installed, await File.ReadAllBytesAsync(entry, TestContext.Current.CancellationToken));
+        Assert.Null(registrar.LastRecord);
+        Assert.Equal([entry], Directory.GetFiles(Path.GetDirectoryName(entry)!));
+    }
+
     public void Dispose()
     {
         try
@@ -811,6 +904,17 @@ public sealed class RuntimeModelBootstrapServiceTests : IDisposable
             Fallback = status is StageRuntimePlanStatus.DownloadRequired
                 ? new RuntimePlanFallback(RuntimePlanFallbackCode.ModelNotCached, "cache miss")
                 : null
+        };
+
+    private static StageRuntimePlan CreateGgmlPlan(
+        StageRuntimePlanStatus status,
+        string? entryPath = null) =>
+        CreatePlan(status, entryPath) with
+        {
+            Stage = RuntimeStage.Asr,
+            BackendId = RuntimeBackendIds.Ggml,
+            EngineFamily = "whisper-cpp",
+            ExecutionProvider = ExecutionProviderKind.Vulkan,
         };
 
     private static StageRuntimePlan CreateHushPlan(

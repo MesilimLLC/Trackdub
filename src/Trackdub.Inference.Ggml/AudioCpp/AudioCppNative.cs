@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using Trackdub.Inference.Ggml.Runtime;
 
 namespace Trackdub.Inference.Ggml.AudioCpp;
 
@@ -150,19 +151,21 @@ internal sealed class AudioCppNative
     /// A rejected library is unloaded again. No backend has started by then, and Windows keeps a loaded file locked, so
     /// the user could not replace it.
     /// </summary>
-    private static AudioCppNative Bind(string libraryPath)
-    {
-        nint library = NativeLibrary.Load(libraryPath);
-        try
+    private static AudioCppNative Bind(string libraryPath) =>
+        GgmlNativeModuleGuard.SerializeLoad(() =>
         {
-            return new AudioCppNative(library, libraryPath);
-        }
-        catch
-        {
-            NativeLibrary.Free(library);
-            throw;
-        }
-    }
+            GgmlNativeModuleGuard.EnsureNoConflictingModules(libraryPath);
+            nint library = NativeLibrary.Load(libraryPath);
+            try
+            {
+                return new AudioCppNative(library, libraryPath);
+            }
+            catch
+            {
+                NativeLibrary.Free(library);
+                throw;
+            }
+        });
 
     internal static bool IsSupportedAbi(uint packed) =>
         packed >> 16 == RequiredAbiMajor && ((packed >> 8) & 0xFF) >= RequiredAbiMinor;

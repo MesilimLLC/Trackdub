@@ -153,7 +153,7 @@ internal static class ProvidersListHandler
             ExecutionProviderKind.Cuda => "Native CUDA requires a compatible NVIDIA ORT build (Linux; advanced Windows).",
             ExecutionProviderKind.TensorRt => "Native TensorRT requires libnvinfer and a TensorRT-capable ORT build.",
             ExecutionProviderKind.OpenVino => "Standalone OpenVINO requires the OpenVINO runtime component.",
-            ExecutionProviderKind.Vulkan => "Vulkan runs SAM-Audio through audio.cpp: needs a Vulkan GPU driver and the audio.cpp library (docs/reference/gpu-execution-providers.md).",
+            ExecutionProviderKind.Vulkan => "Vulkan runs SAM-Audio through audio.cpp and explicit Whisper ASR through whisper.cpp: needs a Vulkan GPU driver and the matching native library (docs/reference/gpu-execution-providers.md).",
             ExecutionProviderKind.Dnnl => "oneDNN / DNNL requires the onnxruntime-dnnl package on this host.",
             _ => $"Provider {ExecutionProviderTokens.ToCanonicalTag(kind)} is not available on this machine.",
         };

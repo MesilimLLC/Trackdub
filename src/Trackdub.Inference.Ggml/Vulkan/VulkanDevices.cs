@@ -42,7 +42,7 @@ internal static class VulkanDevices
 {
     public const string DeviceVariable = "TRACKDUB_AUDIOCPP_DEVICE";
 
-    private const string VisibleDevicesVariable = "GGML_VK_VISIBLE_DEVICES";
+    internal const string VisibleDevicesVariable = "GGML_VK_VISIBLE_DEVICES";
     private const int Success = 0;
 
     /// <summary>A success code: the device list changed between the two calls.</summary>
@@ -163,11 +163,11 @@ internal static class VulkanDevices
     /// <summary>
     /// ggml's device list, which its device numbers count: discrete and integrated GPUs with 16-bit storage, in loader
     /// order, one entry per GPU when two drivers offer the same one. <c>GGML_VK_VISIBLE_DEVICES</c> replaces it with
-    /// loader positions. Follows <c>ggml_vk_instance_init</c> as of audio.cpp v0.9.9.
+    /// loader positions. Follows <c>ggml_vk_instance_init</c> as of audio.cpp v0.9.9 and whisper.cpp v1.9.6.
     /// </summary>
     private static List<VulkanDevice> AsNumberedByGgml(IReadOnlyList<VulkanDevice> devices, string? visibleDevices)
     {
-        if (!string.IsNullOrEmpty(visibleDevices))
+        if (visibleDevices is not null)
         {
             int[] positions =
             [
@@ -181,6 +181,8 @@ internal static class VulkanDevices
             return positions.All(position => position < devices.Count) ? [.. positions.Select(position => devices[position])] : [];
         }
 
+        // Unlike ggml's last-resort software/virtual fallback, those devices never count here: this lane must fail
+        // rather than silently use a CPU-emulated Vulkan device.
         List<VulkanDevice> numbered = [];
         foreach (VulkanDevice device in devices.Where(static device =>
             device.Type is VulkanDeviceType.DiscreteGpu or VulkanDeviceType.IntegratedGpu && device.Has16BitStorage))
