@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB3GDHV5MB8PM9KJJJXGFYNH",
+  "session_id": "b1a086fb-fed1-4a1f-8da7-9b3b682c863a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T12:57:25.5291343Z",
+  "branch": "fix/sam-audio-tv-residual-collapse",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioOnnxSeparator.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioSeparationRunner.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioTvConditioning.cs",
+    "src/Trackdub.Inference.Onnx/SamAudio/SamAudioVisualFallback.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/SamAudio/SamAudioRunnerTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/SamAudio/SamAudioTvConditioningTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/SamAudio/SamAudioVisualFallbackTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-medium",
+  "turn_id": "c5217dd3b469",
+  "token_usage": {
+    "input_tokens": 141282,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 324673,
+    "output_tokens": 5243,
+    "api_call_count": 8
+  },
+  "session_token_usage": {
+    "input_tokens": 141282,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 324673,
+    "output_tokens": 5243,
+    "api_call_count": 8
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
