@@ -44,6 +44,10 @@ public sealed class VulkanDevicesTests
         Assert.Equal(new VulkanDeviceChoice(1, null), Choose([Integrated, Discrete], deviceOverride: "1", visible: "1,0"));
 
     [Fact]
+    public void An_empty_visible_devices_list_is_not_the_same_as_an_unset_one() =>
+        Assert.Null(Choose([Integrated, Discrete], visible: ""));
+
+    [Fact]
     public void A_gpu_ggml_leaves_out_is_not_numbered() =>
         Assert.Equal(
             new VulkanDeviceChoice(0, Discrete.Name),

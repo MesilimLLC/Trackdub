@@ -847,9 +847,13 @@ actor MlxQwen3Service {
         guard let raw = voiceId?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !raw.isEmpty else {
             return "aiden"
         }
+        let presetPrefix = "qwen3:"
+        let voice = raw.hasPrefix(presetPrefix) ? String(raw.dropFirst(presetPrefix.count)) : raw
+        let presets = ["aiden", "ryan", "serena", "vivian", "eric", "dylan", "uncle_fu", "ono_anna", "sohee"]
+        if presets.contains(voice) { return voice }
         if raw.contains("ryan") { return "ryan" }
         if raw.contains("aiden") { return "aiden" }
-        return ["aiden", "ryan", "serena", "vivian", "eric", "dylan"].contains(raw) ? raw : "aiden"
+        return "aiden"
     }
 
     private static func displayLanguageName(_ code: String) -> String {
