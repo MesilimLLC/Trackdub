@@ -44,6 +44,12 @@ public static class AppleNativeExecutionReporting
             return "cpu";
         }
 
+        if (accel is not null &&
+            RuntimeExecutionVerificationLevels.IsPlanOnlyEvidence(accel.VerificationLevel))
+        {
+            return ResolvePlanOnlyActualProvider(planned);
+        }
+
         string? requested = NormalizeAccelerationToken(requestedAcceleration);
         if (requested is "gpu" or "ane" or "npu")
         {
@@ -55,6 +61,20 @@ public static class AppleNativeExecutionReporting
         }
 
         return PrimaryAccelerationToken(planned);
+    }
+
+    /// <summary>
+    /// Under compile-plan or asset-metadata verification, accelerator routes are not proof of execution.
+    /// Prefer the planned CPU fallback when present; otherwise report CPU without implying GPU/ANE ran.
+    /// </summary>
+    public static string ResolvePlanOnlyActualProvider(string plannedAcceleration)
+    {
+        if (ContainsAccelerationToken(plannedAcceleration, "cpu"))
+        {
+            return "cpu";
+        }
+
+        return "cpu";
     }
 
     public static string? TryBuildUnavailableAccelerationCaveat(

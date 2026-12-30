@@ -33,6 +33,42 @@ public sealed class AppleNativeExecutionReportingTests
     }
 
     [Fact]
+    public void ResolveActualProvider_CompilePlanOnlyGpuListed_DoesNotClaimGpu()
+    {
+        var accel = new AppleWorkerAccelerationEvidence(
+            Requested: "gpu",
+            Planned: "gpu+cpu",
+            Verified: null,
+            VerificationLevel: RuntimeExecutionVerificationLevels.CompilePlanOnly,
+            Detail: "plan");
+
+        string? actual = AppleNativeExecutionReporting.ResolveActualProvider(
+            inferenceSucceeded: true,
+            requestedAcceleration: "gpu",
+            accel: accel);
+
+        Assert.Equal("cpu", actual);
+    }
+
+    [Fact]
+    public void ResolveActualProvider_CompilePlanOnlyAutomatic_DoesNotClaimAccelerator()
+    {
+        var accel = new AppleWorkerAccelerationEvidence(
+            Requested: "automatic",
+            Planned: "ane+gpu+cpu",
+            Verified: null,
+            VerificationLevel: RuntimeExecutionVerificationLevels.CompilePlanOnly,
+            Detail: "plan");
+
+        string? actual = AppleNativeExecutionReporting.ResolveActualProvider(
+            inferenceSucceeded: true,
+            requestedAcceleration: "automatic",
+            accel: accel);
+
+        Assert.Equal("cpu", actual);
+    }
+
+    [Fact]
     public void ResolveActualProvider_RuntimeVerified_UsesVerifiedToken()
     {
         var accel = new AppleWorkerAccelerationEvidence(
