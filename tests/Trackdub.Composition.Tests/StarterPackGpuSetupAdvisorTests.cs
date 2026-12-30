@@ -130,7 +130,7 @@ public sealed class StarterPackGpuSetupAdvisorTests
             "default",
             "balanced_gpu",
             [
-                CreateStage("silero-vad", "trt-rtx", "directml", resolvedVariant: "fp16", fallbackApplied: true, reason: "native_cuda_disabled_on_windows"),
+                CreateStage("silero-vad", "trt-rtx", "cpu", resolvedVariant: "fp16", fallbackApplied: true, reason: "provider_unavailable"),
                 CreateStage("phi-4-mini", "trt-rtx", "trt-rtx", resolvedVariant: "gpu-int4", fallbackApplied: false, reason: null),
             ],
             AllStagesRunnable: true,
@@ -138,11 +138,9 @@ public sealed class StarterPackGpuSetupAdvisorTests
 
         IReadOnlyList<string>? warnings = StarterPackPresentationService.BuildCompatibilityWarnings(report, gpuSetup: null);
 
-        Assert.NotNull(warnings);
-        Assert.Equal("Runtime plan", warnings![0]);
-        Assert.Contains("silero-vad: fp16 on directml", warnings);
-        Assert.Contains("phi-4-mini: gpu-int4 on trt-rtx", warnings);
-        Assert.DoesNotContain(warnings, line => line.Contains("Native CUDA", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(
+            ["Runtime plan", "silero-vad: fp16 on cpu", "phi-4-mini: gpu-int4 on trt-rtx"],
+            warnings);
     }
 
     [Fact]
