@@ -75,10 +75,14 @@ public sealed class TrackdubTuiTests : IDisposable
         }
     }
 
-    private TrackdubSessionFactory CreateFactory(Action<IServiceCollection>? configure = null)
+    private TrackdubSessionFactory CreateFactory(Action<IServiceCollection>? configure = null,
+        ExecutionProviderKind? preferredExecutionProvider = null,
+        bool requirePreferredExecutionProvider = false)
     {
         var options = new TrackdubOptions
         {
+            PreferredExecutionProvider = preferredExecutionProvider,
+            RequirePreferredExecutionProvider = requirePreferredExecutionProvider,
             ServiceConfigurator = services =>
             {
                 services.Replace(ServiceDescriptor.Singleton<IMediaProbe, FakeMediaProbe>());
@@ -368,15 +372,16 @@ public sealed class TrackdubTuiTests : IDisposable
         string mediaPath = Path.Join(tempDir, "video.mp4");
         await File.WriteAllBytesAsync(mediaPath, [0, 0, 0, 32], token);
         var regionalEngine = new RecordingRegionalEngine(projectDir);
+        var regionalDecoder = new TestRegionalDecoder();
         var semanticDecoder = new ExactTestSemanticDecoder();
         using var factory = CreateFactory(services =>
         {
             services.Replace(ServiceDescriptor.Singleton<IStemSeparationEngine>(regionalEngine));
-            services.Replace(ServiceDescriptor.Singleton<IRegionalSourceAudioDecoder>(new TestRegionalDecoder()));
+            services.Replace(ServiceDescriptor.Singleton<IRegionalSourceAudioDecoder>(regionalDecoder));
             services.Replace(ServiceDescriptor.Singleton<IAudioEventTagger>(new MissingSemanticAudio()));
             services.Replace(ServiceDescriptor.Singleton<IVisualSemanticAnalyzer>(new MissingSemanticVisual()));
             services.Replace(ServiceDescriptor.Singleton<ISemanticSourceDecoder>(semanticDecoder));
-        });
+        }, ExecutionProviderKind.Cpu, requirePreferredExecutionProvider: true);
         await using var session = factory.CreateSession(projectDir);
         var state = await session.Workspace.CreateMediaSpineAsync(
             new CreateTranscriptProjectRequest("sample", mediaPath), token);
@@ -491,9 +496,14 @@ public sealed class TrackdubTuiTests : IDisposable
         Assert.Equal(invalidRangeCount, semanticDecoder.AudioRanges.Count);
         var contextRequest = request with { SemanticAudioRange = new VisualInterval(0, 16000) };
         int stagedRangeCount = semanticDecoder.AudioRanges.Count;
+        int stagedRegionalRangeCount = regionalDecoder.AudioRanges.Count;
         var regional = await session.SeparateReviewedRegionAsync(contextRequest, cancellationToken: token);
         var stagedRange = Assert.Single(semanticDecoder.AudioRanges.Skip(stagedRangeCount));
         Assert.Equal(new VisualInterval(0, 16000), stagedRange);
+        var stagedRegionalRange = Assert.Single(regionalDecoder.AudioRanges.Skip(stagedRegionalRangeCount));
+        Assert.Equal(region, stagedRegionalRange);
+        Assert.Equal("cpu", regionalEngine.LastPreferredExecutionProvider);
+        Assert.True(regionalEngine.LastRequirePreferredExecutionProvider);
         Assert.Null(regional.PromptText);
         Assert.Null(regional.TemporalPrompt);
         Assert.Equal(12000, regional.Audio.SampleCount48Khz);
@@ -514,6 +524,11 @@ public sealed class TrackdubTuiTests : IDisposable
             request with { RevisionId = boundaryRevision.Id }, cancellationToken: token);
         Assert.True(File.Exists(Path.Join(boundaryResult.OutputDirectory, "receipt.json")));
 
+        regionalEngine.SelectedProvider = "dml";
+        await Assert.ThrowsAsync<InvalidDataException>(() => session.SeparateReviewedRegionAsync(
+            request with { RevisionId = boundaryRevision.Id }, cancellationToken: token));
+        regionalEngine.SelectedProvider = "cpu";
+
         regionalEngine.Fail = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.SeparateReviewedRegionAsync(
             request with { RevisionId = boundaryRevision.Id }, cancellationToken: token));
@@ -527,9 +542,12 @@ public sealed class TrackdubTuiTests : IDisposable
 
     private sealed class TestRegionalDecoder : IRegionalSourceAudioDecoder
     {
+        public List<VisualInterval> AudioRanges { get; } = [];
+
         public async Task<RegionalSourceAudioReceipt> DecodeRegionAsync(string sourcePath, VisualSourceKey source,
             VisualInterval range, string inputWavePath, CancellationToken cancellationToken)
         {
+            AudioRanges.Add(range);
             await File.WriteAllBytesAsync(inputWavePath, [1], cancellationToken);
             return new(0, 48000, 2, 12000, 24000, 12000, 24000, 1,
                 await VerifyRegionWaveAsync(inputWavePath, 12000, cancellationToken));
@@ -543,7 +561,10 @@ public sealed class TrackdubTuiTests : IDisposable
     {
         public string? StagedPath { get; private set; }
         public StemSeparationPrompt? LastPrompt { get; private set; }
+        public string? LastPreferredExecutionProvider { get; private set; }
+        public bool LastRequirePreferredExecutionProvider { get; private set; }
         public bool Fail { get; set; }
+        public string SelectedProvider { get; set; } = "cpu";
         public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
 
         public async Task<StemSeparationResult> SeparateAsync(StemSeparationRequest request,
@@ -552,8 +573,12 @@ public sealed class TrackdubTuiTests : IDisposable
             Assert.Throws<ProjectLockedException>(() => ProjectLock.Acquire(root));
             Assert.Equal("sam-audio-small-tv-onnx", request.PreferredModelAlias);
             Assert.True(request.RequireVerifiedModelIntegrity);
+            Assert.Equal("cpu", request.PreferredExecutionProvider);
+            Assert.True(request.RequirePreferredExecutionProvider);
             Assert.True(File.Exists(request.SourceAudioPath));
             Assert.NotNull(request.Prompt);
+            LastPreferredExecutionProvider = request.PreferredExecutionProvider;
+            LastRequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider;
             LastPrompt = request.Prompt;
             if (request.Prompt.Video is { } video)
             {
@@ -567,7 +592,7 @@ public sealed class TrackdubTuiTests : IDisposable
             await File.WriteAllBytesAsync(request.VocalsOutputPath, [2], cancellationToken);
             if (Fail) throw new InvalidOperationException("Test failure after target write.");
             await File.WriteAllBytesAsync(request.AmbianceOutputPath, [3], cancellationToken);
-            LastExecutionSummary = new("cpu", "cpu", "tonythethompson/sam-audio-small-tv-onnx");
+            LastExecutionSummary = new("cpu", SelectedProvider, "tonythethompson/sam-audio-small-tv-onnx");
             return new(0.25, 48000, 1, new Dictionary<string, string>
             {
                 ["model_sha256"] = new string('c', 64),

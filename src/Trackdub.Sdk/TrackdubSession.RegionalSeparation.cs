@@ -5,8 +5,11 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.SemanticPrompts;
+using Trackdub.Application.Transcripts;
+using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.SemanticPrompts;
+using Trackdub.Domain;
 using Trackdub.Domain.SemanticPrompts;
 using Trackdub.Domain.VisualTracking;
 
@@ -61,6 +64,7 @@ public sealed partial class TrackdubSession
         if (!semanticRange.Contains(request.Region))
             throw new ArgumentException("Semantic audio context must contain the entire separation region.");
 
+        var providerPreference = await ResolveRegionalExecutionProviderAsync(cancellationToken).ConfigureAwait(false);
         await using var staged = await StageCurrentNativeSemanticPromptAsync(request.RevisionId, request.SpeakerId,
             request.TrackId, request.Region, request.FramePts, semanticRange, cancellationToken).ConfigureAwait(false);
         var source = staged.Revision.Map.Source;
@@ -87,7 +91,10 @@ public sealed partial class TrackdubSession
             var engine = Services.GetRequiredService<IStemSeparationEngine>();
             long started = Stopwatch.GetTimestamp();
             var result = await engine.SeparateAsync(new(inputPath, targetPath, residualPath,
-                PreferredModelAlias: RegionalSeparationModel, Prompt: prompt, RequireVerifiedModelIntegrity: true),
+                PreferredModelAlias: RegionalSeparationModel,
+                PreferredExecutionProvider: providerPreference.PreferredProvider,
+                RequirePreferredExecutionProvider: providerPreference.RequirePreferredProvider,
+                Prompt: prompt, RequireVerifiedModelIntegrity: true),
                 progress, cancellationToken).ConfigureAwait(false);
             TimeSpan elapsed = Stopwatch.GetElapsedTime(started);
             var runtime = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
@@ -99,6 +106,9 @@ public sealed partial class TrackdubSession
                 result.SampleRate != 48000 || result.ChannelCount != 1 ||
                 Math.Abs(result.DurationSeconds - (audio.SampleCount48Khz / 48000d)) > 1e-9d)
                 throw new InvalidDataException("The separation result lacks verified Small TV execution or exact residual evidence.");
+            if (providerPreference.RequirePreferredProvider && providerPreference.PreferredProvider is not null &&
+                !string.Equals(runtime.SelectedProvider, providerPreference.PreferredProvider, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("The separation result does not use the required execution provider.");
 
             string targetHash = await decoder.VerifyRegionWaveAsync(targetPath, audio.SampleCount48Khz, cancellationToken).ConfigureAwait(false);
             string residualHash = await decoder.VerifyRegionWaveAsync(residualPath, audio.SampleCount48Khz, cancellationToken).ConfigureAwait(false);
@@ -118,6 +128,19 @@ public sealed partial class TrackdubSession
         {
             if (Directory.Exists(pending)) Directory.Delete(pending, recursive: true);
         }
+    }
+
+    private async Task<(string? PreferredProvider, bool RequirePreferredProvider)> ResolveRegionalExecutionProviderAsync(
+        CancellationToken cancellationToken)
+    {
+        StudioSettings settings = await Services.GetRequiredService<IStudioSettingsService>()
+            .LoadAsync(cancellationToken).ConfigureAwait(false);
+        RuntimeModelRequestOptions options = RuntimeModelRequestFactory.CreateOptions(
+            RuntimeModelRequestFactory.CreateSelectionsFromSettings(settings));
+        ExecutionProviderKind? preferred = RuntimeModelRequestFactory.ResolvePreferredExecutionProvider(
+            options, RuntimeStage.Separation);
+        return (preferred is { } kind ? RuntimeModelRequestFactory.FormatExecutionProviderLabel(kind) : null,
+            RuntimeModelRequestFactory.IsPreferredExecutionProviderRequired(options, RuntimeStage.Separation));
     }
 
     private static StemSeparationPrompt CreateRegionalPrompt(RegionalSeparationRequest request,
