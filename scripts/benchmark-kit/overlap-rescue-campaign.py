@@ -235,18 +235,21 @@ def run(args: argparse.Namespace) -> None:
 def acceptance(spec_path: Path, run_path: Path) -> dict:
     """Score committed workflow outputs against independently pinned case expectations."""
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    run = json.loads(run_path.read_text(encoding="utf-8"))
-    if spec["schemaVersion"] != 1 or run["schemaVersion"] != 1:
+    run_data = json.loads(run_path.read_text(encoding="utf-8"))
+    if spec["schemaVersion"] != 1 or run_data["schemaVersion"] != 1:
         raise ValueError("Unsupported acceptance schema")
-    if run["suiteSha256"] != digest(spec_path):
+    if run_data["suiteSha256"] != digest(spec_path):
         raise ValueError("Run does not match the acceptance suite")
-    scope = run["scope"]
+    scope = run_data["scope"]
     if scope not in {"workflow", "candidate-only"}:
         raise ValueError("Expected workflow or candidate-only evidence")
     thresholds = spec["thresholds"]
     for key in ("minTargetGainDb", "minTargetMarginDb", "minBackgroundSdrDb"):
         if not math.isfinite(thresholds[key]) or thresholds[key] <= 0:
             raise ValueError(f"{key} must be positive and finite")
+    max_level_delta_db = thresholds.get("maxTargetLevelDeltaDb", 6.0)
+    if not math.isfinite(max_level_delta_db) or max_level_delta_db <= 0:
+        raise ValueError("maxTargetLevelDeltaDb must be positive and finite")
 
     def indexed(rows: list[dict]) -> dict[str, dict]:
         result = {row["id"]: row for row in rows}
@@ -255,7 +258,7 @@ def acceptance(spec_path: Path, run_path: Path) -> dict:
         return result
 
     expected = indexed(spec["cases"])
-    actual = indexed(run["cases"])
+    actual = indexed(run_data["cases"])
     if actual.keys() - expected.keys():
         raise ValueError("Unexpected case IDs")
 
@@ -341,14 +344,27 @@ def acceptance(spec_path: Path, run_path: Path) -> dict:
             continue
 
         # The delivered mix must contain the time-aligned stem at its publication gain.
-        # Compare the remainder to the independently annotated background at original gain.
+        # Verify target level against the reference and compare the remainder to the background.
+        target_energy = float(target @ target)
+        if target_energy < 1e-10:
+            raise ValueError("Silent target reference")
+        target_level_delta_db = 10 * math.log10(float(stem @ stem) / target_energy)
+        row["targetLevelDeltaDb"] = target_level_delta_db
+        level_passed = abs(target_level_delta_db) <= max_level_delta_db
         bed = audio(file(case["background"], spec_path.parent), samples)
         delivered = file(observed["delivered"], run_path.parent)
         residual = audio(delivered, samples) - stem
         bed_sdr = snr(bed, residual - bed)
         row["backgroundSdrDb"] = bed_sdr
-        passed = target_passed and bed_sdr >= thresholds["minBackgroundSdrDb"]
+        passed = target_passed and level_passed and bed_sdr >= thresholds["minBackgroundSdrDb"]
         row["status"] = "Pass" if passed else "Fail"
+        if not passed:
+            if not target_passed:
+                row["reason"] = "Target gain or margin below threshold"
+            elif not level_passed:
+                row["reason"] = "Target level delta exceeds threshold"
+            else:
+                row["reason"] = "Background SDR below threshold"
 
     missing = sorted(kinds - seen)
     if any(row["status"] == "Fail" for row in results):

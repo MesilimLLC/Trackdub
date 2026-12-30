@@ -95,6 +95,17 @@ class OverlapCampaignTests(unittest.TestCase):
             # A good target stem cannot compensate for background damage.
             results[0]["delivered"] = target
             self.assertEqual(report()["results"][0]["status"], "Fail")
+            self.assertEqual(report()["results"][0]["reason"], "Background SDR below threshold")
+            results[0]["delivered"] = delivered
+            # Severe target attenuation fails even when SI-SDR and subtracted background look clean.
+            attenuated = wav("attenuated.wav", (0.001 * self.a).astype(np.float32))
+            attenuated_delivered = wav("attenuated_delivered.wav", (0.001 * self.a + bed).astype(np.float32))
+            results[0]["targetStem"] = attenuated
+            results[0]["delivered"] = attenuated_delivered
+            attenuated_report = report()
+            self.assertEqual(attenuated_report["status"], "Fail")
+            self.assertEqual(attenuated_report["results"][0]["status"], "Fail")
+            self.assertEqual(attenuated_report["results"][0]["reason"], "Target level delta exceeds threshold")
             results[0]["delivered"] = delivered
             results[0]["targetStem"] = other
             self.assertLess(report()["results"][0]["targetMarginDb"], 0)
