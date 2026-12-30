@@ -141,10 +141,12 @@ public sealed class MultiSourceOverlapRescueTests
         }
     }
 
-    [Fact]
-    public async Task RealAvMossFormerModel_RescuesVisibleTargetAndSkipsOffscreenTarget()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RealVisualModel_RescuesVisibleTargetAndSkipsOffscreenTarget(bool falcon)
     {
-        string? model = Environment.GetEnvironmentVariable("TRACKDUB_TEST_AV_MOSSFORMER_ONNX");
+        string? model = Environment.GetEnvironmentVariable(falcon ? "TRACKDUB_TEST_FALCON_ONNX" : "TRACKDUB_TEST_AV_MOSSFORMER_ONNX");
         string? fixture = Environment.GetEnvironmentVariable("TRACKDUB_TEST_AV_OVERLAP_AUDIO");
         string? framesRoot = Environment.GetEnvironmentVariable("TRACKDUB_TEST_AV_MOUTH_ROOT");
         Assert.SkipUnless(File.Exists(model) && File.Exists(fixture) && Directory.Exists(framesRoot),
@@ -172,14 +174,14 @@ public sealed class MultiSourceOverlapRescueTests
             {
                 Stage = RuntimeStage.OverlapRescue,
                 Status = StageRuntimePlanStatus.Ready,
-                EngineFamily = AvMossFormerOverlapRescueEngine.EngineFamilyName,
+                EngineFamily = falcon ? FalconOverlapRescueEngine.EngineFamilyName : AvMossFormerOverlapRescueEngine.EngineFamilyName,
                 ModelEntryPath = model,
                 ExecutionProvider = OptInProvider(),
                 HasExplicitProviderPreference = true,
                 RequirePreferredExecutionProvider = true
             };
             using var worker = CreateOptInWorker();
-            var engine = new AvMossFormerOverlapRescueEngine(worker);
+            FixedWindowOverlapRescueEngine engine = falcon ? new FalconOverlapRescueEngine(worker) : new AvMossFormerOverlapRescueEngine(worker);
             OverlapRescueResult result = await engine.RescueAsync(request, plan, null, TestContext.Current.CancellationToken);
             Assert.Equal(OverlapRescueCandidateStatus.Completed, result.CandidateOutcomes![0].Status);
             Assert.Equal(OverlapRescueCandidateStatus.Skipped, result.CandidateOutcomes[1].Status);
@@ -190,6 +192,32 @@ public sealed class MultiSourceOverlapRescueTests
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+    }
+    [Fact]
+    public void FalconMouthProfileCenterCropsAndNormalizesPinnedFrames()
+    {
+        string path = Path.Join(Path.GetTempPath(), $"trackdub-falcon-mouth-{Guid.NewGuid():N}.bin");
+        try
+        {
+            byte[] pixels = new byte[96 * 96];
+            for (int y = 4; y < 92; y++)
+            {
+                pixels.AsSpan(y * 96 + 4, 88).Fill(200);
+            }
+            File.WriteAllBytes(path, pixels);
+            var target = new OverlapRescueTarget(Guid.NewGuid(), VisualTrackId: Guid.NewGuid(),
+                MouthFrames: [new(0, path, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pixels)))]);
+            Assert.True(OverlapMouthFrames.TryRead(target, 640, 16000, out float[]? frames, out _, falcon: true));
+            Assert.Equal(88 * 88, frames!.Length);
+            Assert.All(frames, value => Assert.Equal((200f / 255f - 0.421f) / 0.165f, value, 5));
+            float[] window = OverlapMouthFrames.Window(frames, 0, 32000, 16000, falcon: true);
+            Assert.Equal(50 * 88 * 88, window.Length);
+            Assert.Equal(frames[0], window[^1]);
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
     private static InferenceWorkerClient? CreateOptInWorker() =>

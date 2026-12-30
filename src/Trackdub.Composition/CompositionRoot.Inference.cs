@@ -319,6 +319,7 @@ public static partial class CompositionRoot
         // These native adapters remain unreachable until qualified entries pass the manifest/planner gates.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, Libri3MixOverlapRescueEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, AvMossFormerOverlapRescueEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, FalconOverlapRescueEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, VoxLockOverlapRescueEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, OpusMtTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, MadladTranslationEngine>());
