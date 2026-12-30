@@ -69,6 +69,28 @@ public sealed class SqliteVisualMapTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task AssociationProvenanceSurvivesPublicationAndExplicitReview()
+    {
+        var map = Map();
+        var proposed = map.Bindings.Single() with
+        {
+            Status = BindingStatus.Proposed,
+            AssociationEvidence = new(90000, "isolated-v1", [new string('b', 64)],
+                [new string('c', 64)], ["independent-speaking-test"])
+        };
+        var saved = await Open().PublishAsync(map with { Bindings = [proposed] }, null, Token);
+        var loaded = await Open().ReadAsync(project, asset, saved.Id, Token);
+        var evidence = loaded!.Map.Bindings.Single().AssociationEvidence!;
+        Assert.Equal(proposed.AssociationEvidence.PolicyVersion, evidence.PolicyVersion);
+        Assert.Equal(proposed.AssociationEvidence.AudioEvidenceSha256.ToArray(), evidence.AudioEvidenceSha256.ToArray());
+        Assert.Equal(proposed.AssociationEvidence.VisualEvidenceSha256.ToArray(), evidence.VisualEvidenceSha256.ToArray());
+        var review = await Open().PublishAsync(loaded.Map.ReviewBinding(0, BindingStatus.Confirmed), saved.Id, Token);
+        var confirmed = await Open().ReadAsync(project, asset, review.Id, Token);
+        Assert.Equal(BindingStatus.Confirmed, confirmed!.Map.Bindings.Single().Status);
+        Assert.Equal("independent-speaking-test", Assert.Single(confirmed.Map.Bindings.Single().AssociationEvidence!.VisualProducerVersions));
+    }
+
+    [Fact]
     public async Task Damaged_or_missing_evidence_is_not_returned_as_valid()
     {
         var saved = await Open().PublishAsync(Map(), null, Token);
