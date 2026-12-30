@@ -30,7 +30,7 @@ public sealed class ShotFaceTrackerTests
         public Task<LipSynthesisFaceTargetDiscoveryResult> DiscoverAsync(FaceAnalysisRequest request, CancellationToken cancellationToken)
         {
             byte[] pixels = new byte[20 * 20 * 4];
-            if (!still && request.Start.TotalMilliseconds % 400 == 0)
+            if (!still && Math.Abs(request.Start.TotalMilliseconds % 400d) < 1e-9)
             {
                 Array.Fill(pixels, (byte)200, 14 * 80, 80);
             }

@@ -57,7 +57,7 @@ public sealed class EnrolledOverlapRescue(
             string path = Path.Join(directory, "reference.wav");
             var clip = await clips.ExtractAsync(store.GetPath(audio.RelativePath), turn.StartSeconds,
                 Math.Min(turn.StartSeconds + 6, turn.EndSeconds), path, cancellationToken).ConfigureAwait(false);
-            if (!(clip.DurationSeconds >= 3))
+            if (clip.DurationSeconds < 3)
             {
                 throw new InvalidOperationException("Enrollment audio is too short.");
             }
