@@ -439,6 +439,7 @@ public static partial class CompositionRoot
         services.TryAddSingleton<IPlaybackBackendFactory, DefaultPlaybackBackendFactory>();
         services.TryAddSingleton<PlaybackService>();
 
+        services.TryAddScoped<Trackdub.Application.SemanticPrompts.SemanticSamPromptService>();
         services.TryAddScoped<TranscriptWorkspaceContext>();
         services.TryAddScoped<ITranscriptWorkspaceContext>(sp => sp.GetRequiredService<TranscriptWorkspaceContext>());
         services.TryAddScoped<SqliteProjectDatabase>(sp =>
