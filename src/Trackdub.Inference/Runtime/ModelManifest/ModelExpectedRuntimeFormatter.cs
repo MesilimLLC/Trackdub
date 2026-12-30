@@ -79,6 +79,7 @@ public static class ModelExpectedRuntimeFormatter
             "onnxruntime-cuda" => "CUDA (ONNX Runtime)",
             ModelExpectedRuntime.OnnxDirectMl => "Windows GPU (DirectML fallback)",
             ModelExpectedRuntime.OnnxMigraphx => "MIGraphX (AMD GPU)",
+            ModelExpectedRuntime.WhisperCppVulkan => "whisper.cpp Vulkan",
             "windows-ml" => "Windows ML catalog",
             "trt-rtx" or "tensorrt-rtx" => "TensorRT RTX",
             _ => token

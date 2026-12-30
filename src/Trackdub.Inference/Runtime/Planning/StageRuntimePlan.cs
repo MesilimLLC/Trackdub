@@ -19,7 +19,7 @@ public sealed record StageRuntimePlan
     public string? EngineFamily { get; init; }
 
     /// <summary>
-    /// Software backend executing this stage (for example <c>onnx</c> or <c>apple-native</c>).
+    /// Software backend executing this stage (for example <c>onnx</c>, <c>apple-native</c>, or <c>ggml</c>).
     /// Orthogonal to hardware acceleration; defaults to <see cref="RuntimeBackendIds.Onnx"/>.
     /// </summary>
     public string BackendId { get; init; } = RuntimeBackendIds.Onnx;

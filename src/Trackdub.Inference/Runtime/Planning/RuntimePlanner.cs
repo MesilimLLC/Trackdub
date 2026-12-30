@@ -125,6 +125,19 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         StageRuntimePlan? resolvedPlan = await TryResolvePlanFromEntriesAsync(context, cancellationToken).ConfigureAwait(false);
         if (resolvedPlan is not null)
         {
+            if (resolvedPlan.Status == StageRuntimePlanStatus.Blocked &&
+                resolvedPlan.Fallback?.Code == RuntimePlanFallbackCode.ProviderUnavailable &&
+                planEntries is [{ Entry: var blockedEntry }] &&
+                planFactory.FindUnavailableOnlyProvider(requirements, blockedEntry, snapshot.ProviderAvailabilities) is { } blockedUnavailable)
+            {
+                ExecutionProviderAvailability rechecked = await RecheckUnavailableOnlyProviderAsync(
+                    snapshot, planEntries, blockedUnavailable, cancellationToken).ConfigureAwait(false);
+                if (rechecked.IsAvailable)
+                {
+                    return await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
             // A blocked preferred-variant plan is replaced by a base-variant fallback, which
             // ResolveWithoutPreferredVariantAsync caches under its own key; the preferred-variant
             // key must keep resolving freshly once that variant becomes available.
@@ -152,13 +165,8 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         if (planEntries is [{ Entry: var onlyEntry }] &&
             planFactory.FindUnavailableOnlyProvider(requirements, onlyEntry, snapshot.ProviderAvailabilities) is { } unavailable)
         {
-            // A provider that discovery found available is unavailable only because its devices are excluded for this
-            // run, which a new check cannot change.
-            bool missingFromMachine = snapshot.BaseProviderAvailabilities.Any(
-                candidate => candidate.Provider == unavailable.Provider && !candidate.IsAvailable);
-            ExecutionProviderAvailability current = missingFromMachine
-                ? await RecheckProviderAsync(unavailable, cancellationToken).ConfigureAwait(false)
-                : unavailable;
+            ExecutionProviderAvailability current = await RecheckUnavailableOnlyProviderAsync(
+                snapshot, planEntries, unavailable, cancellationToken).ConfigureAwait(false);
             return current.IsAvailable
                 ? await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false)
                 : BlockedByProvider(request, current);
@@ -167,6 +175,35 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         return request.NormalizedPreferredModelVariantAlias is string preferredVariantAlias
             ? await ResolveWithoutPreferredVariantAsync(context, snapshot.CacheKey, preferredVariantAlias, cancellationToken).ConfigureAwait(false)
             : BlockedNoCompatibleVariant(request, DescribeNoCompatibleVariant(request, requirements));
+    }
+
+    /// <summary>
+    /// Rechecks a single-provider model's provider when discovery found that provider unavailable on this machine or
+    /// available only for other engine families. A provider that is available but excluded for this run stays blocked.
+    /// </summary>
+    private async Task<ExecutionProviderAvailability> RecheckUnavailableOnlyProviderAsync(
+        PlanningSnapshot snapshot,
+        RankedManifestEntry[] planEntries,
+        ExecutionProviderAvailability unavailable,
+        CancellationToken cancellationToken)
+    {
+        if (planEntries is not [{ Entry: var entry }])
+        {
+            return unavailable;
+        }
+
+        bool missingFromMachine = snapshot.BaseProviderAvailabilities.Any(
+            candidate => candidate.Provider == unavailable.Provider &&
+                (!candidate.IsAvailable ||
+                 !RuntimePlanFactory.SupportsEngineFamily(candidate, entry.EngineFamily)));
+        if (!missingFromMachine)
+        {
+            return unavailable;
+        }
+
+        ExecutionProviderAvailability current = await RecheckProviderAsync(
+            unavailable, entry.EngineFamily, cancellationToken).ConfigureAwait(false);
+        return RuntimePlanFactory.RestrictToEngineFamily(current, entry.EngineFamily);
     }
 
     private StageRuntimePlan BlockedByProvider(StageRuntimePlanningRequest request, ExecutionProviderAvailability unavailable) =>
@@ -184,6 +221,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
     /// </summary>
     private async Task<ExecutionProviderAvailability> RecheckProviderAsync(
         ExecutionProviderAvailability unavailable,
+        string engineFamily,
         CancellationToken cancellationToken)
     {
         await _hardwareCacheLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -195,7 +233,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
                 return unavailable;
             }
 
-            if (latest.IsAvailable)
+            if (latest.IsAvailable && RuntimePlanFactory.SupportsEngineFamily(latest, engineFamily))
             {
                 return latest;
             }
@@ -205,13 +243,39 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
                 return unavailable;
             }
 
-            _cachedProviderAvailabilities = [.. cached.Select(candidate => candidate.Provider == current.Provider ? current : candidate)];
-            return current;
+            ExecutionProviderAvailability merged = MergeRecheckedAvailability(latest, current);
+            _cachedProviderAvailabilities = [.. cached.Select(candidate => candidate.Provider == merged.Provider ? merged : candidate)];
+            return merged;
         }
         finally
         {
             _hardwareCacheLock.Release();
         }
+    }
+
+    private static ExecutionProviderAvailability MergeRecheckedAvailability(
+        ExecutionProviderAvailability cached,
+        ExecutionProviderAvailability rechecked)
+    {
+        if (!cached.IsAvailable)
+        {
+            return rechecked;
+        }
+
+        if (!rechecked.IsAvailable)
+        {
+            // Keep the families proven ready earlier while surfacing the new probe reason for the missing family.
+            return cached with { Detail = rechecked.Detail ?? cached.Detail };
+        }
+
+        IReadOnlyList<string>? families = cached.EngineFamilies is null || rechecked.EngineFamilies is null
+            ? null
+            : [.. cached.EngineFamilies.Concat(rechecked.EngineFamilies).Distinct(StringComparer.OrdinalIgnoreCase)];
+        return rechecked with
+        {
+            Detail = rechecked.Detail ?? cached.Detail,
+            EngineFamilies = families,
+        };
     }
 
     private async Task<PlanningSnapshot> CaptureSnapshotAsync(

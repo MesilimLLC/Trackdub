@@ -110,9 +110,10 @@ public sealed class SamAudioRunnerTests
         Assert.Single(result.Speech);
         Assert.All(result.Speech, speech => Assert.All(speech.Where((_, i) => i % 9973 == 0), v => Assert.Equal(1f, v, 1e-5f)));
         Assert.All(result.Bed, bed => Assert.All(bed.Where((_, i) => i % 9973 == 0), v => Assert.Equal(0.5f, v, 1e-5f)));
-        Assert.Equal(10, reports.Count);
-        Assert.Equal(9, reports[^1].CompletedChunks);
-        Assert.Equal(9, reports[^1].TotalChunks);
+        Assert.Equal(11, reports.Count);
+        Assert.Equal(18, reports[^1].CompletedChunks);
+        Assert.Equal(18, reports[^1].TotalChunks);
+        AssertMonotonic(reports);
     }
 
     /// <summary>First latent channel of the frame each sample belongs to: a signal that differs from sample to sample.</summary>
@@ -187,8 +188,12 @@ public sealed class SamAudioRunnerTests
 
         Assert.True(SamAudioResidualHealth.Rms(result.Bed.Single()) > 0.01);
         Assert.Equal(12, graphs.Decodes); // two attempts x six decoder chunks; retry ran to completion
-        Assert.All(reports, report => Assert.Equal(3, report.TotalChunks));
-        Assert.Equal(3, reports[^1].CompletedChunks);
+        Assert.All(reports, report => Assert.Equal(6, report.TotalChunks));
+        Assert.Equal(6, reports[^1].CompletedChunks);
+        AssertMonotonic(reports);
+        // The retry continues from the previous attempt's progress instead of restarting at 0%.
+        Assert.Contains(reports, report => report.CompletedChunks == 3);
+        Assert.DoesNotContain(reports.Skip(1), report => report.CompletedChunks == 0);
         Assert.NotNull(result.Metadata);
         Assert.Equal("2026", result.Metadata[SamAudioSeparationRunner.SeedMetadataKey]);
         Assert.Equal("1", result.Metadata["sam_audio_seed_attempt"]);
@@ -283,6 +288,23 @@ public sealed class SamAudioRunnerTests
         float[] mono = SamAudioStemOutputs.DownmixToMono([[1f, 0f], [0f, 1f]]);
 
         Assert.Equal([0.5f, 0.5f], mono);
+    }
+
+    internal static void AssertMonotonic(IReadOnlyList<StemSeparationProgress> reports)
+    {
+        Assert.NotEmpty(reports);
+        Assert.All(reports, report => Assert.True(report.TotalChunks > 0));
+        int total = reports[0].TotalChunks;
+        int previousCompleted = 0;
+        double previousPercent = 0d;
+        foreach (StemSeparationProgress report in reports)
+        {
+            Assert.Equal(total, report.TotalChunks);
+            Assert.True(report.CompletedChunks >= previousCompleted, "Completed chunks moved backwards.");
+            Assert.True(report.PercentComplete >= previousPercent, "Percent complete moved backwards.");
+            previousCompleted = report.CompletedChunks;
+            previousPercent = report.PercentComplete;
+        }
     }
 
     private sealed class Progress(Action<StemSeparationProgress> report) : IProgress<StemSeparationProgress>

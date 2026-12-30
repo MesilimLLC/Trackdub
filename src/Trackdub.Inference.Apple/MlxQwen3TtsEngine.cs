@@ -7,8 +7,8 @@ namespace Trackdub.Inference.Apple;
 
 /// <summary>
 /// Apple-native Metal MLX TTS adapter backed by pinned 8-bit <c>Qwen3-TTS-12Hz-0.6B-CustomVoice</c>
-/// in <c>trackdub-apple-worker</c>. Supports stock voices (<c>aiden</c>, <c>ryan</c>) and reference-clip
-/// voice cloning while clearing MLX's Metal buffer cache after each request. Clone requests require
+/// in <c>trackdub-apple-worker</c>. Supports Qwen3 CustomVoice preset voices (<c>qwen3:*</c>) and
+/// reference-clip voice cloning while clearing MLX's Metal buffer cache after each request. Clone requests require
 /// session voice-clone consent (<see cref="IConsentService"/>) and a reference transcript; the pinned
 /// engine exposes no speaking-rate control, so non-1.0 speeds are rejected rather than ignored.
 /// </summary>

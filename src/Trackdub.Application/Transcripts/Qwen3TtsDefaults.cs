@@ -7,6 +7,8 @@ public static class Qwen3TtsDefaults
     public const string Base06Alias = "qwen3-tts-0.6b-base";
     public const string Base17Alias = "qwen3-tts-1.7b-base";
     public const string LegacyAlias = "qwen3-tts";
+    public const string MlxQwen3TtsAlias = "mlx-qwen3-tts";
+    public const string MlxQwen3Tts8BitAlias = "mlx-qwen3-tts-0.6b-8bit";
 
     /// <summary>Voice ID prefix for Qwen3 CustomVoice presets, e.g. <c>qwen3:vivian</c>.</summary>
     public const string PresetVoicePrefix = "qwen3:";
@@ -120,6 +122,18 @@ public static class Qwen3TtsDefaults
          alias.Equals("qwen-tts", StringComparison.OrdinalIgnoreCase) ||
          alias.Equals("qwen3-tts-0.6b", StringComparison.OrdinalIgnoreCase) ||
          alias.Equals("qwen3-tts-1.7b", StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsMlxQwen3TtsAlias(string? alias) =>
+        !string.IsNullOrWhiteSpace(alias) &&
+        (alias.Equals(MlxQwen3TtsAlias, StringComparison.OrdinalIgnoreCase) ||
+         alias.Equals(MlxQwen3Tts8BitAlias, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// True when the TTS alias can synthesize Qwen3 CustomVoice preset voices (<c>qwen3:*</c>),
+    /// including Apple MLX and ONNX CustomVoice engines.
+    /// </summary>
+    public static bool SupportsPresetVoiceAlias(string? alias) =>
+        IsCustomVoiceAlias(alias) || IsMlxQwen3TtsAlias(alias);
 
     public static bool IsBaseAlias(string? alias) =>
         !string.IsNullOrWhiteSpace(alias) &&

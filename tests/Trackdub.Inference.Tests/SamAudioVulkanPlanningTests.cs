@@ -11,6 +11,7 @@ namespace Trackdub.Inference.Tests;
 public sealed class SamAudioVulkanPlanningTests : IDisposable
 {
     private const string Family = "sam-audio-vulkan";
+    private const string WhisperFamily = "whisper-cpp";
     private const string ModelId = "audio-cpp/SAM-Audio-GGUF";
 
     private static readonly StageRuntimeRequirements Shipped = StageRuntimeRequirementsCatalog.All[RuntimeStage.Separation];
@@ -113,12 +114,19 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         Assert.Equal("audio.cpp is not installed.", plan.Fallback?.Detail);
     }
 
-    [Fact]
-    public async Task Installing_the_runtime_unblocks_the_next_request()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Installing_the_runtime_unblocks_the_next_request(bool requirePreferredProvider)
     {
         RadeonMachine machine = new([VulkanReady with { IsAvailable = false, Detail = "audio.cpp is not installed." }, CpuReady]);
         RuntimePlanner planner = await CreatePlannerAsync(machine);
-        StageRuntimePlanningRequest request = new(RuntimeStage.Separation, PreferredModelAlias: Family, RequirePreferredModelAlias: true);
+        StageRuntimePlanningRequest request = new(
+            RuntimeStage.Separation,
+            PreferredModelAlias: Family,
+            RequirePreferredModelAlias: true,
+            PreferredExecutionProvider: requirePreferredProvider ? ExecutionProviderKind.Vulkan : null,
+            RequirePreferredExecutionProvider: requirePreferredProvider);
         Assert.False((await planner.PlanAsync(request, TestContext.Current.CancellationToken)).IsRunnable());
 
         machine.Rechecked = VulkanReady;
@@ -127,6 +135,81 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         Assert.True(plan.IsRunnable(), plan.Fallback?.Detail);
         Assert.Equal(ExecutionProviderKind.Vulkan, plan.ExecutionProvider);
         Assert.Equal(1, machine.Discoveries);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Installing_the_runtime_for_a_family_missing_from_cached_vulkan_availability_unblocks_both_ggml_families(bool requirePreferredProvider)
+    {
+        BundledModelManifestRegistry registry = LoadRegistry();
+        BundledModelManifestEntry samEntry = registry.Entries.Single(candidate => candidate.ModelId == ModelId);
+        BundledModelManifestEntry whisperEntry = registry.Entries.Single(candidate => candidate.EngineFamily == WhisperFamily);
+        string samRoot = Directory.CreateDirectory(Path.Join(cacheRoot, "sam")).FullName;
+        string whisperRoot = Directory.CreateDirectory(Path.Join(cacheRoot, "whisper")).FullName;
+        foreach (string file in samEntry.DownloadFiles)
+        {
+            await WriteModelFileAsync(samRoot, file);
+        }
+
+        foreach (string file in whisperEntry.DownloadFiles)
+        {
+            await WriteModelFileAsync(whisperRoot, file);
+        }
+
+        RadeonMachine machine = new([VulkanReady with { Detail = "audio.cpp ready", EngineFamilies = [Family] }, CpuReady]);
+        var planner = new RuntimePlanner(
+            registry,
+            machine,
+            machine,
+            machine,
+            new InMemoryModelCacheInventory([
+                new(ModelId, samRoot, samEntry.Revision, samEntry.Sha256, DateTimeOffset.UtcNow),
+                new(whisperEntry.ModelId, whisperRoot, whisperEntry.Revision, whisperEntry.Sha256, DateTimeOffset.UtcNow),
+            ]),
+            new Dictionary<RuntimeStage, StageRuntimeRequirements>
+            {
+                [RuntimeStage.Separation] = Shipped,
+                [RuntimeStage.Asr] = StageRuntimeRequirementsCatalog.All[RuntimeStage.Asr],
+            },
+            deviceEnumerator: machine);
+        StageRuntimePlanningRequest whisperRequest = new(
+            RuntimeStage.Asr,
+            PreferredModelAlias: WhisperFamily,
+            RequirePreferredModelAlias: true,
+            PreferredExecutionProvider: requirePreferredProvider ? ExecutionProviderKind.Vulkan : null,
+            RequirePreferredExecutionProvider: requirePreferredProvider);
+
+        // Cached discovery only knows sam-audio-vulkan is ready, so the explicit whisper-cpp request is blocked.
+        Assert.False((await planner.PlanAsync(whisperRequest, TestContext.Current.CancellationToken)).IsRunnable());
+
+        // Installing whisper.cpp makes recheck report the missing family.
+        machine.Rechecked = new ExecutionProviderAvailability(
+            ExecutionProviderKind.Vulkan,
+            true,
+            "whisper.cpp ready",
+            [WhisperFamily]);
+        StageRuntimePlan whisperPlan = await planner.PlanAsync(whisperRequest, TestContext.Current.CancellationToken);
+
+        Assert.True(whisperPlan.IsRunnable(), whisperPlan.Fallback?.Detail);
+        Assert.Equal(ExecutionProviderKind.Vulkan, whisperPlan.ExecutionProvider);
+        int rechecksAfterWhisper = machine.Rechecks;
+
+        // The recheck preserved sam-audio-vulkan readiness, so the separation request needs no further probe.
+        StageRuntimePlan samPlan = await planner.PlanAsync(
+            new(RuntimeStage.Separation, PreferredModelAlias: Family, RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(samPlan.IsRunnable(), samPlan.Fallback?.Detail);
+        Assert.Equal(ExecutionProviderKind.Vulkan, samPlan.ExecutionProvider);
+        Assert.Equal(rechecksAfterWhisper, machine.Rechecks);
+    }
+
+    private static async Task WriteModelFileAsync(string root, string relativePath)
+    {
+        string path = Path.Join(root, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "stub", TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -217,14 +300,27 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     }
 
     [Fact]
-    public void No_other_engine_family_or_stage_can_be_planned_on_vulkan()
+    public void Only_the_governed_ggml_families_can_be_planned_on_vulkan()
     {
-        foreach (StageRuntimeRequirements requirements in StageRuntimeRequirementsCatalog.All.Values)
+        foreach ((RuntimeStage stage, StageRuntimeRequirements requirements) in StageRuntimeRequirementsCatalog.All)
         {
             Assert.DoesNotContain(ExecutionProviderKind.Vulkan, requirements.AllowedProvidersThisMilestone);
-            Assert.DoesNotContain(
-                requirements.AllowedProvidersByEngineFamily ?? new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>(),
-                allowed => allowed.Key != Family && allowed.Value.Contains(ExecutionProviderKind.Vulkan));
+            string[] vulkanFamilies = [.. (requirements.AllowedProvidersByEngineFamily ?? new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>())
+                .Where(allowed => allowed.Value.Contains(ExecutionProviderKind.Vulkan))
+                .Select(allowed => allowed.Key)];
+
+            if (stage == RuntimeStage.Separation)
+            {
+                Assert.Equal([Family], vulkanFamilies);
+            }
+            else if (stage == RuntimeStage.Asr)
+            {
+                Assert.Equal([WhisperFamily], vulkanFamilies);
+            }
+            else
+            {
+                Assert.Empty(vulkanFamilies);
+            }
         }
     }
 
@@ -327,12 +423,18 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
 
         public int Discoveries { get; private set; }
 
+        public int Rechecks { get; private set; }
+
         public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default) => PendingDevices ?? Task.FromResult(Devices);
 
         public Task<IReadOnlyList<DeviceEntry>> ReEnumerateAsync(CancellationToken cancellationToken = default) => Task.FromResult(Devices);
 
         public Task<ExecutionProviderAvailability?> RecheckAsync(
-            ExecutionProviderKind provider, CancellationToken cancellationToken = default) => Task.FromResult(Rechecked);
+            ExecutionProviderKind provider, CancellationToken cancellationToken = default)
+        {
+            Rechecks++;
+            return Task.FromResult(Rechecked);
+        }
 
         public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) => Task.FromResult(Radeon);
 

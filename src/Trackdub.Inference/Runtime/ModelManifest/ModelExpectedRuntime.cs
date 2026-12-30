@@ -11,6 +11,7 @@ public static class ModelExpectedRuntime
     public const string OnnxDnnl = "onnxruntime-dnnl";
     public const string OnnxDirectMl = "onnxruntime-directml";
     public const string OnnxMigraphx = "onnxruntime-migraphx";
+    public const string WhisperCppVulkan = "whisper-cpp-vulkan";
     public const string OnnxDirectMlOrMigraphx = "onnxruntime-directml|onnxruntime-migraphx";
     public const string OnnxCudaOrMigraphx = "onnxruntime-cuda|onnxruntime-migraphx";
 

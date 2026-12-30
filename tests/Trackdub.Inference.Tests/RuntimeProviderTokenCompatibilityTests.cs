@@ -140,4 +140,11 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     [InlineData(ExecutionProviderKind.AmdGpu, false)]
     public void AudioCppVulkanToken_matchesVulkanOnly(ExecutionProviderKind provider, bool expected) =>
         Assert.Equal(expected, RuntimeProviderTokenCompatibility.IsExpectedRuntimeCompatible("audiocpp-vulkan", provider));
+
+    [Theory]
+    [InlineData(ExecutionProviderKind.Vulkan, true)]
+    [InlineData(ExecutionProviderKind.Cpu, false)]
+    [InlineData(ExecutionProviderKind.AmdGpu, false)]
+    public void WhisperCppVulkanToken_matchesVulkanOnly(ExecutionProviderKind provider, bool expected) =>
+        Assert.Equal(expected, RuntimeProviderTokenCompatibility.IsExpectedRuntimeCompatible("whisper-cpp-vulkan", provider));
 }

@@ -1021,7 +1021,7 @@ public sealed class StartTtsStageHandler(
             Qwen3TtsDefaults.SupportsLanguage(request.TargetLanguage) &&
             ((ShouldForceStockTtsAlias(request.PreferredModelAlias) &&
               IsNonEnglishSpanishLanguage(request.TargetLanguage)) ||
-             Qwen3TtsDefaults.IsCustomVoiceAlias(request.PreferredModelAlias?.Trim()));
+             Qwen3TtsDefaults.SupportsPresetVoiceAlias(request.PreferredModelAlias?.Trim()));
         if (usesQwen3StockVoices)
         {
             string presetVoiceId = Qwen3TtsDefaults.IsPresetVoiceId(voiceId)
@@ -1145,7 +1145,9 @@ public sealed class StartTtsStageHandler(
 
         string? trimmedAlias = request.PreferredModelAlias?.Trim();
         bool isCosyVoiceAlias = TtsModelOverrideSettings.IsCosyVoiceAlias(trimmedAlias);
-        bool isQwen3Alias = Qwen3TtsDefaults.IsAnyQwen3Alias(trimmedAlias);
+        bool isQwen3Alias =
+            Qwen3TtsDefaults.IsAnyQwen3Alias(trimmedAlias) ||
+            Qwen3TtsDefaults.IsMlxQwen3TtsAlias(trimmedAlias);
         bool shouldForceStockTtsAlias = ShouldForceStockTtsAlias(trimmedAlias);
         bool shouldRequireExplicitAlias =
             shouldForceStockTtsAlias ||
@@ -1158,7 +1160,7 @@ public sealed class StartTtsStageHandler(
         // A Qwen3 preset voice (qwen3:<speaker>) can only be spoken by a Qwen3 CustomVoice model,
         // so route to one even on English/Spanish targets that would otherwise default to Kokoro.
         bool isQwen3PresetVoice = Qwen3TtsDefaults.IsPresetVoiceId(voice.VoiceId);
-        string? preferredAlias = isQwen3PresetVoice && !Qwen3TtsDefaults.IsCustomVoiceAlias(trimmedAlias)
+        string? preferredAlias = isQwen3PresetVoice && !Qwen3TtsDefaults.SupportsPresetVoiceAlias(trimmedAlias)
             ? Qwen3TtsDefaults.ResolveCustomVoiceAlias(tier: null)
             : shouldForceStockTtsAlias
                 ? IsNonEnglishSpanishLanguage(request.TargetLanguage)

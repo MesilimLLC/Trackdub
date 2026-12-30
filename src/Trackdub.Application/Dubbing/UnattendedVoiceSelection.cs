@@ -119,7 +119,7 @@ internal static class UnattendedVoiceSelection
         string? preferredTtsModelAlias)
     {
         // CustomVoice runs (e.g. poc-server-quality-v1) must not depend on Kokoro catalog entries.
-        if (Qwen3TtsDefaults.IsCustomVoiceAlias(preferredTtsModelAlias) &&
+        if (Qwen3TtsDefaults.SupportsPresetVoiceAlias(preferredTtsModelAlias) &&
             Qwen3TtsDefaults.SupportsLanguage(targetLanguageCode))
         {
             return Qwen3TtsDefaults.ResolveDefaultPresetVoiceId(targetLanguageCode);
@@ -413,7 +413,7 @@ internal static class UnattendedVoiceSelection
     }
 
     private static bool IsCustomVoiceSelection(RuntimeModelSelections selections) =>
-        Qwen3TtsDefaults.IsCustomVoiceAlias(selections.TtsModelAlias);
+        Qwen3TtsDefaults.SupportsPresetVoiceAlias(selections.TtsModelAlias);
 
     /// <summary>
     /// Clone runs and CustomVoice selections keep their own model, so neither retargets to CustomVoice.
@@ -437,7 +437,7 @@ internal static class UnattendedVoiceSelection
             return false;
         }
 
-        if (Qwen3TtsDefaults.IsCustomVoiceAlias(TryGetPreferredTtsAlias(options)))
+        if (Qwen3TtsDefaults.SupportsPresetVoiceAlias(TryGetPreferredTtsAlias(options)))
         {
             return true;
         }
