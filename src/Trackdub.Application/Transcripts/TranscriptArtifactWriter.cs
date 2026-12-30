@@ -2,6 +2,7 @@ using Trackdub.Application.Projects;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.Transcripts;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
@@ -75,11 +76,13 @@ public sealed record RawAsrTranscriptArtifactReadRequest
 public sealed class TranscriptArtifactWriter(
     IArtifactStore artifactStore,
     IFileFingerprintService fileFingerprintService,
-    IMediaAssetRepository mediaAssetRepository)
+    IMediaAssetRepository mediaAssetRepository,
+    ISpeakerRepository? speakerRepository = null)
 {
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IFileFingerprintService fileFingerprintService = fileFingerprintService ?? throw new ArgumentNullException(nameof(fileFingerprintService));
     private readonly IMediaAssetRepository mediaAssetRepository = mediaAssetRepository ?? throw new ArgumentNullException(nameof(mediaAssetRepository));
+    private readonly ISpeakerRepository? speakerRepository = speakerRepository;
 
     public Task UpdateProjectUiSettingsAsync(
         TrackdubProject project,
@@ -309,6 +312,9 @@ public sealed class TranscriptArtifactWriter(
         Guid? effectiveExpectedVadRunId = expectedVadStageRunId is Guid runId && runId != Guid.Empty
             ? runId
             : null;
+        IReadOnlySet<Guid>? resolvableSpeakerIds = speakerRepository is not null && diarizationArtifacts.Length > 0
+            ? await LoadResolvableSpeakerIdsAsync(projectId, cancellationToken).ConfigureAwait(false)
+            : null;
 
         foreach (ProjectArtifact artifact in diarizationArtifacts)
         {
@@ -317,10 +323,16 @@ public sealed class TranscriptArtifactWriter(
                 continue;
             }
 
-            DiarizationResultArtifactDocument? document = await artifactStore
-                .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
-                .ConfigureAwait(false);
+            DiarizationResultArtifactDocument? document = await TryReadDiarizationDocumentAsync(
+                artifact,
+                cancellationToken).ConfigureAwait(false);
             if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+            {
+                continue;
+            }
+
+            if (resolvableSpeakerIds is not null &&
+                !DiarizationSpeakersResolve(document, resolvableSpeakerIds))
             {
                 continue;
             }
@@ -344,10 +356,16 @@ public sealed class TranscriptArtifactWriter(
                 continue;
             }
 
-            DiarizationResultArtifactDocument? document = await artifactStore
-                .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
-                .ConfigureAwait(false);
+            DiarizationResultArtifactDocument? document = await TryReadDiarizationDocumentAsync(
+                artifact,
+                cancellationToken).ConfigureAwait(false);
             if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+            {
+                continue;
+            }
+
+            if (resolvableSpeakerIds is not null &&
+                !DiarizationSpeakersResolve(document, resolvableSpeakerIds))
             {
                 continue;
             }
@@ -377,6 +395,55 @@ public sealed class TranscriptArtifactWriter(
 
         return null;
     }
+
+    private async Task<DiarizationResultArtifactDocument?> TryReadDiarizationDocumentAsync(
+        ProjectArtifact artifact,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await artifactStore
+                .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            // A malformed historical candidate cannot be recovered. Treat it as absent so
+            // older or fallback lineage can still be used; storage and cancellation failures propagate.
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlySet<Guid>> LoadResolvableSpeakerIdsAsync(
+        Guid projectId,
+        CancellationToken cancellationToken)
+    {
+        ISpeakerRepository repository = speakerRepository
+            ?? throw new InvalidOperationException("A speaker repository is required to validate diarization speakers.");
+        IReadOnlyList<ProjectSpeaker> activeSpeakers = await repository
+            .ListSpeakersAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        HashSet<Guid> activeIds = activeSpeakers.Select(static speaker => speaker.Id).ToHashSet();
+        IReadOnlyList<MergedSpeakerEntry> mergedSpeakers = await repository
+            .ListMergedSpeakersAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        HashSet<Guid> resolvableIds = [.. activeIds];
+        foreach (MergedSpeakerEntry entry in mergedSpeakers)
+        {
+            if (activeIds.Contains(entry.MergedIntoSpeakerId))
+            {
+                resolvableIds.Add(entry.Speaker.Id);
+            }
+        }
+
+        return resolvableIds;
+    }
+
+    private static bool DiarizationSpeakersResolve(
+        DiarizationResultArtifactDocument document,
+        IReadOnlySet<Guid> resolvableSpeakerIds) =>
+        document.Speakers.All(speaker => resolvableSpeakerIds.Contains(speaker.Id)) &&
+        document.Turns.All(turn => resolvableSpeakerIds.Contains(turn.SpeakerId));
 
     internal async Task<bool> IsDiarizationTimelineUneditedAsync(
         TranscriptProjectState state, CancellationToken cancellationToken)

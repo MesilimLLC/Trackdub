@@ -350,20 +350,18 @@ public sealed class TranscriptGenerationService(
             };
         }
 
-        var (vadRegions, diarizationResult, _) = await BuildRegionPlanAsync(
+        var (_, diarizationResult, regionPlan) = await BuildRegionPlanAsync(
             context,
             context.SpeechRegions!,
             cancellationToken)
             .ConfigureAwait(false);
 
-        // Staged ASR runs on the current VAD timeline; diarization loaded from artifacts
-        // drives speaker assignment only (see macOS dub: N VAD regions, M speaker turns).
+        // Keep the selected VAD snapshot in SpeechRegions for lineage; diarization-derived
+        // speaker regions stay in RegionPlan so region-based ASR engines keep speakers apart.
         return context with
         {
             DiarizationResult = diarizationResult,
-            RegionPlan = new TranscriptRegionPlan(
-                vadRegions,
-                new Dictionary<int, Guid>())
+            RegionPlan = regionPlan
         };
     }
 
