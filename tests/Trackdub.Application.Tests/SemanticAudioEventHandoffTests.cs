@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using Trackdub.Application.SemanticPrompts;
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.SemanticPrompts;
 using Trackdub.Domain.VisualTracking;
 
@@ -62,5 +64,86 @@ public sealed class SemanticAudioEventHandoffTests
             AudioRange, new string('e', 64), visual));
         Assert.Throws<ArgumentException>(() => SemanticAudioEventHandoff.PlanAtFrame(Evidence(.8f, .8f),
             AudioRange with { End = AudioRange.End - 1 }, AudioHash, visual));
+    }
+
+    [Fact]
+    public void RejectsRationalTimeBaseThatDoesNotMapExactlyToTheSampleClock()
+    {
+        // 1001/30000 ticks a second: one tick is not exactly one 16 kHz sample.
+        var rational = Source with { TimeBaseNumerator = 1001, TimeBaseDenominator = 30000, DurationPts = 8 * 30000 };
+        var visual = new VisualSemanticEvidence(rational, 0, FrameHash, 640, 360,
+            [new SemanticDetection("man", 120, 20, 500, 350)], new("florence", "pinned", new string('d', 64)));
+        Assert.Throws<ArgumentException>(() => SemanticAudioEventHandoff.PlanAtFrame(Evidence(.8f, .8f),
+            AudioRange, AudioHash, visual));
+    }
+
+    [Fact]
+    public void AlignsRationalTimeBaseInwardWhenTheDerivativeMapsExactly()
+    {
+        // 1/16000 keeps the exact sample mapping but with a non-trivial numerator/denominator pair.
+        var rational = Source with { TimeBaseNumerator = 1, TimeBaseDenominator = 16000 };
+        var visual = new VisualSemanticEvidence(rational, 1600 + (2 * 16000), FrameHash, 640, 360,
+            [new SemanticDetection("man", 120, 20, 500, 350)], new("florence", "pinned", new string('d', 64)));
+        var plan = SemanticAudioEventHandoff.PlanAtFrame(Evidence(.7f, .6f), AudioRange, AudioHash, visual);
+        Assert.Equal(["speech"], plan.SpeechSuggestions);
+        Assert.Equal(["music"], plan.OtherSoundSuggestions);
+    }
+
+    [Fact]
+    public async Task StageReviewedKeepsTheCropDescriptionOnlyForFullyCoveredIntervals()
+    {
+        var audio = Evidence(.7f, .6f);
+        var visual = Frame(1600 + (2 * 16000));
+        var seed = Assert.Single(SemanticAudioEventHandoff.PlanAtFrame(audio, AudioRange, AudioHash, visual).PersonSeeds);
+        var crop = new SemanticTargetCaption(seed, new string('e', 64), "man wearing a grey blazer",
+            new("florence", "pinned", new string('f', 64)));
+        var suggestion = SemanticAudioEventHandoff.DescribeTarget(audio, AudioRange, AudioHash, seed, crop);
+        var service = new SemanticSamPromptService(new FakeStager());
+        var trackedId = ReviewedTrackId;
+        var revisionId = Guid.NewGuid();
+        var speakerId = Guid.NewGuid();
+
+        // The aligned audio range covers the request, so the crop-enriched description survives.
+        await using (SemanticSamPromptLease lease = await service.StageReviewedAsync(suggestion, trackedId,
+            new(Source, revisionId, speakerId, new(1600 + 16000, 1600 + (7 * 16000)), 1600,
+                VisualConditioningKind.SegmentationMasks), TestContext.Current.CancellationToken))
+        {
+            Assert.Equal("man in a grey blazer speaking", lease.Prompt.Text);
+            Assert.Single(Assert.IsType<StemSeparationVideoPrompt>(lease.Prompt.Video).Frames);
+        }
+
+        // A partially covered interval falls back to the generic speech description.
+        await using (SemanticSamPromptLease lease = await service.StageReviewedAsync(suggestion, trackedId,
+            new(Source, revisionId, speakerId, new(1600, 1600 + (8 * 16000)), 1600,
+                VisualConditioningKind.SegmentationMasks), TestContext.Current.CancellationToken))
+        {
+            Assert.Equal("speech", lease.Prompt.Text);
+        }
+    }
+
+    private sealed class FakeStager : IVisualConditioningFrameStager
+    {
+        public Task<IVisualConditioningFrameLease> StageAsync(
+            VisualConditioningStagingRequest request, CancellationToken cancellationToken) =>
+            Task.FromResult<IVisualConditioningFrameLease>(new FakeLease(request, ReviewedTrackId));
+    }
+
+    private static readonly Guid ReviewedTrackId = Guid.NewGuid();
+
+    private sealed class FakeLease(VisualConditioningStagingRequest request, Guid trackId) : IVisualConditioningFrameLease
+    {
+        public Guid RevisionId => request.RevisionId;
+        public Guid TrackId => trackId;
+        public VisualConditioningKind Kind => request.Kind;
+        public IReadOnlyList<StagedVisualConditioningFrame> Frames =>
+            [new StagedVisualConditioningFrame(request.Range.Start, 0d, "frame.png", new string('a', 64))];
+
+        public StemSeparationVideoPrompt CreateSamTvPrompt() =>
+            new([new StemSeparationVideoFrame(0d, "frame.png")]);
+
+        public Task<OverlapRescueTarget> CreateMouthOverlapTargetAsync(CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

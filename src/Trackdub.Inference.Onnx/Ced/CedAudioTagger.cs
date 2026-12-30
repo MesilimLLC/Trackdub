@@ -13,14 +13,25 @@ namespace Trackdub.Inference.Onnx.Ced;
 
 /// <summary>CPU-only explicit audio event tagging with the manifest-pinned CED graph.
 /// This neither downloads a model nor automatically routes a pipeline stage.</summary>
-public sealed class CedAudioTagger(
-    BenchmarkModelPathResolver resolver, BundledModelManifestRegistry registry) : Trackdub.Contracts.SemanticPrompts.IAudioEventTagger
+public sealed class CedAudioTagger : Trackdub.Contracts.SemanticPrompts.IAudioEventTagger
 {
     public const string ModelId = "mispeech/ced-small";
     public const string EngineFamily = "ced-audio-tagging";
     private const int LabelCount = 527;
     private const string Graph = "model.onnx";
     private const string Config = "config.json";
+    private const int MaxLabelLength = 128;
+
+    public CedAudioTagger(BenchmarkModelPathResolver resolver, BundledModelManifestRegistry registry)
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        ArgumentNullException.ThrowIfNull(registry);
+        this.resolver = resolver;
+        this.registry = registry;
+    }
+
+    private readonly BenchmarkModelPathResolver resolver;
+    private readonly BundledModelManifestRegistry registry;
 
     /// <summary>Input is exactly 16 kHz mono normalized PCM, with caller-supplied original source fingerprint.
     /// The returned clock is derivative-relative, not a claimed media PTS mapping.</summary>
@@ -45,21 +56,31 @@ public sealed class CedAudioTagger(
     internal async Task<AudioEventTaggingEvidence> TagResolvedAsync(string root, BundledModelManifestEntry entry,
         string sourceSha256, ReadOnlyMemory<float> pcm, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(entry);
         if (entry.ModelId != ModelId || entry.EngineFamily != EngineFamily || entry.Task != "audio-tagging" ||
             !entry.CommercialAllowed || !entry.CommercialSafeMode || !entry.ExplicitSelectionOnly)
             throw new InvalidOperationException("CED does not satisfy catalog governance.");
         cancellationToken.ThrowIfCancellationRequested();
+        // Validate caller provenance and PCM bounds before any disk I/O or session-pool acquisition.
+        ValidateCallerInput(sourceSha256, pcm);
 
         string modelPath = Path.Join(root, Graph);
-        using var graphStream = new FileStream(modelPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        await VerifyAsync(graphStream, entry, Graph, cancellationToken).ConfigureAwait(false);
+        await using (FileStream graphStream = new(modelPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            await VerifyAsync(graphStream, entry, Graph, cancellationToken).ConfigureAwait(false);
+        }
 
         string configPath = Path.Join(root, Config);
-        using var configStream = new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (configStream.Length > 256 * 1024)
-            throw new InvalidDataException("CED configuration exceeds its byte limit.");
-        byte[] config = new byte[checked((int)configStream.Length)];
-        await configStream.ReadExactlyAsync(config, cancellationToken).ConfigureAwait(false);
+        byte[] config;
+        await using (FileStream configStream = new(configPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 4096, FileOptions.Asynchronous))
+        {
+            if (configStream.Length > 256 * 1024)
+                throw new InvalidDataException("CED configuration exceeds its byte limit.");
+            config = new byte[checked((int)configStream.Length)];
+            await configStream.ReadExactlyAsync(config, cancellationToken).ConfigureAwait(false);
+        }
         VerifyDigest(Convert.ToHexString(SHA256.HashData(config)), entry, Config);
         string[] labels = ReadLabels(config);
 
@@ -79,8 +100,11 @@ public sealed class CedAudioTagger(
 
         if (!lease.Session.InputMetadata.TryGetValue("waveform", out var input) ||
             input.Dimensions.Length != 2 || input.ElementType != typeof(float) ||
+            !IsExpectedDimension(input.Dimensions[0], 1) ||
+            !IsExpectedDimension(input.Dimensions[1], AudioEventCandidatePlanner.WindowSamples) ||
             !lease.Session.OutputMetadata.TryGetValue("logits", out var output) ||
             output.Dimensions.Length != 2 || output.ElementType != typeof(float) ||
+            !IsExpectedDimension(output.Dimensions[0], 1) ||
             output.Dimensions[1] != LabelCount)
             throw new InvalidDataException("CED graph input/output contract does not match the pinned recipe.");
 
@@ -91,12 +115,32 @@ public sealed class CedAudioTagger(
                 using var results = await lease.Session.RunWithRetryAsync(
                     [NamedOnnxValue.CreateFromTensor("waveform", tensor)],
                     provider: ExecutionProviderKind.Cpu, cancellationToken: ct).ConfigureAwait(false);
-                var scores = results[0].AsTensor<float>();
+                var scores = results.FirstOrDefault(value =>
+                    string.Equals(value.Name, "logits", StringComparison.Ordinal))?.AsTensor<float>()
+                    ?? throw new InvalidDataException("CED did not return its 'logits' output.");
                 if (scores.Dimensions.Length != 2 || scores.Dimensions[0] != 1 ||
                     scores.Dimensions[1] != LabelCount)
                     throw new InvalidDataException("Invalid CED batch or class dimensions.");
                 return scores.ToArray();
             }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A graph dimension is acceptable when it is the exact expected size or an unconstrained slot.</summary>
+    private static bool IsExpectedDimension(int actual, int expected) => actual is -1 or -2 || actual == expected;
+
+    private static void ValidateCallerInput(string sourceSha256, ReadOnlyMemory<float> pcm)
+    {
+        if (sourceSha256 is not { Length: 64 } || !sourceSha256.All(char.IsAsciiHexDigit))
+            throw new ArgumentException("Invalid CED source provenance.", nameof(sourceSha256));
+        if (pcm.Length > AudioEventCandidatePlanner.MaximumSamples)
+            throw new ArgumentException("CED input exceeds the supported sample budget.", nameof(pcm));
+        for (int i = 0; i < pcm.Length; i++)
+        {
+            float f = pcm.Span[i];
+            // Bandlimited resampling of full-scale PCM can overshoot slightly; preserve exact samples.
+            if (!float.IsFinite(f) || f is < -1.1f or > 1.1f)
+                throw new ArgumentException("CED input must be finite normalized PCM with bounded resampling overshoot.", nameof(pcm));
+        }
     }
 
     internal static async Task<AudioEventTaggingEvidence> BuildEvidenceAsync(ReadOnlyMemory<float> pcm,
@@ -109,9 +153,10 @@ public sealed class CedAudioTagger(
             pcm.Length > AudioEventCandidatePlanner.MaximumSamples)
             throw new ArgumentException("Invalid CED source provenance or input size.");
         ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(labels);
         string[] frozenLabels = labels.ToArray();
         if (frozenLabels.Length != LabelCount ||
-            frozenLabels.Any(l => string.IsNullOrWhiteSpace(l) || l.Length > 128) ||
+            frozenLabels.Any(l => string.IsNullOrWhiteSpace(l) || l.Length > MaxLabelLength) ||
             frozenLabels[0] != "Speech" || frozenLabels[137] != "Music")
             throw new ArgumentException("Invalid CED class taxonomy.", nameof(labels));
 
@@ -125,6 +170,9 @@ public sealed class CedAudioTagger(
             ? FormattableString.Invariant($"{label}#{index}") : label)];
         if (scoreKeys.Distinct(StringComparer.Ordinal).Count() != LabelCount)
             throw new ArgumentException("CED class identifiers collide.", nameof(labels));
+        // The disambiguating suffix is added after the raw label check, so re-check the final keys.
+        if (scoreKeys.Any(key => key.Length > MaxLabelLength))
+            throw new ArgumentException("Disambiguated CED class identifiers exceed the label budget.", nameof(labels));
 
         // Snapshot before hashing or inference so caller buffer updates cannot alter the evidence.
         float[] samples = pcm.ToArray();
@@ -168,13 +216,31 @@ public sealed class CedAudioTagger(
 
     private static string[] ReadLabels(byte[] config)
     {
-        using var document = JsonDocument.Parse(config, new JsonDocumentOptions { MaxDepth = 16 });
-        JsonElement mapping = document.RootElement.GetProperty("id2label");
-        if (mapping.ValueKind != JsonValueKind.Object || mapping.EnumerateObject().Count() != LabelCount)
-            throw new InvalidDataException("Unexpected CED class taxonomy.");
-        return [.. Enumerable.Range(0, LabelCount).Select(i =>
-            mapping.GetProperty(i.ToString(System.Globalization.CultureInfo.InvariantCulture)).GetString()
-                ?? throw new InvalidDataException("Missing CED label."))];
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(config, new JsonDocumentOptions { MaxDepth = 16 });
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("CED configuration is not valid JSON.", ex);
+        }
+
+        using (document)
+        {
+            if (!document.RootElement.TryGetProperty("id2label", out JsonElement mapping) ||
+                mapping.ValueKind != JsonValueKind.Object || mapping.EnumerateObject().Count() != LabelCount)
+                throw new InvalidDataException("Unexpected CED class taxonomy.");
+            var labels = new string[LabelCount];
+            for (int i = 0; i < LabelCount; i++)
+            {
+                if (!mapping.TryGetProperty(i.ToString(System.Globalization.CultureInfo.InvariantCulture), out JsonElement label) ||
+                    label.ValueKind != JsonValueKind.String)
+                    throw new InvalidDataException("Missing CED label.");
+                labels[i] = label.GetString() ?? throw new InvalidDataException("Missing CED label.");
+            }
+            return labels;
+        }
     }
 
     private static async Task VerifyAsync(Stream stream, BundledModelManifestEntry entry,

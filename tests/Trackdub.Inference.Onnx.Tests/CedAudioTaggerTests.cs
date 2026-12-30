@@ -42,6 +42,130 @@ public sealed class CedAudioTaggerTests
             (_, _) => throw new InvalidOperationException("Model should not run"), CancellationToken.None));
     }
 
+    [Theory]
+    [InlineData(1.1f)]
+    [InlineData(-1.1f)]
+    public async Task AcceptsBoundedResamplerOvershootWithoutAlteringHashedBytes(float overshoot)
+    {
+        float[] pcm = new float[48000];
+        pcm[0] = overshoot;
+        var evidence = await CedAudioTagger.BuildEvidenceAsync(pcm, Hash, "ced", "revision", Labels,
+            (_, _) => Task.FromResult(new float[527]), CancellationToken.None);
+        Assert.Matches("^[A-F0-9]{64}$", evidence.AudioInputSha256);
+
+        float[] expected = new float[48000];
+        expected[0] = overshoot;
+        byte[] expectedBytes = new byte[expected.Length * sizeof(float)];
+        System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(expectedBytes, overshoot);
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        hash.AppendData(expectedBytes);
+        Assert.Equal(Convert.ToHexString(hash.GetHashAndReset()), evidence.AudioInputSha256);
+    }
+
+    [Theory]
+    [InlineData(1.1001f)]
+    [InlineData(-1.1001f)]
+    public async Task RejectsSamplesBeyondTheBoundedResamplerOvershoot(float sample)
+    {
+        float[] pcm = new float[48000];
+        pcm[7] = sample;
+        await Assert.ThrowsAsync<ArgumentException>(() => CedAudioTagger.BuildEvidenceAsync(pcm, Hash, "ced", "revision", Labels,
+            (_, _) => throw new InvalidOperationException("Model should not run"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RejectsInfiniteInputBeforeRunningModel()
+    {
+        float[] pcm = new float[48000];
+        pcm[3] = float.PositiveInfinity;
+        await Assert.ThrowsAsync<ArgumentException>(() => CedAudioTagger.BuildEvidenceAsync(pcm, Hash, "ced", "revision", Labels,
+            (_, _) => throw new InvalidOperationException("Model should not run"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SnapshotsCallerBufferBeforeHashingAndInference()
+    {
+        float[] pcm = new float[96000];
+        var evidence = await CedAudioTagger.BuildEvidenceAsync(pcm, Hash, "ced", "revision", Labels,
+            (window, _) =>
+            {
+                // Mutating the caller's array during inference must not alter the hashed input.
+                pcm[0] = .5f;
+                return Task.FromResult(new float[527]);
+            }, CancellationToken.None);
+        var expected = await CedAudioTagger.BuildEvidenceAsync(new float[96000], Hash, "ced", "revision", Labels,
+            (_, _) => Task.FromResult(new float[527]), CancellationToken.None);
+        Assert.Equal(expected.AudioInputSha256, evidence.AudioInputSha256);
+    }
+
+    [Theory]
+    [InlineData(-0.01f)]
+    [InlineData(1.01f)]
+    public async Task RejectsOutOfRangeModelScores(float score)
+    {
+        await Assert.ThrowsAsync<InvalidDataException>(() => CedAudioTagger.BuildEvidenceAsync(new float[48000], Hash,
+            "ced", "revision", Labels, (_, _) =>
+            {
+                float[] scores = new float[527];
+                scores[0] = score;
+                return Task.FromResult(scores);
+            }, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RejectsNonFiniteModelScores()
+    {
+        await Assert.ThrowsAsync<InvalidDataException>(() => CedAudioTagger.BuildEvidenceAsync(new float[48000], Hash,
+            "ced", "revision", Labels, (_, _) =>
+            {
+                float[] scores = new float[527];
+                scores[3] = float.NaN;
+                return Task.FromResult(scores);
+            }, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RejectsInputBeyondTheMaximumSampleBudget()
+    {
+        float[] pcm = new float[AudioEventCandidatePlanner.MaximumSamples + 1];
+        await Assert.ThrowsAsync<ArgumentException>(() => CedAudioTagger.BuildEvidenceAsync(pcm, Hash, "ced", "revision", Labels,
+            (_, _) => throw new InvalidOperationException("Model should not run"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task HonorsCancellationBeforeRunningTheModel()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CedAudioTagger.BuildEvidenceAsync(
+            new float[48000], Hash, "ced", "revision", Labels,
+            (_, _) => throw new InvalidOperationException("Model should not run"), cancellation.Token));
+    }
+
+    [Fact]
+    public async Task RejectsDisambiguatedLabelsThatExceedTheLabelBudget()
+    {
+        string[] labels = [.. Labels];
+        // 125 raw characters plus a "#526" suffix exceeds the 128 character score-key budget.
+        labels[506] = labels[507] = new string('x', 125);
+        await Assert.ThrowsAsync<ArgumentException>(() => CedAudioTagger.BuildEvidenceAsync(new float[48000], Hash,
+            "ced", "revision", labels, (_, _) => Task.FromResult(new float[527]), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RejectsMissingLabelsArgument()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() => CedAudioTagger.BuildEvidenceAsync(new float[48000], Hash,
+            "ced", "revision", null!, (_, _) => Task.FromResult(new float[527]), CancellationToken.None));
+    }
+
+    [Fact]
+    public void ConstructorRejectsNullDependencies()
+    {
+        Assert.Throws<ArgumentNullException>(() => new CedAudioTagger(null!, null!));
+        Assert.Throws<ArgumentNullException>(() => new CedAudioTagger(new BenchmarkModelPathResolver(), null!));
+    }
+
     [Fact]
     public async Task RejectsIncorrectOutputSize()
     {
@@ -78,7 +202,7 @@ public sealed class CedAudioTaggerTests
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out _));
         Assert.True(registry!.TryResolve(CedAudioTagger.ModelId, out var resolved));
         var tagger = new CedAudioTagger(new BenchmarkModelPathResolver(registry), registry);
-        var evidence = await tagger.TagResolvedAsync(root!, resolved!.Entry, Hash, new float[4 * 16000], CancellationToken.None);
+        var evidence = await tagger.TagResolvedAsync(root!, resolved!.Entry, Hash, new float[4 * 16000], TestContext.Current.CancellationToken);
         Assert.Equal(2, evidence.Windows.Length);
         Assert.All(evidence.Windows, window =>
         {

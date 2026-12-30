@@ -39,7 +39,8 @@ public static class SemanticAudioEventHandoff
         // "person speaking" is a deterministic normalization of generic Speech evidence, NOT
         // a generated scene caption or a prediction of which person is speaking. A crop may
         // enrich the selected visual proposal, but the existing reviewed-track stager is still required.
-        // Hash sorted score rows, not arbitrary dictionary enumeration order.
+        // Hash sorted score rows, not arbitrary dictionary enumeration order. The proposal policy
+        // recipe is part of the provenance so a policy change cannot reuse an older origin hash.
         byte[] normalized = JsonSerializer.SerializeToUtf8Bytes(new
         {
             audio.SourceSha256,
@@ -47,6 +48,7 @@ public static class SemanticAudioEventHandoff
             audio.ModelId,
             audio.Revision,
             audio.TotalSamples,
+            AudioEventCandidateSet.Recipe,
             Windows = audio.Windows.Select(w => new
             {
                 w.StartSample,
