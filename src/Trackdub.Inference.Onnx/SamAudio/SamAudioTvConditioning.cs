@@ -10,6 +10,8 @@ namespace Trackdub.Inference.Onnx.SamAudio;
 internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] AttentionMask, double[] Timestamps, float[][] Embeddings)
 {
     public const int VideoChannels = 1024;
+    private const string TextOnlyDescription = "speech";
+    private const string VisualDescription = "A person speaking";
     private const int ImageSize = 336;
     private const int TextChannels = 768;
     private const int MaxTokens = 512;
@@ -29,7 +31,7 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
 
         using FileStream stream = File.OpenRead(Path.Join(modelRoot, "tokenizer", "tokenizer.json"));
         SentencePieceTokenizer tokenizer = SentencePieceTokenizer.CreateFromTokenizerJson(stream, addBeginningOfSentence: false, addEndOfSentence: false);
-        string text = prompt?.Text ?? (prompt?.Video is null ? "speech" : string.Empty);
+        string text = ResolveText(prompt);
         long[] tokens = [.. tokenizer.EncodeToIds(text).Take(MaxTokens - 1).Select(static token => (long)token), 1L];
         long[] attention = [.. Enumerable.Repeat(1L, tokens.Length)];
         float[] hidden = Run(open(SamAudioGraph.Text), cancellationToken,
@@ -55,6 +57,19 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
 
         return new(new SamAudioPrompt(hidden, tokens.Length, TextChannels), attention,
             [.. frames.Select(static frame => frame.TimestampSeconds)], embeddings);
+    }
+
+    // A video prompt still benefits from a generic sound description. Callers can pass
+    // an explicit empty string for a deliberate visual-only prompt, but null means the
+    // caller did not choose one and must not silently become Meta's empty-description mode.
+    internal static string ResolveText(StemSeparationPrompt? prompt)
+    {
+        if (prompt?.Text is not null)
+        {
+            return prompt.Text;
+        }
+
+        return prompt?.Video is null ? TextOnlyDescription : VisualDescription;
     }
 
     internal static float[] ReadMaskedPixels(string path)
