@@ -396,6 +396,22 @@ actor FluidAudioService {
                 memory: memoryBefore
             )
         }
+        if validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir) == nil {
+            let noticeDirectory = URL(fileURLWithPath: bundlePaths[0]).deletingLastPathComponent()
+            let maxCacheGb = max(0.5, request.maxCacheGb ?? 2.0)
+            let maxCacheBytes = UInt64(maxCacheGb * 1_073_741_824.0)
+            do {
+                try await ensurePinnedNotice(in: noticeDirectory, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
+            } catch {
+                return errorResponse(
+                    id: request.id,
+                    code: "incomplete_models",
+                    message: error.localizedDescription,
+                    retryable: false,
+                    memory: memoryBefore
+                )
+            }
+        }
         if let incompleteReason = validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir)
             ?? validatePinnedNotice(bundlePaths: bundlePaths) {
             return errorResponse(
@@ -652,6 +668,7 @@ actor FluidAudioService {
     }
 
     private static let pinnedNoticeSha256 = "0964a66893fa5c3a574758257d30d2944669f44eeed5784b30ec3bab902012b3"
+    private static let previousPinnedNoticeSha256 = "d8e53d399c5345cabc4763732ba096e7e18ff42c861d57b73edb73b0c9ce9356"
 
     private func validatePinnedNotice(bundlePaths: [String]) -> String? {
         guard let firstBundle = bundlePaths.first else {
@@ -662,7 +679,11 @@ actor FluidAudioService {
         guard FileManager.default.fileExists(atPath: notice.path) else {
             return "Missing FluidAudio license notice (NOTICE.md)."
         }
-        guard sha256Hex(ofFileAt: notice) == Self.pinnedNoticeSha256 else {
+        let noticeSha256 = sha256Hex(ofFileAt: notice)
+        if noticeSha256 == Self.previousPinnedNoticeSha256 {
+            return "Existing FluidAudio NOTICE.md is the previous pinned license notice and must be upgraded."
+        }
+        guard noticeSha256 == Self.pinnedNoticeSha256 else {
             return "Existing FluidAudio NOTICE.md is not the pinned license notice."
         }
         return nil
@@ -675,10 +696,14 @@ actor FluidAudioService {
         let manager = FileManager.default
         let notice = directory.appendingPathComponent("NOTICE.md")
         if manager.fileExists(atPath: notice.path) {
-            guard sha256Hex(ofFileAt: notice) == Self.pinnedNoticeSha256 else {
+            let existingSha256 = sha256Hex(ofFileAt: notice)
+            if existingSha256 == Self.pinnedNoticeSha256 {
+                return
+            }
+            // Replace only the previously accepted pin. Unknown NOTICE.md files stay untouched.
+            guard existingSha256 == Self.previousPinnedNoticeSha256 else {
                 throw NSError(domain: "TrackdubFluidAudio", code: 6, userInfo: [NSLocalizedDescriptionKey: "Existing FluidAudio NOTICE.md is not the pinned license notice."])
             }
-            return
         }
         guard let url = URL(string: "https://huggingface.co/\(AppleWorkerConstants.fluidAudioModelRepo)/resolve/\(AppleWorkerConstants.fluidAudioModelRevision)/NOTICE.md") else {
             throw NSError(domain: "TrackdubFluidAudio", code: 7, userInfo: [NSLocalizedDescriptionKey: "Invalid FluidAudio notice URL."])

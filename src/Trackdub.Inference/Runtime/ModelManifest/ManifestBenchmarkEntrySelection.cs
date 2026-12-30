@@ -73,7 +73,10 @@ public static class ManifestBenchmarkEntrySelection
             return true;
         }
 
-        return !HasOtherPublishedVariantEntries(entry, defaultRelativePath);
+        // Optional published variants are not a substitute for the declared default.
+        // Skip the default only when an explicit default variant points at another
+        // published file, which is the unpublished-benchmark case.
+        return !HasPublishedDefaultVariantSubstitute(entry, defaultRelativePath);
     }
 
     private static bool HasDefaultVariantForBenchmarkEntry(
@@ -84,12 +87,18 @@ public static class ManifestBenchmarkEntrySelection
             && NormalizeRelativePath(entry, variant.EntryPath)
                 .Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase));
 
-    private static bool HasOtherPublishedVariantEntries(
+    private static bool HasPublishedDefaultVariantSubstitute(
         BundledModelManifestEntry entry,
         string defaultRelativePath)
     {
         foreach (BundledModelManifestVariant variant in entry.Variants)
         {
+            if (!variant.IsDefault
+                && !variant.Alias.Equals("default", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             string relativePath = NormalizeRelativePath(entry, variant.EntryPath);
             if (relativePath.Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase))
             {
@@ -160,20 +169,23 @@ public static class ManifestBenchmarkEntrySelection
 
     public static string? TryResolveInstalledBenchmarkRelativePath(
         BundledModelManifestEntry entry,
-        string modelRootDirectory)
+        string modelRootDirectory,
+        IReadOnlyCollection<string>? excludedRelativePaths = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentException.ThrowIfNullOrWhiteSpace(modelRootDirectory);
 
         string defaultRelativePath = GetDefaultBenchmarkRelativePath(entry);
-        if (FileExistsUnderModelRoot(modelRootDirectory, defaultRelativePath))
+        if (!IsExcludedRelativePath(excludedRelativePaths, defaultRelativePath)
+            && FileExistsUnderModelRoot(modelRootDirectory, defaultRelativePath))
         {
             return defaultRelativePath;
         }
 
         foreach (string relativePath in EnumeratePreferredVariantRelativePaths(entry))
         {
-            if (FileExistsUnderModelRoot(modelRootDirectory, relativePath))
+            if (!IsExcludedRelativePath(excludedRelativePaths, relativePath)
+                && FileExistsUnderModelRoot(modelRootDirectory, relativePath))
             {
                 return relativePath;
             }
@@ -327,6 +339,12 @@ public static class ManifestBenchmarkEntrySelection
         string destinationPath = Path.GetFullPath(Path.Join(modelRootDirectory, normalizedRelativePath));
         return File.Exists(destinationPath);
     }
+
+    private static bool IsExcludedRelativePath(
+        IReadOnlyCollection<string>? excludedRelativePaths,
+        string relativePath) =>
+        excludedRelativePaths is not null
+        && excludedRelativePaths.Contains(relativePath, StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] PreferredEntryFileNames =
     [

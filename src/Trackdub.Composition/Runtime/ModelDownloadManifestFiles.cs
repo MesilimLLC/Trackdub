@@ -52,6 +52,48 @@ internal static class ModelDownloadManifestFiles
         return ResolveRequiredFilesForVariant(entry, variantAlias.Trim());
     }
 
+    /// <summary>
+    /// Required files for an existing cache. When the declared default benchmark file is
+    /// absent and a published variant file is present, that installed variant stands in
+    /// for the default so variant-only caches stay verifiable.
+    /// </summary>
+    public static IReadOnlyList<string> ResolveRequiredFilesForInstalledRoot(
+        BundledModelManifestEntry entry,
+        string modelRootDirectory,
+        string? variantAlias = null)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelRootDirectory);
+
+        IReadOnlyList<string> requiredFiles = ResolveRequiredFiles(entry, variantAlias);
+        if (!string.IsNullOrWhiteSpace(variantAlias))
+        {
+            return requiredFiles;
+        }
+
+        string defaultRelativePath = ManifestBenchmarkEntrySelection.GetDefaultBenchmarkRelativePath(entry);
+        if (!requiredFiles.Contains(defaultRelativePath, StringComparer.OrdinalIgnoreCase)
+            || File.Exists(Path.Join(modelRootDirectory, defaultRelativePath)))
+        {
+            return requiredFiles;
+        }
+
+        string? installedRelativePath = ManifestBenchmarkEntrySelection.TryResolveInstalledBenchmarkRelativePath(
+            entry,
+            modelRootDirectory);
+        if (installedRelativePath is null
+            || installedRelativePath.Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return requiredFiles;
+        }
+
+        return requiredFiles
+            .Where(path => !path.Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase))
+            .Append(installedRelativePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     internal static IReadOnlyList<string> ResolveRequiredFilesForVariant(
         BundledModelManifestEntry entry,
         string variantAlias,

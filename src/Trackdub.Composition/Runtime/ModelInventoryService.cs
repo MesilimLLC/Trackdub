@@ -776,6 +776,9 @@ public sealed class ModelInventoryService(
             // Verify the primary model file is actually present
             if (!File.Exists(benchmarkEntryPath))
                 return ModelCacheState.Corrupt;
+
+            if (!HasRequiredInstalledArtifacts(manifest, cacheRecord, benchmarkEntryPath))
+                return ModelCacheState.Corrupt;
         }
 
         return ModelCacheState.Installed;
@@ -828,7 +831,8 @@ public sealed class ModelInventoryService(
     {
         string? installedRelativePath = ManifestBenchmarkEntrySelection.TryResolveInstalledBenchmarkRelativePath(
             manifest,
-            cacheRecord.RootPath);
+            cacheRecord.RootPath,
+            cacheRecord.FailedOptionalArtifactPaths);
         if (installedRelativePath is null)
         {
             return ModelDownloadPathGuard.ResolveCachedManifestPath(
@@ -848,6 +852,63 @@ public sealed class ModelInventoryService(
         }
 
         return installedEntryPath;
+    }
+
+    private static bool HasRequiredInstalledArtifacts(
+        BundledModelManifestEntry manifest,
+        LocalModelCacheRecord cacheRecord,
+        string benchmarkEntryPath)
+    {
+        string defaultRelativePath = ManifestBenchmarkEntrySelection.GetDefaultBenchmarkRelativePath(manifest);
+        string defaultAbsolutePath = Path.GetFullPath(Path.Join(cacheRecord.RootPath, defaultRelativePath));
+        if (string.Equals(
+                Path.GetFullPath(benchmarkEntryPath),
+                defaultAbsolutePath,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            // Default installs keep the historical inventory check: the declared
+            // benchmark file must exist. Sidecar completeness stays with verify/download.
+            return true;
+        }
+
+        foreach (string downloadFile in manifest.DownloadFiles)
+        {
+            if (string.IsNullOrWhiteSpace(downloadFile))
+            {
+                continue;
+            }
+
+            if (!File.Exists(Path.Join(cacheRecord.RootPath, downloadFile)))
+            {
+                return false;
+            }
+        }
+
+        string installedRelativePath = ManifestBenchmarkEntrySelection.NormalizeRelativePath(
+            manifest,
+            benchmarkEntryPath);
+        BundledModelManifestVariant? selectedVariant = manifest.Variants.FirstOrDefault(variant =>
+            ManifestBenchmarkEntrySelection.NormalizeRelativePath(manifest, variant.EntryPath)
+                .Equals(installedRelativePath, StringComparison.OrdinalIgnoreCase));
+        if (selectedVariant is null)
+        {
+            return true;
+        }
+
+        foreach (string downloadFile in selectedVariant.DownloadFiles)
+        {
+            if (string.IsNullOrWhiteSpace(downloadFile))
+            {
+                continue;
+            }
+
+            if (!File.Exists(Path.Join(cacheRecord.RootPath, downloadFile)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static long? TryGetFileSize(string path)

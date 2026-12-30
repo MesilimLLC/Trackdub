@@ -52,6 +52,16 @@ public sealed class ManifestBenchmarkEntrySelectionTests
     }
 
     [Fact]
+    public void ShouldRequireDefaultBenchmarkEntry_is_true_for_bundled_silero_default()
+    {
+        BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();
+        BundledModelManifestEntry silero = registry.Entries.Single(entry =>
+            entry.ModelId.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase));
+
+        Assert.True(ManifestBenchmarkEntrySelection.ShouldRequireDefaultBenchmarkEntry(silero));
+    }
+
+    [Fact]
     public void ResolveCacheIdentitySha256_for_kokoro_default_onnx_matches_manifest_hash()
     {
         BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();

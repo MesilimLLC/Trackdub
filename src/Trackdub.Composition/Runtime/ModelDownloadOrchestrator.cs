@@ -99,7 +99,10 @@ public sealed partial class ModelDownloadOrchestrator(
             {
                 try
                 {
-                    precomputedRequiredFiles = ModelDownloadManifestFiles.ResolveRequiredFiles(entry, variantAlias);
+                    precomputedRequiredFiles = ModelDownloadManifestFiles.ResolveRequiredFilesForInstalledRoot(
+                        entry,
+                        ResolveVerificationModelRootDirectory(entry, selectedRecord),
+                        variantAlias);
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
                 {
@@ -405,7 +408,9 @@ public sealed partial class ModelDownloadOrchestrator(
 
         string modelRootDirectory = ResolveVerificationModelRootDirectory(entry, record);
 
-        IReadOnlyList<string> requiredFiles = ModelDownloadManifestFiles.ResolveRequiredFiles(entry);
+        IReadOnlyList<string> requiredFiles = ModelDownloadManifestFiles.ResolveRequiredFilesForInstalledRoot(
+            entry,
+            modelRootDirectory);
         IReadOnlyList<string> missingFiles = ResolveMissingRequiredFiles(modelRootDirectory, requiredFiles);
         if (currentState is ModelCacheState.Missing && missingFiles.Count > 0)
         {
