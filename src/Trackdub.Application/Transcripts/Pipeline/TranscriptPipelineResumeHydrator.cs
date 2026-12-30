@@ -160,14 +160,20 @@ internal static class TranscriptPipelineResumeHydrator
     {
         context = await EnsureSpeechRegionsAsync(context, artifactWriter, cancellationToken).ConfigureAwait(false);
 
+        SpeechRegion[] speechRegions = context.SpeechRegions.OrderBy(static region => region.Index).ToArray();
         DiarizationResult? diarizationResult = await artifactWriter
-            .TryReadDiarizationResultAsync(context.Project.Id, context.VadStageRunId ?? Guid.Empty, cancellationToken)
+            .TryReadDiarizationResultAsync(
+                context.Project.Id,
+                context.VadStageRunId,
+                speechRegions,
+                context.AudioRoutingPlan.VadAudioArtifact,
+                cancellationToken)
             .ConfigureAwait(false);
         double durationSeconds = context.AudioRoutingPlan.DiarizationAudioArtifact.DurationSeconds
                                  ?? context.NormalizedAudioArtifact.DurationSeconds
                                  ?? context.MediaAsset.DurationSeconds;
         TranscriptRegionPlan regionPlan = TranscriptWorkflowUtilities.BuildTranscriptRegionPlan(
-            context.SpeechRegions,
+            speechRegions,
             diarizationResult,
             durationSeconds);
 

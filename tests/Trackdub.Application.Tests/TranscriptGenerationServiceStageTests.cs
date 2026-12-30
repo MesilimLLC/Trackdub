@@ -10,6 +10,7 @@ using Trackdub.Domain.Media;
 using Trackdub.Domain.Projects;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
+using Trackdub.Domain.Transcript;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Application.Tests;
@@ -23,7 +24,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     [InlineData(StageNames.Translation)]
     public async Task GenerateTranscriptStageAsync_throws_for_unsupported_stage(string stageName)
     {
-        (TranscriptGenerationService service, _) = CreateMinimalService();
+        (TranscriptGenerationService service, _, _) = CreateMinimalService();
         TranscriptGenerationContext context = CreateContext();
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -44,7 +45,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var vadDetector = new FakeSpeechRegionDetector();
         vadDetector.SetRegions(new SpeechRegion(0, 0.0d, 1.0d));
         var transcriptionEngine = new CapturingTranscriptionEngine();
-        (TranscriptGenerationService service, _) = CreateMinimalService(
+        (TranscriptGenerationService service, _, _) = CreateMinimalService(
             transcriptionEngine,
             vadDetector: vadDetector,
             artifactStore: CreateArtifactStoreWithAudio());
@@ -70,7 +71,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var vadDetector = new FakeSpeechRegionDetector();
         vadDetector.SetRegions(new SpeechRegion(0, 0.0d, 1.0d));
         var transcriptionEngine = new CapturingTranscriptionEngine();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             vadDetector: vadDetector,
             artifactStore: CreateArtifactStoreWithAudio());
@@ -105,7 +106,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var detector = new FakeSpeechRegionDetector();
         detector.SetRegions(new SpeechRegion(0, 0.0d, 1.0d));
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             vadDetector: detector,
             artifactStore: artifactStore);
         TranscriptGenerationContext context = CreateContext();
@@ -144,7 +145,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var transcriptionEngine = new CapturingTranscriptionEngine();
         var stageRunStore = new FakeProjectStageRunStore();
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             stageRunStore: stageRunStore,
             vadDetector: detector,
@@ -188,16 +189,28 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var transcriptionEngine = new CapturingTranscriptionEngine();
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
         var stageRunStore = new FakeProjectStageRunStore();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             stageRunStore: stageRunStore,
             artifactStore: artifactStore);
         TranscriptGenerationContext context = CreateContext();
         DateTimeOffset now = DateTimeOffset.UtcNow;
+        StageRunRecord staleVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddSeconds(-2))
+            .Complete(now.AddSeconds(-2));
         StageRunRecord vadRun = StageRunRecord
             .Start(context.Project.Id, StageNames.Vad, now)
             .Complete(now);
+        await stageRunStore.CreateAsync(staleVadRun, TestContext.Current.CancellationToken);
         await stageRunStore.CreateAsync(vadRun, TestContext.Current.CancellationToken);
+        await artifactWriter.WriteSpeechRegionsArtifactAsync(
+            new SpeechRegionsArtifactWriteRequest(
+                context.Project,
+                context.MediaAsset,
+                [new SpeechRegion(0, 0.6d, 0.9d)],
+                staleVadRun,
+                context.AudioRoutingPlan.VadAudioArtifact),
+            TestContext.Current.CancellationToken);
         await artifactWriter.WriteSpeechRegionsArtifactAsync(
             new SpeechRegionsArtifactWriteRequest(
                 context.Project,
@@ -219,7 +232,8 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
                 MediaAsset = context.MediaAsset,
                 Speakers = [staleSpeaker],
                 Turns = [staleTurn],
-                StageRunId = Guid.NewGuid()
+                StageRunId = Guid.NewGuid(),
+                VadStageRunId = staleVadRun.Id
             },
             TestContext.Current.CancellationToken);
 
@@ -229,7 +243,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             context.NormalizedAudioArtifact,
             context.AudioRoutingPlan,
             StageNames.Asr,
-            enableSpeakerDiarization: false,
+            enableSpeakerDiarization: true,
             InferenceModelPreferences.Empty,
             TestContext.Current.CancellationToken);
 
@@ -237,10 +251,91 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     }
 
     [Fact]
+    public async Task GenerateTranscriptStageAsync_asr_recovers_diarization_after_refreshed_vad_with_same_regions()
+    {
+        var transcriptionEngine = new MultiRegionTranscriptionEngine();
+        FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
+        var stageRunStore = new FakeProjectStageRunStore();
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, FakeTranscriptRepository transcriptRepository) = CreateMinimalService(
+            transcriptionEngine,
+            stageRunStore: stageRunStore,
+            artifactStore: artifactStore);
+        TranscriptGenerationContext context = CreateContext();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        SpeechRegion[] regions =
+        [
+            new(0, 0.35d, 0.77d),
+            new(1, 1.0d, 2.5d),
+            new(2, 4.0d, 6.5d),
+            new(3, 8.0d, 10.0d),
+            new(4, 11.0d, 12.5d),
+            new(5, 14.5d, 18.0d),
+        ];
+        StageRunRecord diarizationVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now.AddSeconds(-2))
+            .Complete(now.AddSeconds(-2));
+        StageRunRecord refreshedVadRun = StageRunRecord
+            .Start(context.Project.Id, StageNames.Vad, now)
+            .Complete(now);
+        await stageRunStore.CreateAsync(diarizationVadRun, TestContext.Current.CancellationToken);
+        await stageRunStore.CreateAsync(refreshedVadRun, TestContext.Current.CancellationToken);
+        foreach (StageRunRecord run in new[] { diarizationVadRun, refreshedVadRun })
+        {
+            await artifactWriter.WriteSpeechRegionsArtifactAsync(
+                new SpeechRegionsArtifactWriteRequest(
+                    context.Project,
+                    context.MediaAsset,
+                    regions,
+                    run,
+                    context.AudioRoutingPlan.VadAudioArtifact),
+                TestContext.Current.CancellationToken);
+        }
+
+        var speakerOne = ProjectSpeaker.Create(context.Project.Id, "Speaker 1", now);
+        var speakerTwo = ProjectSpeaker.Create(context.Project.Id, "Speaker 2", now.AddMilliseconds(1));
+        await artifactWriter.WriteDiarizationArtifactAsync(
+            new DiarizationArtifactWriteRequest
+            {
+                ProjectId = context.Project.Id,
+                MediaAsset = context.MediaAsset,
+                Speakers = [speakerOne, speakerTwo],
+                Turns =
+                [
+                    SpeakerTurn.Create(context.Project.Id, speakerOne.Id, 0.319d, 7.418d),
+                    SpeakerTurn.Create(context.Project.Id, speakerTwo.Id, 7.737d, 13.002d),
+                    SpeakerTurn.Create(context.Project.Id, speakerTwo.Id, 13.799d, 24.328d),
+                ],
+                StageRunId = Guid.NewGuid(),
+                VadStageRunId = diarizationVadRun.Id
+            },
+            TestContext.Current.CancellationToken);
+
+        await service.GenerateTranscriptStageAsync(
+            context.Project,
+            context.MediaAsset,
+            context.NormalizedAudioArtifact,
+            context.AudioRoutingPlan,
+            StageNames.Asr,
+            enableSpeakerDiarization: true,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(6, transcriptionEngine.ReceivedRegions.Count);
+        TranscriptRevision revision = Assert.Single(transcriptRepository.Revisions);
+        IReadOnlyList<TranscriptSegment> saved = await transcriptRepository.GetSegmentsAsync(
+            revision.Id,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(6, saved.Count);
+        Assert.Contains(saved, segment => segment.SpeakerId == speakerOne.Id);
+        Assert.Contains(saved, segment => segment.SpeakerId == speakerTwo.Id);
+        Assert.False(saved.All(segment => segment.SpeakerId == speakerOne.Id));
+    }
+
+    [Fact]
     public async Task GenerateTranscriptStageAsync_text_refinement_rejects_raw_asr_from_another_audio_route()
     {
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             artifactStore: artifactStore);
         TranscriptGenerationContext context = CreateContext();
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -290,7 +385,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         var detector = new FakeSpeechRegionDetector();
         var stageRunStore = new FakeProjectStageRunStore();
         FakeArtifactStore artifactStore = CreateArtifactStoreWithAudio();
-        (TranscriptGenerationService service, _) = CreateMinimalService(
+        (TranscriptGenerationService service, _, _) = CreateMinimalService(
             stageRunStore: stageRunStore,
             vadDetector: detector,
             artifactStore: artifactStore);
@@ -315,7 +410,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     {
         var transcriptionEngine = new SegmentReturningTranscriptionEngine();
         var stageRunStore = new FakeProjectStageRunStore();
-        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter) = CreateMinimalService(
+        (TranscriptGenerationService service, TranscriptArtifactWriter artifactWriter, _) = CreateMinimalService(
             transcriptionEngine,
             stageRunStore: stageRunStore);
         TranscriptGenerationContext context = CreateContext();
@@ -422,7 +517,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
     {
         var stageRunStore = new FakeProjectStageRunStore();
         var transcriptionEngine = new SegmentReturningTranscriptionEngine();
-        (TranscriptGenerationService service, TranscriptArtifactWriter localArtifactWriter) =
+        (TranscriptGenerationService service, TranscriptArtifactWriter localArtifactWriter, _) =
             CreateMinimalService(transcriptionEngine: transcriptionEngine, stageRunStore: stageRunStore);
         TranscriptGenerationContext context = CreateContext();
         StageRunRecord vadRun = StageRunRecord
@@ -462,11 +557,12 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         }
     }
 
-    private (TranscriptGenerationService Service, TranscriptArtifactWriter ArtifactWriter) CreateMinimalService(
+    private (TranscriptGenerationService Service, TranscriptArtifactWriter ArtifactWriter, FakeTranscriptRepository TranscriptRepository) CreateMinimalService(
         IAudioTranscriptionEngine? transcriptionEngine = null,
         FakeProjectStageRunStore? stageRunStore = null,
         FakeSpeechRegionDetector? vadDetector = null,
-        FakeArtifactStore? artifactStore = null)
+        FakeArtifactStore? artifactStore = null,
+        FakeTranscriptRepository? transcriptRepository = null)
     {
         artifactStore ??= new FakeArtifactStore();
         var mediaRepository = new FakeMediaAssetRepository();
@@ -475,7 +571,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             artifactStore,
             new FakeFileFingerprintService(new FileFingerprint("hash", 1, DateTimeOffset.UtcNow)),
             mediaRepository);
-        var transcriptRepository = new FakeTranscriptRepository();
+        transcriptRepository ??= new FakeTranscriptRepository();
         var asrHandler = new AsrStageHandler(transcriptionEngine ?? new StubAudioTranscriptionEngine(), stageRunStore);
         var speakerAssignmentService = new SpeakerAssignmentService(
             new FakeSpeakerRepository(),
@@ -526,7 +622,7 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
             new FakePipelinePreFlightChecker(),
             stageRunStore,
             mediaRepository,
-            new FakeSpeakerRepository()), artifactWriter);
+            new FakeSpeakerRepository()), artifactWriter, transcriptRepository);
     }
 
     private FakeArtifactStore CreateArtifactStoreWithAudio()
@@ -605,6 +701,30 @@ public sealed class TranscriptGenerationServiceStageTests : IDisposable
         {
             ReceivedRegions = [.. regions];
             return Task.FromResult<IReadOnlyList<RecognizedTranscriptSegment>>([]);
+        }
+    }
+
+    private sealed class MultiRegionTranscriptionEngine : IAudioTranscriptionEngine
+    {
+        public IReadOnlyList<SpeechRegion> ReceivedRegions { get; private set; } = [];
+
+        public Task<IReadOnlyList<RecognizedTranscriptSegment>> TranscribeAsync(
+            string normalizedAudioPath,
+            IReadOnlyList<SpeechRegion> regions,
+            CancellationToken cancellationToken)
+        {
+            ReceivedRegions = [.. regions];
+            List<RecognizedTranscriptSegment> segments = regions
+                .OrderBy(static region => region.Index)
+                .Select(static region => new RecognizedTranscriptSegment(
+                    region.Index,
+                    region.StartSeconds,
+                    region.EndSeconds,
+                    $"segment-{region.Index}",
+                    "en",
+                    []))
+                .ToList();
+            return Task.FromResult<IReadOnlyList<RecognizedTranscriptSegment>>(segments);
         }
     }
 

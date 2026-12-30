@@ -191,6 +191,37 @@ public sealed class TranscriptArtifactWriter(
         return new SpeechRegionsArtifactSnapshot(document.Regions, document.StageRunId);
     }
 
+    public async Task<SpeechRegionsArtifactSnapshot?> TryReadSpeechRegionsSnapshotForStageRunAsync(
+        Guid projectId,
+        Guid vadStageRunId,
+        ProjectArtifact? expectedInputAudioArtifact,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ProjectArtifact> projectArtifacts = await mediaAssetRepository
+            .GetArtifactsAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        string? expectedProvenance = expectedInputAudioArtifact is not null
+            ? GetSpeechRegionsProvenance(expectedInputAudioArtifact)
+            : null;
+        ProjectArtifact? artifact = projectArtifacts
+            .Where(a => a.Kind == ArtifactKind.SpeechRegions)
+            .Where(a => expectedProvenance is null || string.Equals(a.Provenance, expectedProvenance, StringComparison.Ordinal))
+            .Where(a => a.StageRunId == vadStageRunId)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .FirstOrDefault();
+        if (artifact is null || !artifactStore.Exists(artifact.RelativePath))
+        {
+            return null;
+        }
+
+        SpeechRegionsArtifactDocument? document = await TryReadSpeechRegionsDocumentAsync(
+            artifact,
+            cancellationToken).ConfigureAwait(false);
+        return document is null
+            ? null
+            : new SpeechRegionsArtifactSnapshot(document.Regions, document.StageRunId);
+    }
+
     private async Task<SpeechRegionsArtifactDocument?> TryReadSpeechRegionsDocumentAsync(
         ProjectArtifact artifact,
         CancellationToken cancellationToken)
@@ -210,37 +241,101 @@ public sealed class TranscriptArtifactWriter(
         }
     }
 
+    public Task<DiarizationResult?> TryReadDiarizationResultAsync(
+        Guid projectId,
+        Guid? expectedVadStageRunId,
+        CancellationToken cancellationToken) =>
+        TryReadDiarizationResultAsync(
+            projectId,
+            expectedVadStageRunId,
+            currentSpeechRegions: null,
+            expectedVadInputAudioArtifact: null,
+            cancellationToken);
+
     public async Task<DiarizationResult?> TryReadDiarizationResultAsync(
         Guid projectId,
         Guid? expectedVadStageRunId,
+        IReadOnlyList<SpeechRegion>? currentSpeechRegions,
+        ProjectArtifact? expectedVadInputAudioArtifact,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ProjectArtifact> projectArtifacts = await mediaAssetRepository
             .GetArtifactsAsync(projectId, cancellationToken)
             .ConfigureAwait(false);
-        ProjectArtifact? artifact = projectArtifacts
+        ProjectArtifact[] diarizationArtifacts = projectArtifacts
             .Where(a => a.Kind == ArtifactKind.DiarizationResult)
             .OrderByDescending(a => a.CreatedAtUtc)
-            .FirstOrDefault();
-        if (artifact is null || !artifactStore.Exists(artifact.RelativePath))
+            .ToArray();
+        Guid? effectiveExpectedVadRunId = expectedVadStageRunId is Guid runId && runId != Guid.Empty
+            ? runId
+            : null;
+
+        foreach (ProjectArtifact artifact in diarizationArtifacts)
+        {
+            if (!artifactStore.Exists(artifact.RelativePath))
+            {
+                continue;
+            }
+
+            DiarizationResultArtifactDocument? document = await artifactStore
+                .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+            {
+                continue;
+            }
+
+            if (effectiveExpectedVadRunId is Guid expectedRunId &&
+                document.VadStageRunId == expectedRunId)
+            {
+                return new DiarizationResult(document.Speakers, document.Turns);
+            }
+        }
+
+        if (currentSpeechRegions is null or { Count: 0 })
         {
             return null;
         }
 
-        DiarizationResultArtifactDocument? document = await artifactStore
-            .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
-            .ConfigureAwait(false);
-        if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+        foreach (ProjectArtifact artifact in diarizationArtifacts)
         {
-            return null;
+            if (!artifactStore.Exists(artifact.RelativePath))
+            {
+                continue;
+            }
+
+            DiarizationResultArtifactDocument? document = await artifactStore
+                .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (document is null || document.Speakers.Count == 0 || document.Turns.Count == 0)
+            {
+                continue;
+            }
+
+            if (document.VadStageRunId is not Guid diarizationVadRunId)
+            {
+                continue;
+            }
+
+            SpeechRegionsArtifactSnapshot? diarizationSpeechRegions = await TryReadSpeechRegionsSnapshotForStageRunAsync(
+                projectId,
+                diarizationVadRunId,
+                expectedVadInputAudioArtifact,
+                cancellationToken).ConfigureAwait(false);
+            if (diarizationSpeechRegions is null)
+            {
+                continue;
+            }
+
+            if (!SpeechRegionTimelineComparer.AreEquivalent(diarizationSpeechRegions.Regions, currentSpeechRegions))
+            {
+                continue;
+            }
+
+            return new DiarizationResult(document.Speakers, document.Turns);
         }
 
-        if (expectedVadStageRunId is Guid expectedRunId && document.VadStageRunId != expectedRunId)
-        {
-            return null;
-        }
-
-        return new DiarizationResult(document.Speakers, document.Turns);
+        return null;
     }
 
     internal async Task<bool> IsDiarizationTimelineUneditedAsync(

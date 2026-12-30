@@ -240,12 +240,37 @@ public sealed class TranscriptGenerationService(
         StageRunRecord? latestVadRun = StageArtifactResumeEvaluator.GetLatestSuccessfulRun(
             projectRuns,
             StageNames.Vad);
-        if (snapshot is null || snapshot.StageRunId != latestVadRun?.Id)
+        if (snapshot is null)
         {
             await EnsureStageModelsReadyAsync(StageNames.Vad, context.SourceLanguage, cancellationToken)
                 .ConfigureAwait(false);
             context = await vadGenerationStage.ExecuteAsync(context, cancellationToken, progress)
                 .ConfigureAwait(false);
+        }
+        else if (latestVadRun is not null && snapshot.StageRunId != latestVadRun.Id)
+        {
+            SpeechRegionsArtifactSnapshot? latestRunSnapshot = await artifactWriter
+                .TryReadSpeechRegionsSnapshotForStageRunAsync(
+                    context.Project.Id,
+                    latestVadRun.Id,
+                    context.AudioRoutingPlan.VadAudioArtifact,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (latestRunSnapshot is not null)
+            {
+                context = context with
+                {
+                    SpeechRegions = latestRunSnapshot.Regions,
+                    VadStageRunId = latestRunSnapshot.StageRunId
+                };
+            }
+            else
+            {
+                await EnsureStageModelsReadyAsync(StageNames.Vad, context.SourceLanguage, cancellationToken)
+                    .ConfigureAwait(false);
+                context = await vadGenerationStage.ExecuteAsync(context, cancellationToken, progress)
+                    .ConfigureAwait(false);
+            }
         }
         else
         {
@@ -325,16 +350,20 @@ public sealed class TranscriptGenerationService(
             };
         }
 
-        var (_, diarizationResult, regionPlan) = await BuildRegionPlanAsync(
+        var (vadRegions, diarizationResult, _) = await BuildRegionPlanAsync(
             context,
             context.SpeechRegions!,
             cancellationToken)
             .ConfigureAwait(false);
 
+        // Staged ASR runs on the current VAD timeline; diarization loaded from artifacts
+        // drives speaker assignment only (see macOS dub: N VAD regions, M speaker turns).
         return context with
         {
             DiarizationResult = diarizationResult,
-            RegionPlan = regionPlan
+            RegionPlan = new TranscriptRegionPlan(
+                vadRegions,
+                new Dictionary<int, Guid>())
         };
     }
 
@@ -550,7 +579,12 @@ public sealed class TranscriptGenerationService(
 
         DiarizationResult? diarizationResult = context.VadStageRunId is Guid vadStageRunId
             ? await artifactWriter
-                .TryReadDiarizationResultAsync(context.Project.Id, vadStageRunId, cancellationToken)
+                .TryReadDiarizationResultAsync(
+                    context.Project.Id,
+                    vadStageRunId,
+                    regions,
+                    context.AudioRoutingPlan.VadAudioArtifact,
+                    cancellationToken)
                 .ConfigureAwait(false)
             : null;
 
