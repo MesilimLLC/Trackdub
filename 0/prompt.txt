@@ -1,0 +1,18 @@
+Keep [PR #967](https://github.com/MesilimLLC/Trackdub/pull/967), but trim it before merging. It contains important recovery fixes alongside an experimental tracker that Mary Jo’s work supersedes.
+What I'd keep
+Component
+Reason
+Candidate retranscription
+Preserves every recovered segment and word with source timestamps
+Atomic artifact registration
+Prevents partially registered recovery results
+Speaker enrollment
+Selects independent clean speech for targeted extraction
+Reviewed transcript corrections
+Allows accepted dialogue to enter the existing editing workflow
+Visual-map validation
+Ensures visual evidence belongs to the correct source
+What I'd remove
+ShotFaceTracker.cs
+ShotFaceTrackerTests.cs
+Its dependency injection registration
