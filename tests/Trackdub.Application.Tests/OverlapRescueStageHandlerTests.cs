@@ -176,6 +176,165 @@ public sealed class OverlapRescueStageHandlerTests
         Assert.True(regions[0].EndSeconds > 3.0d);
     }
 
+    [Fact]
+    public async Task HandleAsync_WithThreeBlindCandidates_PublishesAllThree()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var artifactStore = new FakeArtifactStore(directory);
+            (MediaAsset mediaAsset, ProjectArtifact sourceArtifact) = SeedSource(artifactStore, directory);
+            var engine = new FakeOverlapRescueEngine
+            {
+                CandidateOutcomes =
+                [
+                    new(0, OverlapRescueCandidateStatus.Completed),
+                    new(1, OverlapRescueCandidateStatus.Completed),
+                    new(2, OverlapRescueCandidateStatus.Completed)
+                ]
+            };
+            var handler = CreateHandler(engine, artifactStore, new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
+            OverlapRescueStageResult result = await handler.HandleAsync(
+                new OverlapRescueStageRequest(mediaAsset.ProjectId, mediaAsset, sourceArtifact,
+                    [new OverlapRegion(1d, 3d) { RequestedSourceCount = 3 }], []),
+                progress: null, TestContext.Current.CancellationToken);
+
+            Assert.Equal(StageRunStatus.Completed, result.StageRun.Status);
+            Assert.Equal(3, Assert.Single(result.Regions).Candidates.Count);
+            Assert.Equal(4, result.Artifacts.Count);
+            Assert.All(result.Regions[0].Candidates, candidate => Assert.NotNull(candidate.Artifact));
+            Assert.Null(result.Regions[0].Candidates[2].TargetSpeakerId);
+            Assert.Equal(3, engine.LastRequest!.GetSources().Count);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task HandleAsync_WithMissingVisualTrack_PreservesTargetIdentityAndPartialCoverage()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var artifactStore = new FakeArtifactStore(directory);
+            (MediaAsset mediaAsset, ProjectArtifact sourceArtifact) = SeedSource(artifactStore, directory);
+            Guid[] speakerIds = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+            Guid[] visualIds = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()];
+            var engine = new FakeOverlapRescueEngine
+            {
+                CandidateOutcomes =
+                [
+                    new(0, OverlapRescueCandidateStatus.Skipped, "Offscreen"),
+                    new(1, OverlapRescueCandidateStatus.Completed),
+                    new(2, OverlapRescueCandidateStatus.Skipped, "Ambiguous mouth track"),
+                    new(3, OverlapRescueCandidateStatus.Completed)
+                ]
+            };
+            var handler = CreateHandler(engine, artifactStore, new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
+            OverlapRegion region = new(1d, 3d)
+            {
+                RequestedSourceCount = 4,
+                Targets = speakerIds.Select((id, index) => new OverlapRescueTarget(id, VisualTrackId: visualIds[index])).ToArray()
+            };
+            OverlapRescueStageResult result = await handler.HandleAsync(
+                new OverlapRescueStageRequest(mediaAsset.ProjectId, mediaAsset, sourceArtifact, [region], []),
+                progress: null, TestContext.Current.CancellationToken);
+
+            Assert.Equal(StageRunStatus.PartiallyCompleted, result.StageRun.Status);
+            OverlapRescueRegionResult resolved = Assert.Single(result.Regions);
+            Assert.Equal(4, resolved.Candidates.Count);
+            Assert.Equal(3, result.Artifacts.Count);
+            Assert.Null(resolved.Candidates[0].Artifact);
+            Assert.Equal("Offscreen", resolved.Candidates[0].SkipReason);
+            Assert.Equal(speakerIds[3], resolved.Candidates[3].TargetSpeakerId);
+            Assert.Equal(visualIds[3], resolved.Candidates[3].TargetVisualTrackId);
+            Assert.Contains($"target_speaker_id={speakerIds[3]:D}", resolved.Candidates[3].Artifact!.Provenance, StringComparison.Ordinal);
+            Assert.False(artifactStore.Exists(ProjectArtifactPaths.GetOverlapSourceCandidateRelativePath(result.StageRun.Id, 0, 0)));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenMultiSourceAdapterOmitsOutcomes_FailsWithoutPublishingCandidates()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var artifactStore = new FakeArtifactStore(directory);
+            (MediaAsset mediaAsset, ProjectArtifact sourceArtifact) = SeedSource(artifactStore, directory);
+            var runs = new FakeProjectStageRunStore();
+            var handler = CreateHandler(new FakeOverlapRescueEngine(), artifactStore, new FakeMediaAssetRepository(), runs);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => handler.HandleAsync(
+                new OverlapRescueStageRequest(mediaAsset.ProjectId, mediaAsset, sourceArtifact,
+                    [new OverlapRegion(1d, 3d) { RequestedSourceCount = 3 }], []),
+                progress: null, TestContext.Current.CancellationToken));
+            StageRunRecord run = Assert.Single(runs.All);
+            Assert.Equal(StageRunStatus.Failed, run.Status);
+            Assert.False(artifactStore.Exists(ProjectArtifactPaths.GetOverlapSourceCandidateRelativePath(run.Id, 0, 0)));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ContractRejectsDuplicateOutputPathsAndTargetIdentity()
+    {
+        var request = new OverlapRescueRequest("input.wav", "a.wav", "b.wav", 0, 4)
+        {
+            Sources = [new(0, "a.wav"), new(1, "b.wav"), new(2, "a.wav")]
+        };
+        Assert.Throws<ArgumentException>(() => request.GetSources());
+        var identity = new OverlapRescueTarget(Guid.NewGuid());
+        request = request with { Sources = [new(0, "a.wav", identity), new(1, "b.wav", identity)] };
+        Assert.Throws<ArgumentException>(() => request.GetSources());
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenAllTargetsSkipped_RecordsReasonsAndSkipsStage()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var artifactStore = new FakeArtifactStore(directory);
+            (MediaAsset mediaAsset, ProjectArtifact sourceArtifact) = SeedSource(artifactStore, directory);
+            var engine = new FakeOverlapRescueEngine
+            {
+                CandidateOutcomes =
+                [
+                    new(0, OverlapRescueCandidateStatus.Skipped, "Offscreen"),
+                    new(1, OverlapRescueCandidateStatus.Skipped, "Ambiguous")
+                ]
+            };
+            var handler = CreateHandler(engine, artifactStore, new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
+            OverlapRescueStageResult result = await handler.HandleAsync(
+                new OverlapRescueStageRequest(mediaAsset.ProjectId, mediaAsset, sourceArtifact,
+                    [new OverlapRegion(1d, 3d)
+                    {
+                        Targets = [new(Guid.NewGuid()), new(Guid.NewGuid())]
+                    }], []),
+                progress: null, TestContext.Current.CancellationToken);
+
+            Assert.Equal(StageRunStatus.Skipped, result.StageRun.Status);
+            Assert.Equal(ArtifactKind.OverlapRescueMetadata, Assert.Single(result.Artifacts).Kind);
+            Assert.All(Assert.Single(result.Regions).Candidates, candidate =>
+            {
+                Assert.Null(candidate.Artifact);
+                Assert.NotNull(candidate.SkipReason);
+            });
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static OverlapRescueStageHandler CreateHandler(
         IOverlapRescueEngine engine,
         FakeArtifactStore artifactStore,
