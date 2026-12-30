@@ -3,7 +3,7 @@
   "checkpoint_id": "01MB3GDHV5MB8PM9KJJJXGFYNH",
   "strategy": "manual-commit",
   "branch": "fix/sam-audio-tv-residual-collapse",
-  "checkpoints_count": 2,
+  "checkpoints_count": 3,
   "files_touched": [
     "src/Trackdub.Inference.Onnx/SamAudio/SamAudioOnnxSeparator.cs",
     "src/Trackdub.Inference.Onnx/SamAudio/SamAudioSeparationRunner.cs",
@@ -25,24 +25,30 @@
       "transcript": "/1/full.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": ""
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 295145,
+    "input_tokens": 771141,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 2178087,
-    "output_tokens": 26677,
-    "api_call_count": 36
+    "cache_read_tokens": 6466822,
+    "output_tokens": 62823,
+    "api_call_count": 84
   },
   "redaction": {
-    "replacements": 2,
+    "replacements": 4,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 2,
       "credentialed_uri": 0,
-      "entropy": 0,
+      "entropy": 2,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
