@@ -50,17 +50,33 @@ public sealed class ModelDownloaderAdapterTests
 
     private sealed class HubMetadataHandler(string revision, bool matchesRevision) : HttpMessageHandler
     {
+        // The handler owns the responses it hands out; disposing the client disposes them.
+        private readonly List<HttpResponseMessage> responses = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.Equal($"https://huggingface.co/api/models/onnx-community/whisper-base/revision/{revision}?blobs=true", request.RequestUri!.AbsoluteUri);
             string sha = matchesRevision ? revision : new string('a', 40);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent($$"""
                     {"sha":"{{sha}}","siblings":[{"rfilename":"config.json","size":1},{"rfilename":"onnx/model.onnx","size":999}]}
                     """)
-            });
+            };
+            responses.Add(response);
+            return Task.FromResult(response);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (var response in responses) response.Dispose();
+                responses.Clear();
+            }
+
+            base.Dispose(disposing);
         }
     }
 
@@ -83,12 +99,28 @@ public sealed class ModelDownloaderAdapterTests
 
     private sealed class SizeResponseHandler(HttpStatusCode status, long? length) : HttpMessageHandler
     {
+        // The handler owns the responses it hands out; disposing the client disposes them.
+        private readonly List<HttpResponseMessage> responses = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Assert.Equal(HttpMethod.Head, request.Method);
             var content = new EmptyUnknownLengthContent();
             content.Headers.ContentLength = length;
-            return Task.FromResult(new HttpResponseMessage(status) { Content = content, RequestMessage = request });
+            var response = new HttpResponseMessage(status) { Content = content };
+            responses.Add(response);
+            return Task.FromResult(response);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (var response in responses) response.Dispose();
+                responses.Clear();
+            }
+
+            base.Dispose(disposing);
         }
     }
 
