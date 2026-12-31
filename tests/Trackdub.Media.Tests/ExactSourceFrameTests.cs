@@ -210,6 +210,7 @@ public sealed class ExactSourceFrameTests : IDisposable
         {
             await foreach (var _ in session.DecodeFramesAsync([120], Token))
             {
+                // Keep the decode active until disposal is requested.
             }
         }, Token);
         await runner.DecodeStarted.Task.WaitAsync(Token);
