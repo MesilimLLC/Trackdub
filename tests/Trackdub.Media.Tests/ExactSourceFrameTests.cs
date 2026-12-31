@@ -67,10 +67,66 @@ public sealed class ExactSourceFrameTests : IDisposable
         var invocation = Assert.Single(runner.Calls, c => c.Contains("rawvideo"));
         Assert.Contains("-/filter:v", invocation);
         Assert.DoesNotContain("-vf", invocation);
-        Assert.DoesNotContain(invocation, argument => argument.StartsWith("select=", StringComparison.Ordinal));
+        Assert.DoesNotContain(invocation, argument =>
+            argument.StartsWith("select=", StringComparison.Ordinal));
         string filter = Assert.Single(runner.FilterGraphs);
-        Assert.True(filter.Length > 32_767);
-        Assert.Contains(@"eq(pts\,0)+eq(pts\,1)", filter, StringComparison.Ordinal);
+        Assert.Contains(@"between(pts\,0\,9999)", filter, StringComparison.Ordinal);
+        Assert.True(filter.Length < 32_767);
+        await session.CompleteAsync(Token);
+    }
+
+    [Fact]
+    public async Task SparseFrameSelectionUsesBoundedFileBackedInvocations()
+    {
+        var (decoder, runner, source, path) = Make();
+        long[] timeline = Enumerable.Range(0, 10_000).Select(index => (long)index).ToArray();
+        long[] requested = Enumerable.Range(0, 5_000).Select(index => (long)index * 2).ToArray();
+        runner.Timeline = string.Join('\n', timeline) + "\n";
+        await using var session = await decoder.OpenSessionAsync(path, source, Token);
+        int decoded = 0;
+        await foreach (var frame in session.DecodeFramesAsync(requested, Token))
+        {
+            Assert.Equal(requested[decoded], frame.Pts);
+            decoded++;
+        }
+
+        Assert.Equal(requested.Length, decoded);
+        var invocations = runner.Calls.Where(c => c.Contains("rawvideo")).ToArray();
+        Assert.True(invocations.Length > 1);
+        Assert.All(invocations, invocation =>
+        {
+            Assert.Contains("-/filter:v", invocation);
+            Assert.DoesNotContain("-vf", invocation);
+            Assert.DoesNotContain(invocation, argument =>
+                argument.StartsWith("select=", StringComparison.Ordinal));
+        });
+        Assert.All(runner.FilterGraphs, filter => Assert.True(filter.Length < 32_767));
+        await session.CompleteAsync(Token);
+    }
+
+    [Fact]
+    public async Task LargeExportUsesBoundedFileBackedFilterInvocations()
+    {
+        var (decoder, runner, source, path) = Make();
+        long[] timeline = Enumerable.Range(0, 130).Select(index => (long)index).ToArray();
+        long[] requested = Enumerable.Range(0, 65).Select(index => (long)index * 2).ToArray();
+        runner.Timeline = string.Join('\n', timeline) + "\n";
+        await using var session = await decoder.OpenSessionAsync(path, source, Token);
+        string destination = Path.Join(root, "export-many");
+
+        var files = await session.ExportFramesAsync(requested, destination, Token);
+
+        Assert.Equal(requested, files.Select(file => file.SourcePts));
+        Assert.All(files, file => Assert.True(File.Exists(file.Path)));
+        Assert.Equal(65, Directory.GetFiles(destination, "frame-*.png").Length);
+        Assert.Single(Directory.GetFiles(destination, "manifest-*.json"));
+        Assert.True(runner.Calls.Count(c => c.Contains("image2")) > 1);
+        Assert.All(runner.Calls.Where(c => c.Contains("image2")), invocation =>
+        {
+            Assert.Contains("-/filter:v", invocation);
+            Assert.DoesNotContain("-vf", invocation);
+        });
+        Assert.All(runner.FilterGraphs, filter => Assert.True(filter.Length < 32_767));
         await session.CompleteAsync(Token);
     }
 
@@ -237,6 +293,57 @@ public sealed class ExactSourceFrameTests : IDisposable
         await session.CompleteAsync(Token);
     }
 
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task RealFfmpegMaximumFrameRequestUsesTheFileBackedFilter()
+    {
+        string ffmpeg = FfmpegToolResolver.TryResolveExecutableForCurrentProcess(
+            null, "TRACKDUB_FFMPEG_PATH", ["ffmpeg.exe", "ffmpeg"], allowAutoDownload: false)!;
+        string directory = Path.Join(root, "real-many-frames");
+        Directory.CreateDirectory(directory);
+        string sourcePath = Path.Join(directory, "source.mp4");
+        var start = new ProcessStartInfo
+        {
+            FileName = ffmpeg,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardError = true,
+        };
+        foreach (string argument in new[]
+        {
+            "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+            "testsrc2=size=16x16:rate=1:duration=10000", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-video_track_timescale", "1000", sourcePath,
+        })
+        {
+            start.ArgumentList.Add(argument);
+        }
+        using (var process = System.Diagnostics.Process.Start(start)!)
+        {
+            string error = await process.StandardError.ReadToEndAsync(Token);
+            await process.WaitForExitAsync(Token);
+            Assert.True(process.ExitCode == 0, error);
+        }
+
+        string sha = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(sourcePath, Token)))
+            .ToLowerInvariant();
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), sha,
+            0, 1, 1000, 0, 10_000_000, 16, 16, 0, 1, 1, "test");
+        var decoder = new FfmpegSemanticSourceDecoder();
+        await using var session = await decoder.OpenSessionAsync(sourcePath, source, Token);
+        var timeline = await session.EnumerateFramePtsAsync(Token);
+        Assert.Equal(FfmpegSemanticSourceDecoder.MaxSessionFrames, timeline.Count);
+        long[] requested = Enumerable.Range(0, FfmpegSemanticSourceDecoder.MaxSessionFrames)
+            .Select(index => (long)index * 1000).ToArray();
+        int decoded = 0;
+        await foreach (var frame in session.DecodeFramesAsync(requested, Token))
+        {
+            Assert.Equal(requested[decoded], frame.Pts);
+            decoded++;
+        }
+        Assert.Equal(FfmpegSemanticSourceDecoder.MaxSessionFrames, decoded);
+        await session.CompleteAsync(Token);
+    }
+
     [Fact]
     public void TimelineAndWorkingSetBoundsFailClosed()
     {
@@ -361,7 +468,29 @@ public sealed class ExactSourceFrameTests : IDisposable
             throw new InvalidOperationException("Fake FFmpeg invocation did not contain a filter graph.");
         }
 
-        private static long[] SelectedPts(string filter)
+        private long[] SelectedPts(string filter)
+        {
+            long[] timeline = Timeline.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(value => long.Parse(value, System.Globalization.CultureInfo.InvariantCulture))
+                .ToArray();
+            var selected = new List<long>(SelectedEqPts(filter));
+            string slash = ((char)92).ToString();
+            string startMarker = "between(pts" + slash + ",";
+            string comma = slash + ",";
+            var matches = Regex.Matches(filter, Regex.Escape(startMarker) + @"(-?\d+)" +
+                Regex.Escape(comma) + @"(-?\d+)\)");
+            foreach (Match match in matches)
+            {
+                long start = long.Parse(match.Groups[1].Value,
+                    System.Globalization.CultureInfo.InvariantCulture);
+                long end = long.Parse(match.Groups[2].Value,
+                    System.Globalization.CultureInfo.InvariantCulture);
+                selected.AddRange(timeline.Where(pts => pts >= start && pts <= end));
+            }
+            return selected.Order().ToArray();
+        }
+
+        private static long[] SelectedEqPts(string filter)
         {
             var matches = Regex.Matches(filter, @"eq\(pts\\,(-?\d+)\)");
             return matches.Select(m => long.Parse(m.Groups[1].Value,

@@ -167,8 +167,8 @@ public sealed class VisualConditioningFrameStager(
         var cells = ImmutableArray.CreateBuilder<ExpectedStagedCell>(geometry.Count);
         foreach (var cell in geometry)
         {
-            double timestamp = (cell.TargetRange.Start - range.Start) * source.TimeBaseNumerator /
-                (double)source.TimeBaseDenominator;
+            double timestamp = (double)(cell.TargetRange.Start - range.Start) * source.TimeBaseNumerator /
+                source.TimeBaseDenominator;
             cells.Add(new(cell.TargetRange, cell.TargetRange.Start, timestamp, cell.IsPartialEdge));
         }
         return cells.MoveToImmutable();

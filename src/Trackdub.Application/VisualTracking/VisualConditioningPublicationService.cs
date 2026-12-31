@@ -91,9 +91,9 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
             }
 
             // Preserve the existing map schema while recording versioned producer, exact source PTS
-            // and the rebased inference clock when the plan carries one.
-            string provenance = string.Concat(producerVersion, ";source-pts-sha256=", plan.OriginalPtsSha256,
-                ";frame-pts=", originalPts.ToString(CultureInfo.InvariantCulture));
+            // and the rebased inference clock when the plan carries one. Keep source-pts-sha256
+            // and frame-pts as the final two fields: the regional mask parser uses that suffix.
+            string provenance = producerVersion;
             if (mapped.TimestampSeconds is double timestamp)
             {
                 if (!double.IsFinite(timestamp) || timestamp < 0)
@@ -103,6 +103,8 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
                 provenance = string.Concat(provenance, ";inference-timestamp=",
                     timestamp.ToString("R", CultureInfo.InvariantCulture));
             }
+            provenance = string.Concat(provenance, ";source-pts-sha256=", plan.OriginalPtsSha256,
+                ";frame-pts=", originalPts.ToString(CultureInfo.InvariantCulture));
             var artifact = new VisualConditioningArtifact(kind, trackId, null, mapped.TargetRange,
                 cell.Sha256, profile.Bytes, provenance, profile.Recipe, modelSha256);
             artifacts.Add(artifact);

@@ -420,7 +420,8 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
 
         if (inference)
         {
-            double duration = (Range.End - Range.Start) * Source.TimeBaseNumerator / (double)Source.TimeBaseDenominator;
+            double duration = (double)(Range.End - Range.Start) * Source.TimeBaseNumerator /
+                Source.TimeBaseDenominator;
             double lastTimestamp = (Cells.Length - 1) / (double)FrameRate;
             double step = 1d / FrameRate;
             if (lastTimestamp >= duration || lastTimestamp + step + TimestampToleranceSeconds < duration)

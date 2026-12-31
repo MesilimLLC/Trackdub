@@ -77,5 +77,44 @@ public sealed class VisualTrackProposalSdkTests
         Assert.Equal([b.Id], TrackdubSession.SelectProposalShots(map, [b.Id]).Select(shot => shot.Id));
     }
 
+    [Fact]
+    public void DecodeBatchesSplitA1080pUnionAtTheSharedByteBound()
+    {
+        var hd = source with { Width = 1920, Height = 1080 };
+        long[] union = Enumerable.Range(0, 600).Select(index => (long)index).ToArray();
+
+        var batches = TrackdubSession.BatchFrameRequests(hd, union);
+
+        Assert.Equal([517, 83], batches.Select(batch => batch.Length));
+        Assert.Equal(union, batches.SelectMany(batch => batch));
+    }
+
+    [Fact]
+    public void DecodeBatchesSplitAtTheSharedFrameBound()
+    {
+        long[] union = Enumerable.Range(0, ExactSourceFrameLimits.MaxFramesPerRequest + 1)
+            .Select(index => (long)index).ToArray();
+
+        var batches = TrackdubSession.BatchFrameRequests(source, union);
+
+        Assert.Equal([ExactSourceFrameLimits.MaxFramesPerRequest, 1],
+            batches.Select(batch => batch.Length));
+        Assert.Equal(union, batches.SelectMany(batch => batch));
+    }
+
+    [Theory]
+    [InlineData(3840, 2160, 129)]
+    [InlineData(4096, 4096, 64)]
+    public void DecodeBatchesUseTheFourKByteBound(int width, int height, int expected)
+    {
+        var fourK = source with { Width = width, Height = height };
+        long[] union = Enumerable.Range(0, expected + 1).Select(index => (long)index).ToArray();
+
+        var batches = TrackdubSession.BatchFrameRequests(fourK, union);
+
+        Assert.Equal([expected, 1], batches.Select(batch => batch.Length));
+        Assert.Equal(union, batches.SelectMany(batch => batch));
+    }
+
     private static VisualObservation Box(long pts) => new(pts, .1, .2, .2, .2, .9);
 }

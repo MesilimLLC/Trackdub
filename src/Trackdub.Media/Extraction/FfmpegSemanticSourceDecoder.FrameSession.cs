@@ -14,9 +14,12 @@ namespace Trackdub.Media.Extraction;
 public sealed partial class FfmpegSemanticSourceDecoder
 {
     internal const int MaxFrameTimelineEntries = 200_000;
-    internal const int MaxSessionFrames = 10_000;
-    internal const long MaxSessionDecodedBytes = 4L * 1024 * 1024 * 1024;
+    internal const int MaxSessionFrames = ExactSourceFrameLimits.MaxFramesPerRequest;
+    internal const long MaxSessionDecodedBytes = ExactSourceFrameLimits.MaxDecodedBytesPerRequest;
     internal const long MaxSessionExportBytes = 4L * 1024 * 1024 * 1024;
+    // Large select OR-chains fail during FFmpeg filter initialization even when
+    // loaded from a file. Bound each invocation and seek each bounded range.
+    private const int MaxSelectTermsPerInvocation = 64;
     private static readonly TimeSpan DisposeGateTimeout = TimeSpan.FromSeconds(1);
 
     private static readonly ProcessRunOptions SessionOptions = new(
@@ -66,17 +69,56 @@ public sealed partial class FfmpegSemanticSourceDecoder
         return result;
     }
 
-    private static string SelectFilter(IReadOnlyList<long> framePts, string marker)
+    private static int CountSelectTerms(IReadOnlyList<long> framePts, long[] timeline)
     {
-        string selection = string.Join("+", framePts.Select(pts =>
-            FormattableString.Invariant($"eq(pts\\,{pts})")));
+        int terms = 0;
+        int previousIndex = -1;
+        foreach (long pts in framePts)
+        {
+            int index = Array.BinarySearch(timeline, pts);
+            if (index < 0)
+            {
+                throw new InvalidDataException("Requested frame PTS is not on the enumerated source timeline.");
+            }
+            if (terms == 0 || index != previousIndex + 1)
+            {
+                terms++;
+            }
+            previousIndex = index;
+        }
+        return terms;
+    }
+
+    private static string SelectFilter(IReadOnlyList<long> framePts, long[] timeline, string marker)
+    {
+        var terms = new List<string>();
+        int start = 0;
+        while (start < framePts.Count)
+        {
+            int startIndex = Array.BinarySearch(timeline, framePts[start]);
+            int end = start;
+            while (end + 1 < framePts.Count)
+            {
+                int nextIndex = Array.BinarySearch(timeline, framePts[end + 1]);
+                if (nextIndex != startIndex + (end - start + 1))
+                {
+                    break;
+                }
+                end++;
+            }
+            terms.Add(start == end
+                ? FormattableString.Invariant($"eq(pts\\,{framePts[start]})")
+                : FormattableString.Invariant($"between(pts\\,{framePts[start]}\\,{framePts[end]})"));
+            start = end + 1;
+        }
+        string selection = string.Join("+", terms);
         return FormattableString.Invariant($"select={selection},format=rgba,showinfo@{marker}");
     }
 
     private static string SeekSeconds(VisualSourceKey source, long firstPts)
     {
-        double seconds = (firstPts - source.OriginPts) * source.TimeBaseNumerator /
-            (double)source.TimeBaseDenominator;
+        double seconds = (double)(firstPts - source.OriginPts) * source.TimeBaseNumerator /
+            source.TimeBaseDenominator;
         if (seconds <= 1d)
         {
             return string.Empty;
@@ -85,8 +127,15 @@ public sealed partial class FfmpegSemanticSourceDecoder
     }
 
     private static void AddDecodeArguments(List<string> args, VisualSourceKey source, string path,
-        string filter, int frameCount, string? seekSeconds, string output, bool png)
+        string filter, string workingDirectory, int frameCount, string? seekSeconds, string output, bool png)
     {
+        // FFmpeg 7+ reads an option value from a file when the option name is
+        // prefixed with '/'. This avoids the Windows 32,767-character command
+        // line limit for large exact-PTS selections. The pinned FFmpeg 8.1.2
+        // supports this form; -filter_script is deprecated and removed in 9.x.
+        string filterDirectory = Directory.CreateDirectory(Path.Join(workingDirectory, "filters")).FullName;
+        string filterPath = Path.Join(filterDirectory, "select.graph");
+        File.WriteAllText(filterPath, filter);
         args.AddRange(["-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror", "-copyts"]);
         if (seekSeconds is not null)
         {
@@ -94,7 +143,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
         }
         args.AddRange(["-filter_threads", "1", "-threads", "1", "-noautorotate", "-i", path,
             "-map", FormattableString.Invariant($"0:{source.StreamIndex}"), "-an", "-sn", "-dn",
-            "-vf", filter, "-frames:v", frameCount.ToString(CultureInfo.InvariantCulture),
+            "-/filter:v", filterPath, "-frames:v", frameCount.ToString(CultureInfo.InvariantCulture),
             "-fps_mode", "passthrough", "-threads", "1"]);
         if (png)
         {
@@ -278,44 +327,68 @@ public sealed partial class FfmpegSemanticSourceDecoder
             ValidateRequestedFramePts(framePts, sourceTimeline);
             ValidateDecodedWorkingSet(source, framePts.Count);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            string temp = Directory.CreateTempSubdirectory("trackdub-frame-session-").FullName;
+            string? temp = null;
             try
             {
+                temp = Directory.CreateTempSubdirectory("trackdub-frame-session-").FullName;
                 EnsureOpen();
-                string output = Path.Join(temp, "selected.rgba");
-                string marker = "sessionframe" + Guid.NewGuid().ToString("N");
-                string seek = SeekSeconds(source, framePts[0]);
-                var args = new List<string>();
-                AddDecodeArguments(args, source, sourcePath, SelectFilter(framePts, marker),
-                    framePts.Count, seek.Length == 0 ? null : seek, output, png: false);
-                ProcessResult decodeResult = await owner.RunSessionAsync(ffmpeg, args, cancellationToken)
-                    .ConfigureAwait(false);
-                ValidateFramePtsLog(decodeResult.StandardError, marker, source, framePts);
                 long frameBytes = checked((long)source.Width * source.Height * 4);
-                if (new FileInfo(output).Length != checked(frameBytes * framePts.Count))
+                int selectTerms = CountSelectTerms(framePts, sourceTimeline);
+                int chunkSize = selectTerms <= MaxSelectTermsPerInvocation
+                    ? framePts.Count
+                    : MaxSelectTermsPerInvocation;
+                int chunkIndex = 0;
+                for (int offset = 0; offset < framePts.Count; offset += chunkSize)
                 {
-                    throw new InvalidDataException("Decoded frame bytes do not match the requested timeline.");
-                }
-                await using var stream = new FileStream(output, FileMode.Open, FileAccess.Read, FileShare.Read,
-                    81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                byte[] buffer = new byte[checked((int)frameBytes)];
-                foreach (long pts in framePts)
-                {
-                    await stream.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
-                    byte[] pixels = new byte[buffer.Length];
-                    Buffer.BlockCopy(buffer, 0, pixels, 0, buffer.Length);
-                    yield return new SourceRgbaFrame(pts, source.Width, source.Height, pixels);
-                }
-                if (stream.ReadByte() != -1)
-                {
-                    throw new InvalidDataException("Decoded frame output contains extra frames.");
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int count = Math.Min(chunkSize, framePts.Count - offset);
+                    long[] chunk = new long[count];
+                    for (int index = 0; index < count; index++)
+                    {
+                        chunk[index] = framePts[offset + index];
+                    }
+
+                    string output = Path.Join(temp, FormattableString.Invariant($"selected-{chunkIndex:D4}.rgba"));
+                    string marker = "sessionframe" + Guid.NewGuid().ToString("N");
+                    string seek = SeekSeconds(source, chunk[0]);
+                    var args = new List<string>();
+                    AddDecodeArguments(args, source, sourcePath, SelectFilter(chunk, sourceTimeline, marker), temp,
+                        count, seek.Length == 0 ? null : seek, output, png: false);
+                    ProcessResult decodeResult = await owner.RunSessionAsync(ffmpeg, args, cancellationToken)
+                        .ConfigureAwait(false);
+                    ValidateFramePtsLog(decodeResult.StandardError, marker, source, chunk);
+                    if (new FileInfo(output).Length != checked(frameBytes * count))
+                    {
+                        throw new InvalidDataException("Decoded frame bytes do not match the requested timeline.");
+                    }
+                    await using var stream = new FileStream(output, FileMode.Open, FileAccess.Read, FileShare.Read,
+                        81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    byte[] buffer = new byte[checked((int)frameBytes)];
+                    foreach (long pts in chunk)
+                    {
+                        await stream.ReadExactlyAsync(buffer, cancellationToken).ConfigureAwait(false);
+                        byte[] pixels = new byte[buffer.Length];
+                        Buffer.BlockCopy(buffer, 0, pixels, 0, buffer.Length);
+                        yield return new SourceRgbaFrame(pts, source.Width, source.Height, pixels);
+                    }
+                    if (stream.ReadByte() != -1)
+                    {
+                        throw new InvalidDataException("Decoded frame output contains extra frames.");
+                    }
+                    chunkIndex++;
                 }
             }
             finally
             {
-                try { Directory.Delete(temp, recursive: true); }
-                catch (IOException) { }
-                gate.Release();
+                try
+                {
+                    DeleteTemporaryDirectory(temp);
+                }
+                finally
+                {
+                    // Release independently of cleanup, including if cleanup fails.
+                    gate.Release();
+                }
             }
         }
 
@@ -327,27 +400,58 @@ public sealed partial class FfmpegSemanticSourceDecoder
             ValidateRequestedFramePts(framePts, sourceTimeline);
             ValidateDecodedWorkingSet(source, framePts.Count);
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            string temp = Directory.CreateTempSubdirectory("trackdub-frame-export-").FullName;
+            string? temp = null;
             var moved = new List<string>();
+            var staged = new List<string>(framePts.Count);
             try
             {
+                temp = Directory.CreateTempSubdirectory("trackdub-frame-export-").FullName;
                 EnsureOpen();
                 string destination = Directory.CreateDirectory(destinationDirectory).FullName;
-                string pattern = Path.Join(temp, "%08d.png");
-                string marker = "sessionexport" + Guid.NewGuid().ToString("N");
-                string seek = SeekSeconds(source, framePts[0]);
-                var args = new List<string>();
-                AddDecodeArguments(args, source, sourcePath, SelectFilter(framePts, marker),
-                    framePts.Count, seek.Length == 0 ? null : seek, pattern, png: true);
-                ProcessResult result = await owner.RunSessionAsync(ffmpeg, args, cancellationToken).ConfigureAwait(false);
-                ValidateFramePtsLog(result.StandardError, marker, source, framePts);
+                int selectTerms = CountSelectTerms(framePts, sourceTimeline);
+                int chunkSize = selectTerms <= MaxSelectTermsPerInvocation
+                    ? framePts.Count
+                    : MaxSelectTermsPerInvocation;
+                int chunkIndex = 0;
+                for (int offset = 0; offset < framePts.Count; offset += chunkSize)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int count = Math.Min(chunkSize, framePts.Count - offset);
+                    long[] chunk = new long[count];
+                    for (int index = 0; index < count; index++)
+                    {
+                        chunk[index] = framePts[offset + index];
+                    }
+
+                    string chunkDirectory = Directory.CreateDirectory(
+                        Path.Join(temp, FormattableString.Invariant($"chunk-{chunkIndex:D4}"))).FullName;
+                    string pattern = Path.Join(chunkDirectory, "%08d.png");
+                    string marker = "sessionexport" + Guid.NewGuid().ToString("N");
+                    string seek = SeekSeconds(source, chunk[0]);
+                    var args = new List<string>();
+                    AddDecodeArguments(args, source, sourcePath, SelectFilter(chunk, sourceTimeline, marker), chunkDirectory,
+                        count, seek.Length == 0 ? null : seek, pattern, png: true);
+                    ProcessResult result = await owner.RunSessionAsync(ffmpeg, args, cancellationToken)
+                        .ConfigureAwait(false);
+                    ValidateFramePtsLog(result.StandardError, marker, source, chunk);
+                    if (Directory.GetFiles(chunkDirectory).Length != count)
+                    {
+                        throw new InvalidDataException("Exact PNG export contains unexpected files.");
+                    }
+                    for (int index = 0; index < count; index++)
+                    {
+                        staged.Add(Path.Join(chunkDirectory,
+                            index.ToString("D8", CultureInfo.InvariantCulture) + ".png"));
+                    }
+                    chunkIndex++;
+                }
 
                 string nonce = Guid.NewGuid().ToString("N");
                 var files = ImmutableArray.CreateBuilder<ExactSourceFrameFile>(framePts.Count);
                 long exportedBytes = 0;
                 for (int index = 0; index < framePts.Count; index++)
                 {
-                    string exported = Path.Join(temp, index.ToString("D8", CultureInfo.InvariantCulture) + ".png");
+                    string exported = staged[index];
                     if (!File.Exists(exported))
                     {
                         throw new InvalidDataException("Exact PNG export is incomplete.");
@@ -371,10 +475,6 @@ public sealed partial class FfmpegSemanticSourceDecoder
                     string finalPath = Path.Join(destination, fileName);
                     files.Add(new(framePts[index], finalPath, hash, width, height));
                 }
-                if (Directory.GetFiles(temp).Length != framePts.Count)
-                {
-                    throw new InvalidDataException("Exact PNG export contains unexpected files.");
-                }
 
                 var manifest = new
                 {
@@ -396,8 +496,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
                     new JsonSerializerOptions { WriteIndented = true }), cancellationToken).ConfigureAwait(false);
                 for (int index = 0; index < files.Count; index++)
                 {
-                    string exported = Path.Join(temp, index.ToString("D8", CultureInfo.InvariantCulture) + ".png");
-                    File.Move(exported, files[index].Path);
+                    File.Move(staged[index], files[index].Path);
                     moved.Add(files[index].Path);
                 }
                 File.Move(manifestTemp, Path.Join(destination, FormattableString.Invariant($"manifest-{nonce}.json")));
@@ -407,15 +506,21 @@ public sealed partial class FfmpegSemanticSourceDecoder
             {
                 foreach (string path in moved)
                 {
-                    try { File.Delete(path); } catch (IOException) { }
+                    DeleteFileBestEffort(path);
                 }
                 throw;
             }
             finally
             {
-                try { Directory.Delete(temp, recursive: true); }
-                catch (IOException) { }
-                gate.Release();
+                try
+                {
+                    DeleteTemporaryDirectory(temp);
+                }
+                finally
+                {
+                    // Release independently of cleanup, including if cleanup fails.
+                    gate.Release();
+                }
             }
         }
 
@@ -457,6 +562,36 @@ public sealed partial class FfmpegSemanticSourceDecoder
             {
                 gate.Release();
                 gate.Dispose();
+            }
+        }
+
+        private static void DeleteTemporaryDirectory(string? directory)
+        {
+            if (directory is null)
+            {
+                return;
+            }
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Failed to delete exact-frame temporary directory '{directory}': {ex.Message}");
+            }
+        }
+
+        private static void DeleteFileBestEffort(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Failed to roll back exported frame '{path}': {ex.Message}");
             }
         }
 

@@ -189,6 +189,32 @@ public sealed class VisualTrackProposalServiceTests
     }
 
     [Fact]
+    public async Task UnchangedCurrentFamilyStillRemovesUnreferencedPriorFamily()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var maps = new Maps(Map(shot));
+        var service = new VisualTrackProposalService(maps);
+        var first = await service.ProposeAsync(Batch(source, shot, maps.Current.Id,
+            Frames(Box(0, .1)), publish: true, recipe: "recipe-a"), Token);
+        var old = Assert.Single(first.ProposedMap.Tracks);
+        var current = await service.ProposeAsync(Batch(source, shot, first.PublishedRevision!.Id,
+            Frames(Box(0, .1)), publish: true, recipe: "recipe-b"), Token);
+        var currentTrack = Assert.Single(current.ProposedMap.Tracks);
+        maps.Current = new(Guid.NewGuid(), current.PublishedRevision!.Id, DateTimeOffset.UtcNow,
+            current.PublishedRevision.Map with
+            {
+                Tracks = current.PublishedRevision.Map.Tracks.Add(old),
+            });
+
+        var rerun = await service.ProposeAsync(Batch(source, shot, maps.Current.Id,
+            Frames(Box(0, .1)), publish: true, recipe: "recipe-b"), Token);
+
+        Assert.True(rerun.Changed);
+        Assert.Empty(rerun.Conflicts);
+        Assert.Equal(currentTrack.Id, Assert.Single(rerun.ProposedMap.Tracks).Id);
+    }
+
+    [Fact]
     public async Task RecipeVersionChangesDeterministicIdentity()
     {
         var shot = new VisualShot(Guid.NewGuid(), new(0, 100));

@@ -123,16 +123,24 @@ public sealed class VisualTrackProposalService(IVisualMapRepository maps)
 
             var existingFamily = proposed.Tracks
                 .Where(track => track.Proposal?.FamilyKey == familyKey).ToImmutableArray();
-            if (existingFamily.Length == newTracks.Count &&
+            bool hasStaleUnreferencedFamily = proposed.Tracks.Any(track =>
+                track.ShotId == shot.Id && track.Proposal is { } proposal &&
+                proposal.FamilyKey != familyKey && !IsReferenced(proposed, track.Id));
+            if (!hasStaleUnreferencedFamily && existingFamily.Length == newTracks.Count &&
                 newTracks.All(track => existingFamily.Any(existing => SameTrack(existing, track))))
             {
                 continue;
             }
 
-            var protectedIds = existingFamily.Where(track => IsReferenced(proposed, track.Id))
+            var protectedIds = proposed.Tracks
+                .Where(track => track.ShotId == shot.Id && IsReferenced(proposed, track.Id))
                 .Select(track => track.Id).ToHashSet();
+            // A detector/recipe/policy change creates a new family key. Remove every
+            // unreferenced automatic proposal in this shot before overlap checks;
+            // manual and referenced evidence is retained.
             var remaining = proposed.Tracks.Where(track =>
-                track.Proposal?.FamilyKey != familyKey || protectedIds.Contains(track.Id)).ToImmutableArray();
+                track.ShotId != shot.Id || track.Proposal is null ||
+                protectedIds.Contains(track.Id)).ToImmutableArray();
             var additions = ImmutableArray.CreateBuilder<VisualTrack>();
             foreach (var track in newTracks)
             {

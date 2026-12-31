@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.Projects;
 using Trackdub.Contracts;
@@ -75,7 +76,7 @@ public sealed partial class TrackdubSession
             throw new InvalidDataException("No real source frames are available for the requested shots.");
         }
 
-        var cursor = new FrameCursor(session.DecodeFramesAsync(union, cancellationToken)
+        var cursor = new FrameCursor(DecodeFrameBatches(session, source, union, cancellationToken)
             .GetAsyncEnumerator(cancellationToken));
         var shotCandidates = new List<(ShotSamplingPlan Plan, SourceFaceCandidates? Candidates)>();
         try
@@ -127,6 +128,31 @@ public sealed partial class TrackdubSession
         var service = Services.GetRequiredService<VisualTrackProposalService>();
         return await service.ProposeAsync(new(source, revision.Id, request.SamplingPolicy,
             proposalShots.ToImmutable(), request.Publish), cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static IReadOnlyList<long[]> BatchFrameRequests(
+        VisualSourceKey source, IReadOnlyList<long> framePts)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(framePts);
+        if (framePts.Count == 0)
+        {
+            return [];
+        }
+
+        int maximum = ExactSourceFrameLimits.MaxFramesFor(source);
+        var batches = new List<long[]>((framePts.Count + maximum - 1) / maximum);
+        for (int start = 0; start < framePts.Count; start += maximum)
+        {
+            int count = Math.Min(maximum, framePts.Count - start);
+            var batch = new long[count];
+            for (int index = 0; index < count; index++)
+            {
+                batch[index] = framePts[start + index];
+            }
+            batches.Add(batch);
+        }
+        return batches;
     }
 
     internal static ImmutableArray<VisualShot> SelectProposalShots(
@@ -232,6 +258,23 @@ public sealed partial class TrackdubSession
 
     internal sealed record ShotSamplingPlan(VisualShot Shot,
         IReadOnlyList<VisualFrameGridCell> Cells, long?[] Selected, IReadOnlyList<long> RealPts);
+
+    private static async IAsyncEnumerable<SourceRgbaFrame> DecodeFrameBatches(
+        IExactSourceFrameSession session, VisualSourceKey source, IReadOnlyList<long> framePts,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        foreach (long[] batch in BatchFrameRequests(source, framePts))
+        {
+            // Each decoder enumeration holds the session gate; dispose it before
+            // requesting the next bounded batch from the same verified session.
+            await using var frames = session.DecodeFramesAsync(batch, cancellationToken)
+                .GetAsyncEnumerator(cancellationToken);
+            while (await frames.MoveNextAsync().ConfigureAwait(false))
+            {
+                yield return frames.Current;
+            }
+        }
+    }
 
     private sealed class FrameCursor(IAsyncEnumerator<SourceRgbaFrame> inner)
     {
