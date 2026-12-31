@@ -91,6 +91,34 @@ public sealed class OverlapRescueStageHandlerTests
         }
     }
 
+    [Theory]
+    [InlineData(null, StageNames.OverlapRescue)]
+    [InlineData("pinned/model", StageNames.OverlapRescueReview)]
+    public async Task HandleAsync_RecordsExplicitReviewsApartFromTheProjectStage(string? requiredModelId, string expectedStage)
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var artifactStore = new FakeArtifactStore(directory);
+            (MediaAsset mediaAsset, ProjectArtifact sourceArtifact) = SeedSource(artifactStore, directory);
+            var stageRunStore = new FakeProjectStageRunStore();
+            var handler = CreateHandler(new FakeOverlapRescueEngine(), artifactStore, new FakeMediaAssetRepository(), stageRunStore);
+
+            OverlapRescueStageResult result = await handler.HandleAsync(
+                new OverlapRescueStageRequest(mediaAsset.ProjectId, mediaAsset, sourceArtifact,
+                    Regions: [], ExistingArtifacts: [], RequiredModelId: requiredModelId),
+                progress: null,
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(expectedStage, result.StageRun.StageName);
+            Assert.Equal(expectedStage, Assert.Single(stageRunStore.All).StageName);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task HandleAsync_WhenEngineFails_MarksStageRunFailed()
     {

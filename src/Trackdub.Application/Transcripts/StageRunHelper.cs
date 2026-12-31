@@ -42,6 +42,7 @@ internal static class StageRunHelper
             StageNames.LipSync => StageRunRecord.Start(projectId, StageNames.LipSync, startedAt),
             StageNames.LipSynthesis => StageRunRecord.Start(projectId, StageNames.LipSynthesis, startedAt),
             StageNames.OverlapRescue => StageRunRecord.Start(projectId, StageNames.OverlapRescue, startedAt),
+            StageNames.OverlapRescueReview => StageRunRecord.Start(projectId, StageNames.OverlapRescueReview, startedAt),
             StageNames.TextRefinementAsr => StageRunRecord.Start(projectId, StageNames.TextRefinementAsr, startedAt),
             StageNames.TextRefinementTranslation => StageRunRecord.Start(projectId, StageNames.TextRefinementTranslation, startedAt),
             _ => throw new ArgumentOutOfRangeException(nameof(stageName), stageName, "Stage run name must use a known StageNames value.")

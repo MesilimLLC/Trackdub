@@ -100,8 +100,10 @@ public sealed class OverlapRescueStageHandler(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // A reviewed region must not satisfy project-wide resume or replace the pipeline run's candidates.
+        string stageName = request.RequiredModelId is null ? StageNames.OverlapRescue : StageNames.OverlapRescueReview;
         StageRunRecord stageRun = await StageRunHelper
-            .StartAsync(stageRunStore, request.ProjectId, StageNames.OverlapRescue, cancellationToken)
+            .StartAsync(stageRunStore, request.ProjectId, stageName, cancellationToken)
             .ConfigureAwait(false);
 
         if (request.Regions.Count == 0)
@@ -111,7 +113,7 @@ public sealed class OverlapRescueStageHandler(
                 request.ProjectId,
                 request.MediaAsset.Id,
                 new PipelineDegradationRecord(
-                    StageNames.OverlapRescue,
+                    stageName,
                     "OVERLAP_RESCUE_NO_REGIONS",
                     skipReason,
                     Detail: null,
@@ -157,7 +159,7 @@ public sealed class OverlapRescueStageHandler(
                     request.ProjectId,
                     request.MediaAsset.Id,
                     new PipelineDegradationRecord(
-                        StageNames.OverlapRescue,
+                        stageName,
                         "OVERLAP_RESCUE_PERMUTATION_WARNING",
                         "One or more overlap regions completed with source-candidate permutation warnings.",
                         Detail: $"{affectedCount} of {regionResults.Count} regions affected",
