@@ -45,6 +45,10 @@ For an individual proposed link, use `session.ReviewVisualBindingAsync(revisionI
 - A dedicated SQLite write transaction checks the expected parent and active speaker ownership. A create-only file promotion precedes commit. An interruption can leave an unreferenced manifest. Only committed rows select readable revisions.
 - This layer stores sparse metadata and loads one manifest on demand. Automatic tracking, dense mask storage, overlap extraction, candidate scoring, approval and repair are separate capabilities. Treat map JSON as private project data.
 
+## Conditioning grids
+
+Visual conditioning uses an explicit grid anchor. `SourceOrigin` preserves the original source-global exact-cell contract. `ShotStart` phases the grid at the selected track's shot start, clips only the requested range edges and marks partial cells. `InferenceRange` rebases a separation grid to the effective audio range and records zero-based inference timestamps; it requires the caller's once-enumerated source timeline and rejects any source-frame gap. Staging never restamps a canonical mask onto a trimmed inference origin, and every artifact must exactly match its shot-local cell, track, recipe and byte count.
+
 ## Explicit overlap and face review
 
 With a current reviewed project and locally installed, hash-pinned model package:
