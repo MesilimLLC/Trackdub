@@ -406,6 +406,41 @@ public sealed class ExportResumeGatingTests
         Assert.True(canResume);
     }
 
+    [Theory]
+    [InlineData("corrupt", true)]
+    [InlineData("corrupt", false)]
+    [InlineData("missing", true)]
+    [InlineData("missing", false)]
+    public async Task CanResumeStageAsync_fails_closed_when_manifest_is_unreadable(
+        string manifestState,
+        bool changeGatingFlag)
+    {
+        using var temp = new TempDir();
+        ExportResumeFixture fixture = await ExportResumeFixture.CreateAsync(temp.Path, BaselineGating());
+        string manifestRelativePath = ProjectArtifactPaths.GetExportManifestRelativePath(
+            Assert.Single(fixture.State.StageRuns).Id);
+        fixture.ArtifactStore.Seed(
+            manifestRelativePath,
+            manifestState == "corrupt" ? "{not valid json"u8.ToArray() : []);
+
+        Dictionary<string, string> snapshot = BaselineSnapshot();
+        if (changeGatingFlag)
+        {
+            snapshot[ExportResumeGating.ApplyTimbrePolishKey] = "False";
+        }
+
+        bool canResume = await StageArtifactResumeEvaluator.CanResumeStageAsync(
+            fixture.State,
+            fixture.ArtifactStore,
+            StageNames.Export,
+            snapshot,
+            temp.Path,
+            exportPath: fixture.ExportRelativePath,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(canResume);
+    }
+
     [Fact]
     public async Task CanResumeStageAsync_returns_false_when_export_output_missing()
     {

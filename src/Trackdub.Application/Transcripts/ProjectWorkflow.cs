@@ -173,6 +173,9 @@ public sealed class ProjectWorkflow(
     public Task<TranscriptProjectState> OpenProjectShellAsync(CancellationToken cancellationToken) =>
         stateService.OpenProjectShellAsync(requestedTranslationTargetLanguage: null, cancellationToken);
 
+    public Task<TranscriptProjectState> OpenProjectResumeAsync(CancellationToken cancellationToken) =>
+        stateService.OpenProjectResumeAsync(requestedTranslationTargetLanguage: null, cancellationToken);
+
     public Task<TranscriptProjectState> ReloadAsync(
         string? requestedTranslationTargetLanguage,
         CancellationToken cancellationToken) =>

@@ -1,6 +1,9 @@
 using Trackdub.Application.Dubbing;
 using Trackdub.Application.Projects;
 using Trackdub.Application.Transcripts;
+using Trackdub.Contracts;
+using Trackdub.Contracts.Dubbing;
+using Trackdub.Contracts.Transcripts;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
@@ -1849,6 +1852,54 @@ public sealed class StageArtifactResumeEvaluatorTests
             projectRootPath: artifactStore.GetPath(".")));
     }
 
+    [Fact]
+    public async Task ResumeAssessment_reuses_initial_state_and_memoizes_stage_verdicts()
+    {
+        Guid projectId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        StageRunRecord vadRun = StageRunRecord
+            .Start(projectId, StageNames.Vad, now.AddHours(-1))
+            .Complete(now);
+        var artifactStore = new ToggleArtifactStore();
+        var regionsArtifact = new ProjectArtifact(
+            Guid.NewGuid(),
+            projectId,
+            Guid.NewGuid(),
+            ArtifactKind.SpeechRegions,
+            "artifacts/speech-regions/regions.json",
+            "hash",
+            2,
+            null,
+            null,
+            null,
+            now,
+            StageRunId: vadRun.Id);
+        TranscriptProjectState state = CreateState(projectId, [vadRun], [regionsArtifact]);
+        var session = new FakeResumeSession(artifactStore);
+        var options = new DubbingSessionOptions
+        {
+            SourceMediaPath = "media/source.mp4",
+            TargetLanguageCode = "es",
+        };
+        var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var assessment = new DubbingPipelineEngine.ResumeAssessment(session, options, snapshot, state);
+
+        Assert.True(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
+        Assert.Equal(1, artifactStore.ExistsCalls);
+        Assert.Equal(0, session.WorkspaceAccessCalls);
+
+        Assert.True(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
+        Assert.Equal(1, artifactStore.ExistsCalls);
+
+        snapshot["Unrelated"] = "changed";
+        Assert.True(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
+        Assert.Equal(2, artifactStore.ExistsCalls);
+
+        assessment.InvalidateAfterStateChange();
+        Assert.False(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
+        Assert.Equal(1, session.WorkspaceAccessCalls);
+    }
+
     private static (TranscriptProjectState State, FakeArtifactStore Store) CreateAsrResumableState(
         string persistedLanguage)
     {
@@ -1873,5 +1924,62 @@ public sealed class StageArtifactResumeEvaluatorTests
             transcriptLanguage: persistedLanguage);
 
         return (state, artifactStore);
+    }
+
+    private sealed class ToggleArtifactStore : IArtifactStore
+    {
+        public int ExistsCalls { get; private set; }
+
+        public Task EnsureLayoutAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public ArtifactWriteHandle CreateWriteHandle(string relativePath) =>
+            throw new NotSupportedException();
+
+        public Task CommitAsync(ArtifactWriteHandle handle, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task WriteJsonAsync<T>(string relativePath, T value, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<T?> ReadJsonAsync<T>(string relativePath, CancellationToken cancellationToken) =>
+            Task.FromResult<T?>(default);
+
+        public string GetPath(string relativePath) => relativePath;
+
+        public bool Exists(string relativePath)
+        {
+            ExistsCalls++;
+            return true;
+        }
+    }
+
+    private sealed class FakeResumeSession(IArtifactStore artifactStore) : IDubbingSession
+    {
+        public int WorkspaceAccessCalls { get; private set; }
+
+        public string ProjectRootPath => ".";
+
+        public TranscriptWorkspace Workspace
+        {
+            get
+            {
+                WorkspaceAccessCalls++;
+                throw new InvalidOperationException("No project workspace for initial-state reuse.");
+            }
+        }
+
+        public IServiceProvider Services { get; } = new ArtifactStoreServiceProvider(artifactStore);
+
+        public void Dispose()
+        {
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class ArtifactStoreServiceProvider(IArtifactStore artifactStore) : IServiceProvider
+    {
+        public object? GetService(Type serviceType) =>
+            serviceType == typeof(IArtifactStore) ? artifactStore : null;
     }
 }

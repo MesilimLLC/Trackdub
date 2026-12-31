@@ -29,7 +29,7 @@ public static class DubbingProjectContextResolver
         {
             await using IDubbingSession session = factory.CreateSession(projectRootPath);
             TranscriptProjectState state = await session.Workspace.Project
-                .OpenAsync(cancellationToken)
+                .OpenProjectResumeAsync(cancellationToken)
                 .ConfigureAwait(false);
 
             string? sourceMediaPath = state.ProjectState.SourceReference?.OriginalPath
