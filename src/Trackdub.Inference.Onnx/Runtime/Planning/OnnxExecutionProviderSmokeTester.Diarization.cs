@@ -8,6 +8,7 @@ using Trackdub.Inference.Onnx.NemotronAsr;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.ParakeetTdt;
 using Trackdub.Inference.Onnx.CosyVoice;
+using Trackdub.Inference.Onnx.NemotronDiarization;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.SortFormer;
 using Trackdub.Inference.Onnx.Spleeter;
@@ -27,6 +28,27 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         ExecutionProviderSmokeTestRequest request,
         CancellationToken cancellationToken)
     {
+        if (string.Equals(request.EngineFamily, NemotronDiarizationEngine.EngineFamilyName, StringComparison.OrdinalIgnoreCase))
+        {
+            using OnnxExecutionSessionFactory.SingleSessionLease nemotronLease = await OnnxExecutionSessionFactory
+                .CreatePooledSingleAsync(
+                    PooledProviderRequest.ForPlan(request).ToSessionRequest(NemotronDiarizationEngine.EngineFamilyName, cancellationToken) with
+                    {
+                        AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
+                    },
+                    request.EntryPath)
+                .ConfigureAwait(false);
+            EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, nemotronLease.SelectedProvider, request.AllowPolicyProviderSelection);
+
+            using var nemotronInputs = CreateNemotronDiarizationInputs();
+            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> nemotronOutputs = nemotronLease.Session.RunWithRetry(
+                nemotronInputs.Values,
+                maxAttempts: 1,
+                cancellationToken: cancellationToken,
+                provider: request.ExecutionProvider);
+            return;
+        }
+
         SortFormerRtxSplit? split = SortFormerRtxSplit.Resolve(request.EntryPath, request.ExecutionProvider);
         using OnnxExecutionSessionFactory.SingleSessionLease? preEncoder = split is null
             ? null
@@ -57,6 +79,11 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     private static InputSet CreateDiarizationInputs(InferenceSession session)
     {
         IReadOnlyDictionary<string, NodeMetadata> inputs = session.InputMetadata;
+        if (NemotronDiarizationEngine.IsNemotronDiarizationInputSet(inputs.Keys))
+        {
+            return CreateNemotronDiarizationInputs();
+        }
+
         if (IsSortFormerStreamingInputSet(inputs.Keys))
         {
             return CreateSortFormerStreamingInputs(inputs);
@@ -68,6 +95,31 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         }
 
         return CreateMetadataDrivenInputs(inputs);
+    }
+
+    internal static IReadOnlyDictionary<string, int[]> GetNemotronDiarizationProbeShapesForTesting() =>
+        new Dictionary<string, int[]>(StringComparer.Ordinal)
+        {
+            ["samples"] = [1, NemotronDiarizationEngine.ChunkSampleWindow],
+            ["sample_bounds"] = [2],
+            ["feature_length"] = [1],
+            ["history"] = [1, NemotronDiarizationEngine.HistoryFrames, NemotronDiarizationEngine.HistoryEmbeddingDim],
+            ["history_preds"] = [1, NemotronDiarizationEngine.HistoryPredictionFrames, NemotronDiarizationEngine.MaxSupportedSpeakers],
+            ["history_length"] = [1],
+        };
+
+    private static InputSet CreateNemotronDiarizationInputs()
+    {
+        var values = new List<NamedOnnxValue>(6)
+        {
+            NamedOnnxValue.CreateFromTensor("samples", new DenseTensor<float>(new float[NemotronDiarizationEngine.ChunkSampleWindow], [1, NemotronDiarizationEngine.ChunkSampleWindow])),
+            NamedOnnxValue.CreateFromTensor("sample_bounds", new DenseTensor<long>(new long[] { NemotronDiarizationEngine.WindowLeftPadSamples, NemotronDiarizationEngine.ChunkSampleWindow }, [2])),
+            NamedOnnxValue.CreateFromTensor("feature_length", new DenseTensor<long>(new long[] { NemotronDiarizationEngine.ChunkInputFrames }, [1])),
+            NamedOnnxValue.CreateFromTensor("history", new DenseTensor<float>(new float[NemotronDiarizationEngine.HistoryFrames * NemotronDiarizationEngine.HistoryEmbeddingDim], [1, NemotronDiarizationEngine.HistoryFrames, NemotronDiarizationEngine.HistoryEmbeddingDim])),
+            NamedOnnxValue.CreateFromTensor("history_preds", new DenseTensor<float>(new float[NemotronDiarizationEngine.HistoryPredictionFrames * NemotronDiarizationEngine.MaxSupportedSpeakers], [1, NemotronDiarizationEngine.HistoryPredictionFrames, NemotronDiarizationEngine.MaxSupportedSpeakers])),
+            NamedOnnxValue.CreateFromTensor("history_length", new DenseTensor<long>(new long[] { 0 }, [1])),
+        };
+        return new InputSet(values);
     }
 
     private static bool IsSortFormerStreamingInputSet(IEnumerable<string> inputNames)

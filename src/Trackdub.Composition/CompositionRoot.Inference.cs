@@ -334,6 +334,7 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, FluidAudioParakeetTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperKitTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, SortFormerDiarizationEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, Trackdub.Inference.Onnx.NemotronDiarization.NemotronDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, FluidAudioDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SpleeterStemSeparationEngine>());
         // The automatic choice on an NVIDIA GPU that can run it; otherwise planned only when a request names its alias.
