@@ -128,12 +128,12 @@ internal static class CandidateOnnxFaceDetector
         double top = y * stepY, bottom = Math.Min(frame.Height, (y + 1) * stepY);
         double r = 0, g = 0, b = 0, weight = 0;
         for (int row = (int)Math.Floor(top); row < Math.Ceiling(bottom); ++row)
-        for (int col = (int)Math.Floor(left); col < Math.Ceiling(right); ++col)
-        {
-            double overlap = (Math.Min(right, col + 1) - Math.Max(left, col)) * (Math.Min(bottom, row + 1) - Math.Max(top, row));
-            int i = (row * frame.Width + col) * 4;
-            r += frame.Rgba[i] * overlap; g += frame.Rgba[i + 1] * overlap; b += frame.Rgba[i + 2] * overlap; weight += overlap;
-        }
+            for (int col = (int)Math.Floor(left); col < Math.Ceiling(right); ++col)
+            {
+                double overlap = (Math.Min(right, col + 1) - Math.Max(left, col)) * (Math.Min(bottom, row + 1) - Math.Max(top, row));
+                int i = (row * frame.Width + col) * 4;
+                r += frame.Rgba[i] * overlap; g += frame.Rgba[i + 1] * overlap; b += frame.Rgba[i + 2] * overlap; weight += overlap;
+            }
         rgb[0] = (float)(r / weight); rgb[1] = (float)(g / weight); rgb[2] = (float)(b / weight);
     }
 }
