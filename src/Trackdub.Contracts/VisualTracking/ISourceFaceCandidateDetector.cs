@@ -15,4 +15,8 @@ public interface ISourceFaceCandidateDetector
 {
     Task<SourceFaceCandidates> DetectAsync(VisualSourceKey source, IAsyncEnumerable<SourceRgbaFrame> frames,
         CancellationToken cancellationToken);
+
+    /// <summary>Explicit catalog model selection; the default route is unchanged.</summary>
+    Task<SourceFaceCandidates> DetectAsync(VisualSourceKey source, IAsyncEnumerable<SourceRgbaFrame> frames,
+        string modelAlias, CancellationToken cancellationToken) => throw new NotSupportedException("This detector does not support explicit model selection.");
 }

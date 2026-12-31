@@ -1,8 +1,10 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.VisualTracking;
 using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Onnx.FaceAnalysis;
 
@@ -46,6 +48,73 @@ public sealed class PinnedSourceFaceCandidateDetector(
         return await DetectFramesAsync(source, version, frames,
             (pixels, ct) => detector.DetectCandidatesCoreAsync(pixels, path, ct, strictOutput: true),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<SourceFaceCandidates> DetectAsync(VisualSourceKey source,
+        IAsyncEnumerable<SourceRgbaFrame> frames, string modelAlias, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelAlias);
+        new VisualMap(source, [], [], [], []).Validate();
+        if (source.Rotation != 0 || source.SarNumerator != source.SarDenominator)
+            throw new NotSupportedException("Source-frame detection requires verified unrotated square-pixel display geometry.");
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!registry.TryResolve(modelAlias, out var selection) || selection is null || selection.Entry.Task != "face-detection" ||
+            !selection.Entry.CommercialAllowed || !selection.Entry.CommercialSafeMode || selection.Entry.Deprecated || selection.Entry.RequiresUserConsent)
+            throw new InvalidOperationException("Select a commercially eligible face-detection model.");
+        bool blazeFace = selection.Entry.ModelId == FaceAnalysisModelPaths.DetectorModelId;
+        string family = selection.Entry.EngineFamily;
+        if (blazeFace && (family != FaceAnalysisModelPaths.DetectorEngineFamily ||
+            !string.Equals(Path.GetFileName(selection.EntryPath), FaceAnalysisModelPaths.DetectorFileName, StringComparison.Ordinal)))
+            throw new NotSupportedException("Selected MediaPipe detector variant does not have a native preview implementation.");
+        if (!blazeFace && family is not ("metrika-scrfd" or "opencv-yunet"))
+            throw new NotSupportedException("This face-detection model has no verified native adapter.");
+        string relativeGraph = Path.GetRelativePath(selection.Entry.RootDirectory, selection.EntryPath).Replace(Path.DirectorySeparatorChar, '/');
+        if (!selection.Entry.DownloadFileHashes.TryGetValue(relativeGraph, out var hash))
+            throw new InvalidOperationException("Selected face detector has no pinned graph digest.");
+        var discovery = resolver.Discover(selection.Entry.ModelId);
+        var pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var candidate = discovery.Candidates.FirstOrDefault(c =>
+            c.RootDirectory is { } candidateRoot && string.Equals(Path.GetRelativePath(candidateRoot, c.ModelPath).Replace(Path.DirectorySeparatorChar, '/'),
+                relativeGraph, pathComparison));
+        if (candidate is null || !string.IsNullOrWhiteSpace(discovery.Error))
+            throw new InvalidOperationException("Selected face detector is not installed.");
+        string root = Path.GetFullPath(candidate.RootDirectory ?? Path.GetDirectoryName(candidate.ModelPath)!);
+        string graphPath = Path.GetFullPath(candidate.ModelPath);
+        var package = selection.Entry.DownloadFileHashes;
+        // Compare the independently verified digest with the content identity used by the pool,
+        // invalidating a stale metadata-keyed digest after cache replacement.
+        await VerifyPackageAsync(root, package, cancellationToken).ConfigureAwait(false);
+        SessionPoolKey.InvalidateModelContentHash(graphPath);
+        if (!string.Equals(SessionPoolKey.HashModelContent(graphPath), hash, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Selected detector graph identity changed before session acquisition.");
+        string version = blazeFace ? $"{family}:{hash}:cpu-weighted-nms-v1" : $"{family}:{hash}:cpu-native-decode-v1";
+        if (ScanWideFrames && source.Width >= 2L * source.Height) version += ":wide-squares-v1";
+        var detector = blazeFace ? new BlazeFaceOnnxFaceDetector(extractor, () => graphPath, null) : null;
+        var result = await DetectFramesAsync(source, version, frames,
+            (pixels, ct) => detector is not null
+                ? detector.DetectCandidatesCoreAsync(pixels, graphPath, ct, strictOutput: true)
+                : CandidateOnnxFaceDetector.DetectAsync(pixels, graphPath, family, ct),
+            cancellationToken).ConfigureAwait(false);
+        await VerifyPackageAsync(root, package, cancellationToken).ConfigureAwait(false);
+        return result;
+    }
+
+    private static async Task VerifyPackageAsync(string root, IReadOnlyDictionary<string, string> package, CancellationToken cancellationToken)
+    {
+        foreach (var companion in package)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string path = Path.GetFullPath(Path.Join(root, companion.Key));
+            string relative = Path.GetRelativePath(root, path);
+            if (Path.IsPathRooted(companion.Key) || Path.IsPathRooted(relative) || relative == ".." ||
+                relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new InvalidDataException("Selected face detector package path escaped its cache root.");
+            await using var bytes = File.OpenRead(path);
+            if (!Convert.ToHexString(await SHA256.HashDataAsync(bytes, cancellationToken).ConfigureAwait(false)).Equals(companion.Value, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Selected face detector package digest does not match the manifest.");
+        }
     }
 
     internal async Task<SourceFaceCandidates> DetectFramesAsync(VisualSourceKey source, string version,

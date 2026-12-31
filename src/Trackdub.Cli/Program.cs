@@ -172,6 +172,10 @@ internal static class Program
         rootCommand.Add(ProjectCommand.CreateVisualMapCommand());
         rootCommand.Add(ProjectCommand.CreateSemanticPromptCommand());
         rootCommand.Add(ProjectCommand.CreateSeparateRegionCommand());
+        rootCommand.Add(ProjectCommand.CreateEnrolledOverlapCommand());
+        rootCommand.Add(ProjectCommand.CreateBlindOverlapCommand());
+        rootCommand.Add(ProjectCommand.CreateFacePreviewCommand());
+        rootCommand.Add(ProjectCommand.CreateVisualOverlapCommand());
         rootCommand.Add(ModelsCommand.Create());
         rootCommand.Add(ProvidersCommand.Create());
         rootCommand.Add(CacheCommand.Create());

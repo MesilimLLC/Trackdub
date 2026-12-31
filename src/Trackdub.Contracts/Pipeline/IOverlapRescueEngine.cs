@@ -45,6 +45,9 @@ public sealed record OverlapRescueRequest(
 {
     public const int MaximumSourceCount = 16;
 
+    /// <summary>For explicit reviewed rescue, prohibit model/provider-plan substitution and require verified bytes.</summary>
+    public string? RequiredModelId { get; init; }
+
     /// <summary>Null preserves the legacy two-source blind request. A single explicit target
     /// requires an empty second legacy output path, not a dummy candidate.</summary>
     public IReadOnlyList<OverlapRescueSourceRequest>? Sources { get; init; }

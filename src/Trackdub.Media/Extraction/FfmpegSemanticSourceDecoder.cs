@@ -12,7 +12,7 @@ namespace Trackdub.Media.Extraction;
 
 /// <summary>Only direct, unrotated, zero-origin source clocks with reviewed square-pixel geometry. Raw pixel decode permits unspecified SAR only (no resize/transform). No seek or fps conversion.
 /// The source is decoded from the beginning to avoid rounded timestamps, with a finite time budget.</summary>
-public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder, IRegionalSourceAudioDecoder
+public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder, IRegionalSourceAudioDecoder, IExactSourceFrameDecoder
 {
     private const int Rate = 16000;
     private const int MaxAudioSamples = 60 * Rate;
@@ -137,16 +137,7 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
         using var doc = JsonDocument.Parse(json);
         var streams = doc.RootElement.GetProperty("streams").EnumerateArray().ToArray();
         var video = streams.Single(v => Number(v, "index") == source.StreamIndex);
-        if (Value(video, "codec_type") != "video" || Number(video, "start_pts") != 0 ||
-            Number(video, "duration_ts") != source.DurationPts || Number(video, "width") != source.Width || Number(video, "height") != source.Height ||
-            !SameRational(Value(video, "time_base"), source.TimeBaseNumerator, source.TimeBaseDenominator) ||
-            (video.TryGetProperty("sample_aspect_ratio", out var sar) && sar.ToString() is not ("1:1" or "1/1" or "0:1" or "0/1")) ||
-            (video.TryGetProperty("side_data_list", out var sides) && sides.EnumerateArray().Any(s =>
-                s.TryGetProperty("rotation", out var rot) && rot.GetInt32() != 0)))
-            throw new NotSupportedException("Video stream geometry or source clock differs from the reviewed map.");
-        if (video.TryGetProperty("tags", out var tags) && tags.TryGetProperty("rotate", out var rotate) &&
-            rotate.GetString() != "0")
-            throw new NotSupportedException("Rotated source is not supported by exact semantic decode.");
+        ValidateVideoStream(video, source);
         var audios = streams.Where(v => Value(v, "codec_type") == "audio").ToArray();
         if (audios.Length != 1) throw new NotSupportedException("Preview requires one unambiguous original audio stream.");
         var audio = audios[0];
@@ -164,6 +155,20 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
         var parts = value.Split('/');
         return parts.Length == 2 && int.TryParse(parts[0], CultureInfo.InvariantCulture, out int a) &&
             int.TryParse(parts[1], CultureInfo.InvariantCulture, out int b) && a > 0 && b > 0 && (long)a * den == (long)b * num;
+    }
+
+    private static void ValidateVideoStream(JsonElement video, VisualSourceKey source)
+    {
+        if (Value(video, "codec_type") != "video" || Number(video, "start_pts") != 0 ||
+            Number(video, "duration_ts") != source.DurationPts || Number(video, "width") != source.Width || Number(video, "height") != source.Height ||
+            !SameRational(Value(video, "time_base"), source.TimeBaseNumerator, source.TimeBaseDenominator) ||
+            (video.TryGetProperty("sample_aspect_ratio", out var sar) && sar.ToString() is not ("1:1" or "1/1" or "0:1" or "0/1")) ||
+            (video.TryGetProperty("side_data_list", out var sides) && sides.EnumerateArray().Any(s =>
+                s.TryGetProperty("rotation", out var rot) && rot.GetInt32() != 0)))
+            throw new NotSupportedException("Video stream geometry or source clock differs from the reviewed map.");
+        if (video.TryGetProperty("tags", out var tags) && tags.TryGetProperty("rotate", out var rotate) &&
+            rotate.GetString() != "0")
+            throw new NotSupportedException("Rotated source is not supported by exact semantic decode.");
     }
 
     internal static void ValidateFrameLog(string log, string marker, VisualSourceKey source, long pts, int written)

@@ -179,11 +179,17 @@ internal static class ModelDownloadManifestFiles
         entry.RedistributionAllowed &&
         ResolveRequiredFiles(entry).All(relativePath => CanAutoDownloadFile(entry, relativePath));
 
-    public static bool CanAutoDownloadFile(BundledModelManifestEntry entry, string relativePath) =>
-        !IsManagedAsset(entry) &&
-        !IsAppleWorkerManaged(entry) &&
-        IsCommerciallyCleared(entry) &&
-        (TryResolveExternalDownloadSource(entry, relativePath, out _) || CanDownloadFromHuggingFace(entry));
+    public static bool CanAutoDownloadFile(BundledModelManifestEntry entry, string relativePath,
+        string? mirrorBaseUrlOverride = null, bool? disableMirrors = null)
+    {
+        if (IsManagedAsset(entry) || IsAppleWorkerManaged(entry) || !IsCommerciallyCleared(entry))
+            return false;
+        string relative = NormalizeRelativePath(relativePath);
+        string? expected = ResolveExpectedSha256(entry, relative, NormalizeRelativePath(Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath)));
+        // Derived artifacts may have no public upstream graph. Only advertise acquisition when
+        // a concrete eligible mirror is configured; do not invent a repository-file fallback.
+        return ResolveDownloadCandidates(entry, relative, expected, mirrorBaseUrlOverride, disableMirrors).Count > 0;
+    }
 
     /// <summary>
     /// Apple-native engine families are acquired by the Apple worker, which maintains its own
