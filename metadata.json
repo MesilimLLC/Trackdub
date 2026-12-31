@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5WESZGKASZRJYGBRSCHTN4",
+  "strategy": "manual-commit",
+  "branch": "feat/selectable-metrika-small",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/legal/METRIKA-FACEDETECTOR-APACHE-2.0.txt",
+    "docs/legal/METRIKA-FACEDETECTOR-NOTICE-SMALL.txt",
+    "docs/legal/THIRD_PARTY_NOTICES.md",
+    "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+    "docs/reference/visual-map.md",
+    "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json",
+    "tests/Trackdub.Inference.Onnx.Tests/CandidateFaceDecodersTests.cs",
+    "tests/Trackdub.Inference.Tests/OverlapAndFaceCatalogTests.cs",
+    "tests/Trackdub.Sdk.Tests/OverlapCatalogRuntimeTests.cs",
+    "tests/Trackdub.Sdk.Tests/ReviewedModelCommandTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 182591,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3039616,
+    "output_tokens": 24518,
+    "api_call_count": 29
+  },
+  "redaction": {
+    "replacements": 51,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 5,
+      "credential_value": 44,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
