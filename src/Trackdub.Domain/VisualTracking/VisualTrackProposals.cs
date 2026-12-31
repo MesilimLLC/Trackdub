@@ -13,7 +13,8 @@ public sealed record VisualTrackProposalMetadata(
 
 public sealed record FaceTrackSamplingPolicy(
     int SampleFps, long MaximumFrameGapPts, double MinimumConfidence,
-    double MinimumIntersectionOverUnion, int MaximumFramesPerShot)
+    double MinimumIntersectionOverUnion, int MaximumFramesPerShot,
+    int? TargetFramesPerShot = null)
 {
     public void Validate()
     {
@@ -36,6 +37,11 @@ public sealed record FaceTrackSamplingPolicy(
         if (MaximumFramesPerShot is <= 0 or > 10000)
         {
             throw new ArgumentOutOfRangeException(nameof(MaximumFramesPerShot));
+        }
+        if (TargetFramesPerShot is int target && (target <= 0 || target > MaximumFramesPerShot))
+        {
+            throw new ArgumentOutOfRangeException(nameof(TargetFramesPerShot),
+                "Target frame count must be positive and within the per-shot bound.");
         }
     }
 }
@@ -68,6 +74,12 @@ public static class VisualTrackProposalHashing
         AppendDouble(hash, policy.MinimumConfidence);
         AppendDouble(hash, policy.MinimumIntersectionOverUnion);
         AppendInt32(hash, policy.MaximumFramesPerShot);
+        if (policy.TargetFramesPerShot is int target)
+        {
+            // Preserve the legacy fixed-rate hash and distinguish target-count sampling.
+            AppendInt32(hash, 1);
+            AppendInt32(hash, target);
+        }
         return Hex(hash);
     }
 

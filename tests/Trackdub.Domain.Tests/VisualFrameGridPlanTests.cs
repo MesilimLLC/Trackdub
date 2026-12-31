@@ -116,6 +116,19 @@ public sealed class VisualFrameGridPlanTests
     }
 
     [Fact]
+    public void TargetCountGridUsesExactRationalBoundaries()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 1000));
+
+        var cells = VisualFrameGridPlan.CalculateTargetCountCells(source, shot, shot.Range, 3);
+
+        Assert.Equal(
+            [new VisualInterval(0, 333), new VisualInterval(333, 666), new VisualInterval(666, 1000)],
+            cells.Select(cell => cell.TargetRange));
+        Assert.All(cells, cell => Assert.False(cell.IsPartialEdge));
+    }
+
+    [Fact]
     public void InferenceGridRebasesToEffectiveRangeAndUsesZeroBasedTimestamps()
     {
         var source90 = source with { TimeBaseDenominator = 90000, DurationPts = 180000 };

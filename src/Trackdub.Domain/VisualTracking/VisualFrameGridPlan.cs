@@ -151,6 +151,33 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         return cells.MoveToImmutable();
     }
 
+    /// <summary>Splits a shot-local range into an exact requested number of equal rational
+    /// cells. Every boundary is derived from source-clock integers, never a rounded fps.</summary>
+    public static IReadOnlyList<VisualFrameGridCell> CalculateTargetCountCells(
+        VisualSourceKey source, VisualShot shot, VisualInterval range, int frameCount)
+    {
+        ValidateSourceShotRange(source, shot, range);
+        if (frameCount <= 0 || frameCount > MaximumCells)
+        {
+            throw new ArgumentOutOfRangeException(nameof(frameCount));
+        }
+        long length = range.End - range.Start;
+        if (frameCount > length)
+        {
+            throw new ArgumentException("Target frame count exceeds the available source-clock ticks.",
+                nameof(frameCount));
+        }
+
+        var cells = ImmutableArray.CreateBuilder<VisualFrameGridCell>(frameCount);
+        for (int index = 0; index < frameCount; index++)
+        {
+            long start = checked(range.Start + FloorToLong((Int128)index * length, frameCount));
+            long end = checked(range.Start + FloorToLong((Int128)(index + 1) * length, frameCount));
+            cells.Add(new(new(start, end), new(start, end), false));
+        }
+        return cells.MoveToImmutable();
+    }
+
     /// <summary>Calculates inference cells from the effective range start. Only the final cell
     /// may be partial, avoiding an extra cell caused by canonical-grid phase.</summary>
     public static IReadOnlyList<VisualFrameGridCell> CalculateInferenceCells(VisualSourceKey source,
@@ -311,15 +338,24 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
 
-    private static long ValidateGeometry(VisualSourceKey source, VisualShot shot, VisualInterval range,
-        int frameRate)
+    private static void ValidateSourceShotRange(VisualSourceKey source, VisualShot shot, VisualInterval range)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(shot);
         new VisualMap(source, [shot], [], [], []).Validate();
-        if (range.End <= range.Start || !shot.Range.Contains(range) || frameRate <= 0)
+        if (range.End <= range.Start || !shot.Range.Contains(range))
         {
-            throw new ArgumentException("Shot-local resampling range or frame rate is invalid.");
+            throw new ArgumentException("Shot-local resampling range is invalid.");
+        }
+    }
+
+    private static long ValidateGeometry(VisualSourceKey source, VisualShot shot, VisualInterval range,
+        int frameRate)
+    {
+        ValidateSourceShotRange(source, shot, range);
+        if (frameRate <= 0)
+        {
+            throw new ArgumentException("Shot-local resampling frame rate is invalid.");
         }
         long divisor = checked((long)source.TimeBaseNumerator * frameRate);
         if (divisor <= 0 || source.TimeBaseDenominator < divisor)
