@@ -44,3 +44,16 @@ public interface IModelDownloaderContract
         string expectedHash,
         CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Optional, best-effort representation lengths for aggregate download progress.
+/// Unknown or unavailable lengths return null; caller cancellation must still propagate.
+/// Size metadata is advisory and never substitutes for content-hash verification.
+/// </summary>
+public interface IModelDownloadSizeProbe
+{
+    Task<long?> TryGetSizeAsync(Uri sourceUri, CancellationToken cancellationToken);
+    Task<long?> TryGetSizeAsync(string modelId, string fileName, string? revision, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<string, long>?> TryGetPinnedHubSizesAsync(string modelId, string revision, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyDictionary<string, long>?>(null);
+}

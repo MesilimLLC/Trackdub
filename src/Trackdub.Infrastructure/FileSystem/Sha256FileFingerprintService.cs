@@ -8,6 +8,7 @@ namespace Trackdub.Infrastructure.FileSystem;
 public sealed class Sha256FileFingerprintService : IFileFingerprintService
 {
     internal const int MaxCachedFingerprints = PersistedFileFingerprintCache.MaxEntries;
+    private const int LargeFileReadBufferBytes = 1024 * 1024;
 
     private readonly object cacheTrimLock = new();
     private readonly IApplicationLogger logger;
@@ -49,7 +50,8 @@ public sealed class Sha256FileFingerprintService : IFileFingerprintService
             FileMode.Open,
             FileAccess.Read,
             FileShare.Read,
-            bufferSize: 4096,
+            // HashDataAsync consumes small chunks; buffer large files to avoid millions of tiny asynchronous reads.
+            bufferSize: fileInfo.Length >= LargeFileReadBufferBytes ? LargeFileReadBufferBytes : 4096,
             options: FileOptions.Asynchronous | FileOptions.SequentialScan);
 
         byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);

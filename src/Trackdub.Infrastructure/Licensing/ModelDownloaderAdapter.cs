@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
@@ -17,7 +18,7 @@ public sealed class ModelDownloaderAdapter(
     IApplicationLogger? logger = null,
     HuggingFaceDownloadOptions? downloadOptions = null,
     IModelContentHashCacheInvalidator? contentHashCacheInvalidator = null)
-    : IModelDownloaderContract, IDisposable
+    : IModelDownloaderContract, IModelDownloadSizeProbe, IDisposable
 {
     private const int BufferSize = 65536;
 
@@ -29,6 +30,93 @@ public sealed class ModelDownloaderAdapter(
     private readonly IModelContentHashCacheInvalidator? contentHashCacheInvalidator = contentHashCacheInvalidator;
     private bool disposed;
 
+    public async Task<IReadOnlyDictionary<string, long>?> TryGetPinnedHubSizesAsync(
+        string modelId, string revision, CancellationToken cancellationToken)
+    {
+        ThrowIfDisposed();
+        cancellationToken.ThrowIfCancellationRequested();
+        // Required CLI mode may only obtain repository files using the configured hf CLI.
+        if (downloadOptions.CliPreference == HuggingFaceCliPreference.Required) return null;
+        if (revision.Length != 40 || !revision.All(Uri.IsHexDigit)) return null;
+        string[] segments = modelId.Split('/');
+        if (segments.Length is < 1 or > 2 || segments.Any(s => string.IsNullOrWhiteSpace(s) || s is "." or ".."))
+            return null;
+        string repo = string.Join('/', segments.Select(Uri.EscapeDataString));
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"https://huggingface.co/api/models/{repo}/revision/{revision}?blobs=true");
+        try
+        {
+            ModelDownloadHttpClientFactory.ApplyAuthentication(request);
+            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            // Metadata only. Bound memory use even for very large repositories.
+            await response.Content.LoadIntoBufferAsync(2 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (!json.RootElement.TryGetProperty("sha", out var sha) ||
+                !string.Equals(sha.GetString(), revision, StringComparison.OrdinalIgnoreCase) ||
+                !json.RootElement.TryGetProperty("siblings", out var siblings) ||
+                siblings.ValueKind != JsonValueKind.Array) return null;
+            var sizes = new Dictionary<string, long>(StringComparer.Ordinal);
+            foreach (var item in siblings.EnumerateArray())
+            {
+                if (item.TryGetProperty("rfilename", out var name) && name.ValueKind == JsonValueKind.String &&
+                    name.GetString() is { } file && item.TryGetProperty("size", out var size) &&
+                    size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out long length) && length >= 0)
+                {
+                    if (sizes.TryGetValue(file, out long existing) && existing != length) return null;
+                    sizes[file] = length;
+                }
+            }
+            return sizes;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    public Task<long?> TryGetSizeAsync(string modelId, string fileName, string? revision, CancellationToken cancellationToken)
+    {
+        ThrowIfDisposed();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (downloadOptions.CliPreference == HuggingFaceCliPreference.Required)
+            return Task.FromResult<long?>(null);
+        return TryGetSizeAsync(HuggingFaceModelDownloader.BuildDownloadUri(modelId,
+            string.IsNullOrWhiteSpace(revision) ? "main" : revision.Trim(), fileName, disableXet: false), cancellationToken);
+    }
+
+    public async Task<long?> TryGetSizeAsync(Uri sourceUri, CancellationToken cancellationToken)
+    {
+        ThrowIfDisposed();
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, MaybePreferClassicCdn(sourceUri));
+            request.Headers.AcceptEncoding.ParseAdd("identity");
+            ModelDownloadHttpClientFactory.ApplyAuthentication(request);
+            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentEncoding.Count > 0 ||
+                response.Content.Headers.ContentRange is not null)
+                return null;
+            return response.Content.Headers.ContentLength;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
     public async Task<bool> DownloadAsync(
         string modelId,
         string fileName,
@@ -39,19 +127,7 @@ public sealed class ModelDownloaderAdapter(
     {
         ThrowIfDisposed();
 
-        // Adapt from Application progress to Infrastructure progress
-        IProgress<DownloadProgress>? infraProgress = progress is null
-            ? null
-            : new Progress<DownloadProgress>(infra =>
-            {
-                progress.Report(new ModelDownloadProgress(
-                    infra.BytesDownloaded,
-                    infra.TotalBytes,
-                    infra.PercentComplete,
-                    infra.Message,
-                    infra.DownloadSpeedBytesPerSecond,
-                    infra.EstimatedTimeRemaining));
-            });
+        IProgress<DownloadProgress>? infraProgress = AdaptProgress(progress);
 
         bool downloaded = await innerDownloader.DownloadAsync(
             modelId,
@@ -87,6 +163,7 @@ public sealed class ModelDownloaderAdapter(
         string resolvedDestinationPath = Path.GetFullPath(destinationPath);
         string tempPath = $"{resolvedDestinationPath}.partial";
         Uri effectiveUri = MaybePreferClassicCdn(sourceUri);
+        string sourceDescription = ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri);
 
         long existingBytes = await PartialDownloadState.PrepareResumeAsync(
             httpClient,
@@ -123,7 +200,7 @@ public sealed class ModelDownloaderAdapter(
             }
             catch (Exception ex)
             {
-                logger.LogWarning($"Parallel runtime support download probe failed for '{effectiveUri}'. Falling back to single-stream download.", ex);
+                logger.LogWarning($"Parallel runtime support download probe failed for '{sourceDescription}'. Falling back to single-stream download ({ex.GetType().Name}).");
                 PartialDownloadState.DeleteArtifacts(tempPath);
             }
         }
@@ -157,7 +234,7 @@ public sealed class ModelDownloaderAdapter(
                 if (existingBytes > 0 && response.StatusCode == HttpStatusCode.OK)
                 {
                     logger.LogWarning(
-                        $"Runtime support file download source ignored resume request; restarting '{sourceUri}'.");
+                        $"Runtime support file download source ignored resume request; restarting '{sourceDescription}'.");
                     existingBytes = 0;
                     isResuming = false;
                 }
@@ -169,14 +246,14 @@ public sealed class ModelDownloaderAdapter(
                         attempt < RetryPolicy.Download.MaxAttempts)
                     {
                         logger.LogWarning(
-                            $"Runtime support file partial download was no longer resumable; restarting '{sourceUri}'.");
+                            $"Runtime support file partial download was no longer resumable; restarting '{sourceDescription}'.");
                         PartialDownloadState.DeleteArtifacts(tempPath);
                         existingBytes = 0;
                         await Task.Delay(RetryPolicy.Download.GetDelay(attempt), cancellationToken).ConfigureAwait(false);
                         continue;
                     }
 
-                    logger.LogError($"Runtime support file download failed with status {response.StatusCode}: {sourceUri}");
+                    logger.LogError($"Runtime support file download failed with status {response.StatusCode}: {sourceDescription}");
 
                     if (DownloadRetry.ShouldRetryStatus(response.StatusCode) && attempt < RetryPolicy.Download.MaxAttempts)
                     {
@@ -273,8 +350,7 @@ public sealed class ModelDownloaderAdapter(
                 catch (Exception persistEx)
                 {
                     logger.LogWarning(
-                        $"Runtime support file download could not persist partial progress for '{sourceUri}'.",
-                        persistEx);
+                        $"Runtime support file download could not persist partial progress for '{sourceDescription}' ({persistEx.GetType().Name}).");
                 }
 
                 throw;
@@ -288,24 +364,22 @@ public sealed class ModelDownloaderAdapter(
                 catch (Exception persistEx)
                 {
                     logger.LogWarning(
-                        $"Runtime support file download could not persist partial progress for '{sourceUri}'.",
-                        persistEx);
+                        $"Runtime support file download could not persist partial progress for '{sourceDescription}' ({persistEx.GetType().Name}).");
                 }
 
                 logger.LogWarning(
-                    $"Runtime support file download interrupted for '{sourceUri}'. Retrying attempt {attempt + 1} of {RetryPolicy.Download.MaxAttempts}.",
-                    ex);
+                    $"Runtime support file download interrupted for '{sourceDescription}'. Retrying attempt {attempt + 1} of {RetryPolicy.Download.MaxAttempts} ({ex.GetType().Name}).");
                 await Task.Delay(RetryPolicy.Download.GetDelay(attempt), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                logger.LogError($"Runtime support file download failed: {sourceUri}", ex);
+                logger.LogError($"Runtime support file download failed: {sourceDescription} ({ex.GetType().Name})");
                 PartialDownloadState.DeleteArtifacts(tempPath);
                 return false;
             }
         }
 
-        logger.LogError($"Runtime support file download failed after {RetryPolicy.Download.MaxAttempts} attempts: {sourceUri}");
+        logger.LogError($"Runtime support file download failed after {RetryPolicy.Download.MaxAttempts} attempts: {sourceDescription}");
         return false;
     }
 
@@ -336,7 +410,7 @@ public sealed class ModelDownloaderAdapter(
     private static IProgress<DownloadProgress>? AdaptProgress(IProgress<ModelDownloadProgress>? progress) =>
         progress is null
             ? null
-            : new Progress<DownloadProgress>(infra =>
+            : new InlineProgress<DownloadProgress>(infra =>
                 progress.Report(new ModelDownloadProgress(
                     infra.BytesDownloaded,
                     infra.TotalBytes,
@@ -344,6 +418,12 @@ public sealed class ModelDownloaderAdapter(
                     infra.Message,
                     infra.DownloadSpeedBytesPerSecond,
                     infra.EstimatedTimeRemaining)));
+
+    // Do not queue a second Progress callback before the caller's own UI synchronization context.
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
 
     private static bool IsHuggingFaceHost(Uri sourceUri) =>
         sourceUri.Host.Equals("huggingface.co", StringComparison.OrdinalIgnoreCase);

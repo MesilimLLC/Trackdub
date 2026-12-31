@@ -117,6 +117,7 @@ internal static class ModelsCommand
                     return Program.ExitArgumentError;
                 }
 
+                string? lastPhaseMessage = null;
                 var progress = new Progress<ModelDownloadProgress>(report =>
                 {
                     if (report.TotalBytes is > 0)
@@ -127,8 +128,12 @@ internal static class ModelsCommand
                         Console.Error.WriteLine(
                             $"Downloading {modelId}: {percent:F1}% ({report.BytesDownloaded}/{report.TotalBytes} bytes)");
                     }
-                    else if (!string.IsNullOrWhiteSpace(report.Message))
+                    // Phase changes ("Checking download sizes", verification, installation) must surface
+                    // even when byte totals are known; repeat samples of the same phase would flood the console.
+                    if (!string.IsNullOrWhiteSpace(report.Message) &&
+                        !string.Equals(report.Message, lastPhaseMessage, StringComparison.Ordinal))
                     {
+                        lastPhaseMessage = report.Message;
                         Console.Error.WriteLine($"{modelId}: {report.Message}");
                     }
                 });

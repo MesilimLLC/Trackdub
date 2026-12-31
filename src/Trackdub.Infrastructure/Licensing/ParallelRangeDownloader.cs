@@ -47,7 +47,7 @@ internal static class ParallelRangeDownloader
         }
         catch (Exception ex)
         {
-            logger.LogWarning($"Parallel download probe failed for '{sourceUri}'.", ex);
+            logger.LogWarning($"Parallel download probe failed for '{ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri)}' ({ex.GetType().Name}).");
             return false;
         }
 
@@ -67,7 +67,7 @@ internal static class ParallelRangeDownloader
         int maxParallelism = Math.Min(options.MaxParallelConnections, ranges.Count);
 
         logger.LogInformation(
-            $"Using parallel Hugging Face download ({maxParallelism} concurrent connections, {ranges.Count} chunks, {FormatBytes(probe.TotalBytes)}): {sourceUri}");
+            $"Using parallel Hugging Face download ({maxParallelism} concurrent connections, {ranges.Count} chunks, {FormatBytes(probe.TotalBytes)}): {ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri)}");
 
         Directory.CreateDirectory(Path.GetDirectoryName(tempPath)!);
 
@@ -76,10 +76,11 @@ internal static class ParallelRangeDownloader
         object progressLock = new();
         var lastReportTime = stopwatch.Elapsed;
 
-        void ReportProgress(long reportedBytes)
+        void ReportProgress()
         {
             lock (progressLock)
             {
+                long reportedBytes = Interlocked.Read(ref completedBytes);
                 var now = stopwatch.Elapsed;
                 if (now - lastReportTime < TimeSpan.FromMilliseconds(250) && reportedBytes < probe.TotalBytes)
                 {
@@ -120,10 +121,11 @@ internal static class ParallelRangeDownloader
                         tempPath,
                         range.Start,
                         range.End,
+                        probe.TotalBytes,
                         bytesRead =>
                         {
-                            long reportedBytes = Interlocked.Add(ref completedBytes, bytesRead);
-                            ReportProgress(reportedBytes);
+                            Interlocked.Add(ref completedBytes, bytesRead);
+                            ReportProgress();
                         },
                         token).ConfigureAwait(false);
                 }).ConfigureAwait(false);
@@ -132,7 +134,7 @@ internal static class ParallelRangeDownloader
             if (actualLength != probe.TotalBytes)
             {
                 throw new IOException(
-                    $"Parallel download size mismatch for '{sourceUri}': expected {probe.TotalBytes} bytes, got {actualLength}.");
+                    $"Parallel download size mismatch for '{ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri)}': expected {probe.TotalBytes} bytes, got {actualLength}.");
             }
         }
         catch (OperationCanceledException)
@@ -142,8 +144,9 @@ internal static class ParallelRangeDownloader
         }
         catch (Exception ex)
         {
-            logger.LogWarning($"Parallel download failed for '{sourceUri}'. Falling back to single-stream download.", ex);
+            logger.LogWarning($"Parallel download failed for '{ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri)}'. Falling back to single-stream download ({ex.GetType().Name}).");
             PartialDownloadState.DeleteArtifacts(tempPath);
+            progress?.Report(new DownloadProgress(0, probe.TotalBytes, 0, "Restarting single-stream download"));
             return false;
         }
 
@@ -205,8 +208,8 @@ internal static class ParallelRangeDownloader
             .ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.PartialContent &&
-            response.Content.Headers.ContentRange?.Length is long rangedTotal &&
-            rangedTotal > 0)
+            response.Content.Headers.ContentRange is { Unit: "bytes", From: 0, To: 0, Length: long rangedTotal } &&
+            rangedTotal > 0 && response.Content.Headers.ContentEncoding.Count == 0)
         {
             return new DownloadProbe(rangedTotal);
         }
@@ -216,7 +219,8 @@ internal static class ParallelRangeDownloader
 
     private static DownloadProbe? TryCreateProbe(HttpResponseMessage response)
     {
-        if (!response.IsSuccessStatusCode)
+        if (response.StatusCode != HttpStatusCode.OK || response.Content.Headers.ContentRange is not null ||
+            response.Content.Headers.ContentEncoding.Count > 0)
         {
             return null;
         }
@@ -237,6 +241,7 @@ internal static class ParallelRangeDownloader
         string tempPath,
         long start,
         long end,
+        long totalBytes,
         Action<long> reportBytesRead,
         CancellationToken cancellationToken)
     {
@@ -255,7 +260,7 @@ internal static class ParallelRangeDownloader
                     .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                     .ConfigureAwait(false);
 
-                if (response.StatusCode != HttpStatusCode.PartialContent && response.StatusCode != HttpStatusCode.OK)
+                if (!response.IsSuccessStatusCode)
                 {
                     if (DownloadRetry.ShouldRetryStatus(response.StatusCode) && attempt < RetryPolicy.Download.MaxAttempts)
                     {
@@ -263,7 +268,17 @@ internal static class ParallelRangeDownloader
                         continue;
                     }
 
-                    throw new HttpRequestException($"Range download failed with status {response.StatusCode} for {sourceUri}.");
+                    throw new HttpRequestException($"Range download failed with status {response.StatusCode} for {ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri)}.");
+                }
+
+                // HTTP 200 ignores the requested range; a mismatched Content-Range must never populate
+                // another chunk's offset, even if the body happens to have the expected length.
+                if (response.StatusCode != HttpStatusCode.PartialContent ||
+                    response.Content.Headers.ContentRange is not { Unit: "bytes", From: long from, To: long to, Length: long length } ||
+                    from != start || to != end || length != totalBytes ||
+                    response.Content.Headers.ContentEncoding.Count > 0)
+                {
+                    throw new InvalidOperationException("Invalid Content-Range for model download chunk.");
                 }
 
                 await using Stream contentStream = await response.Content
@@ -286,6 +301,8 @@ internal static class ParallelRangeDownloader
                            ReadStallTimeout,
                            cancellationToken).ConfigureAwait(false)) > 0)
                 {
+                    if (bytesRead > expectedBytes - rangeBytesRead)
+                        throw new InvalidOperationException("Range response exceeded the requested chunk length.");
                     await output.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken).ConfigureAwait(false);
                     rangeBytesRead += bytesRead;
                     reportBytesRead(bytesRead);
@@ -294,7 +311,7 @@ internal static class ParallelRangeDownloader
                 if (rangeBytesRead != expectedBytes)
                 {
                     throw new IOException(
-                        $"Range download short read for {sourceUri} ({start}-{end}): expected {expectedBytes} bytes, got {rangeBytesRead}.");
+                        $"Range download short read for {ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri)} ({start}-{end}): expected {expectedBytes} bytes, got {rangeBytesRead}.");
                 }
 
                 return;
@@ -305,11 +322,13 @@ internal static class ParallelRangeDownloader
             }
             catch (Exception ex) when (DownloadRetry.IsTransientException(ex, cancellationToken) && attempt < RetryPolicy.Download.MaxAttempts)
             {
+                // Retrying overwrites the same chunk; those bytes no longer count toward accepted progress.
+                if (rangeBytesRead > 0) reportBytesRead(-rangeBytesRead);
                 await Task.Delay(RetryPolicy.Download.GetDelay(attempt), cancellationToken).ConfigureAwait(false);
             }
         }
 
-        throw new HttpRequestException($"Range download failed after retries for {sourceUri} ({start}-{end}).");
+        throw new HttpRequestException($"Range download failed after retries for {ModelDownloadHttpClientFactory.DescribeSourceForLog(sourceUri)} ({start}-{end}).");
     }
 
     private static IEnumerable<(long Start, long End)> BuildRanges(long totalBytes, long chunkSizeBytes)

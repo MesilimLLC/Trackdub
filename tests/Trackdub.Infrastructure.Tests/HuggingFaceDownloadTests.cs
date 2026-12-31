@@ -9,6 +9,21 @@ namespace Trackdub.Infrastructure.Tests;
 [Collection(nameof(HuggingFaceEnvCollection))]
 public sealed class HuggingFaceDownloadTests
 {
+    [Theory]
+    [InlineData(null, HuggingFaceCliPreference.Never)]
+    [InlineData("auto", HuggingFaceCliPreference.Auto)]
+    [InlineData("require", HuggingFaceCliPreference.Required)]
+    [InlineData("never", HuggingFaceCliPreference.Never)]
+    [InlineData("unrecognized", HuggingFaceCliPreference.Never)]
+    public void Native_http_is_default_but_explicit_cli_opt_ins_are_preserved(string? setting, HuggingFaceCliPreference expected)
+    {
+        using var env = new EnvironmentOverride();
+        env.Set(HuggingFaceDownloadOptions.UseCliEnv, setting);
+        Assert.Equal(expected, HuggingFaceDownloadOptions.FromEnvironment().CliPreference);
+        if (setting is null)
+            Assert.Equal(HuggingFaceCliPreference.Never, HuggingFaceDownloadOptions.Default.CliPreference);
+    }
+
     [Fact]
     public void FromEnvironment_reads_trackdub_and_hub_variables()
     {
@@ -216,6 +231,56 @@ public sealed class HuggingFaceDownloadTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParallelRangeDownloader_rejects_wrong_ranges_and_excludes_retried_bytes(bool wrongRange)
+    {
+        byte[] payload = Enumerable.Range(0, 256).Select(i => (byte)i).ToArray();
+        using var handler = new RangeAwareHttpMessageHandler(payload,
+            wrongRange: wrongRange, shortFirstChunk: !wrongRange);
+        using var httpClient = new HttpClient(handler);
+        string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.HuggingFaceDownload.Tests", Guid.NewGuid().ToString("N"));
+        string tempPath = Path.Join(tempRoot, "model.onnx.partial");
+        Directory.CreateDirectory(tempRoot);
+        var progress = new RecordingDownloadProgress();
+        try
+        {
+            bool downloaded = await ParallelRangeDownloader.TryDownloadAsync(httpClient,
+                new Uri("https://example.test/model.onnx?sig=synthetic-test"),
+                tempPath, new HuggingFaceDownloadOptions
+                {
+                    ParallelDownloadsEnabled = true,
+                    MaxParallelConnections = 4,
+                    MinFileSizeForParallelBytes = 64,
+                    ChunkSizeBytes = 64,
+                }, new DebugApplicationLogger(), progress, TestContext.Current.CancellationToken);
+
+            Assert.Equal(!wrongRange, downloaded);
+            if (!wrongRange)
+            {
+                Assert.Equal(payload, await File.ReadAllBytesAsync(tempPath));
+                Assert.All(progress.Reports, p => Assert.InRange(p.BytesDownloaded, 0, payload.Length));
+                Assert.Equal(payload.Length, progress.Reports[^1].BytesDownloaded);
+            }
+            else
+            {
+                Assert.False(File.Exists(tempPath));
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private sealed class RecordingDownloadProgress : IProgress<DownloadProgress>
+    {
+        public List<DownloadProgress> Reports { get; } = [];
+        public void Report(DownloadProgress value) => Reports.Add(value);
+    }
+
     [Fact]
     public async Task HuggingFaceModelDownloader_required_cli_refuses_http_fallback()
     {
@@ -415,10 +480,11 @@ public sealed class HuggingFaceDownloadTests
         }
     }
 
-    private sealed class RangeAwareHttpMessageHandler(byte[] payload) : HttpMessageHandler
+    private sealed class RangeAwareHttpMessageHandler(byte[] payload, bool wrongRange = false, bool shortFirstChunk = false) : HttpMessageHandler
     {
         private int _rangeRequestCount;
         private int _totalRequestCount;
+        private int _shortChunkSent;
 
         public int RangeRequestCount => Volatile.Read(ref _rangeRequestCount);
 
@@ -448,12 +514,17 @@ public sealed class HuggingFaceDownloadTests
                 long end = endInclusive ?? payload.Length - 1;
                 int length = (int)(end - start + 1);
                 byte[] slice = payload.AsSpan((int)start, length).ToArray();
+                if (shortFirstChunk && start == 0 && length > 1 &&
+                    Interlocked.Exchange(ref _shortChunkSent, 1) == 0)
+                    slice = slice[..(length / 2)];
 
                 var response = new HttpResponseMessage(HttpStatusCode.PartialContent)
                 {
                     Content = new ByteArrayContent(slice),
                 };
-                response.Content.Headers.ContentRange = new ContentRangeHeaderValue(start, end, payload.Length);
+                response.Content.Headers.ContentRange = wrongRange && start > 0
+                    ? new ContentRangeHeaderValue(0, end - start, payload.Length)
+                    : new ContentRangeHeaderValue(start, end, payload.Length);
                 return Task.FromResult(response);
             }
 
