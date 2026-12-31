@@ -531,7 +531,6 @@ public sealed partial class DubbingPipelineEngine
                 return false;
             }
 
-            pending.Cancellation?.Cancel();
             _ = ObserveDiscardedWarmupAsync(pending.Task, pending.Cancellation);
             return true;
         }
@@ -540,6 +539,16 @@ public sealed partial class DubbingPipelineEngine
             Task<StageWarmupResult> task,
             CancellationTokenSource? cancellation)
         {
+            using var ownedCancellation = cancellation;
+            try
+            {
+                ownedCancellation?.Cancel();
+            }
+            catch (Exception)
+            {
+                // A faulty warmup callback must not break the skip that discarded it.
+            }
+
             try
             {
                 await task.ConfigureAwait(false);
@@ -547,10 +556,6 @@ public sealed partial class DubbingPipelineEngine
             catch (Exception)
             {
                 // Discarded warmup is optimization-only; its failure or cancellation is irrelevant.
-            }
-            finally
-            {
-                cancellation?.Dispose();
             }
         }
 

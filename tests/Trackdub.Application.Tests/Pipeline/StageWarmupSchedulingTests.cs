@@ -466,6 +466,40 @@ public class StageWarmupSchedulingTests
     }
 
     [Fact]
+    public async Task RunScheduledStagesAsync_DiscardedWarmupWithThrowingCancellationCallbackDoesNotAffectSkipOutcome()
+    {
+        var coordinator = new ThrowingCancellationCallbackWarmupCoordinator();
+        string[] stages = [StageNames.Vad, StageNames.Asr];
+        var outcomes = new List<StageOutcome>();
+        var executed = new List<string>();
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule(stages),
+            coordinator,
+            Callbacks(
+                gateStageAsync: (stage, _) => Task.FromResult<StageOutcome?>(
+                    stage == StageNames.Asr
+                        ? Succeeded(stage) with
+                        {
+                            Status = StageStatus.Skipped,
+                            ReasonCode = StageSkipReasonCodes.ExistingArtifactsValid,
+                        }
+                        : null),
+                executeStageAsync: (stage, _) =>
+                {
+                    executed.Add(stage);
+                    return Task.FromResult(Succeeded(stage));
+                },
+                recordOutcome: outcomes.Add),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal([StageNames.Vad], executed);
+        Assert.Equal([StageNames.Vad, StageNames.Asr], outcomes.Select(o => o.StageName));
+        Assert.Equal(StageStatus.Skipped, outcomes[1].Status);
+        Assert.Equal(StageSkipReasonCodes.ExistingArtifactsValid, outcomes[1].ReasonCode);
+    }
+
+    [Fact]
     public async Task RunScheduledStagesAsync_DiscardedWarmupThatFaultsLaterDoesNotAffectSkipOutcome()
     {
         var warmup = new TaskCompletionSource<StageWarmupResult>(
@@ -583,6 +617,25 @@ public class StageWarmupSchedulingTests
             StageWarmupRequest request,
             CancellationToken cancellationToken = default) =>
             Task.FromResult<StageModelResidency?>(ResidencyFor(request.Stage));
+    }
+
+    private sealed class ThrowingCancellationCallbackWarmupCoordinator : IStageWarmupCoordinator
+    {
+        public bool AllowsConcurrentWarmup => true;
+
+        public Task<StageWarmupResult> WarmAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.Register(
+                static () => throw new InvalidOperationException("warmup cancellation callback failed"));
+            return Task.FromResult(new StageWarmupResult(Attempted: true, Succeeded: true));
+        }
+
+        public Task<StageModelResidency?> ResolveModelResidencyAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<StageModelResidency?>(null);
     }
 
     private sealed class DelegateWarmupCoordinator(
