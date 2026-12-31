@@ -33,13 +33,6 @@
       "prompt": "/1/prompt.txt"
     }
   ],
-  "token_usage": {
-    "input_tokens": 913,
-    "cache_creation_tokens": 123712,
-    "cache_read_tokens": 1132992,
-    "output_tokens": 11268,
-    "api_call_count": 27
-  },
   "redaction": {
     "replacements": 56,
     "layers": {

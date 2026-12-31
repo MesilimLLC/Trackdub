@@ -3,10 +3,11 @@
   "checkpoint_id": "01MB5WESZGKASZRJYGBRSCHTN4",
   "session_id": "fb889977-5a0e-413b-9928-88eb0e921570",
   "strategy": "manual-commit",
-  "created_at": "2026-12-31T11:06:18.0530853Z",
+  "created_at": "2026-12-31T11:06:48.7452938Z",
   "branch": "feat/selectable-metrika-small",
   "checkpoints_count": 1,
   "files_touched": [
+    ".gitattributes",
     "docs/legal/METRIKA-FACEDETECTOR-APACHE-2.0.txt",
     "docs/legal/METRIKA-FACEDETECTOR-NOTICE-SMALL.txt",
     "docs/legal/THIRD_PARTY_NOTICES.md",
@@ -21,14 +22,9 @@
   "agent": "Factory AI Droid",
   "model": "",
   "turn_id": "737e804bdc85",
-  "compact_transcript_start": 0,
-  "token_usage": {
-    "input_tokens": 913,
-    "cache_creation_tokens": 123712,
-    "cache_read_tokens": 1132992,
-    "output_tokens": 11268,
-    "api_call_count": 27
-  },
+  "checkpoint_transcript_start": 180,
+  "transcript_lines_at_start": 180,
+  "compact_transcript_start": 149,
   "session_token_usage": {
     "input_tokens": 913,
     "cache_creation_tokens": 123712,
