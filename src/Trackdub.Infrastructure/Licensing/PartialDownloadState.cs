@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Trackdub.Contracts;
 
 namespace Trackdub.Infrastructure.Licensing;
@@ -15,6 +18,7 @@ internal static class PartialDownloadState
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = false,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
     public static string MetaPath(string partialPath) => partialPath + ".meta.json";
@@ -47,10 +51,13 @@ internal static class PartialDownloadState
             return 0;
         }
 
-        if (!string.Equals(snapshot.SourceUri, sourceUri.ToString(), StringComparison.OrdinalIgnoreCase))
+        // Compare complete case-sensitive source identity (including query) without retaining URL credentials.
+        bool matchesSource = snapshot.SourceSha256 is not null
+            ? string.Equals(snapshot.SourceSha256, SourceSha256(sourceUri), StringComparison.Ordinal)
+            : string.Equals(snapshot.SourceUri, sourceUri.ToString(), StringComparison.Ordinal);
+        if (!matchesSource)
         {
-            logger?.LogWarning(
-                $"Discarding partial for a different source at '{partialPath}' (expected '{sourceUri}', found '{snapshot.SourceUri}').");
+            logger?.LogWarning($"Discarding partial for a different source at '{partialPath}'.");
             DeleteArtifacts(partialPath);
             return 0;
         }
@@ -79,6 +86,9 @@ internal static class PartialDownloadState
             return 0;
         }
 
+        // Migrate an older plaintext sidecar once the offset and response are validated.
+        if (snapshot.SourceSha256 is null)
+            RecordCommittedBytes(partialPath, snapshot.CommittedBytes, snapshot.ExpectedTotalBytes, sourceUri);
         logger?.LogInformation(
             $"Resuming download from {FormatBytes(snapshot.CommittedBytes)} at '{partialPath}'.");
         return snapshot.CommittedBytes;
@@ -109,8 +119,9 @@ internal static class PartialDownloadState
         var snapshot = new PartialDownloadSnapshot(
             committedBytes,
             expectedTotalBytes,
-            sourceUri.ToString(),
-            DateTimeOffset.UtcNow);
+            SourceUri: null,
+            DateTimeOffset.UtcNow,
+            SourceSha256(sourceUri));
 
         string metaPath = MetaPath(partialPath);
         string? directory = Path.GetDirectoryName(metaPath);
@@ -209,9 +220,13 @@ internal static class PartialDownloadState
         };
     }
 
+    private static string SourceSha256(Uri sourceUri) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sourceUri.AbsoluteUri)));
+
     private sealed record PartialDownloadSnapshot(
         long CommittedBytes,
         long? ExpectedTotalBytes,
-        string SourceUri,
-        DateTimeOffset UpdatedAtUtc);
+        string? SourceUri,
+        DateTimeOffset UpdatedAtUtc,
+        string? SourceSha256 = null);
 }

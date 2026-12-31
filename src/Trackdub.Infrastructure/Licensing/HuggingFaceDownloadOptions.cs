@@ -39,9 +39,9 @@ public sealed record HuggingFaceDownloadOptions
     public bool EnableCliTransfer { get; init; }
 
     /// <summary>
-    /// <c>auto</c> uses the <c>hf</c> CLI when it is on PATH; <c>true</c> requires it; <c>false</c> never uses it.
+    /// Native HTTP is the default. Explicit <c>auto</c> tries the <c>hf</c> CLI when it is on PATH; <c>require</c> requires it.
     /// </summary>
-    public HuggingFaceCliPreference CliPreference { get; init; } = HuggingFaceCliPreference.Auto;
+    public HuggingFaceCliPreference CliPreference { get; init; } = HuggingFaceCliPreference.Never;
 
     public static HuggingFaceDownloadOptions FromEnvironment() =>
         new()
@@ -136,14 +136,15 @@ public sealed record HuggingFaceDownloadOptions
         string? raw = Environment.GetEnvironmentVariable(UseCliEnv);
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return HuggingFaceCliPreference.Auto;
+            return HuggingFaceCliPreference.Never;
         }
 
         return raw.Trim().ToLowerInvariant() switch
         {
             "1" or "true" or "yes" or "on" or "require" or "required" => HuggingFaceCliPreference.Required,
             "0" or "false" or "no" or "off" or "never" or "disabled" => HuggingFaceCliPreference.Never,
-            _ => HuggingFaceCliPreference.Auto,
+            "auto" => HuggingFaceCliPreference.Auto,
+            _ => HuggingFaceCliPreference.Never,
         };
     }
 

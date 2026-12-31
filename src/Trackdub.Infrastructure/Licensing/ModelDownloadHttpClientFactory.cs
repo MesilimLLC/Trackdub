@@ -44,6 +44,10 @@ public static class ModelDownloadHttpClientFactory
         return client;
     }
 
+    // Signed mirror URLs and redirected CDN URLs can contain temporary credentials. Log host/path only.
+    internal static string DescribeSourceForLog(Uri uri) =>
+        uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
+
     internal static bool IsHuggingFaceAuthHost(Uri? uri)
     {
         if (uri is not { IsAbsoluteUri: true } ||
