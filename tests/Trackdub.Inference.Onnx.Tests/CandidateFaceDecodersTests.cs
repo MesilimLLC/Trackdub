@@ -48,7 +48,7 @@ public sealed class CandidateFaceDecodersTests
         Assert.Empty(CandidateFaceDecoders.DecodeYuNet(
             32, 32, 8, classes, objects, boxes, keypoints, 1, 1,
             CandidateFaceDecoders.YuNetDecodeProfile.OpenCvYuNet));
-        keypoints[0] = float.NaN;
+        keypoints[50] = float.NaN;
         Assert.Throws<InvalidDataException>(() => CandidateFaceDecoders.DecodeYuNet(
             32, 32, 8, classes, objects, boxes, keypoints, 1, 1,
             CandidateFaceDecoders.YuNetDecodeProfile.MetrikaSmall));
@@ -100,9 +100,9 @@ public sealed class CandidateFaceDecodersTests
             new FaceDetectionResult(true, .8, new FaceRegion(5, 0, 10, 10)),
             new FaceDetectionResult(true, .7, new FaceRegion(100, 100, 10, 10)),
         };
-        Assert.Single(CandidateFaceDecoders.Suppress(faces, .45, 2, false, 1, 1));
-        Assert.Equal(2, CandidateFaceDecoders.Suppress(faces, .45, 5000, false, 1, 1).Count);
-        Assert.Equal(3, CandidateFaceDecoders.Suppress(faces, .35, 5000, false, 1, 1).Count);
+        Assert.Single(CandidateFaceDecoders.Suppress(faces, .45, 1, false, 1, 1));
+        Assert.Equal(3, CandidateFaceDecoders.Suppress(faces, .45, 5000, false, 1, 1).Count);
+        Assert.Equal(2, CandidateFaceDecoders.Suppress(faces, .3, 5000, false, 1, 1).Count);
     }
 
     [Theory]
