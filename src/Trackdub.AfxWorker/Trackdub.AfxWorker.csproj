@@ -23,12 +23,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Trackdub.Inference.Onnx\Audio\IAudioSamples.cs" Link="Audio\IAudioSamples.cs" />
-    <Compile Include="..\Trackdub.Inference.Onnx\Audio\MemoryMappedWaveAudioReader.cs" Link="Audio\MemoryMappedWaveAudioReader.cs" />
-    <Compile Include="..\Trackdub.Inference.Onnx\Audio\WaveAudioReader.cs" Link="Audio\WaveAudioReader.cs" />
-    <Compile Include="..\Trackdub.Inference.Onnx\Audio\WaveAudioWriter.cs" Link="Audio\WaveAudioWriter.cs" />
+    <Compile Include="..\Trackdub.Inference\Audio\IAudioSamples.cs" Link="Audio\IAudioSamples.cs" />
+    <Compile Include="..\Trackdub.Inference\Audio\MemoryMappedWaveAudioReader.cs" Link="Audio\MemoryMappedWaveAudioReader.cs" />
+    <Compile Include="..\Trackdub.Inference\Audio\WaveAudioReader.cs" Link="Audio\WaveAudioReader.cs" />
+    <Compile Include="..\Trackdub.Inference\Audio\WaveAudioWriter.cs" Link="Audio\WaveAudioWriter.cs" />
     <Compile Include="..\Trackdub.Inference\Audio\AntiAliasResampler.cs" Link="Audio\AntiAliasResampler.cs" />
-    <Compile Include="..\Trackdub.Inference.Onnx\Audio\AudioResampler.cs" Link="Audio\AudioResampler.cs" />
+    <Compile Include="..\Trackdub.Inference\Audio\AudioResampler.cs" Link="Audio\AudioResampler.cs" />
     <Compile Include="..\Trackdub.Inference.Onnx\Audio\StreamingMonoPcm16WaveWriter.cs" Link="Audio\StreamingMonoPcm16WaveWriter.cs" />
     <Compile Include="..\Trackdub.Composition\NvidiaAfx\NvidiaAfxNative.cs" Link="NvidiaAfx\NvidiaAfxNative.cs" />
     <Compile Include="..\Trackdub.Composition\NvidiaAfx\NvidiaAfxProfileCatalog.cs" Link="NvidiaAfx\NvidiaAfxProfileCatalog.cs" />

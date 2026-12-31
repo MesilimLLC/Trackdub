@@ -1,4 +1,4 @@
-namespace Trackdub.Inference.Onnx.SamAudio;
+namespace Trackdub.Inference.SamAudio;
 
 /// <summary>How a signal of <see cref="Length"/> samples is cut into windows of <see cref="Window"/> that overlap by <see cref="Overlap"/>.</summary>
 internal readonly record struct WindowLayout(int Length, int Window, int Overlap)

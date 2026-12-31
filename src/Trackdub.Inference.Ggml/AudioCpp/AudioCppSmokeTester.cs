@@ -1,8 +1,9 @@
 using Trackdub.Domain;
-using Trackdub.Inference.Onnx.SamAudio;
+using Trackdub.Inference.Ggml.SamAudio;
+using Trackdub.Inference.SamAudio;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.AudioCpp;
 
 /// <summary>
 /// Smoke-tests Vulkan by separating a short clip on audio.cpp, and passes every other provider to the ONNX Runtime
@@ -42,7 +43,7 @@ public sealed class AudioCppSmokeTester : IExecutionProviderSmokeTester
             cancellationToken.ThrowIfCancellationRequested();
             float[] clip = ProbeClip();
             SamAudioCppStems stems = session.Separate(
-                clip, new SamAudioCppSettings(SamAudioVulkanSeparator.Prompt, SamAudioSeparationRunner.Seed, ProbeSteps));
+                clip, new SamAudioCppSettings(SamAudioVulkanSeparator.Prompt, SamAudioConstants.Seed, ProbeSteps));
             cancellationToken.ThrowIfCancellationRequested();
             SamAudioVulkanSeparator.Usable(stems.Target, clip.Length);
             SamAudioVulkanSeparator.Usable(stems.Residual, clip.Length);
@@ -58,6 +59,6 @@ public sealed class AudioCppSmokeTester : IExecutionProviderSmokeTester
 
     /// <summary>One second of a quiet 220 Hz tone.</summary>
     private static float[] ProbeClip() =>
-        [.. Enumerable.Range(0, SamAudioModelConstants.SampleRate)
-            .Select(static i => 0.1f * MathF.Sin(2f * MathF.PI * 220f * i / SamAudioModelConstants.SampleRate))];
+        [.. Enumerable.Range(0, SamAudioConstants.SampleRate)
+            .Select(static i => 0.1f * MathF.Sin(2f * MathF.PI * 220f * i / SamAudioConstants.SampleRate))];
 }

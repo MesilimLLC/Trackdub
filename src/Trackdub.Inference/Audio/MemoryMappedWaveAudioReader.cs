@@ -2,7 +2,7 @@ using System;
 using System.Buffers;
 using System.IO.MemoryMappedFiles;
 
-namespace Trackdub.Inference.Onnx.Audio;
+namespace Trackdub.Inference.Audio;
 
 public sealed class MemoryMappedWaveAudioReader : IAudioChannelSamples
 {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Inference.SamAudio;
 
 namespace Trackdub.Inference.Onnx.SamAudio;
 
@@ -17,7 +18,7 @@ internal static class SamAudioSeparationRunner
     internal const string ResidualRmsDbfsMetadataKey = "sam_audio_residual_rms_dbfs";
 
     /// <summary>Base seed so a rerun of the same job gives the same stems.</summary>
-    public const int Seed = 1234;
+    public const int Seed = SamAudioConstants.Seed;
 
     /// <summary>Second seed used only when the first native residual is anomalously silent.</summary>
     public const int RetrySeed = 2026;

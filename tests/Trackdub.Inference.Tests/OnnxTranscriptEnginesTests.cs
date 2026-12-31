@@ -3,6 +3,7 @@ using System.Reflection;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Madlad;

@@ -2,7 +2,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Ggml.Vulkan;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.AudioCpp;
 
 /// <summary>
 /// Opens SAM-Audio on the GPU the plan names. Exclusions are read when the model is opened, not taken from the plan, because

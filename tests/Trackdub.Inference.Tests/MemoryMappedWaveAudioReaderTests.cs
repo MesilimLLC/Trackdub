@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.MemoryMappedFiles;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.TestDoubles;
 

@@ -1,5 +1,4 @@
 using Trackdub.Contracts.ApplicationContracts;
-using Trackdub.Inference.Onnx.AudioCpp;
 using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Domain;
@@ -10,7 +9,6 @@ using Trackdub.Inference.Runtime.Migraphx;
 using Trackdub.Inference.Runtime.WinMlCatalog;
 using Trackdub.Inference.Runtime.NativeCudaTensorRt;
 using Trackdub.Inference.Runtime.Planning;
-using Trackdub.Inference.Ggml.Whisper;
 using Trackdub.Inference.Onnx.Worker;
 
 namespace Trackdub.Inference.Onnx.Runtime.Planning;
@@ -32,8 +30,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
     private readonly Func<CancellationToken, Task<bool>> _isTensorRtRtxEnabled;
     private readonly Func<string?> _directMlUnavailableReason;
     private readonly IInferenceWorkerClient? _workerClient;
-    private readonly IAudioCppVulkanReadinessProbe? _audioCppVulkanReadinessProbe;
-    private readonly IWhisperCppVulkanReadinessProbe? _whisperCppVulkanReadinessProbe;
+    private readonly IVulkanAvailabilityProvider? _vulkanAvailability;
 
     /// <summary>Engine families the stock ORT inference worker runs on CUDA (ADR-0017).</summary>
     internal static IReadOnlyList<string> WorkerCudaEngineFamilies { get; } =
@@ -123,9 +120,8 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         IInferenceWorkerClient? workerClient = null,
         ExecutionProviders.LinMl.ILinuxOpenVinoCatalog? linuxOpenVinoCatalog = null,
         IAmdGpuCatalogReadinessProbe? amdGpuCatalogReadinessProbe = null,
-        IAudioCppVulkanReadinessProbe? audioCppVulkanReadinessProbe = null,
-        ICoreMlReadinessProbe? coreMlReadinessProbe = null,
-        IWhisperCppVulkanReadinessProbe? whisperCppVulkanReadinessProbe = null)
+        IVulkanAvailabilityProvider? vulkanAvailability = null,
+        ICoreMlReadinessProbe? coreMlReadinessProbe = null)
     {
         _openVino = openVino ?? throw new ArgumentNullException(nameof(openVino));
         _linuxOpenVinoCatalog = linuxOpenVinoCatalog ?? DefaultLinuxOpenVinoCatalog();
@@ -145,8 +141,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         _isTensorRtRtxEnabled = isTensorRtRtxEnabled ?? (static _ => Task.FromResult(false));
         _directMlUnavailableReason = directMlUnavailableReason ?? DirectMlRuntimeProbe.GetUnavailableReason;
         _workerClient = workerClient;
-        _audioCppVulkanReadinessProbe = audioCppVulkanReadinessProbe;
-        _whisperCppVulkanReadinessProbe = whisperCppVulkanReadinessProbe;
+        _vulkanAvailability = vulkanAvailability;
         _coreMlReadinessProbe = coreMlReadinessProbe ?? new CoreMlReadinessProbe();
     }
 
@@ -327,52 +322,12 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         ExecutionProviderKind provider, CancellationToken cancellationToken = default) =>
         Task.FromResult(provider is ExecutionProviderKind.Vulkan ? ResolveVulkanAvailability() : null);
 
-    private ExecutionProviderAvailability ResolveVulkanAvailability()
-    {
-        if (!OnnxRuntimeBuildCapabilities.IsProviderSupportedInThisBuild(ExecutionProviderKind.Vulkan))
-        {
-            return AudioCppVulkanReadinessProbe.Unavailable("Vulkan needs a GGML-native runtime on Windows or Linux.");
-        }
-
-        List<ExecutionProviderAvailability> probes = [];
-        if (_audioCppVulkanReadinessProbe is { } audioProbe)
-        {
-            probes.Add(audioProbe.Probe());
-        }
-
-        if (_whisperCppVulkanReadinessProbe is { } whisperProbe)
-        {
-            probes.Add(whisperProbe.Probe());
-        }
-
-        if (probes.Count == 0)
-        {
-            return AudioCppVulkanReadinessProbe.Unavailable("Vulkan needs a GGML-native runtime on Windows or Linux.");
-        }
-
-        ExecutionProviderAvailability[] available = [.. probes.Where(static probe => probe.IsAvailable)];
-        if (available.Length > 0)
-        {
-            string[] availableFamilies = [.. available
-                .SelectMany(static probe => probe.EngineFamilies ?? [])
-                .Distinct(StringComparer.OrdinalIgnoreCase)];
-            string detail = string.Join(" ", probes.Select(static probe => probe.Detail).Where(static detail => !string.IsNullOrWhiteSpace(detail)));
-            return new ExecutionProviderAvailability(
-                ExecutionProviderKind.Vulkan,
-                true,
-                detail,
-                availableFamilies);
-        }
-
-        string[] engineFamilies = [.. probes
-            .SelectMany(static probe => probe.EngineFamilies ?? [])
-            .Distinct(StringComparer.OrdinalIgnoreCase)];
-        return new ExecutionProviderAvailability(
-            ExecutionProviderKind.Vulkan,
-            false,
-            string.Join(" ", probes.Select(static probe => probe.Detail).Where(static detail => !string.IsNullOrWhiteSpace(detail))),
-            engineFamilies);
-    }
+    private ExecutionProviderAvailability ResolveVulkanAvailability() =>
+        (OnnxRuntimeBuildCapabilities.IsProviderSupportedInThisBuild(ExecutionProviderKind.Vulkan)
+            ? _vulkanAvailability?.Resolve()
+            : null)
+        ?? new ExecutionProviderAvailability(
+            ExecutionProviderKind.Vulkan, false, "Vulkan needs a GGML-native runtime on Windows or Linux.", ["sam-audio-vulkan"]);
 
     private async Task AddWindowsCatalogAvailabilityAsync(
         List<ExecutionProviderAvailability> availabilities, HardwareProfile hardwareProfile, CancellationToken cancel)

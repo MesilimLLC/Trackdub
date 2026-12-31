@@ -1,6 +1,7 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Contracts.ApplicationContracts;

@@ -1,11 +1,13 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.SamAudio;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.SamAudio;
 
 namespace Trackdub.Inference.Onnx.Tests.SamAudio;
 

@@ -3,13 +3,11 @@ using System.Security.Cryptography;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
-using Trackdub.Inference.Onnx.Audio;
-using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Runtime.Routing;
-using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.SamAudio;
+namespace Trackdub.Inference.SamAudio;
 
 /// <summary>
 /// Speech/bed separation with SAM-Audio small, shared by every runtime that can run the model. Speech is the model's
@@ -96,7 +94,7 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
 
         try
         {
-            if (await SeparateInWorkerAsync(request, plan, progress, cancellationToken).ConfigureAwait(false) is { } hosted)
+            if (await SeparateInHostAsync(request, plan, progress, cancellationToken).ConfigureAwait(false) is { } hosted)
             {
                 LastExecutionSummary = hosted.ExecutionSummary
                     ?? CreateExecutionSummary(plan, FormatProvider(plan), $"{lane.DisplayName} separation completed in the inference worker.");
@@ -117,7 +115,7 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
                 metadata.TryGetValue("bootstrap_detail", out string? detail) ? detail : $"{lane.DisplayName} separation completed.");
 
             // Official processor semantics: wav.mean(0) -> one mono model input, one target and one residual.
-            return new StemSeparationResult(durationSeconds, SamAudioModelConstants.SampleRate, ChannelCount: 1, metadata)
+            return new StemSeparationResult(durationSeconds, SamAudioConstants.SampleRate, ChannelCount: 1, metadata)
             {
                 StemChannelCounts = new Dictionary<string, int>(StringComparer.Ordinal)
                 {
@@ -134,9 +132,8 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
             SamAudioStemOutputs.DeleteAll(request);
             throw;
         }
-        catch (InferenceWorkerException)
+        catch (Exception ex) when (IsSelfDescribingFailure(ex))
         {
-            // Already says what failed and where; the worker's own message names SAM-Audio.
             SamAudioStemOutputs.DeleteAll(request);
             throw;
         }
@@ -147,13 +144,16 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
         }
     }
 
-    /// <summary>Runs the plan in the inference worker, or returns null when it runs in this process.</summary>
-    private protected virtual Task<WorkerSeparationResult?> SeparateInWorkerAsync(
+    /// <summary>Runs the plan in a separate host process, or returns null when it runs in this process.</summary>
+    private protected virtual Task<SamAudioHostedSeparation?> SeparateInHostAsync(
         StemSeparationRequest request,
         StageRuntimePlan plan,
         IProgress<StemSeparationProgress>? progress,
         CancellationToken cancellationToken) =>
-        Task.FromResult<WorkerSeparationResult?>(null);
+        Task.FromResult<SamAudioHostedSeparation?>(null);
+
+    /// <summary>True for a failure that already says what failed and where, so it is not wrapped again.</summary>
+    private protected virtual bool IsSelfDescribingFailure(Exception exception) => false;
 
     private void EnsurePlanReady(StageRuntimePlan plan)
     {
@@ -207,9 +207,9 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
             }
         }
 
-        if (source.SampleRate != SamAudioModelConstants.SampleRate)
+        if (source.SampleRate != SamAudioConstants.SampleRate)
         {
-            mono = AudioResampler.Resample(mono, source.SampleRate, SamAudioModelConstants.SampleRate);
+            mono = AudioResampler.Resample(mono, source.SampleRate, SamAudioConstants.SampleRate);
         }
 
         return (mono, frames / (double)source.SampleRate);
@@ -275,3 +275,5 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
 
 /// <summary>Which runtime executes SAM-Audio: its manifest engine family, runner name and display name for messages.</summary>
 internal sealed record SamAudioLane(string EngineFamily, string Runner, string DisplayName);
+
+internal sealed record SamAudioHostedSeparation(StemSeparationResult Result, StageRuntimeExecutionSummary? ExecutionSummary);

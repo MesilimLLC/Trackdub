@@ -1,10 +1,9 @@
 using Trackdub.Domain;
-using Trackdub.Inference.Ggml.AudioCpp;
 using Trackdub.Inference.Ggml.Vulkan;
-using Trackdub.Inference.Onnx.SamAudio;
+using Trackdub.Inference.Ggml.SamAudio;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.AudioCpp;
 
 /// <summary>Reports whether audio.cpp can run on a Vulkan GPU here.</summary>
 public interface IAudioCppVulkanReadinessProbe

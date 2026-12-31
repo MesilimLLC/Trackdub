@@ -1,5 +1,6 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.SamAudio;
 
 namespace Trackdub.Inference.Onnx.SamAudio;
 

@@ -5,7 +5,7 @@ namespace Trackdub.Application.Transcripts;
 
 // TODO: The WAV chunk scanning logic here (chunk-ID loop, fmt/data parsing, negative-size and
 // overflow checks, padding alignment) is structurally similar to WaveAudioReader in
-// Trackdub.Inference.Onnx/Audio/WaveAudioReader.cs. Extracting a shared internal WAV header
+// Trackdub.Inference/Audio/WaveAudioReader.cs. Extracting a shared internal WAV header
 // parser (e.g. into a dedicated Trackdub.Media.Codecs assembly) would keep edge-case fixes
 // consistent across both paths. Tracked for a follow-up refactoring PR.
 public static class AudioArtifactValidator

@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Ggml.AudioCpp;
-using Trackdub.Inference.Onnx.Audio;
-using Trackdub.Inference.Onnx.AudioCpp;
-using Trackdub.Inference.Onnx.SamAudio;
+using Trackdub.Inference.Ggml.SamAudio;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.SamAudio;
 
-namespace Trackdub.Inference.Onnx.Tests.SamAudio;
+namespace Trackdub.Inference.Ggml.Tests.SamAudio;
 
 /// <summary>
 /// Separates speech from a synthetic music bed with the real audio.cpp library and GGUF model on this machine's Vulkan
@@ -85,8 +85,8 @@ public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
         using IAudioChannelSamples source = await WaveAudioReader.ReadPcm16Async(path, TestContext.Current.CancellationToken);
         float[] samples = new float[checked((int)source.SampleFrameCount)];
         source.ReadChannelSamples(0, 0, samples);
-        float[] resampled = AudioResampler.Resample(samples, source.SampleRate, SamAudioModelConstants.SampleRate);
-        return [.. Enumerable.Range(0, ClipSeconds * SamAudioModelConstants.SampleRate).Select(i => resampled[i % resampled.Length] * 0.6f)];
+        float[] resampled = AudioResampler.Resample(samples, source.SampleRate, SamAudioConstants.SampleRate);
+        return [.. Enumerable.Range(0, ClipSeconds * SamAudioConstants.SampleRate).Select(i => resampled[i % resampled.Length] * 0.6f)];
     }
 
     /// <summary>Plucked major and minor triads with harmonics, changing every second, at the given loudness.</summary>
@@ -96,7 +96,7 @@ public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
         float[] music = new float[length];
         for (int i = 0; i < length; i++)
         {
-            double t = i / (double)SamAudioModelConstants.SampleRate;
+            double t = i / (double)SamAudioConstants.SampleRate;
             double sinceStrike = t % 0.5;
             music[i] = (float)(Math.Exp(-3 * sinceStrike) * Math.Min(1, sinceStrike * 200) * chords[(int)t % chords.Length]
                 .Sum(note => Enumerable.Range(1, 5).Sum(harmonic => Math.Sin(2 * Math.PI * note * harmonic * t) / (harmonic * harmonic))));

@@ -1,3 +1,5 @@
+using Trackdub.Inference.SamAudio;
+
 namespace Trackdub.Inference.Onnx.SamAudio;
 
 /// <summary>
@@ -8,7 +10,7 @@ internal static class SamAudioModelConstants
 {
     public const string EngineFamilyName = "sam-audio";
 
-    public const int SampleRate = 48000;
+    public const int SampleRate = SamAudioConstants.SampleRate;
 
     /// <summary>Codec hop: one latent frame per this many samples. Encoder input is padded to a multiple of it.</summary>
     public const int HopLength = 1920;
@@ -17,8 +19,7 @@ internal static class SamAudioModelConstants
 
     public const int FeatureChannels = 128;
 
-    /// <summary>Explicit midpoint steps over t in [0, 1]; the model's default of 2/32 step size.</summary>
-    public const int OdeSteps = 16;
+    public const int OdeSteps = SamAudioConstants.OdeSteps;
 
     /// <summary>Length of the random output-watermark message DACVAE embeds in every decode.</summary>
     public const int WatermarkBits = 16;

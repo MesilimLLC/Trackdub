@@ -1,6 +1,8 @@
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.SamAudio;
+using Trackdub.Inference.SamAudio;
 
 namespace Trackdub.Inference.Onnx.Tests.SamAudio;
 

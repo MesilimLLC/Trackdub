@@ -1,7 +1,7 @@
 using Trackdub.Contracts.Pipeline;
-using Trackdub.Inference.Onnx.Audio;
+using Trackdub.Inference.Audio;
 
-namespace Trackdub.Inference.Onnx.SamAudio;
+namespace Trackdub.Inference.SamAudio;
 
 /// <summary>Writes and cleans up the stem files a separation request names.</summary>
 internal static class SamAudioStemOutputs
@@ -23,7 +23,7 @@ internal static class SamAudioStemOutputs
     /// <summary>Writes the official mono target and native residual to every requested stem path.</summary>
     public static async Task WriteAsync(StemSeparationRequest request, float[] speech, float[] bed, CancellationToken cancellationToken)
     {
-        int rate = SamAudioModelConstants.SampleRate;
+        int rate = SamAudioConstants.SampleRate;
         await WaveAudioWriter.WriteMonoPcm16Async(request.VocalsOutputPath, speech, rate, cancellationToken).ConfigureAwait(false);
         await WaveAudioWriter.WriteMonoPcm16Async(request.AmbianceOutputPath, bed, rate, cancellationToken).ConfigureAwait(false);
 
@@ -52,7 +52,7 @@ internal static class SamAudioStemOutputs
 
     private static Task WriteRawStemAsync(StemSeparationRequest request, string stem, float[] mono, CancellationToken cancellationToken) =>
         request.RawStemOutputPaths is not null && request.RawStemOutputPaths.TryGetValue(stem, out string? path)
-            ? WaveAudioWriter.WriteMonoPcm16Async(path, mono, SamAudioModelConstants.SampleRate, cancellationToken)
+            ? WaveAudioWriter.WriteMonoPcm16Async(path, mono, SamAudioConstants.SampleRate, cancellationToken)
             : Task.CompletedTask;
 
     private static void DeleteIfExists(string? path)

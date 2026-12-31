@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using Trackdub.Composition.NvidiaAfx;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 
 var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

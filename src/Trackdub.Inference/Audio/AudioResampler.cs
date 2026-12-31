@@ -1,7 +1,6 @@
 using System;
-using Trackdub.Inference.Audio;
 
-namespace Trackdub.Inference.Onnx.Audio;
+namespace Trackdub.Inference.Audio;
 
 public sealed class ResampledAudioReader : IAudioSamples
 {

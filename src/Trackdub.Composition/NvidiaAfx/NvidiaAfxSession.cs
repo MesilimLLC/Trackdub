@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Trackdub.Contracts;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Infrastructure.Components.NvidiaAfx;
 
