@@ -2,6 +2,8 @@
 
 **Owner decision:** The Mesilim LLC product owner, accepted Tier 2 licensing and training-provenance risks on December 30, 2026, in response to an explicit request covering AV MossFormer2, SepFormer Libri3Mix, OpenCV YuNet and Metrika FaceDetector-medium. This permits explicit product selection with disclosure under MODEL_LICENSE_POLICY.md, not a claim of verified legal provenance or production quality. `commercial_use_verified` remains false; exact artifacts and attribution are pinned separately.
 
+**Small extension:** On December 31, 2026, the same product owner explicitly accepted the Tier 2 licensing and training-provenance risks for `metrika-labs/FaceDetector-small` at revision `2714889ad582cd222ecb462c3388ae75ee910394`. This permits explicit product selection with disclosure under the same conditions; it does not establish verified legal provenance, production quality or a default-model decision. `commercial_use_verified` remains false. The graph, configuration, license, notice and model card are pinned separately.
+
 Accepted policy risks (where applicable): license indemnity to licensor, termination and deletion on license end, licensor's ability to change terms, and unverified training-data provenance. The checkpoint grants cited in the manifest are permissive; unresolved training source terms are specifically documented below. Do not claim the owner has independently established permissions to third-party training media.
 
 | Model | Pinned source | Unresolved provenance / distribution condition |
@@ -10,6 +12,7 @@ Accepted policy risks (where applicable): license indemnity to licensor, termina
 | Libri3Mix | SpeechBrain Apache-2.0 model card; LibriSpeech CC BY | Whether checkpoint uses clean or noisy Libri3Mix/WHAM recipe unconfirmed. Keep disclosure; no optimizer checkpoints. |
 | YuNet | OpenCV Zoo MIT model-directory license | Reported WIDER FACE CC BY-NC-ND training lineage. |
 | Metrika medium | Metrika Apache-2.0 LICENSE/NOTICE | Publisher says 160K Open Images examples with own annotations; independent training lineage/grantor and benchmark verification pending. |
+| Metrika small | Metrika Apache-2.0 LICENSE/NOTICE at revision `2714889ad582cd222ecb462c3388ae75ee910394` | Publisher says 160K Open Images examples with own annotations; independent training lineage/grantor and benchmark verification pending. YuNet attribution preserved in NOTICE; no keypoints consumed. |
 
 Derived ONNX graphs for MossFormer2 and Libri3Mix are generated locally with pinned export receipts; their original repositories do not host these particular ONNX files. These derived files are not published by the upstream model-card repositories. The exact private content-addressed copy requires authorized read access and is not referenced by a public infrastructure locator or credential in the catalog. Import the pinned package locally or configure an authorized digest-addressed mirror; public app download authorization remains a separate release task. The manifest source URL identifies the upstream code repository, and the revision and model-card file URL identify the upstream checkpoint. Model cards, standard applicable license text, pinned notices and attribution accompany the exact graph. No user clips, speaker enrollment data, training audio or restricted face detector is distributed here.
 

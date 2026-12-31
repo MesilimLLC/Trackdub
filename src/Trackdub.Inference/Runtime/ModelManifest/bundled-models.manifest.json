@@ -12861,6 +12861,84 @@
           ]
         }
       ]
+    },
+    {
+      "model_id": "metrika-labs/FaceDetector-small",
+      "display_name": "Metrika Small (YuNet face detector candidate)",
+      "task": "face-detection",
+      "engine_family": "metrika-yunet",
+      "capabilities": [
+        "face-detection",
+        "face-boxes"
+      ],
+      "quality_caveats": [
+        "CPU candidate; no production qualification; no keypoints consumed; original-size dynamic bottom/right padding to a multiple of 32; Small/Medium/BlazeFace qualification pending; opt-in only"
+      ],
+      "tier": "fast",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": false,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "commercial_license_evidence_url": "https://huggingface.co/metrika-labs/FaceDetector-small/blob/2714889ad582cd222ecb462c3388ae75ee910394/LICENSE",
+      "audit_notes": "Owner accepted Tier 2 risk for Metrika Small on 2026-12-31; see docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md. Explicit CPU-only candidate; no production quality qualification or default change.",
+      "risk_acceptance": {
+        "decision_record": "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+        "accepted_risks": [
+          "licence indemnity to the licensor where applicable",
+          "termination and deletion on licence end where applicable",
+          "licensor's right to change terms where applicable",
+          "unverified training-data provenance",
+          "publisher claims Google Open Images with own face annotations; training lineage and grantor track record not independently confirmed"
+        ],
+        "owner": "Mesilim LLC product owner",
+        "date": "2026-12-31"
+      },
+      "source_url": "https://huggingface.co/metrika-labs/FaceDetector-small",
+      "revision": "2714889ad582cd222ecb462c3388ae75ee910394",
+      "sha256": "019f04bea7793c298bf9a49d626f0b75a7c3d4918bbffd59a299272c5c0803f5",
+      "aliases": [
+        "metrika-face-small"
+      ],
+      "root_path": "../../../../models/metrika-face-small",
+      "benchmark_entry": "model.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+        "config.json"
+      ],
+      "download_file_sources": {
+        "model.onnx": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/onnx/model.onnx",
+        "LICENSE": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/LICENSE",
+        "NOTICE": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/NOTICE",
+        "README.md": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/README.md",
+        "config.json": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/config.json"
+      },
+      "download_file_hashes": {
+        "model.onnx": "019f04bea7793c298bf9a49d626f0b75a7c3d4918bbffd59a299272c5c0803f5",
+        "LICENSE": "7cee4a0f79107556a3e2db609b15655d07925497ecea3b66c21f43b58ef1616e",
+        "NOTICE": "6370e6b912b5d3520fe3a50fcd4c48553426d83fd4d2f80a48c14808e891a09d",
+        "README.md": "ed7f017370ee78161c01988463e9665c7cb5a00c950eac40e127e4c14ba65778",
+        "config.json": "7bee204698547263e530d3e8e6933081f891f6445696db7350de946b0ac283de"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "model.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ]
     }
   ]
 }

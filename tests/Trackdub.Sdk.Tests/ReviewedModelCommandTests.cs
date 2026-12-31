@@ -4,10 +4,12 @@ namespace Trackdub.Sdk.Tests;
 
 public sealed class ReviewedModelCommandTests
 {
-    [Fact]
-    public void FacePreview_RequiresExactRevisionAndPinnedModel()
+    [Theory]
+    [InlineData("metrika-face-medium")]
+    [InlineData("metrika-face-small")]
+    public void FacePreview_RequiresExactRevisionAndPinnedModel(string alias)
     {
-        var args = new[] { "face-detect", "--project", "fixture.trackdub", "--revision", Guid.NewGuid().ToString(), "--frame-pts", "1200", "--model", "metrika-face-medium" };
+        var args = new[] { "face-detect", "--project", "fixture.trackdub", "--revision", Guid.NewGuid().ToString(), "--frame-pts", "1200", "--model", alias };
         Assert.Empty(Program.BuildRootCommand().Parse(args).Errors);
         Assert.NotEmpty(Program.BuildRootCommand().Parse(args[..^2]).Errors);
         Assert.NotEmpty(Program.BuildRootCommand().Parse(args.Select(s => s == "1200" ? "-1" : s).ToArray()).Errors);

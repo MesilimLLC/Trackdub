@@ -32,7 +32,7 @@ public sealed class CandidateFaceDecodersTests
     }
 
     [Fact]
-    public void MetrikaSmall_UsesPointFiveScoreThresholdAndIgnoresKeypointValues()
+    public void MetrikaSmall_UsesPointFiveScoreThresholdAndValidatesUnusedKeypoints()
     {
         float[] classes = new float[16], objects = new float[16], boxes = new float[64], keypoints = new float[160];
         classes[5] = .5f; objects[5] = .5f;

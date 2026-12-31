@@ -25,9 +25,10 @@ public sealed class OverlapCatalogRuntimeTests
     }
 
     [Theory]
-    [InlineData("metrika-face-medium", "metrika-scrfd", 2)]
-    [InlineData("yunet", "opencv-yunet", 1)]
-    public async Task ReviewedSourceFacePreview_UsesSelectedPinnedGraph(string alias, string family, int expectedCount)
+    [InlineData("metrika-face-medium", "metrika-scrfd", "e889c2c549dd275d81243a82b505db3ed4240ec3f2f3b1eb46eb847dcf3c3bdd", "cpu-native-decode-v1", 2)]
+    [InlineData("metrika-face-small", "metrika-yunet", "019f04bea7793c298bf9a49d626f0b75a7c3d4918bbffd59a299272c5c0803f5", "opencv-yunet-pad32-v1", -1)]
+    [InlineData("yunet", "opencv-yunet", "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4", "cpu-native-decode-v1", 1)]
+    public async Task ReviewedSourceFacePreview_UsesSelectedPinnedGraph(string alias, string family, string graphHash, string recipe, int expectedCount)
     {
         string? cache = Environment.GetEnvironmentVariable("TRACKDUB_TEST_OVERLAP_CATALOG_CACHE");
         string? project = Environment.GetEnvironmentVariable("TRACKDUB_TEST_REVIEWED_FACE_PROJECT");
@@ -37,11 +38,12 @@ public sealed class OverlapCatalogRuntimeTests
         var state = await session.Workspace.Project.OpenAsync(TestContext.Current.CancellationToken);
         Guid revisionId = Assert.IsType<Guid>(state.VisualMapRevisionId);
         var result = await session.DetectReviewedFrameFacesAsync(new(revisionId, 577577, alias), TestContext.Current.CancellationToken);
-        Assert.StartsWith(family + ":", result.Candidates.ProviderVersion, StringComparison.Ordinal);
+        Assert.StartsWith($"{family}:{graphHash}:{recipe}", result.Candidates.ProviderVersion, StringComparison.Ordinal);
         Assert.Equal("cpu", result.ExecutionProvider);
         var frame = Assert.Single(result.Candidates.Frames);
         Assert.Equal(577577L, frame.Pts);
-        Assert.Equal(expectedCount, frame.Detections.Length);
+        if (expectedCount >= 0)
+            Assert.Equal(expectedCount, frame.Detections.Length);
         Assert.Equal("B845DA8A476CB5AA91E13027ECD7FC3F01A3AD17B82801DE1CC6A9EAC4EF8EBF", result.FrameSha256);
         Assert.Equal(revisionId, (await session.Workspace.Project.OpenAsync(TestContext.Current.CancellationToken)).VisualMapRevisionId);
     }
