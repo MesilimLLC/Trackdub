@@ -1,0 +1,49 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5XE4ZGW67T7PJNK76YZV1A",
+  "session_id": "636d2926-b850-4de1-a4dc-96375e4d82e6",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-31T11:23:25.8738775Z",
+  "branch": "fix/ggml-native-coexistence",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tests/Trackdub.Application.Tests/ExportResumeGatingTests.cs",
+    "tests/Trackdub.Application.Tests/Pipeline/StageWarmupSchedulingTests.cs",
+    "tests/Trackdub.Application.Tests/StageRunHygieneTests.cs",
+    "tests/Trackdub.Sdk.Tests/RunStageExecutionTests.cs"
+  ],
+  "agent": "Factory AI Droid",
+  "model": "",
+  "turn_id": "aca46fd0cf88",
+  "checkpoint_transcript_start": 427,
+  "transcript_lines_at_start": 427,
+  "compact_transcript_start": 370,
+  "token_usage": {
+    "input_tokens": 43410,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 4460160,
+    "output_tokens": 15981,
+    "api_call_count": 17
+  },
+  "session_token_usage": {
+    "input_tokens": 294160,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 12796032,
+    "output_tokens": 82426,
+    "api_call_count": 70
+  },
+  "redaction": {
+    "replacements": 82,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 5,
+      "credential_value": 61,
+      "credentialed_uri": 0,
+      "entropy": 16,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
