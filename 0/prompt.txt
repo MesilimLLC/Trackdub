@@ -1,0 +1,15 @@
+Background (from the session that started this one):
+The LibVLC playback backend in `src/Trackdub.Media.Playback` can lose a seek made while paused, leaving the old picture while the reported position shows the target. It was observed on Windows with VideoLAN.LibVLC 3.0.23.1 and a 60 s 1080p H.264 clip with a keyframe every 10 s. LibVLC is the fallback backend; libmpv is not affected.
+
+Task:
+In the LibVLC composited playback backend (`LibVlcCompositedPlaybackBackend`, `src/Trackdub.Media.Playback`), reproduce and fix paused seeks that never update the picture. Observed cases: (1) a seek issued immediately after `PauseAsync` is mostly lost, because LibVLC pauses asynchronously and the snapshot still reports playing; (2) after playback reaches the end of the media, paused seeks show no new frame; (3) after `PreparePreviewFrameAsync`, which plays, waits, pauses and sets time to 0, a following seek can be lost. The reported position equals the target in all cases, so verify by decoded frame content, not position. Delivered frame counts cannot tell which seek a frame belongs to. Done: an opt-in native test that generates or uses a small long-keyframe-interval clip and shows the three cases fail before and pass repeatedly after, existing tests passing, format check clean, and a PR opened.
+
+---
+
+<task-notification>
+<task-id>b4584pu2w</task-id>
+<tool-use-id>toolu_01BsePXnaCbqn71tVTnZFnGb</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\f109acef-60f8-48ba-9abc-cf7001205535\tasks\b4584pu2w.output</output-file>
+<status>completed</status>
+<summary>Background command "Run before-check once and fixed tests five times" completed (exit code 0)</summary>
+</task-notification>
