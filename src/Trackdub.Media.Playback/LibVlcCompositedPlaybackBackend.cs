@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Trackdub.Domain.Media;
 using LibVLCSharp.Shared;
@@ -19,6 +20,10 @@ public sealed class LibVlcCompositedPlaybackBackend :
 {
     private const string PixelFormat = "RV32";
 
+    private static readonly TimeSpan PauseSettleDelay = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan EndOfStreamMargin = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan StateChangeTimeout = TimeSpan.FromSeconds(5);
+
     private readonly string runtimePath;
     private readonly MediaPlayer.LibVLCVideoLockCb lockCallback;
     private readonly MediaPlayer.LibVLCVideoUnlockCb unlockCallback;
@@ -34,6 +39,9 @@ public sealed class LibVlcCompositedPlaybackBackend :
     private int frameWidth;
     private int frameHeight;
     private int frameStride;
+    private long displayedFrameCount;
+    private long pausedTimestamp;
+    private long framesAtPlay = -1;
     private bool isLoaded;
 
     public LibVlcCompositedPlaybackBackend(string runtimePath)
@@ -128,7 +136,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
 
     public async Task PreparePreviewFrameAsync(CancellationToken ct)
     {
-        if (!isLoaded || mediaPlayer is null)
+        if (!isLoaded || mediaPlayer is not { } player)
         {
             return;
         }
@@ -136,34 +144,163 @@ public sealed class LibVlcCompositedPlaybackBackend :
         await Task.Run(
             async () =>
             {
-                mediaPlayer.Play();
-                await Task.Delay(150, ct).ConfigureAwait(false);
-                mediaPlayer.Pause();
-                mediaPlayer.Time = 0;
+                if (await StartPausedAsync(player, ct).ConfigureAwait(false))
+                {
+                    await SeekAsync(TimeSpan.Zero, ct).ConfigureAwait(false);
+                }
             },
             ct).ConfigureAwait(false);
     }
 
     public Task PlayAsync(CancellationToken ct)
     {
-        mediaPlayer?.Play();
-        return Task.CompletedTask;
-    }
-
-    public Task PauseAsync(CancellationToken ct)
-    {
-        mediaPlayer?.Pause();
-        return Task.CompletedTask;
-    }
-
-    public Task SeekAsync(TimeSpan position, CancellationToken ct)
-    {
-        if (mediaPlayer is not null && isLoaded)
+        if (mediaPlayer is { } player)
         {
-            mediaPlayer.Time = (long)position.TotalMilliseconds;
+            pausedTimestamp = 0;
+            Play(player);
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task PauseAsync(CancellationToken ct) =>
+        mediaPlayer is { } player ? PauseAndWaitAsync(player, ct) : Task.CompletedTask;
+
+    public async Task SeekAsync(TimeSpan position, CancellationToken ct)
+    {
+        if (!isLoaded || mediaPlayer is not { } player)
+        {
+            return;
+        }
+
+        if (IsAtEndOfStream(player) &&
+            !await Task.Run(() => StartPausedAsync(player, ct), ct).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        // LibVLC reports Paused while the decoder is still finishing earlier frames. Those use up the single
+        // picture it may decode for a paused seek, so a seek issued before they drain never shows.
+        TimeSpan unsettled = PauseSettleDelay - Stopwatch.GetElapsedTime(pausedTimestamp);
+        if (unsettled > TimeSpan.Zero)
+        {
+            await Task.Delay(unsettled, ct).ConfigureAwait(false);
+            if (!ReferenceEquals(player, mediaPlayer))
+            {
+                return;
+            }
+        }
+
+        player.Time = (long)position.TotalMilliseconds;
+    }
+
+    private void Play(MediaPlayer player)
+    {
+        long framesBefore = Interlocked.Read(ref displayedFrameCount);
+        if (player.Play())
+        {
+            framesAtPlay = framesBefore;
+        }
+    }
+
+    // Once LibVLC has read to the end, only a new input shows other frames: an ended player decodes nothing, and a
+    // player paused within the last moments keeps its video decoder draining and ignores every later seek.
+    private static bool IsAtEndOfStream(MediaPlayer player) =>
+        player.State == VLCState.Ended ||
+        (player.State == VLCState.Paused &&
+         player.Length > 0 &&
+         player.Length - player.Time < EndOfStreamMargin.TotalMilliseconds);
+
+    private bool HasShownPictureSincePlay() => Interlocked.Read(ref displayedFrameCount) != framesAtPlay;
+
+    // Pausing before the first picture leaves the player stuck without one. LibVLC reports Playing before that
+    // picture, and can still report idle right after Play().
+    private bool IsStarting(MediaPlayer player) => player.State switch
+    {
+        VLCState.Opening or VLCState.Buffering => true,
+        VLCState.Playing or VLCState.NothingSpecial or VLCState.Stopped => !HasShownPictureSincePlay(),
+        _ => false,
+    };
+
+    /// <summary>
+    /// Leaves the player paused with a running video decoder, the state in which a seek updates the picture.
+    /// Returns false if the media was released meanwhile.
+    /// </summary>
+    private async Task<bool> StartPausedAsync(MediaPlayer player, CancellationToken ct)
+    {
+        bool restarting = IsAtEndOfStream(player);
+        bool wasMuted = player.Mute;
+        if (restarting)
+        {
+            // Otherwise the opening of the media is audible until the pause lands.
+            player.Mute = true;
+            player.Stop();
+        }
+
+        Play(player);
+
+        // Neither wait is cancellable, so that a cancelled start still ends up paused. A player resumed at the
+        // last frame goes straight to Ended.
+        if (!await WaitForPlayerAsync(
+                player,
+                () => player.State is VLCState.Error or VLCState.Ended ||
+                      (player.State == VLCState.Playing && HasShownPictureSincePlay()),
+                CancellationToken.None).ConfigureAwait(false) ||
+            !await PauseAndWaitAsync(player, CancellationToken.None).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (restarting)
+        {
+            player.Mute = wasMuted;
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return true;
+    }
+
+    private async Task<bool> PauseAndWaitAsync(MediaPlayer player, CancellationToken ct)
+    {
+        if (!await WaitForPlayerAsync(player, () => !IsStarting(player), ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        if (player.State is not (VLCState.Playing or VLCState.Paused))
+        {
+            return true;
+        }
+
+        // Not Pause(): it toggles on the reported state, so it resumes a player whose Play() is still pending.
+        player.SetPause(true);
+        if (!await WaitForPlayerAsync(player, () => player.State != VLCState.Playing, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        pausedTimestamp = Stopwatch.GetTimestamp();
+        return true;
+    }
+
+    /// <summary>
+    /// Polls until <paramref name="reached"/> holds or <see cref="StateChangeTimeout"/> elapses.
+    /// Returns false if the media was released, after which <paramref name="player"/> must not be touched.
+    /// </summary>
+    private async Task<bool> WaitForPlayerAsync(MediaPlayer player, Func<bool> reached, CancellationToken ct)
+    {
+        long started = Stopwatch.GetTimestamp();
+        while (ReferenceEquals(player, mediaPlayer))
+        {
+            if (reached() || Stopwatch.GetElapsedTime(started) >= StateChangeTimeout)
+            {
+                return true;
+            }
+
+            await Task.Delay(10, ct).ConfigureAwait(false);
+        }
+
+        return false;
     }
 
     public Task<PlaybackSnapshot> GetSnapshotAsync(CancellationToken ct)
@@ -248,6 +385,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
 
     private void DisplayVideo(IntPtr opaque, IntPtr picture)
     {
+        Interlocked.Increment(ref displayedFrameCount);
         if (frameSink is null || frameBuffer == IntPtr.Zero || frameStride <= 0 || frameHeight <= 0)
         {
             return;
@@ -279,6 +417,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
         mediaPlayer = null;
         currentMedia?.Dispose();
         currentMedia = null;
+        framesAtPlay = -1;
         libVlc?.Dispose();
         libVlc = null;
 
