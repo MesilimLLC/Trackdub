@@ -51,7 +51,7 @@ public sealed class Sha256FileFingerprintServiceTests : IDisposable
     [Fact]
     public async Task ComputeAsync_large_binary_preserves_tail_and_digest_after_invalidation()
     {
-        byte[] content = new byte[3 * 1024 * 1024 + 31];
+        byte[] content = new byte[(3 * 1024 * 1024) + 31];
         new Random(27).NextBytes(content);
         string path = CreateTempFile(content);
         var token = TestContext.Current.CancellationToken;
@@ -90,7 +90,7 @@ public sealed class Sha256FileFingerprintServiceTests : IDisposable
             Assert.Equal(expected, result.Sha256);
             Assert.Equal(new FileInfo(path!).Length, result.SizeBytes);
         }
-        Assert.True(actualSeconds <= 3 * referenceSeconds + 0.15,
+        Assert.True(actualSeconds <= (3 * referenceSeconds) + 0.15,
             $"Full fingerprint took {actualSeconds:F3}s vs reference {referenceSeconds:F3}s.");
     }
 
