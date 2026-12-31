@@ -98,7 +98,12 @@ public sealed class BenchmarkModelPathResolverTests
             BenchmarkModelResolutionResult result = resolver.Discover(reference);
 
             Assert.Single(result.Candidates);
-            Assert.Equal(Path.Join(localRoot, "onnx", "model.onnx"), result.Candidates[0].ModelPath);
+            string benchmarkRelative = Path.GetRelativePath(
+                publishedEntry.RootDirectory,
+                publishedEntry.DefaultBenchmarkEntryPath);
+            Assert.Equal(
+                Path.GetFullPath(Path.Join(localRoot, benchmarkRelative)),
+                Path.GetFullPath(result.Candidates[0].ModelPath));
         }
         finally
         {
@@ -207,6 +212,33 @@ public sealed class BenchmarkModelPathResolverTests
     }
 
     [Fact]
+    public void ResolveSingle_CachedKokoroWithoutDefaultOnnx_SelectsPublishedVariant()
+    {
+        BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();
+        string cacheRoot = Path.Join(Path.GetTempPath(), $"trackdub-kokoro-variant-cache-{Guid.NewGuid():N}");
+        string modelRoot = Path.Join(cacheRoot, "onnx-community", "Kokoro-82M-v1.0-ONNX");
+        string onnxDirectory = Path.Join(modelRoot, "onnx");
+        Directory.CreateDirectory(onnxDirectory);
+        File.WriteAllBytes(Path.Join(onnxDirectory, "model_fp16.onnx"), []);
+        File.WriteAllBytes(Path.Join(onnxDirectory, "model_q8f16.onnx"), []);
+        Directory.CreateDirectory(Path.Join(modelRoot, "voices"));
+        File.WriteAllBytes(Path.Join(modelRoot, "voices", "af_heart.bin"), []);
+
+        try
+        {
+            var resolver = new BenchmarkModelPathResolver(registry, cacheRoot);
+            BenchmarkModelCandidate candidate = resolver.ResolveSingle("kokoro-onnx");
+
+            Assert.EndsWith("model_fp16.onnx", candidate.ModelPath, StringComparison.OrdinalIgnoreCase);
+            AssertRootDirectoryContainsVoices(candidate);
+        }
+        finally
+        {
+            DeleteDirectory(cacheRoot);
+        }
+    }
+
+    [Fact]
     public void ResolveSingle_CachedKokoroRootDirectoryContainsVoices()
     {
         BundledModelManifestRegistry registry = LoadDefaultManifestRegistry();
@@ -278,6 +310,26 @@ public sealed class BenchmarkModelPathResolverTests
     }
 
     [Fact]
+    public void ResolveSingle_DirectoryReferencePrefersCanonicalModelOverVariantFile()
+    {
+        string directory = Path.Join(Path.GetTempPath(), $"trackdub-directory-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            File.WriteAllBytes(Path.Join(directory, "model.onnx"), []);
+            File.WriteAllBytes(Path.Join(directory, "model_fp16.onnx"), []);
+
+            BenchmarkModelCandidate candidate = new BenchmarkModelPathResolver(null, null).ResolveSingle(directory);
+
+            Assert.Equal(Path.Join(directory, "model.onnx"), candidate.ModelPath);
+        }
+        finally
+        {
+            DeleteDirectory(directory);
+        }
+    }
+
+    [Fact]
     public void A_gguf_model_is_refused_instead_of_being_given_to_onnx_runtime()
     {
         BenchmarkModelResolutionResult result = new BenchmarkModelPathResolver(LoadDefaultManifestRegistry(), null).Discover("sam-audio-vulkan");
@@ -327,6 +379,7 @@ public sealed class BenchmarkModelPathResolverTests
         string onnxDirectory = Path.Join(modelRoot, "onnx");
         Directory.CreateDirectory(onnxDirectory);
         File.WriteAllBytes(Path.Join(onnxDirectory, "model.onnx"), []);
+        File.WriteAllBytes(Path.Join(onnxDirectory, "model_fp16.onnx"), []);
         if (!includeVoices)
         {
             return;

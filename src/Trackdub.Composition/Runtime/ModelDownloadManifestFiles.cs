@@ -38,7 +38,10 @@ internal static class ModelDownloadManifestFiles
                 AddFiles(files, [Path.GetRelativePath(entry.RootDirectory, variant.EntryPath)]);
             }
 
-            AddFiles(files, [Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath)]);
+            if (ManifestBenchmarkEntrySelection.ShouldRequireDefaultBenchmarkEntry(entry))
+            {
+                AddFiles(files, [Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath)]);
+            }
 
             return files
                 .Select(NormalizeRelativePath)
@@ -47,6 +50,61 @@ internal static class ModelDownloadManifestFiles
         }
 
         return ResolveRequiredFilesForVariant(entry, variantAlias.Trim());
+    }
+
+    /// <summary>
+    /// Required files for an existing cache. When the declared default benchmark file is
+    /// absent and a published variant file is present, that installed variant stands in
+    /// for the default so variant-only caches stay verifiable.
+    /// </summary>
+    public static IReadOnlyList<string> ResolveRequiredFilesForInstalledRoot(
+        BundledModelManifestEntry entry,
+        string modelRootDirectory,
+        string? variantAlias = null)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelRootDirectory);
+
+        IReadOnlyList<string> requiredFiles = ResolveRequiredFiles(entry, variantAlias);
+        if (!string.IsNullOrWhiteSpace(variantAlias))
+        {
+            return requiredFiles;
+        }
+
+        string defaultRelativePath = ManifestBenchmarkEntrySelection.GetDefaultBenchmarkRelativePath(entry);
+        if (!requiredFiles.Contains(defaultRelativePath, StringComparer.OrdinalIgnoreCase)
+            || File.Exists(Path.Join(modelRootDirectory, defaultRelativePath)))
+        {
+            return requiredFiles;
+        }
+
+        string? installedRelativePath = ManifestBenchmarkEntrySelection.TryResolveInstalledBenchmarkRelativePath(
+            entry,
+            modelRootDirectory);
+        if (installedRelativePath is null
+            || installedRelativePath.Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return requiredFiles;
+        }
+
+        IReadOnlyList<string> substitutedFiles = ResolveInstalledVariantRequiredFiles(entry, installedRelativePath);
+        return requiredFiles
+            .Where(path => !path.Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase))
+            .Concat(substitutedFiles)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<string> ResolveInstalledVariantRequiredFiles(
+        BundledModelManifestEntry entry,
+        string installedRelativePath)
+    {
+        BundledModelManifestVariant? variant = entry.Variants.FirstOrDefault(candidate =>
+            ManifestBenchmarkEntrySelection.NormalizeRelativePath(entry, candidate.EntryPath)
+                .Equals(installedRelativePath, StringComparison.OrdinalIgnoreCase));
+        return variant is null
+            ? [installedRelativePath]
+            : ResolveRequiredFilesForVariant(entry, variant.Alias);
     }
 
     internal static IReadOnlyList<string> ResolveRequiredFilesForVariant(
@@ -187,13 +245,8 @@ internal static class ModelDownloadManifestFiles
     /// </summary>
     public static string ResolveCacheIdentitySha256(
         BundledModelManifestEntry entry,
-        string? verifiedFileSha256 = null)
-    {
-        ArgumentNullException.ThrowIfNull(entry);
-        return string.IsNullOrWhiteSpace(entry.Sha256)
-            ? verifiedFileSha256 ?? string.Empty
-            : entry.Sha256;
-    }
+        string? verifiedFileSha256 = null) =>
+        ManifestBenchmarkEntrySelection.ResolveCacheIdentitySha256(entry, verifiedFileSha256);
 
     public static bool TryResolveExternalDownloadSource(
         BundledModelManifestEntry entry,
@@ -244,7 +297,7 @@ internal static class ModelDownloadManifestFiles
         {
             string shaLower = expectedSha256.Trim().ToLowerInvariant();
             bool validSha = shaLower.Length == 64 && shaLower.All(static c =>
-                c is >= '0' and <= '9' or >= 'a' and <= 'f');
+                c is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
             if (validSha &&
                 entry.DownloadFileMirrors.TryGetValue(normalizedRelativePath, out IReadOnlyList<string>? explicitMirrors))

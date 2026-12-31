@@ -843,7 +843,9 @@ public sealed partial class PortableStageBenchmarkRunner
                 ModelId = entry.ModelId,
                 ModelAlias = options.ModelAlias,
                 Revision = entry.Revision,
-                ArtifactSha256 = string.IsNullOrWhiteSpace(entry.Sha256) ? null : entry.Sha256,
+                ArtifactSha256 = ManifestBenchmarkEntrySelection.ResolveReportedArtifactSha256(
+                    entry,
+                    coldRun is null ? options.Variant ?? "default" : actualVariant),
                 Variant = coldRun is null ? options.Variant ?? "default" : actualVariant ?? "unreported",
                 RequestedVariant = options.Variant,
                 Precision = null,

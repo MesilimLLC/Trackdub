@@ -1,5 +1,6 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
+using Trackdub.Contracts.LipSynthesis;
 using Trackdub.Application.Mixing;
 using Trackdub.Application.Projects;
 using Trackdub.Application.Transcripts;
@@ -49,13 +50,18 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
     private async Task<(FakeServiceScope Scope, TranscriptProjectState State)> CreateWorkspaceProjectAsync(
         bool enableSpeakerDiarization = true,
         FakeTtsEngine? ttsEngine = null,
-        ILoudnessNormalizer? loudnessNormalizer = null)
+        ILoudnessNormalizer? loudnessNormalizer = null,
+        ILipSynthesisSegmentRepository? lipSynthesisSegmentRepository = null)
     {
         string tempDirectory = CreateTempDirectory();
         string sourcePath = Path.Join(tempDirectory, "sample.mp4");
         await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
 
-        FakeServiceScope scope = CreateScope(tempDirectory, ttsEngine: ttsEngine, loudnessNormalizer: loudnessNormalizer);
+        FakeServiceScope scope = CreateScope(
+            tempDirectory,
+            ttsEngine: ttsEngine,
+            loudnessNormalizer: loudnessNormalizer,
+            lipSynthesisSegmentRepository: lipSynthesisSegmentRepository);
         TranscriptProjectState state = await scope.Workspace.Project.CreateAsync(
             new CreateTranscriptProjectRequest(
                 "Transcript Demo",
@@ -132,7 +138,8 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
         FakeTranslationEngine? translationEngine = null,
         bool enableSpeechEnhancement = false,
         ILoudnessNormalizer? loudnessNormalizer = null,
-        IStudioSettingsService? studioSettingsService = null)
+        IStudioSettingsService? studioSettingsService = null,
+        ILipSynthesisSegmentRepository? lipSynthesisSegmentRepository = null)
     {
         var mediaRepository = new FakeMediaAssetRepository();
         var speakerRepository = new FakeSpeakerRepository();
@@ -285,7 +292,8 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
             artifactStore,
             ttsOrchestrationService,
             voiceAssignmentService,
-            exportToolAvailabilityService: exportToolAvailabilityService);
+            exportToolAvailabilityService: exportToolAvailabilityService,
+            lipSynthesisSegmentRepository: lipSynthesisSegmentRepository);
         var asrStageHandler = new AsrStageHandler(transcriptionEngine, stageRunStore);
         var transcriptGenerationService = new TranscriptGenerationService(
             transcriptRepository,

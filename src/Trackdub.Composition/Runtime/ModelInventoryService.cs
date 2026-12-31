@@ -776,6 +776,9 @@ public sealed class ModelInventoryService(
             // Verify the primary model file is actually present
             if (!File.Exists(benchmarkEntryPath))
                 return ModelCacheState.Corrupt;
+
+            if (!HasRequiredInstalledArtifacts(manifest, cacheRecord, benchmarkEntryPath))
+                return ModelCacheState.Corrupt;
         }
 
         return ModelCacheState.Installed;
@@ -814,17 +817,130 @@ public sealed class ModelInventoryService(
         }
     }
 
-    private static bool HasManifestHashMismatch(BundledModelManifestEntry manifest, LocalModelCacheRecord record) =>
-        !string.IsNullOrWhiteSpace(manifest.Sha256) && !string.IsNullOrWhiteSpace(record.Sha256) &&
-        !string.Equals(manifest.Sha256, record.Sha256, StringComparison.OrdinalIgnoreCase);
+    private static bool HasManifestHashMismatch(BundledModelManifestEntry manifest, LocalModelCacheRecord record)
+    {
+        string expectedIdentitySha256 = ModelDownloadManifestFiles.ResolveCacheIdentitySha256(manifest);
+        return !string.IsNullOrWhiteSpace(expectedIdentitySha256) &&
+               !string.IsNullOrWhiteSpace(record.Sha256) &&
+               !string.Equals(expectedIdentitySha256, record.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string ResolveCachedBenchmarkEntryPath(
         BundledModelManifestEntry manifest,
-        LocalModelCacheRecord cacheRecord) =>
-        ModelDownloadPathGuard.ResolveCachedManifestPath(
+        LocalModelCacheRecord cacheRecord)
+    {
+        string? installedRelativePath = ManifestBenchmarkEntrySelection.TryResolveInstalledBenchmarkRelativePath(
             manifest,
             cacheRecord.RootPath,
-            manifest.DefaultBenchmarkEntryPath);
+            cacheRecord.FailedOptionalArtifactPaths);
+        if (installedRelativePath is null)
+        {
+            return ModelDownloadPathGuard.ResolveCachedManifestPath(
+                manifest,
+                cacheRecord.RootPath,
+                manifest.DefaultBenchmarkEntryPath);
+        }
+
+        if (!ModelDownloadPathGuard.TryGetSecureDownloadDestination(
+                cacheRecord.RootPath,
+                installedRelativePath,
+                cacheRecord.RootPath,
+                out string installedEntryPath,
+                out string? pathError))
+        {
+            throw new InvalidOperationException(pathError ?? "Resolved model path is invalid.");
+        }
+
+        return installedEntryPath;
+    }
+
+    private static bool HasRequiredInstalledArtifacts(
+        BundledModelManifestEntry manifest,
+        LocalModelCacheRecord cacheRecord,
+        string benchmarkEntryPath)
+    {
+        string defaultRelativePath = ManifestBenchmarkEntrySelection.GetDefaultBenchmarkRelativePath(manifest);
+        string defaultAbsolutePath = Path.GetFullPath(Path.Join(cacheRecord.RootPath, defaultRelativePath));
+        if (string.Equals(
+                Path.GetFullPath(benchmarkEntryPath),
+                defaultAbsolutePath,
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            // Default installs keep the historical inventory check: the declared
+            // benchmark file must exist. Sidecar completeness stays with verify/download.
+            return true;
+        }
+
+        foreach (string downloadFile in manifest.DownloadFiles)
+        {
+            if (string.IsNullOrWhiteSpace(downloadFile))
+            {
+                continue;
+            }
+
+            if (!HasUsableInstalledArtifact(cacheRecord, downloadFile))
+            {
+                return false;
+            }
+        }
+
+        // benchmarkEntryPath is resolved under the installed cache root, which
+        // is normally not the bundled manifest RootDirectory. Relativize against
+        // the cache so the selected variant's required files are checked.
+        string installedRelativePath = NormalizeInstalledRelativePath(
+            cacheRecord.RootPath,
+            benchmarkEntryPath);
+        BundledModelManifestVariant? selectedVariant = manifest.Variants.FirstOrDefault(variant =>
+            ManifestBenchmarkEntrySelection.NormalizeRelativePath(manifest, variant.EntryPath)
+                .Equals(installedRelativePath, StringComparison.OrdinalIgnoreCase));
+        if (selectedVariant is null)
+        {
+            return true;
+        }
+
+        foreach (string downloadFile in selectedVariant.DownloadFiles)
+        {
+            if (string.IsNullOrWhiteSpace(downloadFile))
+            {
+                continue;
+            }
+
+            if (!HasUsableInstalledArtifact(cacheRecord, downloadFile))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasUsableInstalledArtifact(LocalModelCacheRecord cacheRecord, string relativePath)
+    {
+        if (IsRecordedFailedArtifact(cacheRecord, relativePath))
+        {
+            return false;
+        }
+
+        return File.Exists(Path.Join(cacheRecord.RootPath, relativePath));
+    }
+
+    private static bool IsRecordedFailedArtifact(LocalModelCacheRecord cacheRecord, string relativePath)
+    {
+        if (cacheRecord.FailedOptionalArtifactPaths is not { Count: > 0 } failedPaths)
+        {
+            return false;
+        }
+
+        string normalized = relativePath.Replace('\\', '/').Trim('/');
+        return failedPaths.Any(path =>
+            path.Replace('\\', '/').Trim('/').Equals(normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string NormalizeInstalledRelativePath(string cacheRootPath, string absoluteEntryPath)
+    {
+        string relativePath = Path.GetRelativePath(cacheRootPath, absoluteEntryPath);
+        return relativePath.Replace('\\', '/').Trim('/');
+    }
 
     private static long? TryGetFileSize(string path)
     {

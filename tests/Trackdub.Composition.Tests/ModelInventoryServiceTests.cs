@@ -662,6 +662,369 @@ public sealed class ModelInventoryServiceTests : IDisposable
         Assert.Contains(entry.LanguagePairs, pair => pair.SourceLanguage == "en" && pair.TargetLanguage == "es");
     }
 
+    [Fact]
+    public async Task Inventory_reports_installed_when_only_published_variant_onnx_is_present()
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestPath = Path.Join(storagePaths.ModelCacheDirectory, "_inventory", "variant-only.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        File.WriteAllText(
+            manifestPath,
+            """
+            {
+              "models": [
+                {
+                  "model_id": "example/kokoro-variant-only",
+                  "task": "tts",
+                  "engine_family": "kokoro",
+                  "capabilities": [ "tts" ],
+                  "language_coverage": { "target_languages": [ "en" ] },
+                  "tier": "balanced",
+                  "license": "Apache-2.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": true,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+                  "revision": "main",
+                  "sha256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                  "aliases": [ "kokoro-variant-only" ],
+                  "root_path": "../example-kokoro-variant-only",
+                  "benchmark_entry": "onnx/model.onnx",
+                  "download_file_hashes": {
+                    "onnx/model_fp16.onnx": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a"
+                  },
+                  "variants": [
+                    {
+                      "alias": "default",
+                      "entry_path": "onnx/model.onnx",
+                      "is_default": true
+                    },
+                    {
+                      "alias": "fp16",
+                      "entry_path": "onnx/model_fp16.onnx"
+                    }
+                  ]
+                }
+              ]
+            }
+            """);
+        BundledModelManifestRegistry registry = ClearedManifestRegistry.Load(manifestPath);
+        string rootPath = Path.Join(storagePaths.ModelCacheDirectory, "example-kokoro-variant-only", "onnx");
+        Directory.CreateDirectory(rootPath);
+        await File.WriteAllBytesAsync(
+            Path.Join(rootPath, "model_fp16.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "example/kokoro-variant-only",
+                    Path.GetDirectoryName(rootPath)!,
+                    "main",
+                    "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                    DateTimeOffset.UtcNow)
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry, store, storagePaths);
+
+        ModelInventoryEntry entry = Assert.Single(await service.GetAllAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ModelCacheState.Installed, entry.State);
+        Assert.Null(entry.FailureReason);
+    }
+
+    [Fact]
+    public async Task Inventory_reports_corrupt_when_variant_only_cache_is_missing_required_sidecars()
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestPath = Path.Join(storagePaths.ModelCacheDirectory, "_inventory", "variant-only-sidecars.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        File.WriteAllText(
+            manifestPath,
+            """
+            {
+              "models": [
+                {
+                  "model_id": "example/kokoro-variant-sidecars",
+                  "task": "tts",
+                  "engine_family": "kokoro",
+                  "capabilities": [ "tts" ],
+                  "language_coverage": { "target_languages": [ "en" ] },
+                  "tier": "balanced",
+                  "license": "Apache-2.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": true,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+                  "revision": "main",
+                  "sha256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                  "aliases": [ "kokoro-variant-sidecars" ],
+                  "root_path": "../example-kokoro-variant-sidecars",
+                  "benchmark_entry": "onnx/model.onnx",
+                  "download_files": [ "tokenizer.json" ],
+                  "download_file_hashes": {
+                    "onnx/model_fp16.onnx": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a"
+                  },
+                  "variants": [
+                    {
+                      "alias": "fp16",
+                      "entry_path": "onnx/model_fp16.onnx"
+                    }
+                  ]
+                }
+              ]
+            }
+            """);
+        BundledModelManifestRegistry registry = ClearedManifestRegistry.Load(manifestPath);
+        string modelRoot = Path.Join(storagePaths.ModelCacheDirectory, "example-kokoro-variant-sidecars");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        await File.WriteAllBytesAsync(
+            Path.Join(modelRoot, "onnx", "model_fp16.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "example/kokoro-variant-sidecars",
+                    modelRoot,
+                    "main",
+                    "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                    DateTimeOffset.UtcNow)
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry, store, storagePaths);
+
+        ModelInventoryEntry entry = Assert.Single(await service.GetAllAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ModelCacheState.Corrupt, entry.State);
+    }
+
+    [Fact]
+    public async Task Inventory_reports_corrupt_when_variant_only_cache_root_differs_from_manifest_root()
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestPath = Path.Join(storagePaths.ModelCacheDirectory, "_inventory", "variant-cache-root.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        File.WriteAllText(
+            manifestPath,
+            """
+            {
+              "models": [
+                {
+                  "model_id": "example/kokoro-variant-cache-root",
+                  "task": "tts",
+                  "engine_family": "kokoro",
+                  "capabilities": [ "tts" ],
+                  "language_coverage": { "target_languages": [ "en" ] },
+                  "tier": "balanced",
+                  "license": "Apache-2.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": true,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+                  "revision": "main",
+                  "sha256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                  "aliases": [ "kokoro-variant-cache-root" ],
+                  "root_path": "../example-kokoro-variant-manifest-root",
+                  "benchmark_entry": "onnx/model.onnx",
+                  "download_file_hashes": {
+                    "onnx/model_fp16.onnx": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a"
+                  },
+                  "variants": [
+                    {
+                      "alias": "fp16",
+                      "entry_path": "onnx/model_fp16.onnx",
+                      "download_files": [ "tokenizer.json" ]
+                    }
+                  ]
+                }
+              ]
+            }
+            """);
+        BundledModelManifestRegistry registry = ClearedManifestRegistry.Load(manifestPath);
+        BundledModelManifestEntry manifest = Assert.Single(registry.Entries);
+        string cacheRoot = Path.Join(storagePaths.ModelCacheDirectory, "example-kokoro-variant-cache-root");
+        Assert.False(
+            string.Equals(
+                Path.GetFullPath(manifest.RootDirectory),
+                Path.GetFullPath(cacheRoot),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+        Directory.CreateDirectory(Path.Join(cacheRoot, "onnx"));
+        await File.WriteAllBytesAsync(
+            Path.Join(cacheRoot, "onnx", "model_fp16.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "example/kokoro-variant-cache-root",
+                    cacheRoot,
+                    "main",
+                    "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                    DateTimeOffset.UtcNow)
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry, store, storagePaths);
+
+        ModelInventoryEntry entry = Assert.Single(await service.GetAllAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ModelCacheState.Corrupt, entry.State);
+    }
+
+    [Fact]
+    public async Task Inventory_does_not_promote_a_failed_optional_variant_when_default_is_missing()
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestPath = Path.Join(storagePaths.ModelCacheDirectory, "_inventory", "failed-variant.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        File.WriteAllText(
+            manifestPath,
+            """
+            {
+              "models": [
+                {
+                  "model_id": "example/kokoro-failed-variant",
+                  "task": "tts",
+                  "engine_family": "kokoro",
+                  "capabilities": [ "tts" ],
+                  "language_coverage": { "target_languages": [ "en" ] },
+                  "tier": "balanced",
+                  "license": "Apache-2.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": true,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+                  "revision": "main",
+                  "sha256": "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                  "aliases": [ "kokoro-failed-variant" ],
+                  "root_path": "../example-kokoro-failed-variant",
+                  "benchmark_entry": "onnx/model.onnx",
+                  "download_file_hashes": {
+                    "onnx/model_fp16.onnx": "ba4527a874b42b21e35f468c10d326fdff3c7fc8cac1f85e9eb6c0dfc35c334a"
+                  },
+                  "variants": [
+                    {
+                      "alias": "fp16",
+                      "entry_path": "onnx/model_fp16.onnx"
+                    }
+                  ]
+                }
+              ]
+            }
+            """);
+        BundledModelManifestRegistry registry = ClearedManifestRegistry.Load(manifestPath);
+        string modelRoot = Path.Join(storagePaths.ModelCacheDirectory, "example-kokoro-failed-variant");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        await File.WriteAllBytesAsync(
+            Path.Join(modelRoot, "onnx", "model_fp16.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "example/kokoro-failed-variant",
+                    modelRoot,
+                    "main",
+                    "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+                    DateTimeOffset.UtcNow)
+                {
+                    FailedOptionalArtifactPaths = ["onnx/model_fp16.onnx"]
+                }
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry, store, storagePaths);
+
+        ModelInventoryEntry entry = Assert.Single(await service.GetAllAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ModelCacheState.Corrupt, entry.State);
+    }
+
+    [Fact]
+    public async Task Inventory_reports_corrupt_when_silero_cache_has_only_unpinned_q4()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string modelRoot = Path.Join(storagePaths.ModelCacheDirectory, "onnx-community", "silero-vad");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        await File.WriteAllBytesAsync(
+            Path.Join(modelRoot, "onnx", "model_q4.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "onnx-community/silero-vad",
+                    modelRoot,
+                    "e71cae966052b992a7eca6b17738916ce0eca4ec",
+                    "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
+                    DateTimeOffset.UtcNow)
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry!, store, storagePaths);
+
+        ModelInventoryEntry? entry = await service.GetByModelIdAsync(
+            "onnx-community/silero-vad",
+            TestContext.Current.CancellationToken);
+        Assert.NotNull(entry);
+        Assert.Equal(ModelCacheState.Corrupt, entry.State);
+    }
+
+    [Fact]
+    public async Task Inventory_reports_corrupt_when_silero_windows_rtx_license_failed_integrity()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string modelRoot = Path.Join(storagePaths.ModelCacheDirectory, "onnx-community", "silero-vad");
+        Directory.CreateDirectory(Path.Join(modelRoot, "onnx"));
+        Directory.CreateDirectory(Path.Join(modelRoot, "windows-rtx"));
+        await File.WriteAllBytesAsync(
+            Path.Join(modelRoot, "onnx", "model_windows_rtx.onnx"),
+            [0x4F, 0x4E, 0x4E, 0x58],
+            TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(
+            Path.Join(modelRoot, "windows-rtx", "LICENSE.txt"),
+            "stale license",
+            TestContext.Current.CancellationToken);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync(
+            [
+                new LocalModelCacheRecord(
+                    "onnx-community/silero-vad",
+                    modelRoot,
+                    "e71cae966052b992a7eca6b17738916ce0eca4ec",
+                    "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
+                    DateTimeOffset.UtcNow)
+                {
+                    FailedOptionalArtifactPaths = ["windows-rtx/LICENSE.txt"]
+                }
+            ],
+            TestContext.Current.CancellationToken);
+        var service = new ModelInventoryService(registry!, store, storagePaths);
+
+        ModelInventoryEntry? entry = await service.GetByModelIdAsync(
+            "onnx-community/silero-vad",
+            TestContext.Current.CancellationToken);
+        Assert.NotNull(entry);
+        Assert.Equal(ModelCacheState.Corrupt, entry.State);
+    }
+
     private async Task<LocalModelCacheRecordStore> InstallModelAsync(
         TrackdubStoragePaths storagePaths,
         params string[] relativeFiles)

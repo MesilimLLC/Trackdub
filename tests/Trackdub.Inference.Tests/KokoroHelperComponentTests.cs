@@ -346,6 +346,20 @@ public sealed class KokoroHelperComponentTests : IDisposable
     }
 
     [Fact]
+    public void EspeakNgPathResolver_GetMacOsWellKnownCandidates_lists_homebrew_prefixes_on_macOS()
+    {
+        IReadOnlyList<string> candidates = EspeakNgPathResolver.GetMacOsWellKnownCandidates();
+        if (!OperatingSystem.IsMacOS())
+        {
+            Assert.Empty(candidates);
+            return;
+        }
+
+        Assert.Contains(candidates, path => path.EndsWith(EspeakExecutableName, StringComparison.Ordinal));
+        Assert.Contains(candidates, path => path.Contains("/opt/homebrew/", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void EspeakNgPathResolver_Resolve_FallsBackToPathExecutable()
     {
         string dir = CreateTempDir();

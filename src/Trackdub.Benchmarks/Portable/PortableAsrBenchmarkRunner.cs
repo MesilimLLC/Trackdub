@@ -884,7 +884,9 @@ public sealed partial class PortableAsrBenchmarkRunner
                 ModelId = entry.ModelId,
                 ModelAlias = options.ModelAlias,
                 Revision = entry.Revision,
-                ArtifactSha256 = string.IsNullOrWhiteSpace(entry.Sha256) ? null : entry.Sha256,
+                ArtifactSha256 = ManifestBenchmarkEntrySelection.ResolveReportedArtifactSha256(
+                    entry,
+                    reportedVariant),
                 Variant = reportedVariant,
                 RequestedVariant = options.Variant,
                 Precision = reportedVariant switch
