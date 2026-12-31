@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Domain.LipSynthesis;
 using Trackdub.Inference.Onnx.FaceAnalysis;
 
 namespace Trackdub.Inference.Onnx.Tests;
@@ -27,6 +29,80 @@ public sealed class CandidateFaceDecodersTests
         Assert.NotNull(face.PrimaryFace); Assert.Equal(16,face.PrimaryFace.X,3); Assert.Equal(16,face.PrimaryFace.Y,3);
         Assert.Equal(16,face.PrimaryFace.Width,3); Assert.Equal(16,face.PrimaryFace.Height,3);
         objects[5]=.5f; Assert.Empty(CandidateFaceDecoders.DecodeYuNet(32,32,8,classes,objects,boxes,keypoints,.5,.5));
+    }
+
+    [Fact]
+    public void MetrikaSmall_UsesPointFiveScoreThresholdAndIgnoresKeypointValues()
+    {
+        float[] classes = new float[16], objects = new float[16], boxes = new float[64], keypoints = new float[160];
+        classes[5] = .5f; objects[5] = .5f;
+        boxes[20] = .5f; boxes[21] = .5f;
+        var face = Assert.Single(CandidateFaceDecoders.DecodeYuNet(
+            32, 32, 8, classes, objects, boxes, keypoints, 1, 1,
+            CandidateFaceDecoders.YuNetDecodeProfile.MetrikaSmall));
+        Assert.NotNull(face.PrimaryFace);
+        Assert.Equal(8, face.PrimaryFace.X, 3);
+        Assert.Equal(8, face.PrimaryFace.Y, 3);
+        Assert.Equal(8, face.PrimaryFace.Width, 3);
+        Assert.Equal(8, face.PrimaryFace.Height, 3);
+        Assert.Empty(CandidateFaceDecoders.DecodeYuNet(
+            32, 32, 8, classes, objects, boxes, keypoints, 1, 1,
+            CandidateFaceDecoders.YuNetDecodeProfile.OpenCvYuNet));
+        keypoints[0] = float.NaN;
+        Assert.Throws<InvalidDataException>(() => CandidateFaceDecoders.DecodeYuNet(
+            32, 32, 8, classes, objects, boxes, keypoints, 1, 1,
+            CandidateFaceDecoders.YuNetDecodeProfile.MetrikaSmall));
+    }
+
+    [Fact]
+    public void MetrikaSmall_MapsNonZeroStrideBoxesInSourcePixels()
+    {
+        float[] classes = new float[16], objects = new float[16], boxes = new float[64], keypoints = new float[160];
+        classes[5] = .8f; objects[5] = .7f;
+        boxes[20] = .25f; boxes[21] = .5f;
+        var face = Assert.Single(CandidateFaceDecoders.DecodeYuNet(
+            32, 32, 8, classes, objects, boxes, keypoints, 1, 1,
+            CandidateFaceDecoders.YuNetDecodeProfile.MetrikaSmall));
+        Assert.NotNull(face.PrimaryFace);
+        Assert.Equal(6, face.PrimaryFace.X, 3);
+        Assert.Equal(8, face.PrimaryFace.Y, 3);
+        Assert.Equal(8, face.PrimaryFace.Width, 3);
+        Assert.Equal(8, face.PrimaryFace.Height, 3);
+    }
+
+    [Fact]
+    public void MetrikaSmall_InputPadsOriginalBgrFrameBottomAndRight()
+    {
+        const int width = 100, height = 70, paddedWidth = 128, paddedHeight = 96;
+        byte[] rgba = new byte[width * height * 4];
+        rgba[0] = 1; rgba[1] = 2; rgba[2] = 3; rgba[3] = 255;
+        var input = CandidateOnnxFaceDetector.BuildInput(
+            new TurnFrame(rgba, width, height), CandidateDetectorProfile.MetrikaYuNetPadded);
+        int plane = paddedWidth * paddedHeight;
+        Assert.Equal(paddedWidth, input.Width);
+        Assert.Equal(paddedHeight, input.Height);
+        Assert.Equal(1, input.ScaleX);
+        Assert.Equal(1, input.ScaleY);
+        Assert.Equal(3, input.Pixels[0]);
+        Assert.Equal(2, input.Pixels[plane]);
+        Assert.Equal(1, input.Pixels[2 * plane]);
+        Assert.Equal(0, input.Pixels[100]);
+        Assert.Equal(0, input.Pixels[70 * paddedWidth]);
+        Assert.Equal(0, input.Pixels[plane + 100]);
+    }
+
+    [Fact]
+    public void MetrikaSmall_SuppressionUsesTopKAndIntegerBoxIou()
+    {
+        var faces = new[]
+        {
+            new FaceDetectionResult(true, .9, new FaceRegion(0, 0, 10, 10)),
+            new FaceDetectionResult(true, .8, new FaceRegion(5, 0, 10, 10)),
+            new FaceDetectionResult(true, .7, new FaceRegion(100, 100, 10, 10)),
+        };
+        Assert.Single(CandidateFaceDecoders.Suppress(faces, .45, 2, false, 1, 1));
+        Assert.Equal(2, CandidateFaceDecoders.Suppress(faces, .45, 5000, false, 1, 1).Count);
+        Assert.Equal(3, CandidateFaceDecoders.Suppress(faces, .35, 5000, false, 1, 1).Count);
     }
 
     [Theory]
