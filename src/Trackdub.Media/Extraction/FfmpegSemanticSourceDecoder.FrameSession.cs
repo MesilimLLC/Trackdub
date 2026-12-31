@@ -17,8 +17,8 @@ public sealed partial class FfmpegSemanticSourceDecoder
     internal const int MaxSessionFrames = ExactSourceFrameLimits.MaxFramesPerRequest;
     internal const long MaxSessionDecodedBytes = ExactSourceFrameLimits.MaxDecodedBytesPerRequest;
     internal const long MaxSessionExportBytes = 4L * 1024 * 1024 * 1024;
-    // Large select OR-chains fail during FFmpeg filter initialization even when
-    // loaded from a file. Bound each invocation and seek each bounded range.
+    // Large select OR-chains fail during FFmpeg filter initialization. Bound each
+    // invocation to this many select terms and seek each bounded range.
     private const int MaxSelectTermsPerInvocation = 64;
     private static readonly TimeSpan DisposeGateTimeout = TimeSpan.FromSeconds(1);
 
@@ -73,9 +73,8 @@ public sealed partial class FfmpegSemanticSourceDecoder
     {
         int terms = 0;
         int previousIndex = -1;
-        foreach (long pts in framePts)
+        foreach (int index in framePts.Select(pts => Array.BinarySearch(timeline, pts)))
         {
-            int index = Array.BinarySearch(timeline, pts);
             if (index < 0)
             {
                 throw new InvalidDataException("Requested frame PTS is not on the enumerated source timeline.");
@@ -127,15 +126,8 @@ public sealed partial class FfmpegSemanticSourceDecoder
     }
 
     private static void AddDecodeArguments(List<string> args, VisualSourceKey source, string path,
-        string filter, string workingDirectory, int frameCount, string? seekSeconds, string output, bool png)
+        string filter, int frameCount, string? seekSeconds, string output, bool png)
     {
-        // FFmpeg 7+ reads an option value from a file when the option name is
-        // prefixed with '/'. This avoids the Windows 32,767-character command
-        // line limit for large exact-PTS selections. The pinned FFmpeg 8.1.2
-        // supports this form; -filter_script is deprecated and removed in 9.x.
-        string filterDirectory = Directory.CreateDirectory(Path.Join(workingDirectory, "filters")).FullName;
-        string filterPath = Path.Join(filterDirectory, "select.graph");
-        File.WriteAllText(filterPath, filter);
         args.AddRange(["-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror", "-copyts"]);
         if (seekSeconds is not null)
         {
@@ -143,7 +135,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
         }
         args.AddRange(["-filter_threads", "1", "-threads", "1", "-noautorotate", "-i", path,
             "-map", FormattableString.Invariant($"0:{source.StreamIndex}"), "-an", "-sn", "-dn",
-            "-/filter:v", filterPath, "-frames:v", frameCount.ToString(CultureInfo.InvariantCulture),
+            "-filter:v", filter, "-frames:v", frameCount.ToString(CultureInfo.InvariantCulture),
             "-fps_mode", "passthrough", "-threads", "1"]);
         if (png)
         {
@@ -352,7 +344,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
                     string marker = "sessionframe" + Guid.NewGuid().ToString("N");
                     string seek = SeekSeconds(source, chunk[0]);
                     var args = new List<string>();
-                    AddDecodeArguments(args, source, sourcePath, SelectFilter(chunk, sourceTimeline, marker), temp,
+                    AddDecodeArguments(args, source, sourcePath, SelectFilter(chunk, sourceTimeline, marker),
                         count, seek.Length == 0 ? null : seek, output, png: false);
                     ProcessResult decodeResult = await owner.RunSessionAsync(ffmpeg, args, cancellationToken)
                         .ConfigureAwait(false);
@@ -429,7 +421,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
                     string marker = "sessionexport" + Guid.NewGuid().ToString("N");
                     string seek = SeekSeconds(source, chunk[0]);
                     var args = new List<string>();
-                    AddDecodeArguments(args, source, sourcePath, SelectFilter(chunk, sourceTimeline, marker), chunkDirectory,
+                    AddDecodeArguments(args, source, sourcePath, SelectFilter(chunk, sourceTimeline, marker),
                         count, seek.Length == 0 ? null : seek, pattern, png: true);
                     ProcessResult result = await owner.RunSessionAsync(ffmpeg, args, cancellationToken)
                         .ConfigureAwait(false);

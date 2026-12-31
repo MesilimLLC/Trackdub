@@ -265,13 +265,11 @@ public sealed partial class TrackdubSession
     {
         foreach (long[] batch in BatchFrameRequests(source, framePts))
         {
-            // Each decoder enumeration holds the session gate; dispose it before
+            // Each decoder enumeration holds the session gate; finish it before
             // requesting the next bounded batch from the same verified session.
-            await using var frames = session.DecodeFramesAsync(batch, cancellationToken)
-                .GetAsyncEnumerator(cancellationToken);
-            while (await frames.MoveNextAsync().ConfigureAwait(false))
+            await foreach (var frame in session.DecodeFramesAsync(batch, cancellationToken))
             {
-                yield return frames.Current;
+                yield return frame;
             }
         }
     }

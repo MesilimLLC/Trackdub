@@ -68,16 +68,16 @@ public sealed class VisualConditioningFrameStager(
         {
             throw new InvalidOperationException("Conditioning frame coverage or staging size is unsupported.");
         }
+        var sourcePts = new long[expected.Count];
         for (int index = 0; index < expected.Count; index++)
         {
             var artifact = selection.Artifacts[index];
             if (artifact.TrackId != track.Id || artifact.Range != expected[index].Range ||
-                artifact.ByteCount != profile.Bytes || artifact.Recipe != profile.Recipe ||
-                (request.GridAnchor == VisualFrameGridAnchor.InferenceRange &&
-                 !HasFramePtsProvenance(artifact.ProducerVersion, expected[index].SourcePts)))
+                artifact.ByteCount != profile.Bytes || artifact.Recipe != profile.Recipe)
             {
                 throw new InvalidDataException("Conditioning frame time, recipe, source provenance or byte count is incompatible.");
             }
+            sourcePts[index] = ResolveSourcePts(request.GridAnchor, request.Range, expected[index], artifact.ProducerVersion);
         }
 
         string directory = Directory.CreateTempSubdirectory("trackdub-conditioning-").FullName;
@@ -100,7 +100,7 @@ public sealed class VisualConditioningFrameStager(
                 string path = Path.Join(directory, $"{index:D7}{extension}");
                 await File.WriteAllBytesAsync(path, buffer, cancellationToken).ConfigureAwait(false);
                 var cell = expected[index];
-                staged.Add(new(cell.SourcePts, cell.TimestampSeconds, path, artifact.Sha256));
+                staged.Add(new(sourcePts[index], cell.TimestampSeconds, path, artifact.Sha256));
             }
 
             await EnsureCurrentAsync(request, cancellationToken).ConfigureAwait(false);
@@ -114,9 +114,31 @@ public sealed class VisualConditioningFrameStager(
         }
     }
 
-    private static bool HasFramePtsProvenance(string producerVersion, long sourcePts)
+    private static long ResolveSourcePts(VisualFrameGridAnchor anchor, VisualInterval range,
+        ExpectedStagedCell cell, string producerVersion)
+    {
+        if (anchor == VisualFrameGridAnchor.SourceOrigin)
+        {
+            return cell.SourcePts;
+        }
+        if (!TryReadFramePts(producerVersion, out long published))
+        {
+            throw new InvalidDataException("Conditioning frame source provenance is incompatible with the staged grid.");
+        }
+        bool valid = anchor == VisualFrameGridAnchor.InferenceRange
+            ? published == cell.SourcePts
+            : published >= range.Start && published < range.End;
+        if (!valid)
+        {
+            throw new InvalidDataException("Conditioning frame source provenance is incompatible with the staged grid.");
+        }
+        return published;
+    }
+
+    private static bool TryReadFramePts(string producerVersion, out long sourcePts)
     {
         const string marker = ";frame-pts=";
+        sourcePts = default;
         int start = producerVersion.IndexOf(marker, StringComparison.Ordinal);
         if (start < 0)
         {
@@ -127,8 +149,7 @@ public sealed class VisualConditioningFrameStager(
         ReadOnlySpan<char> value = end < 0
             ? producerVersion.AsSpan(start)
             : producerVersion.AsSpan(start, end - start);
-        return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long published) &&
-            published == sourcePts;
+        return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out sourcePts);
     }
 
     private static IReadOnlyList<ExpectedStagedCell> SourceOriginCells(

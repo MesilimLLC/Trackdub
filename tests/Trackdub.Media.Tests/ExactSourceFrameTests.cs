@@ -49,7 +49,7 @@ public sealed class ExactSourceFrameTests : IDisposable
     }
 
     [Fact]
-    public async Task MaximumFrameSelectionUsesAFilterFileInsteadOfTheCommandLine()
+    public async Task MaximumFrameSelectionKeepsEachFilterWithinTheCommandLineBound()
     {
         var (decoder, runner, source, path) = Make();
         long[] requested = Enumerable.Range(0, FfmpegSemanticSourceDecoder.MaxSessionFrames)
@@ -65,9 +65,9 @@ public sealed class ExactSourceFrameTests : IDisposable
 
         Assert.Equal(requested.Length, decoded);
         var invocation = Assert.Single(runner.Calls, c => c.Contains("rawvideo"));
-        Assert.Contains("-/filter:v", invocation);
+        Assert.Contains("-filter:v", invocation);
         Assert.DoesNotContain("-vf", invocation);
-        Assert.DoesNotContain(invocation, argument =>
+        Assert.Contains(invocation, argument =>
             argument.StartsWith("select=", StringComparison.Ordinal));
         string filter = Assert.Single(runner.FilterGraphs);
         Assert.Contains(@"between(pts\,0\,9999)", filter, StringComparison.Ordinal);
@@ -76,7 +76,7 @@ public sealed class ExactSourceFrameTests : IDisposable
     }
 
     [Fact]
-    public async Task SparseFrameSelectionUsesBoundedFileBackedInvocations()
+    public async Task SparseFrameSelectionUsesBoundedInvocations()
     {
         var (decoder, runner, source, path) = Make();
         long[] timeline = Enumerable.Range(0, 10_000).Select(index => (long)index).ToArray();
@@ -95,9 +95,9 @@ public sealed class ExactSourceFrameTests : IDisposable
         Assert.True(invocations.Length > 1);
         Assert.All(invocations, invocation =>
         {
-            Assert.Contains("-/filter:v", invocation);
+            Assert.Contains("-filter:v", invocation);
             Assert.DoesNotContain("-vf", invocation);
-            Assert.DoesNotContain(invocation, argument =>
+            Assert.Contains(invocation, argument =>
                 argument.StartsWith("select=", StringComparison.Ordinal));
         });
         Assert.All(runner.FilterGraphs, filter => Assert.True(filter.Length < 32_767));
@@ -105,7 +105,7 @@ public sealed class ExactSourceFrameTests : IDisposable
     }
 
     [Fact]
-    public async Task LargeExportUsesBoundedFileBackedFilterInvocations()
+    public async Task LargeExportUsesBoundedFilterInvocations()
     {
         var (decoder, runner, source, path) = Make();
         long[] timeline = Enumerable.Range(0, 130).Select(index => (long)index).ToArray();
@@ -123,7 +123,7 @@ public sealed class ExactSourceFrameTests : IDisposable
         Assert.True(runner.Calls.Count(c => c.Contains("image2")) > 1);
         Assert.All(runner.Calls.Where(c => c.Contains("image2")), invocation =>
         {
-            Assert.Contains("-/filter:v", invocation);
+            Assert.Contains("-filter:v", invocation);
             Assert.DoesNotContain("-vf", invocation);
         });
         Assert.All(runner.FilterGraphs, filter => Assert.True(filter.Length < 32_767));
@@ -295,7 +295,7 @@ public sealed class ExactSourceFrameTests : IDisposable
     }
 
     [RequiresFfmpegAndFfprobeFact]
-    public async Task RealFfmpegMaximumFrameRequestUsesTheFileBackedFilter()
+    public async Task RealFfmpegMaximumFrameRequestDecodesWithinBoundedFilters()
     {
         string ffmpeg = FfmpegToolResolver.TryResolveExecutableForCurrentProcess(
             null, "TRACKDUB_FFMPEG_PATH", ["ffmpeg.exe", "ffmpeg"], allowAutoDownload: false)!;
@@ -456,10 +456,10 @@ public sealed class ExactSourceFrameTests : IDisposable
 
         private static string ReadFilterGraph(IReadOnlyList<string> arguments)
         {
-            int fileOption = Index(arguments, "-/filter:v");
-            if (fileOption >= 0)
+            int filterOption = Index(arguments, "-filter:v");
+            if (filterOption >= 0)
             {
-                return File.ReadAllText(arguments[fileOption + 1]);
+                return arguments[filterOption + 1];
             }
             int inlineOption = Index(arguments, "-vf");
             if (inlineOption >= 0)
