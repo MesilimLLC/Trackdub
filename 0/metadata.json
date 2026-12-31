@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5WTBF7D3HNK591E1XNCXR7",
+  "session_id": "636d2926-b850-4de1-a4dc-96375e4d82e6",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-31T11:12:34.5574693Z",
+  "branch": "feat/selectable-metrika-small",
+  "checkpoints_count": 1,
+  "files_touched": [],
+  "agent": "Factory AI Droid",
+  "model": "",
+  "turn_id": "aca46fd0cf88",
+  "checkpoint_transcript_start": 379,
+  "transcript_lines_at_start": 379,
+  "compact_transcript_start": 346,
+  "token_usage": {
+    "input_tokens": 68159,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 5296256,
+    "output_tokens": 41927,
+    "api_call_count": 24
+  },
+  "session_token_usage": {
+    "input_tokens": 250750,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 8335872,
+    "output_tokens": 66445,
+    "api_call_count": 53
+  },
+  "redaction": {
+    "replacements": 64,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 5,
+      "credential_value": 51,
+      "credentialed_uri": 0,
+      "entropy": 8,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
