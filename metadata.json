@@ -1,0 +1,60 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5MHWB83BMGEZETYQWG2KQE",
+  "strategy": "manual-commit",
+  "branch": "spike/winml-cgc-phase1",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "Directory.Packages.props",
+    "src/Trackdub.Benchmarks.DevHost/packages.lock.json",
+    "src/Trackdub.Benchmarks/BenchmarkConsole.cs",
+    "src/Trackdub.Benchmarks/BenchmarkOptions.cs",
+    "src/Trackdub.Benchmarks/BenchmarkOptionsParser.cs",
+    "src/Trackdub.Benchmarks/Program.cs",
+    "src/Trackdub.Benchmarks/WinMlCgParityRunner.cs",
+    "src/Trackdub.Benchmarks/packages.lock.json",
+    "src/Trackdub.Composition/HardwareProfiler/HardwareProfilerService.cs",
+    "src/Trackdub.Composition/packages.lock.json",
+    "src/Trackdub.Domain/Benchmarking.cs",
+    "src/Trackdub.Domain/Common/ExecutionProviderTokens.cs",
+    "src/Trackdub.Domain/Common/RuntimePlanning.cs",
+    "src/Trackdub.Inference.Onnx/Diagnostics/OrtPartitionProfileCollector.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.CatalogResolution.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs",
+    "src/Trackdub.Inference.Onnx/OnnxModelBenchmarkRunner.cs",
+    "src/Trackdub.Inference.Onnx/ProviderNames.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/GenAiNativeRuntimeSelection.cs",
+    "src/Trackdub.Inference.Onnx/WindowsMl/WindowsMlCgExecutionProvider.cs",
+    "src/Trackdub.Inference.Onnx/packages.lock.json",
+    "src/Trackdub.InferenceWorker/packages.lock.json"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 35465,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1467696,
+    "output_tokens": 14917,
+    "api_call_count": 7
+  },
+  "redaction": {
+    "replacements": 28,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 28,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
