@@ -26,7 +26,8 @@ tester) and `SamAudio/` (the Vulkan separator and engine). The parts it shares w
 
 The whisper.cpp ASR engine is registered from this project for explicit model selection only; it is
 not part of automatic ASR planning. SAM-Audio Vulkan's provider and engine-family policy rules are
-still declared in `Trackdub.Inference.Onnx`.
+declared here too, and it likewise runs only when a request names it. `GgmlRuntimePlanContributor` labels
+both lanes' plans with the `ggml` backend.
 
 ## Native libraries
 

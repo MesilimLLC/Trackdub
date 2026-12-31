@@ -1,5 +1,6 @@
 using Trackdub.Contracts;
 using Trackdub.Domain;
+using Trackdub.Inference.Ggml.Runtime;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -81,36 +82,12 @@ public sealed class WhisperCppRuntimePlanContributor : IRuntimeBackendPlanContri
                 entry: entry);
         }
 
-        return await ApplyPersistedVerdictAsync(Stamp(plan), cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<StageRuntimePlan> ApplyPersistedVerdictAsync(
-        StageRuntimePlan plan,
-        CancellationToken cancellationToken)
-    {
-        // RuntimePlanner's legacy ONNX-shaped Vulkan verdict is not evidence for this backend.
-        StageRuntimePlan normalized = plan.Status is StageRuntimePlanStatus.Verified
-            ? plan with { Status = StageRuntimePlanStatus.Ready }
-            : plan;
-        if (!normalized.IsRunnable() ||
-            smokeVerdictStore is null ||
-            hardwareProfileProvider is null ||
-            string.IsNullOrWhiteSpace(normalized.ModelRevisionHash) ||
-            string.IsNullOrWhiteSpace(normalized.BackendVersion))
-        {
-            return normalized;
-        }
-
-        HardwareProfile hardwareProfile = await hardwareProfileProvider
-            .GetCurrentAsync(cancellationToken)
-            .ConfigureAwait(false);
-        SmokeVerdictKey? key = WhisperCppSmokeVerdicts.TryCreateKey(
-            normalized.ModelRevisionHash,
-            hardwareProfile,
-            normalized.BackendVersion);
-        return key is not null && smokeVerdictStore.IsVerified(key)
-            ? normalized with { Status = StageRuntimePlanStatus.Verified }
-            : normalized;
+        return await GgmlVulkanPlans.StampAsync(
+            plan,
+            readinessProbe.TryReadInstalledVersion(),
+            smokeVerdictStore,
+            hardwareProfileProvider,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private BundledModelManifestEntry? FindOwnedEntry(StageRuntimePlanningRequest request)
@@ -136,19 +113,6 @@ public sealed class WhisperCppRuntimePlanContributor : IRuntimeBackendPlanContri
     private static bool SelectsAnotherFamily(StageRuntimePlan plan) =>
         plan.Status is StageRuntimePlanStatus.Ready or StageRuntimePlanStatus.Verified or StageRuntimePlanStatus.DownloadRequired &&
         !string.Equals(plan.EngineFamily, WhisperCppAudioTranscriptionEngine.EngineFamilyName, StringComparison.OrdinalIgnoreCase);
-
-    private StageRuntimePlan Stamp(StageRuntimePlan plan) =>
-        plan with
-        {
-            BackendId = RuntimeBackendIds.Ggml,
-            BackendVersion = readinessProbe.TryReadInstalledVersion(),
-            RequestedAcceleration = RuntimeAccelerationKind.Gpu,
-            PlannedAcceleration = plan.ExecutionProvider is ExecutionProviderKind.Vulkan
-                ? RuntimeAccelerationKind.Gpu
-                : plan.PlannedAcceleration,
-            VerifiedAcceleration = null,
-            ExecutionVerificationLevel = RuntimeExecutionVerificationLevels.SelectedProviderOnly,
-        };
 
     private static StageRuntimePlan Blocked(
         StageRuntimePlanningRequest request,

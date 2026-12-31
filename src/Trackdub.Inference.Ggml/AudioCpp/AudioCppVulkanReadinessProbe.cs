@@ -9,6 +9,9 @@ namespace Trackdub.Inference.Ggml.AudioCpp;
 public interface IAudioCppVulkanReadinessProbe
 {
     ExecutionProviderAvailability Probe();
+
+    /// <summary>The installed library's build version, or null when none can be loaded.</summary>
+    string? TryReadInstalledVersion();
 }
 
 /// <summary>
@@ -71,6 +74,23 @@ public sealed class AudioCppVulkanReadinessProbe : IAudioCppVulkanReadinessProbe
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or NotSupportedException or InvalidOperationException)
         {
             return Unavailable($"The audio.cpp library at '{libraryPath}' cannot be used: {ex.Message}");
+        }
+    }
+
+    public string? TryReadInstalledVersion()
+    {
+        if (locator.Find() is not { } libraryPath)
+        {
+            return null;
+        }
+
+        try
+        {
+            return loadVersion(libraryPath);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or NotSupportedException or InvalidOperationException)
+        {
+            return null;
         }
     }
 

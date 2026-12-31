@@ -119,6 +119,21 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_run_summary_reports_the_backend_the_plan_named()
+    {
+        SamAudioVulkanStemSeparationEngine engine = new(new SamAudioVulkanSeparator(new FakeSamAudioCppRuntime()));
+
+        await engine.SeparateAsync(
+            Request(new float[4800]),
+            Plan() with { BackendId = RuntimeBackendIds.Ggml, BackendVersion = "0.4.2" },
+            null,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(RuntimeBackendIds.Ggml, engine.LastExecutionSummary!.BackendId);
+        Assert.Equal("0.4.2", engine.LastExecutionSummary.BackendVersion);
+    }
+
+    [Fact]
     public async Task A_plan_for_the_onnx_lane_is_rejected()
     {
         FakeSamAudioCppRuntime runtime = new();

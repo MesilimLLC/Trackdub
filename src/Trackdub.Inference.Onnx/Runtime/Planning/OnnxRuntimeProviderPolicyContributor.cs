@@ -51,8 +51,7 @@ public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolic
         ExecutionProviderKind.CoreMl,
         ExecutionProviderKind.DirectMl,
         ExecutionProviderKind.Dnnl,
-        ExecutionProviderKind.Cpu,
-        ExecutionProviderKind.Vulkan
+        ExecutionProviderKind.Cpu
     ];
 
     public bool? IsAutomaticProviderForPlatform(ExecutionProviderKind provider, bool isWindows) =>
@@ -197,7 +196,6 @@ public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolic
             "tensorrt-rtx" or "trt-rtx" => provider is ExecutionProviderKind.TensorRTRtx,
             "onnxruntime-migraphx" => provider is ExecutionProviderKind.Migraphx,
             "onnxruntime-coreml" or "coreml" => provider is ExecutionProviderKind.CoreMl,
-            "audiocpp-vulkan" => provider is ExecutionProviderKind.Vulkan,
             _ => false
         };
 
@@ -214,8 +212,7 @@ public sealed class OnnxRuntimeProviderPolicyContributor : IRuntimeProviderPolic
             "trt-rtx" or
             "onnxruntime-migraphx" or
             "onnxruntime-coreml" or
-            "coreml" or
-            "audiocpp-vulkan";
+            "coreml";
 
     public IReadOnlyList<ExecutionProviderKind> GetMacDeviceSupportedProviders(DeviceKind deviceKind) =>
         deviceKind switch

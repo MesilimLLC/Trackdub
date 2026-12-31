@@ -247,11 +247,12 @@ public static partial class CompositionRoot
                 sp.GetServices<IRuntimeProviderPolicyContributor>(),
                 sp.GetServices<IRuntimeEngineFamilyPolicyContributor>()));
         services.TryAddSingleton<RuntimePlanner>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, WhisperCppRuntimePlanContributor>(sp =>
-            new WhisperCppRuntimePlanContributor(
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, GgmlRuntimePlanContributor>(sp =>
+            new GgmlRuntimePlanContributor(
                 sp.GetRequiredService<RuntimePlanner>(),
                 sp.GetRequiredService<BundledModelManifestRegistry>(),
                 sp.GetRequiredService<IWhisperCppVulkanReadinessProbe>(),
+                new AudioCppVulkanReadinessProbe(AudioCppDirectory(sp)),
                 sp.GetService<ISmokeVerdictStore>(),
                 sp.GetService<IHardwareProfileProvider>())));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, AppleNativeRuntimePlanContributor>());

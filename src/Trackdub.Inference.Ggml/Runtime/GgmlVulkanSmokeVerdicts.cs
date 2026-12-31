@@ -2,10 +2,10 @@ using Trackdub.Contracts;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Ggml.Whisper;
+namespace Trackdub.Inference.Ggml.Runtime;
 
-/// <summary>Builds the backend-aware persisted smoke identity for the whisper.cpp Vulkan lane.</summary>
-public static class WhisperCppSmokeVerdicts
+/// <summary>Builds the backend-aware persisted smoke identity shared by the GGML Vulkan lanes.</summary>
+public static class GgmlVulkanSmokeVerdicts
 {
     /// <summary>
     /// Returns null when the hardware profile has no GPU architecture and driver identity to key the
