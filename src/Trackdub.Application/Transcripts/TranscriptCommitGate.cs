@@ -1,3 +1,4 @@
+using Trackdub.Domain.Speakers;
 using Trackdub.Domain.Transcript;
 
 namespace Trackdub.Application.Transcripts;
@@ -20,18 +21,46 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
 
     /// <summary>For writes keyed by speaker ID. Diarization can hand an ID to another voice while the write
     /// waits, so the speaker's turns must still be the ones the caller was looking at.</summary>
-    internal static async Task<TranscriptCommitGate> EnterForSpeakerAsync(
+    internal static Task<TranscriptCommitGate> EnterForSpeakerAsync(
         TranscriptProjectState shown,
         Guid speakerId,
         Func<CancellationToken, Task<TranscriptProjectState>> reopen,
+        CancellationToken cancellationToken) =>
+        EnterValidatedAsync(
+            shown.ProjectState.Project.Id,
+            async ct =>
+            {
+                TranscriptProjectState latest = await reopen(ct).ConfigureAwait(false);
+                return TurnIds(shown.SpeakerTurns, speakerId).SequenceEqual(TurnIds(latest.SpeakerTurns, speakerId));
+            },
+            cancellationToken);
+
+    /// <summary>Validates a speaker-turn snapshot when the caller does not own a full-state reopen path.</summary>
+    internal static Task<TranscriptCommitGate> EnterForSpeakerTurnsAsync(
+        Guid projectId,
+        Guid speakerId,
+        IReadOnlyList<SpeakerTurn> shownTurns,
+        Func<CancellationToken, Task<IReadOnlyList<SpeakerTurn>>> readCurrentTurns,
+        CancellationToken cancellationToken) =>
+        EnterValidatedAsync(
+            projectId,
+            async ct =>
+            {
+                IReadOnlyList<SpeakerTurn> latestTurns = await readCurrentTurns(ct).ConfigureAwait(false);
+                return TurnIds(shownTurns, speakerId).SequenceEqual(TurnIds(latestTurns, speakerId));
+            },
+            cancellationToken);
+
+    private static async Task<TranscriptCommitGate> EnterValidatedAsync(
+        Guid projectId,
+        Func<CancellationToken, Task<bool>> validateCurrent,
         CancellationToken cancellationToken)
     {
-        var commit = new TranscriptCommitGate(shown.ProjectState.Project.Id);
+        var commit = new TranscriptCommitGate(projectId);
         try
         {
             await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
-            TranscriptProjectState latest = await reopen(cancellationToken).ConfigureAwait(false);
-            if (!TurnIds(shown, speakerId).SequenceEqual(TurnIds(latest, speakerId)))
+            if (!await validateCurrent(cancellationToken).ConfigureAwait(false))
             {
                 throw new InvalidOperationException("The speaker changed. Reload before saving.");
             }
@@ -43,10 +72,10 @@ internal sealed class TranscriptCommitGate(Guid projectId) : IDisposable
             commit.Dispose();
             throw;
         }
-
-        static IEnumerable<Guid> TurnIds(TranscriptProjectState state, Guid id) =>
-            state.SpeakerTurns.Where(turn => turn.SpeakerId == id).Select(turn => turn.Id).Order();
     }
+
+    private static IEnumerable<Guid> TurnIds(IEnumerable<SpeakerTurn> turns, Guid speakerId) =>
+        turns.Where(turn => turn.SpeakerId == speakerId).Select(turn => turn.Id).Order();
 
     internal static (Guid Id, Guid? SpeakerId, SpeakerAssignmentOrigin Origin)[] AssignmentSnapshot(
         IReadOnlyList<TranscriptSegment> segments) => segments.OrderBy(s => s.Id)

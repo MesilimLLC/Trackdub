@@ -579,7 +579,7 @@ public sealed class SpeakerAssignmentService(
             return false;
         }
 
-        // Voice assignments are not serialized with diarization, so the snapshot may predate one.
+        // The rerun snapshot predates inference, so reread assignments inside the commit gate.
         if (voiceAssignmentRepository is not null)
         {
             IReadOnlyList<VoiceAssignment> currentAssignments = await voiceAssignmentRepository

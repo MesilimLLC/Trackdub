@@ -14,6 +14,7 @@ using Trackdub.Domain.Projects;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
+using Trackdub.Domain.Translation;
 using Trackdub.Domain.Tts;
 using Trackdub.Domain.VisualTracking;
 using Trackdub.Infrastructure.Persistence.Sqlite;
@@ -437,6 +438,56 @@ public sealed class SpeakerDiarizationStageTests
     }
 
     [Fact]
+    public async Task Tts_voice_assignment_requested_during_turn_replacement_waits_and_is_rejected()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        TranslationRevision translationRevision = TranslationRevision.Create(
+            projectId,
+            stageRunId: null,
+            state.CurrentTranscriptRevision!.Id,
+            "es",
+            revisionNumber: 1,
+            DateTimeOffset.UtcNow,
+            translationProvider: "fake",
+            modelId: "fake-translation-model");
+        state = state with
+        {
+            CurrentTranslationRevision = translationRevision,
+            TranslatedSegments = [TranslatedSegment.Create(translationRevision.Id, 0, 0.0, 2.0, "Linea traducida.")],
+            SelectedTranslationTargetLanguage = "es",
+            SpeakerTurns = [],
+            VoiceAssignments = []
+        };
+        SpeakerAssignmentService speakerAssignmentService = BuildSpeakerAssignmentService();
+        var ttsEngine = new FakeTtsEngine { SampleRate = 1000, DurationSamples = 1000 };
+        TtsOrchestrationService ttsService = BuildTtsOrchestrationService(ttsEngine);
+        Guid speakerId = state.Speakers[0].Id;
+        Task? write = null;
+        bool pendingAtReplacement = false;
+        speakerRepository.BeforeReplace = () =>
+        {
+            write = ttsService.GenerateTtsForAllSpeakersAsync(
+                state,
+                new GenerateTtsForAllSpeakersRequest(
+                    VoiceIdsBySpeakerId: new Dictionary<Guid, string>
+                    {
+                        [speakerId] = "am_adam"
+                    }),
+                token);
+            pendingAtReplacement = !write.IsCompleted;
+        };
+
+        await speakerAssignmentService.RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        Assert.True(pendingAtReplacement);
+        Assert.NotNull(write);
+        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => write);
+        Assert.Equal("The speaker changed. Reload before saving.", exception.Message);
+        Assert.Empty(voiceAssignmentRepository.All);
+    }
+
+    [Fact]
     public async Task RerunDiarizationAsync_writes_diarization_artifact_and_reassigns_speakers()
     {
         _ = BuildArtifactWriter();
@@ -503,6 +554,35 @@ public sealed class SpeakerDiarizationStageTests
                 SpeakerTurns = turns,
             };
         }
+    }
+
+    private TtsOrchestrationService BuildTtsOrchestrationService(FakeTtsEngine ttsEngine)
+    {
+        var voiceCatalog = new FakeVoiceCatalog();
+        var durationAnalysisService = new DurationAnalysisService();
+        var startTtsStageHandler = new StartTtsStageHandler(
+            ttsEngine,
+            voiceCatalog,
+            artifactStore,
+            fingerprintService,
+            mediaAssetRepository,
+            ttsTakeRepository,
+            stageRunStore,
+            durationAnalysisService,
+            commitBoundary: TestAtomicCommitBoundary.Create(null, ttsTakeRepository, artifactStore, mediaAssetRepository),
+            speakerRepository: speakerRepository);
+        return new TtsOrchestrationService(
+            startTtsStageHandler,
+            voiceAssignmentRepository,
+            ttsTakeRepository,
+            ttsEngine,
+            voiceCatalog,
+            artifactStore,
+            fingerprintService,
+            mediaAssetRepository,
+            referenceClipTrimmer,
+            durationAnalysisService,
+            speakerRepository: speakerRepository);
     }
 
     private sealed class NonOverlappingDiarizationEngine : ISpeakerDiarizationEngine
