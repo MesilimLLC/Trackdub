@@ -79,6 +79,25 @@ public sealed class ShotFaceTrackBuilderTests
     }
 
     [Fact]
+    public void SourceGapClearsActiveAssociationWithoutBecomingNoDetection()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var result = ShotFaceTrackBuilder.Build(source, [shot],
+            [new(0, [Box(0, .1)]),
+             new(4, [], IsSourceGap: true),
+             new(8, [Box(8, .1)]),
+             new(12, [])],
+            "pinned-test", 4, .5, .3);
+
+        Assert.Equal(2, result.Tracks.Length);
+        Assert.Equal(0, result.Tracks[0].Observations[0].Pts);
+        Assert.Equal(8, result.Tracks[1].Observations[0].Pts);
+        Assert.Contains(result.Issues, issue => issue.Kind == FaceTrackIssueKind.NoSourceFrame && issue.Pts == 4);
+        Assert.DoesNotContain(result.Issues, issue => issue.Kind == FaceTrackIssueKind.NoDetection && issue.Pts == 4);
+        Assert.Contains(result.Issues, issue => issue.Kind == FaceTrackIssueKind.NoDetection && issue.Pts == 12);
+    }
+
+    [Fact]
     public void IdenticalBoxesAtIoUOneTrackAcrossFramesAndRejectSameFrameDuplicates()
     {
         var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
