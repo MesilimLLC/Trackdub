@@ -143,4 +143,21 @@ public sealed class VisualFrameGridPlanTests
         Assert.Throws<InvalidDataException>(() =>
             VisualFrameGridPlan.BuildInference(source90, shot, shot.Range, 4, 11250, pts));
     }
+
+    [Fact]
+    public void ShotLocalGridDoesNotEmitACellThatEndsAtTheRequestedStart()
+    {
+        var rational = source with { TimeBaseNumerator = 1001, TimeBaseDenominator = 30000 };
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 90000));
+        long[] pts = [10, 18];
+
+        var plan = VisualFrameGridPlan.BuildShotLocal(rational, shot, new(7, 22), 4, 1, pts);
+
+        Assert.Equal(2, plan.Cells.Length);
+        Assert.Equal(new VisualInterval(7, 14), plan.Cells[0].TargetRange);
+        Assert.Equal(new VisualInterval(14, 22), plan.Cells[1].TargetRange);
+        Assert.All(plan.Cells, cell => Assert.True(cell.TargetRange.End > cell.TargetRange.Start));
+        Assert.Equal(pts, plan.Cells.Select(cell => cell.SourcePts!.Value));
+        plan.Validate(rational, shot);
+    }
 }

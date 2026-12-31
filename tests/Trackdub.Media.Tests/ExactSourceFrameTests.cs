@@ -114,6 +114,30 @@ public sealed class ExactSourceFrameTests : IDisposable
     }
 
     [Fact]
+    public async Task DisposeDoesNotHangBehindAnActiveDecode()
+    {
+        var (decoder, runner, source, path) = Make();
+        runner.BlockDecode = true;
+        runner.DecodeStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.ReleaseDecode = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var session = await decoder.OpenSessionAsync(path, source, Token);
+        var enumeration = Task.Run(async () =>
+        {
+            await foreach (var _ in session.DecodeFramesAsync([120], Token))
+            {
+            }
+        }, Token);
+        await runner.DecodeStarted.Task.WaitAsync(Token);
+
+        var dispose = session.DisposeAsync().AsTask();
+        var winner = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(3), Token));
+        runner.ReleaseDecode.TrySetResult();
+        await enumeration;
+
+        Assert.Same(dispose, winner);
+    }
+
+    [Fact]
     public async Task CompleteRejectsSourceChangedAfterOpen()
     {
         var (decoder, _, source, path) = Make();
@@ -239,20 +263,28 @@ public sealed class ExactSourceFrameTests : IDisposable
         public List<IReadOnlyList<string>> Calls { get; } = [];
         public string Timeline { get; set; } = "120\n160\n200\n";
         public (int Width, int Height)? GeometryOverride { get; set; }
+        public bool BlockDecode { get; set; }
+        public TaskCompletionSource? DecodeStarted { get; set; }
+        public TaskCompletionSource? ReleaseDecode { get; set; }
 
-        public Task<ProcessResult> RunAsync(string executablePath, IReadOnlyList<string> arguments,
+        public async Task<ProcessResult> RunAsync(string executablePath, IReadOnlyList<string> arguments,
             CancellationToken cancellationToken, ProcessRunOptions? options = null)
         {
             Calls.Add(arguments);
+            if (BlockDecode && (arguments.Contains("rawvideo") || arguments.Contains("image2")))
+            {
+                DecodeStarted!.TrySetResult();
+                await ReleaseDecode!.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
             if (arguments.Contains("-show_streams"))
             {
                 string probe = FormattableString.Invariant(
                     $"{{\"streams\":[{{\"index\":0,\"codec_type\":\"video\",\"start_pts\":0,\"duration_ts\":{source.DurationPts},\"width\":{source.Width},\"height\":{source.Height},\"time_base\":\"{source.TimeBaseNumerator}/{source.TimeBaseDenominator}\",\"sample_aspect_ratio\":\"1:1\"}}]}}");
-                return Task.FromResult(new ProcessResult(0, probe, string.Empty));
+                return new ProcessResult(0, probe, string.Empty);
             }
             if (arguments.Contains("-show_frames"))
             {
-                return Task.FromResult(new ProcessResult(0, Timeline, string.Empty));
+                return new ProcessResult(0, Timeline, string.Empty);
             }
             int count = int.Parse(arguments[Index(arguments, "-frames:v") + 1],
                 System.Globalization.CultureInfo.InvariantCulture);
@@ -279,7 +311,7 @@ public sealed class ExactSourceFrameTests : IDisposable
             {
                 throw new InvalidOperationException("Unexpected fake FFmpeg invocation.");
             }
-            return Task.FromResult(new ProcessResult(0, string.Empty, FrameLog(arguments, pts)));
+            return new ProcessResult(0, string.Empty, FrameLog(arguments, pts));
         }
 
         private static long[] SelectedPts(string filter)

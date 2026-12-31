@@ -23,8 +23,12 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
         var shot = Guid.NewGuid();
         var range = new VisualInterval(100, 100 + (2 * step));
         var a = new VisualConditioningArtifact(kind, track, null, new(100, 100 + step),
-            Convert.ToHexString(SHA256.HashData(pixels)), pixels.Length, "test", recipe, null);
-        var b = a with { Range = new(100 + step, range.End) };
+            Convert.ToHexString(SHA256.HashData(pixels)), pixels.Length, "test;frame-pts=100", recipe, null);
+        var b = a with
+        {
+            Range = new(100 + step, range.End),
+            ProducerVersion = FormattableString.Invariant($"test;frame-pts={100 + step}"),
+        };
         var map = new VisualMap(source, [new VisualShot(shot, range)],
             [new VisualTrack(track, shot, "face", "test", [new VisualObservation(100, 0, 0, .1, .1, 1)])],
             [new SpeakerVisualBinding(speaker, track, range, BindingStatus.Confirmed)],
@@ -262,6 +266,40 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
     }
 
     [Fact]
+    public async Task RejectsInferenceArtifactsWhosePublishedFramePtsDoNotMatchTheRebasedGrid()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('f', 64),
+            0, 1, 1000, 0, 80, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 80));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(0, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(0, 80);
+        long[] sourcePts = [0, 20, 40, 60];
+        var canonical = VisualFrameGridPlan.Build(source, shot, range, 25, 20, sourcePts);
+        Assert.Equal(new long?[] { 0, 40 }, canonical.Cells.Select(cell => cell.SourcePts));
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(0, 40), new(40, 80)], pixels);
+        var path = Path.Join(root, "canonical-mask.u8");
+        await File.WriteAllBytesAsync(path, pixels, Token);
+        string hash = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+        var store = new VisualConditioningArtifactStore(new FileSystemArtifactStore(root));
+        var publisher = new VisualConditioningPublicationService(test.Maps, store);
+        var published = await publisher.PublishAsync(test.Revision.Id, track.Id, canonical,
+            VisualConditioningKind.MouthFrames, "pinned-sam3", null,
+            [new(0, path, hash, null), new(40, path, hash, null)], Token,
+            requireCompleteCoverage: true);
+
+        var request = new VisualConditioningStagingRequest(source, published.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.InferenceRange,
+            InferenceRange: range,
+            SourceFramePts: ImmutableArray.Create(sourcePts));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => test.Stager.StageAsync(request, Token));
+    }
+
+    [Fact]
     public async Task RejectsCanonicalMasksAgainstTrimmedInferenceOrigin()
     {
         byte[] pixels = new byte[96 * 96];
@@ -313,7 +351,8 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
             : VisualConditioningFrameStager.SamTvRecipe;
         string hash = Convert.ToHexString(SHA256.HashData(pixels));
         var artifacts = artifactRanges.Select(r => new VisualConditioningArtifact(
-            kind, track.Id, null, r, hash, pixels.Length, "test", recipe, null)).ToImmutableArray();
+            kind, track.Id, null, r, hash, pixels.Length,
+            FormattableString.Invariant($"test;frame-pts={r.Start}"), recipe, null)).ToImmutableArray();
         var map = new VisualMap(source, [shot], [track],
             [new SpeakerVisualBinding(speaker, track.Id, shot.Range, BindingStatus.Confirmed)],
             [new ActiveSpeakerSpan(speaker, track.Id, shot.Range, ActivityStatus.Visible)])

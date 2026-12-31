@@ -94,6 +94,39 @@ public sealed class VisualTrackProposalServiceTests
     }
 
     [Fact]
+    public async Task ProtectedHistoricalProposalDoesNotMakeUnchangedRerunsPublish()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var maps = new Maps(Map(shot));
+        var service = new VisualTrackProposalService(maps);
+        var first = await service.ProposeAsync(Batch(source, shot, maps.Current.Id,
+            Frames(Box(0, .1)), publish: true), Token);
+        var referenced = Assert.Single(first.ProposedMap.Tracks);
+        var speaker = Guid.NewGuid();
+        maps.Current = new(Guid.NewGuid(), first.PublishedRevision!.Id, DateTimeOffset.UtcNow,
+            first.PublishedRevision.Map with
+            {
+                Bindings = [new SpeakerVisualBinding(speaker, referenced.Id, shot.Range, BindingStatus.Confirmed)],
+            });
+
+        var changed = await service.ProposeAsync(Batch(source, shot, maps.Current.Id,
+            Frames(Box(0, .6)), publish: true), Token);
+        Assert.True(changed.Changed);
+        Assert.Equal(2, changed.ProposedMap.Tracks.Length);
+        Assert.Contains(changed.ProposedMap.Tracks, track => track.Id == referenced.Id);
+        int publications = maps.Publications;
+
+        var rerun = await service.ProposeAsync(Batch(source, shot, changed.PublishedRevision!.Id,
+            Frames(Box(0, .6)), publish: true), Token);
+
+        Assert.False(rerun.Changed);
+        Assert.Null(rerun.PublishedRevision);
+        Assert.Equal(publications, maps.Publications);
+        Assert.Equal(changed.ProposedMap.Tracks.Select(track => track.Id).Order(),
+            rerun.ProposedMap.Tracks.Select(track => track.Id).Order());
+    }
+
+    [Fact]
     public async Task SourceGapClearsAssociationAndIssuesAreRemapped()
     {
         var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
