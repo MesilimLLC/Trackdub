@@ -32,7 +32,7 @@ internal static class CandidateOnnxFaceDetector
             string s = stride.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (scrfd)
                 candidates.AddRange(CandidateFaceDecoders.DecodeScrfd(input.Width, input.Height, stride,
-                    graph["score_" + s], graph["bbox_" + s], input.ScaleY));
+                    graph["score_" + s], graph["bbox_" + s], input.ScaleX, input.ScaleY));
             else
                 candidates.AddRange(CandidateFaceDecoders.DecodeYuNet(input.Width, input.Height, stride,
                     graph["cls_" + s], graph["obj_" + s], graph["bbox_" + s], graph["kps_" + s], input.ScaleX, input.ScaleY));
@@ -82,11 +82,16 @@ internal static class CandidateOnnxFaceDetector
         double top = y * stepY, bottom = Math.Min(frame.Height, (y + 1) * stepY);
         double r = 0, g = 0, b = 0, weight = 0;
         for (int row = (int)Math.Floor(top); row < Math.Ceiling(bottom); ++row)
-        for (int col = (int)Math.Floor(left); col < Math.Ceiling(right); ++col)
+            for (int col = (int)Math.Floor(left); col < Math.Ceiling(right); ++col)
+            {
+                double overlap = (Math.Min(right, col + 1) - Math.Max(left, col)) * (Math.Min(bottom, row + 1) - Math.Max(top, row));
+                int i = ((row * frame.Width) + col) * 4;
+                r += frame.Rgba[i] * overlap; g += frame.Rgba[i + 1] * overlap; b += frame.Rgba[i + 2] * overlap; weight += overlap;
+            }
+        if (weight <= 0)
         {
-            double overlap = (Math.Min(right, col + 1) - Math.Max(left, col)) * (Math.Min(bottom, row + 1) - Math.Max(top, row));
-            int i = ((row * frame.Width) + col) * 4;
-            r += frame.Rgba[i] * overlap; g += frame.Rgba[i + 1] * overlap; b += frame.Rgba[i + 2] * overlap; weight += overlap;
+            rgb[0] = rgb[1] = rgb[2] = 0;
+            return;
         }
         rgb[0] = (float)(r / weight); rgb[1] = (float)(g / weight); rgb[2] = (float)(b / weight);
     }
