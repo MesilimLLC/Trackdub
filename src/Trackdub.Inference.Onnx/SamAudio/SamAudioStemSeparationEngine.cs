@@ -5,6 +5,7 @@ using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.SamAudio;
 
 namespace Trackdub.Inference.Onnx.SamAudio;
 
@@ -52,7 +53,7 @@ public sealed class SamAudioStemSeparationEngine : SamAudioStemSeparationEngineB
     /// <summary>The engine the worker process itself runs; it takes the application's plan and never forwards it.</summary>
     internal static SamAudioStemSeparationEngine CreateForInferenceWorker() => new(new SamAudioOnnxSeparator(ownsGpuProcess: true));
 
-    private protected override async Task<WorkerSeparationResult?> SeparateInWorkerAsync(
+    private protected override async Task<SamAudioHostedSeparation?> SeparateInHostAsync(
         StemSeparationRequest request,
         StageRuntimePlan plan,
         IProgress<StemSeparationProgress>? progress,
@@ -64,8 +65,12 @@ public sealed class SamAudioStemSeparationEngine : SamAudioStemSeparationEngineB
         }
 
         using ExternalMemoryReservation? reservation = await TryReserveGpuMemoryAsync(plan, cancellationToken).ConfigureAwait(false);
-        return await workerClient.SeparateAsync(request, plan, progress, cancellationToken).ConfigureAwait(false);
+        WorkerSeparationResult hosted = await workerClient.SeparateAsync(request, plan, progress, cancellationToken).ConfigureAwait(false);
+        return new SamAudioHostedSeparation(hosted.Result, hosted.ExecutionSummary);
     }
+
+    // The worker's own message already names SAM-Audio.
+    private protected override bool IsSelfDescribingFailure(Exception exception) => exception is InferenceWorkerException;
 
     /// <summary>
     /// Makes this process evict idle models for the worker, whose memory its session pool cannot see. Returns null when

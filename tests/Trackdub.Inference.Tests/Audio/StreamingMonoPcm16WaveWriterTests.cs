@@ -1,3 +1,4 @@
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 
 namespace Trackdub.Inference.Tests.Audio;

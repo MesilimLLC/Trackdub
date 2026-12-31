@@ -1,6 +1,7 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.DeepFilterNet;

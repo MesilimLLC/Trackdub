@@ -1,10 +1,9 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Trackdub.Inference.Ggml.AudioCpp;
 using Trackdub.Inference.Ggml.Vulkan;
-using Trackdub.Inference.Onnx.SamAudio;
+using Trackdub.Inference.SamAudio;
 
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.AudioCpp;
 
 /// <summary>The machine's Vulkan devices, and SAM-Audio through the audio.cpp C API on one of them.</summary>
 internal sealed class AudioCppVulkanHost(AudioCppLibraryLocator locator) : IAudioCppVulkanHost
@@ -77,7 +76,7 @@ internal sealed class AudioCppVulkanHost(AudioCppLibraryLocator locator) : IAudi
             {
                 native.Check(native.RequestSetText(request, settings.Prompt, 0), "set the prompt");
                 native.Check(
-                    native.RequestSetAudio(request, samples, (nuint)samples.Length, SamAudioModelConstants.SampleRate, 1),
+                    native.RequestSetAudio(request, samples, (nuint)samples.Length, SamAudioConstants.SampleRate, 1),
                     "accept the audio");
                 SetOption(request, "seed", settings.Seed);
                 SetOption(request, "num_inference_steps", settings.Steps);
@@ -154,7 +153,7 @@ internal sealed class AudioCppVulkanHost(AudioCppLibraryLocator locator) : IAudi
                 native.Check(
                     native.ResultNamedAudio(result, i, out nint id, out nint data, out nuint frames, out int rate, out int channels),
                     "return its audio");
-                if (rate != SamAudioModelConstants.SampleRate || channels != 1)
+                if (rate != SamAudioConstants.SampleRate || channels != 1)
                 {
                     throw new InvalidOperationException($"audio.cpp returned {channels}-channel audio at {rate} Hz; mono 48 kHz was expected.");
                 }

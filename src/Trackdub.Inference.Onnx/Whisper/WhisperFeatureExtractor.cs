@@ -1,6 +1,7 @@
 using System.Numerics;
 using MathNet.Numerics.IntegralTransforms;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Trackdub.Inference.Audio;
 
 namespace Trackdub.Inference.Onnx.Whisper;
 
@@ -93,7 +94,7 @@ internal sealed class WhisperFeatureExtractor
     public static float[] PrepareSamples(float[] inputSamples, int inputSampleRate) =>
         inputSampleRate == SampleRate
             ? inputSamples
-            : Audio.AudioResampler.Resample(inputSamples, inputSampleRate, SampleRate);
+            : AudioResampler.Resample(inputSamples, inputSampleRate, SampleRate);
 
     /// <summary>
     /// Builds exactly the reflect-padded samples the first <paramref name="frameCount"/> STFT

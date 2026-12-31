@@ -1,8 +1,9 @@
 using Trackdub.Contracts.ApplicationContracts;
-using Trackdub.Inference.Onnx.AudioCpp;
+using Trackdub.Inference.Ggml.AudioCpp;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.SamAudio;
 
-namespace Trackdub.Inference.Onnx.SamAudio;
+namespace Trackdub.Inference.Ggml.SamAudio;
 
 /// <summary>
 /// SAM-Audio separation on a Vulkan GPU through audio.cpp, for GPUs the ONNX lane does not support. Unlike the ONNX

@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 
 namespace Trackdub.Inference.Onnx.Qwen3Tts.Pipeline;

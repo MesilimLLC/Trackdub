@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace Trackdub.Inference.Onnx.Audio;
+namespace Trackdub.Inference.Audio;
 
 internal static class WaveAudioReader
 {

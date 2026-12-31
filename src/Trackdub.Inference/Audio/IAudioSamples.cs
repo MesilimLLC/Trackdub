@@ -1,6 +1,6 @@
 using System;
 
-namespace Trackdub.Inference.Onnx.Audio;
+namespace Trackdub.Inference.Audio;
 
 public interface IAudioSamples : IDisposable
 {

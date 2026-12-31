@@ -17,10 +17,16 @@ whisper.cpp.
   provider-policy contribution, readiness probe, and smoke tester for
   [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on Vulkan.
 
-The SAM-Audio engine, its readiness probe and its smoke tester remain in
-`Trackdub.Inference.Onnx` (`AudioCpp/` and `SamAudio/SamAudioVulkan*`) and consume this core through
-a project reference. The whisper.cpp ASR engine is registered from this project for explicit model
-selection only; it is not part of automatic ASR planning.
+The audio.cpp lane lives here too: `AudioCpp/` (runtime, Vulkan host, readiness probe and smoke
+tester) and `SamAudio/` (the Vulkan separator and engine). The parts it shares with the ONNX lane
+(engine base class, separator contracts, windowing, stem outputs) are in
+`Trackdub.Inference/SamAudio`, and the WAV and resampling helpers are in `Trackdub.Inference/Audio`.
+`GgmlVulkanAvailabilityProvider` merges the two runtimes' readiness behind the neutral
+`IVulkanAvailabilityProvider`, which ONNX discovery consumes.
+
+The whisper.cpp ASR engine is registered from this project for explicit model selection only; it is
+not part of automatic ASR planning. SAM-Audio Vulkan's provider and engine-family policy rules are
+still declared in `Trackdub.Inference.Onnx`.
 
 ## Native libraries
 

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.ML.OnnxRuntime;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Qwen3Tts.Models;

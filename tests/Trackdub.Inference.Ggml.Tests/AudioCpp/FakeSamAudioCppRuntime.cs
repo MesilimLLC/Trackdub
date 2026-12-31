@@ -1,6 +1,7 @@
-using Trackdub.Inference.Onnx.AudioCpp;
 
-namespace Trackdub.Inference.Onnx.Tests.AudioCpp;
+using Trackdub.Inference.Ggml.AudioCpp;
+
+namespace Trackdub.Inference.Ggml.Tests.AudioCpp;
 
 /// <summary>Stands in for the native library. By default speech is the input and the bed is its negation.</summary>
 internal sealed class FakeSamAudioCppRuntime : ISamAudioCppRuntime

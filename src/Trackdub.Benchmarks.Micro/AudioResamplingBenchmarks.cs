@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Attributes;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 
 namespace Trackdub.Benchmarks.Micro;

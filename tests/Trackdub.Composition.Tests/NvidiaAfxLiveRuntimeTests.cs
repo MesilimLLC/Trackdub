@@ -1,3 +1,4 @@
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
 using System.Runtime.CompilerServices;
 using Trackdub.Composition.NvidiaAfx;

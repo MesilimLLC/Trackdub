@@ -1,7 +1,7 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.SamAudio;
+namespace Trackdub.Inference.SamAudio;
 
 /// <summary>
 /// One mono 48 kHz sample stream to separate (the official processor's mean of all input channels),

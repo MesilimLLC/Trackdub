@@ -1,8 +1,8 @@
 using Trackdub.Domain;
-using Trackdub.Inference.Onnx.AudioCpp;
+using Trackdub.Inference.Ggml.AudioCpp;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.Tests.AudioCpp;
+namespace Trackdub.Inference.Ggml.Tests.AudioCpp;
 
 public sealed class AudioCppSmokeTesterTests
 {

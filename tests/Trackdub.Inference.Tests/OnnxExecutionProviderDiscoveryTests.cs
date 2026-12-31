@@ -1,8 +1,9 @@
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
+using Trackdub.Inference.Ggml.AudioCpp;
+using Trackdub.Inference.Ggml.Runtime;
 using Trackdub.Inference.Ggml.Whisper;
 using Trackdub.Inference.Onnx;
-using Trackdub.Inference.Onnx.AudioCpp;
 using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
@@ -55,8 +56,8 @@ public sealed class OnnxExecutionProviderDiscoveryTests
             new StubWinMlCatalogReadinessProbe(),
             new StubWinMlCatalogReadinessProbe(),
             new StubWinMlCatalogReadinessProbe(),
-            audioCppVulkanReadinessProbe: new StubAudioCppVulkanProbe(audioReady),
-            whisperCppVulkanReadinessProbe: new StubWhisperCppVulkanProbe(whisperReady));
+            vulkanAvailability: new GgmlVulkanAvailabilityProvider(
+                new StubAudioCppVulkanProbe(audioReady), new StubWhisperCppVulkanProbe(whisperReady)));
 
         IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
             new HardwareProfile("windows", "x64", HasGpu: true), CancellationToken.None);
@@ -86,8 +87,8 @@ public sealed class OnnxExecutionProviderDiscoveryTests
             new StubWinMlCatalogReadinessProbe(),
             new StubWinMlCatalogReadinessProbe(),
             new StubWinMlCatalogReadinessProbe(),
-            audioCppVulkanReadinessProbe: new StubAudioCppVulkanProbe(false),
-            whisperCppVulkanReadinessProbe: new StubWhisperCppVulkanProbe(false));
+            vulkanAvailability: new GgmlVulkanAvailabilityProvider(
+                new StubAudioCppVulkanProbe(false), new StubWhisperCppVulkanProbe(false)));
 
         IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
             new HardwareProfile("windows", "x64", HasGpu: true), CancellationToken.None);

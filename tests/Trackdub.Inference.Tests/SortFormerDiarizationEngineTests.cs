@@ -3,6 +3,7 @@ using Trackdub.Composition.Runtime.Planning;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.SortFormer;
@@ -118,8 +119,8 @@ public sealed class SortFormerDiarizationEngineTests
         Assert.Equal(0, empty.FrameCount);
     }
 
-    /// <summary>Deterministic in-memory <see cref="Trackdub.Inference.Onnx.Audio.IAudioSamples"/> that records read extent.</summary>
-    private sealed class FakeAudioSamples(float[] data) : Trackdub.Inference.Onnx.Audio.IAudioSamples
+    /// <summary>Deterministic in-memory <see cref="Trackdub.Inference.Audio.IAudioSamples"/> that records read extent.</summary>
+    private sealed class FakeAudioSamples(float[] data) : Trackdub.Inference.Audio.IAudioSamples
     {
         public int SampleRate => 16000;
 

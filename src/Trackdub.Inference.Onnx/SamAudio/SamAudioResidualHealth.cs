@@ -1,3 +1,5 @@
+using Trackdub.Inference.SamAudio;
+
 namespace Trackdub.Inference.Onnx.SamAudio;
 
 /// <summary>Detects the SAM-Audio failure mode where the native residual collapses to the codec noise floor.

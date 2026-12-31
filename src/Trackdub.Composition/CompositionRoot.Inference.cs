@@ -67,7 +67,8 @@ using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.Chatterbox;
 using Trackdub.Inference.Onnx.CosyVoice;
 using Trackdub.Inference.Onnx.SepFormer;
-using Trackdub.Inference.Onnx.AudioCpp;
+using Trackdub.Inference.Ggml.AudioCpp;
+using Trackdub.Inference.Ggml.SamAudio;
 using Trackdub.Inference.Onnx.SamAudio;
 using Trackdub.Inference.Onnx.Spleeter;
 using Trackdub.Inference.Onnx.Kokoro;
@@ -198,8 +199,9 @@ public static partial class CompositionRoot
                     .NvidiaTensorRtRtxLicenseAccepted,
                 workerClient: sp.GetService<IInferenceWorkerClient>(),
                 amdGpuCatalogReadinessProbe: sp.GetRequiredService<IAmdGpuCatalogReadinessProbe>(),
-                audioCppVulkanReadinessProbe: new AudioCppVulkanReadinessProbe(AudioCppDirectory(sp)),
-                whisperCppVulkanReadinessProbe: sp.GetRequiredService<IWhisperCppVulkanReadinessProbe>()));
+                vulkanAvailability: new GgmlVulkanAvailabilityProvider(
+                    new AudioCppVulkanReadinessProbe(AudioCppDirectory(sp)),
+                    sp.GetRequiredService<IWhisperCppVulkanReadinessProbe>())));
         services.TryAddSingleton<OnnxExecutionProviderSmokeTester>();
         services.TryAddSingleton<IExecutionProviderSmokeTester>(sp =>
             new WhisperCppSmokeTester(

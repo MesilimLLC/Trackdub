@@ -1,6 +1,6 @@
 using Trackdub.Inference.Ggml.Vulkan;
 
-namespace Trackdub.Inference.Onnx.AudioCpp;
+namespace Trackdub.Inference.Ggml.AudioCpp;
 
 /// <summary>Opens SAM-Audio on audio.cpp's Vulkan backend.</summary>
 internal interface ISamAudioCppRuntime

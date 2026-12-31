@@ -1,7 +1,8 @@
 using Trackdub.Contracts.Pipeline;
-using Trackdub.Inference.Onnx.AudioCpp;
+using Trackdub.Inference.Ggml.AudioCpp;
+using Trackdub.Inference.SamAudio;
 
-namespace Trackdub.Inference.Onnx.SamAudio;
+namespace Trackdub.Inference.Ggml.SamAudio;
 
 /// <summary>
 /// Runs SAM-Audio on audio.cpp's Vulkan backend with the same official mono target/native-residual semantics, prompt and
@@ -19,9 +20,9 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
     /// ran out of memory on a 12 GB card. 8 s peaks at about 4.8 GB in total, within reach of an 8 GB card, and scored
     /// within 0.4 dB of 20 s windows.
     /// </summary>
-    internal const int WindowSamples = 8 * SamAudioModelConstants.SampleRate;
+    internal const int WindowSamples = 8 * SamAudioConstants.SampleRate;
 
-    internal const int OverlapSamples = 2 * SamAudioModelConstants.SampleRate;
+    internal const int OverlapSamples = 2 * SamAudioConstants.SampleRate;
 
     public Task<SamAudioSeparation> SeparateAsync(
         SamAudioSeparatorRequest request,
@@ -67,7 +68,7 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
             (int channel, int window) = (i / starts.Length, i % starts.Length);
             float[] samples = channels[channel].AsSpan(starts[window], Math.Min(layout.Window, layout.Length - starts[window])).ToArray();
             SamAudioCppStems stems = session.Separate(
-                samples, new SamAudioCppSettings(Prompt, SamAudioSeparationRunner.Seed + i, SamAudioModelConstants.OdeSteps));
+                samples, new SamAudioCppSettings(Prompt, SamAudioConstants.Seed + i, SamAudioConstants.OdeSteps));
             speech[channel].Add(Usable(stems.Target, samples.Length), starts[window], window, starts.Length);
             bed[channel].Add(Usable(stems.Residual, samples.Length), starts[window], window, starts.Length);
             progress?.Report(new StemSeparationProgress(i + 1, total, (double)(i + 1) / total, 1d));

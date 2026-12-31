@@ -1,12 +1,13 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
-using Trackdub.Inference.Onnx.Audio;
-using Trackdub.Inference.Onnx.AudioCpp;
-using Trackdub.Inference.Onnx.SamAudio;
-using Trackdub.Inference.Onnx.Tests.AudioCpp;
+using Trackdub.Inference.Audio;
+using Trackdub.Inference.Ggml.AudioCpp;
+using Trackdub.Inference.Ggml.SamAudio;
+using Trackdub.Inference.Ggml.Tests.AudioCpp;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.SamAudio;
 
-namespace Trackdub.Inference.Onnx.Tests.SamAudio;
+namespace Trackdub.Inference.Ggml.Tests.SamAudio;
 
 public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
 {
@@ -52,7 +53,7 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
 
         float[] modelInput = Assert.Single(runtime.Inputs);
         float[] sourceMean = left.Zip(right, static (l, r) => (Pcm16(l) + Pcm16(r)) * 0.5f).ToArray();
-        float[] expected = AudioResampler.Resample(sourceMean, sourceRate, SamAudioModelConstants.SampleRate);
+        float[] expected = AudioResampler.Resample(sourceMean, sourceRate, SamAudioConstants.SampleRate);
         Assert.Equal(expected, modelInput);
     }
 
@@ -145,7 +146,7 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
             .SeparateAsync(request, Plan(), null, cancellationToken ?? TestContext.Current.CancellationToken);
 
     private StemSeparationRequest Request(params float[][] channels) =>
-        Request(SamAudioModelConstants.SampleRate, channels);
+        Request(SamAudioConstants.SampleRate, channels);
 
     private StemSeparationRequest Request(int sampleRate, params float[][] channels)
     {

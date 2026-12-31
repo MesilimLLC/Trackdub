@@ -1,3 +1,5 @@
+using Trackdub.Inference.SamAudio;
+
 namespace Trackdub.Inference.Onnx.SamAudio;
 
 /// <summary>
