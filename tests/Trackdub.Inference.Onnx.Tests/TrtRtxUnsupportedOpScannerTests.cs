@@ -18,15 +18,96 @@ public sealed class TrtRtxUnsupportedOpScannerTests
         return marker;
     }
 
-    [Fact]
-    public void FindUnsupportedOps_EmptyFile_ReturnsEmpty()
+    private static byte[] EncodeVarint(ulong value)
     {
-        string path = Path.Join(Path.GetTempPath(), $"trt-scan-empty-{Guid.NewGuid():N}.onnx");
-        File.WriteAllBytes(path, []);
+        var bytes = new List<byte>();
+        do
+        {
+            byte b = (byte)(value & 0x7F);
+            value >>= 7;
+            if (value != 0)
+            {
+                b |= 0x80;
+            }
+
+            bytes.Add(b);
+        }
+        while (value != 0);
+        return bytes.ToArray();
+    }
+
+    private static byte[] EncodeLengthDelimited(int fieldNumber, ReadOnlySpan<byte> payload)
+    {
+        byte[] tag = EncodeVarint((ulong)((fieldNumber << 3) | 2));
+        byte[] len = EncodeVarint((ulong)payload.Length);
+        byte[] result = new byte[tag.Length + len.Length + payload.Length];
+        tag.CopyTo(result, 0);
+        len.CopyTo(result, tag.Length);
+        payload.CopyTo(result.AsSpan(tag.Length + len.Length));
+        return result;
+    }
+
+    private static byte[] EncodeString(int fieldNumber, string value) =>
+        EncodeLengthDelimited(fieldNumber, Encoding.UTF8.GetBytes(value));
+
+    private static byte[] Concat(params byte[][] parts)
+    {
+        int total = parts.Sum(static p => p.Length);
+        byte[] result = new byte[total];
+        int offset = 0;
+        foreach (byte[] part in parts)
+        {
+            part.CopyTo(result, offset);
+            offset += part.Length;
+        }
+
+        return result;
+    }
+
+    private static byte[] BuildNodeProto(string opType, string? domain = null, params byte[][] attributes)
+    {
+        var parts = new List<byte[]> { EncodeString(4, opType) };
+        if (domain is not null)
+        {
+            parts.Add(EncodeString(7, domain));
+        }
+
+        parts.AddRange(attributes);
+        return Concat(parts.ToArray());
+    }
+
+    private static byte[] BuildGraphProto(byte[][] nodes, byte[]? extraInitializer = null)
+    {
+        var parts = nodes.Select(n => EncodeLengthDelimited(1, n)).ToList();
+        if (extraInitializer is not null)
+        {
+            parts.Add(EncodeLengthDelimited(5, extraInitializer));
+        }
+
+        return Concat(parts.ToArray());
+    }
+
+    private static byte[] BuildModelProto(byte[] graph, params byte[][] functions)
+    {
+        var parts = new List<byte[]> { EncodeLengthDelimited(7, graph) };
+        parts.AddRange(functions.Select(f => EncodeLengthDelimited(25, f)));
+        return Concat(parts.ToArray());
+    }
+
+    private static byte[] BuildSubgraphAttribute(int fieldNumber, byte[] subgraph) =>
+        EncodeLengthDelimited(5, EncodeLengthDelimited(fieldNumber, subgraph));
+
+    private static byte[] BuildFunctionProto(params byte[][] nodes) =>
+        Concat(nodes.Select(n => EncodeLengthDelimited(7, n)).ToArray());
+
+    private static void WithTempModel(byte[] bytes, Action<string> test)
+    {
+        string path = Path.Join(Path.GetTempPath(), $"trt-scan-{Guid.NewGuid():N}.onnx");
+        File.WriteAllBytes(path, bytes);
         try
         {
             TrtRtxUnsupportedOpScanner.ResetCache();
-            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path));
+            test(path);
         }
         finally
         {
@@ -35,63 +116,46 @@ public sealed class TrtRtxUnsupportedOpScannerTests
     }
 
     [Fact]
+    public void FindUnsupportedOps_EmptyFile_ReturnsEmpty()
+    {
+        WithTempModel([], path =>
+            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
     public void FindUnsupportedOps_StandardOpsOnly_ReturnsEmpty()
     {
-        string path = Path.Join(Path.GetTempPath(), $"trt-scan-clean-{Guid.NewGuid():N}.onnx");
-        File.WriteAllBytes(path, Encoding.ASCII.GetBytes("LayerNormalization Gelu Add MatMul Softmax"));
-        try
-        {
-            TrtRtxUnsupportedOpScanner.ResetCache();
-            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        WithTempModel(
+            Encoding.ASCII.GetBytes("LayerNormalization Gelu Add MatMul Softmax"),
+            path => Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
     }
 
     [Fact]
     public void FindUnsupportedOps_TensorNameContainingOpType_IsNotAHit()
     {
         // Surgery leaves tensor ids like ".../MultiHeadAttention_output_0"; those are not ops.
-        string path = Path.Join(Path.GetTempPath(), $"trt-scan-name-{Guid.NewGuid():N}.onnx");
-        File.WriteAllBytes(
-            path,
-            Encoding.ASCII.GetBytes("/encoder/encoders.0/self_attn/MultiHeadAttention_output_0 LayerNormalization"));
-        try
-        {
-            TrtRtxUnsupportedOpScanner.ResetCache();
-            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        WithTempModel(
+            Encoding.ASCII.GetBytes("/encoder/encoders.0/self_attn/MultiHeadAttention_output_0 LayerNormalization"),
+            path => Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
     }
 
     [Fact]
     public void FindUnsupportedOps_SkipLayerNormalizationAndBiasGelu_AreReported()
     {
-        string path = Path.Join(Path.GetTempPath(), $"trt-scan-contrib-{Guid.NewGuid():N}.onnx");
         using var stream = new MemoryStream();
         stream.Write("prefix "u8);
         stream.Write(OpType("SkipLayerNormalization"));
         stream.Write(" mid "u8);
         stream.Write(OpType("BiasGelu"));
         stream.Write(" suffix com.microsoft"u8);
-        File.WriteAllBytes(path, stream.ToArray());
-        try
+
+        WithTempModel(stream.ToArray(), path =>
         {
-            TrtRtxUnsupportedOpScanner.ResetCache();
             IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
             Assert.Contains("SkipLayerNormalization", ops);
             Assert.Contains("BiasGelu", ops);
             Assert.True(TrtRtxUnsupportedOpScanner.ContainsUnsupportedOps(path));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        });
     }
 
     [Fact]
@@ -100,5 +164,95 @@ public sealed class TrtRtxUnsupportedOpScannerTests
         TrtRtxUnsupportedOpScanner.ResetCache();
         Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(
             Path.Join(Path.GetTempPath(), $"trt-scan-missing-{Guid.NewGuid():N}.onnx")));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_StandardOnnxAttentionEmptyDomain_ReturnsEmpty()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("Attention")]));
+        WithTempModel(model, path =>
+            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_StandardOnnxAttentionAiOnnxDomain_ReturnsEmpty()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("Attention", domain: "ai.onnx")]));
+        WithTempModel(model, path =>
+            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_ContribMicrosoftAttention_IsReported()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("Attention", domain: "com.microsoft")]));
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["Attention"], ops);
+            Assert.True(TrtRtxUnsupportedOpScanner.ContainsUnsupportedOps(path));
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_StandardAttentionAlongsideContribSkipLayerNorm_ReportsOnlyContrib()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([
+            BuildNodeProto("Attention", domain: ""),
+            BuildNodeProto("SkipLayerNormalization", domain: "com.microsoft"),
+        ]));
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["SkipLayerNormalization"], ops);
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_ContribAttentionInsideSubgraphAttribute_IsReported()
+    {
+        byte[] subG = BuildGraphProto([BuildNodeProto("Attention", domain: "com.microsoft")]);
+        byte[] subGraphs = BuildGraphProto([BuildNodeProto("BiasGelu", domain: "com.microsoft")]);
+        byte[] ifNode = BuildNodeProto(
+            "If",
+            domain: "",
+            BuildSubgraphAttribute(6, subG),
+            BuildSubgraphAttribute(11, subGraphs));
+        byte[] model = BuildModelProto(BuildGraphProto([ifNode]));
+
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["Attention", "BiasGelu"], ops);
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_ContribAttentionInsideFunctionProto_IsReported()
+    {
+        byte[] fn = BuildFunctionProto(BuildNodeProto("Attention", domain: "com.microsoft"));
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("Add")]), fn);
+
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["Attention"], ops);
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_ModelProtoWithLargeInitializer_SkipsWeightsAndDetectsContribOp()
+    {
+        // Embed a fake raw marker inside initializer weights to prove weights are skipped by Seek.
+        byte[] fakeWeights = Concat(new byte[1024], OpType("SkipLayerNormalization"), new byte[1024]);
+        byte[] model = BuildModelProto(BuildGraphProto(
+            [BuildNodeProto("Attention", domain: ""), BuildNodeProto("FastGelu", domain: "com.microsoft")],
+            extraInitializer: fakeWeights));
+
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["FastGelu"], ops);
+        });
     }
 }
