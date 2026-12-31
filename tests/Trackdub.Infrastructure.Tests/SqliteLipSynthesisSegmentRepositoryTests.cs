@@ -84,8 +84,10 @@ public sealed class SqliteLipSynthesisSegmentRepositoryTests
             Assert.True(reloaded1.UsedExperimentalProvider);
             Assert.Equal(TimeSpan.FromSeconds(1.0), reloaded1.TurnStart);
             Assert.Equal(TimeSpan.FromSeconds(3.0), reloaded1.TurnEnd);
+            Assert.Equal(stageRunId, reloaded1.StageRunId);
 
             LipSynthesisSegment reloaded2 = Assert.Single(retrieved, s => s.SegmentId == skipped.SegmentId);
+            Assert.Equal(stageRunId, reloaded2.StageRunId);
             Assert.Equal(LipSynthesisSegmentStatus.SkippedNoFace, reloaded2.Status);
             Assert.Equal("No usable face detected in the turn.", reloaded2.SkipReason);
             Assert.Null(reloaded2.PatchedClipRelativePath);

@@ -3,8 +3,10 @@ using Trackdub.Application.Mixing;
 using Trackdub.Application.Transcripts;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
+using Trackdub.Domain.LipSynthesis;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Mixing;
+using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Tts;
 using Trackdub.TestDoubles;
@@ -85,5 +87,50 @@ public partial class TranscriptProjectServiceTests
         Assert.True(persistedUserPlan.ApplyTimbrePolish);
         Assert.Equal(StageRunStatus.Completed, synthesized.StageRuns.Last(run => run.StageName == StageNames.LipSynthesis).Status);
         return synthesized;
+    }
+
+    [Fact]
+    public async Task OpenProjectShell_loads_lip_synthesis_segments_without_ui_projection()
+    {
+        var lipSynthesisSegments = new FakeLipSynthesisSegmentRepository();
+        (FakeServiceScope scope, TranscriptProjectState created) = await CreateWorkspaceProjectAsync(
+            lipSynthesisSegmentRepository: lipSynthesisSegments);
+        Assert.NotEmpty(created.SpeakerTurns);
+        SpeakerTurn turn = created.SpeakerTurns[0];
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        StageRunRecord lipSynthesisRun = StageRunRecord.Start(
+                created.ProjectState.Project.Id,
+                StageNames.LipSynthesis,
+                now)
+            .Complete(now.AddMinutes(1));
+        await scope.StageRunStore.CreateAsync(lipSynthesisRun, TestContext.Current.CancellationToken);
+        var segment = new LipSynthesisSegment(
+            turn.Id,
+            LipSynthesisSegmentStatus.Synthesized,
+            turn.SpeakerId.ToString(),
+            TimeSpan.FromSeconds(turn.StartSeconds),
+            TimeSpan.FromSeconds(turn.EndSeconds),
+            0.9,
+            null,
+            null,
+            null,
+            null,
+            null,
+            false,
+            now,
+            lipSynthesisRun.Id);
+        await lipSynthesisSegments.SaveAllAsync(
+            created.ProjectState.Project.Id,
+            lipSynthesisRun.Id,
+            [segment],
+            TestContext.Current.CancellationToken);
+
+        TranscriptProjectState shell = await scope.Workspace.Project.OpenProjectShellAsync(
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(shell.LipSynthesisSegments);
+        LipSynthesisSegment persisted = Assert.Single(shell.LipSynthesisSegments);
+        Assert.Equal(lipSynthesisRun.Id, persisted.StageRunId);
+        Assert.Null(shell.LipSynthesisSegmentStates);
     }
 }
