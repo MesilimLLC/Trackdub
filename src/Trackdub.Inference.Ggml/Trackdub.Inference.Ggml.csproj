@@ -14,9 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Trackdub.Inference.Onnx" />
     <InternalsVisibleTo Include="Trackdub.Inference.Ggml.Tests" />
-    <InternalsVisibleTo Include="Trackdub.Inference.Onnx.Tests" />
     <InternalsVisibleTo Include="Trackdub.Composition" />
     <InternalsVisibleTo Include="Trackdub.Composition.Tests" />
   </ItemGroup>

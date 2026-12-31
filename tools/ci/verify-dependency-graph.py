@@ -70,7 +70,6 @@ ALLOWED: dict[str, list[str]] = {
     ],
     "Trackdub.Inference.Onnx": [
         "Trackdub.Inference",
-        "Trackdub.Inference.Ggml",
         "Trackdub.Contracts",
         "Trackdub.Domain",
     ],
