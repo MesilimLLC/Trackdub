@@ -3,8 +3,16 @@
   "checkpoint_id": "01MB5XE4ZGW67T7PJNK76YZV1A",
   "strategy": "manual-commit",
   "branch": "fix/ggml-native-coexistence",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
+    "src/Trackdub.Application/Dubbing/DubbingPipelineEngine.ReadinessPreFlight.cs",
+    "src/Trackdub.Application/Dubbing/DubbingPipelineEngine.Results.cs",
+    "src/Trackdub.Application/Dubbing/DubbingPipelineEngine.StageLoop.cs",
+    "src/Trackdub.Application/Dubbing/DubbingPipelineEngine.cs",
+    "src/Trackdub.Application/Dubbing/DubbingProjectContextResolver.cs",
+    "src/Trackdub.Application/Transcripts/ProjectWorkflow.cs",
+    "src/Trackdub.Application/Transcripts/StageArtifactResumeEvaluator.cs",
+    "src/Trackdub.Application/Transcripts/TranscriptProjectStateService.cs",
     "tests/Trackdub.Application.Tests/ExportResumeGatingTests.cs",
     "tests/Trackdub.Application.Tests/Pipeline/StageWarmupSchedulingTests.cs",
     "tests/Trackdub.Application.Tests/StageRunHygieneTests.cs",
@@ -17,25 +25,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 43410,
-    "cache_creation_tokens": 0,
-    "cache_read_tokens": 4460160,
-    "output_tokens": 15981,
-    "api_call_count": 17
+    "input_tokens": 43426,
+    "cache_creation_tokens": 266556,
+    "cache_read_tokens": 6062703,
+    "output_tokens": 24561,
+    "api_call_count": 24
   },
   "redaction": {
-    "replacements": 82,
+    "replacements": 103,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 5,
-      "credential_value": 61,
+      "credential_value": 72,
       "credentialed_uri": 0,
-      "entropy": 16,
-      "key_context": 0,
+      "entropy": 68,
+      "key_context": 1,
       "provider_token": 0,
       "shell_stdin": 0
     }
