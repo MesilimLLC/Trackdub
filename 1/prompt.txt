@@ -1,0 +1,27 @@
+D:\Dev\Trackdub_Workspace\Trackdub
+
+Concrete fixes, in order of leverage:
+
+Reuse one project state per run for all resume evaluations instead of opening fresh per stage. (Note initialProjectState is opened in pre-flight; reuse it in gates.)
+Memoize verdicts per (stage, run): the gate's resume question can't change between the pre-flight evaluate and the stage loop (nothing runs in between), so evaluate once.
+Use a resume-oriented read profile rather than ProjectOpenReadProfile.Full: OpenAsync with a profile that excludes IncludeWaveformSummary, IncludeTtsCandidates, IncludeLipSyncStates, IncludeLipSynthesisStates, IncludeMixPlan — exactly what Shell already excludes. The resume evaluators only need segments, translated segments, takes, artifacts, stage runs, speakers, voice assignments, revisions, stale indices, target-language, etc. Cheap, contained change with large payoff.
+Skip the GetCapabilitiesAsync hardware probe in resume checks (the pipeline doesn't need current hardware to decide whether prior artifacts are valid — only model/provider identity vs. the snapshot). The current code pays it inside OpenAsync.
+O2 — Per-segment/per-take recomputation
+
+TtsDecisionsMatchSnapshot builds 3 dictionaries + 2 GroupBys + UnattendedVoiceSelection.TryMatchSpeaker per "Voice:"-keyed snapshot entry, per call (× 2-3 per stage). TtsOutputsPresent re-hashes every translated segment's text (TtsTextHash.Compute) per call. Memoizable once per run.
+
+O3 — Warmup wait on a discarded stage
+
+See finding #2: DiscardIfTargetingAsync awaits the full warmup task before the gate-skip outcome is recorded. Cheaper path is observe-without-blocking (or cancel the task and only observe its completion for exception-safety) — the result is discarded anyway.
+
+O4 — The gate and pre-flight duplicate the same evaluation with the same inputs
+
+Even with caching, note CollectStagesToEvaluateAsync and GateAsync compute the identical boolean from the same snapshot; folding them into one ResumeAssessment object per run with a per-stage memo removes the double work and the double state-open.
+
+Bottom line
+
+The resume/skip machinery is well-designed in its correctness direction (fails closed on every check I traced — a missing audit, a changed source, a wrong model, a stale take all force reruns), but it's duplicated and heavy: the per-stage double-evaluation and full-profile opens make "resume" cost closer to a real run than a skip. The clearest bug-shaped risk is the fail-open export gate (changed flags + unreadable manifest + existing file ⇒ skip export, deliverable never re-verified). The second-order risks are the await-on-warmup in the skip path and the dual latest-take predicate.
+
+---
+
+Turn off your hooks
