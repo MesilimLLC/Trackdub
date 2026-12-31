@@ -1,0 +1,39 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5Q1TMC7NZS9MM7S2AWHBTG",
+  "strategy": "manual-commit",
+  "branch": "claude/fix-rerun-speaker-orphans",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/Transcripts/SpeakerAssignmentService.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 55214,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1251904,
+    "output_tokens": 14081,
+    "api_call_count": 13
+  },
+  "redaction": {
+    "replacements": 38,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 0,
+      "entropy": 28,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

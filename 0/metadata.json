@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5Q1TMC7NZS9MM7S2AWHBTG",
+  "session_id": "0e922385-ecb2-4296-a1a2-94b5465e55e0",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-31T09:31:50.2037131Z",
+  "branch": "claude/fix-rerun-speaker-orphans",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/Transcripts/SpeakerAssignmentService.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-high",
+  "turn_id": "b8560f020d32",
+  "checkpoint_transcript_start": 446,
+  "transcript_lines_at_start": 446,
+  "token_usage": {
+    "input_tokens": 55214,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1251904,
+    "output_tokens": 14081,
+    "api_call_count": 13
+  },
+  "session_token_usage": {
+    "input_tokens": 1149418,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 20145005,
+    "output_tokens": 143937,
+    "api_call_count": 140
+  },
+  "redaction": {
+    "replacements": 38,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 10,
+      "credentialed_uri": 0,
+      "entropy": 28,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
