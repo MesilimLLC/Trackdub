@@ -82,7 +82,7 @@ internal static class CandidateFaceDecoders
     internal static IReadOnlyList<FaceDetectionResult> Suppress(IReadOnlyList<FaceDetectionResult> values,
         double threshold, int topK, bool scrfd, double scaleX, double scaleY)
     {
-        if (topK < 0) throw new ArgumentOutOfRangeException(nameof(topK));
+        ArgumentOutOfRangeException.ThrowIfNegative(topK);
         var result = new List<FaceDetectionResult>();
         foreach (var face in values.OrderByDescending(x => x.Confidence).Take(topK))
         {

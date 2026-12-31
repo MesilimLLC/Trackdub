@@ -112,11 +112,11 @@ internal static class CandidateOnnxFaceDetector
         {
             for (int x = 0; x < frame.Width; ++x)
             {
-                int source = (y * frame.Width + x) * 4;
-                int target = y * width + x;
+                int source = ((y * frame.Width) + x) * 4;
+                int target = (y * width) + x;
                 tensor[target] = frame.Rgba[source + 2];
                 tensor[plane + target] = frame.Rgba[source + 1];
-                tensor[2 * plane + target] = frame.Rgba[source];
+                tensor[(2 * plane) + target] = frame.Rgba[source];
             }
         }
         return new(tensor, width, height, 1, 1);
