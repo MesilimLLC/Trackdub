@@ -32,6 +32,23 @@ public sealed class VisualTrackProposalSdkTests
     }
 
     [Fact]
+    public void TargetFrameSamplingSelectsTheRequestedCountAcrossTheShot()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 800));
+        long[] timeline = [0, 100, 200, 300, 400, 500, 600, 700];
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10)
+        {
+            TargetFramesPerShot = 4,
+        };
+
+        var plan = TrackdubSession.BuildSamplingPlan(source, shot, timeline, policy);
+
+        Assert.Equal(4, plan.Cells.Count);
+        Assert.Equal([100, 300, 500, 700], plan.RealPts);
+        Assert.Equal(new long?[] { 100, 300, 500, 700 }, plan.Selected);
+    }
+
+    [Fact]
     public void TwoShotSamplingNeverBorrowsAcrossTheCut()
     {
         var first = new VisualShot(Guid.NewGuid(), new(0, 100));
