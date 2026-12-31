@@ -50,7 +50,6 @@ public sealed class VisualTrackProposalService(IVisualMapRepository maps)
         map.Validate();
         string samplingPolicySha256 = VisualTrackProposalHashing.SamplingPolicySha256(batch.SamplingPolicy);
         var proposed = map;
-        bool changed = false;
         var families = ImmutableArray.CreateBuilder<VisualTrackProposalFamily>();
         var issues = ImmutableArray.CreateBuilder<FaceTrackIssue>();
         var conflicts = ImmutableArray.CreateBuilder<VisualTrackProposalConflict>();
@@ -130,8 +129,7 @@ public sealed class VisualTrackProposalService(IVisualMapRepository maps)
                 continue;
             }
 
-            changed = true;
-            var protectedIds = existingFamily.Where(track => IsReferenced(map, track.Id))
+            var protectedIds = existingFamily.Where(track => IsReferenced(proposed, track.Id))
                 .Select(track => track.Id).ToHashSet();
             var remaining = proposed.Tracks.Where(track =>
                 track.Proposal?.FamilyKey != familyKey || protectedIds.Contains(track.Id)).ToImmutableArray();
@@ -170,6 +168,7 @@ public sealed class VisualTrackProposalService(IVisualMapRepository maps)
                 issues.ToImmutable(), conflicts.ToImmutable());
         }
 
+        bool changed = !SameTrackSet(map.Tracks, proposed.Tracks);
         VisualMapRevision? published = null;
         if (changed && batch.Publish)
         {
@@ -183,6 +182,17 @@ public sealed class VisualTrackProposalService(IVisualMapRepository maps)
         }
         return new(batch.BaseRevisionId, proposed, published, changed,
             families.ToImmutable(), issues.ToImmutable(), conflicts.ToImmutable());
+    }
+
+    private static bool SameTrackSet(
+        ImmutableArray<VisualTrack> first, ImmutableArray<VisualTrack> second)
+    {
+        if (first.Length != second.Length)
+        {
+            return false;
+        }
+        var byId = second.ToDictionary(track => track.Id);
+        return first.All(track => byId.TryGetValue(track.Id, out var other) && SameTrack(track, other));
     }
 
     private static bool SameTrack(VisualTrack first, VisualTrack second) =>

@@ -1,5 +1,6 @@
 using Trackdub.Contracts.Pipeline;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Security.Cryptography;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.VisualTracking;
@@ -71,9 +72,11 @@ public sealed class VisualConditioningFrameStager(
         {
             var artifact = selection.Artifacts[index];
             if (artifact.TrackId != track.Id || artifact.Range != expected[index].Range ||
-                artifact.ByteCount != profile.Bytes || artifact.Recipe != profile.Recipe)
+                artifact.ByteCount != profile.Bytes || artifact.Recipe != profile.Recipe ||
+                (request.GridAnchor == VisualFrameGridAnchor.InferenceRange &&
+                 !HasFramePtsProvenance(artifact.ProducerVersion, expected[index].SourcePts)))
             {
-                throw new InvalidDataException("Conditioning frame time, recipe or byte count is incompatible.");
+                throw new InvalidDataException("Conditioning frame time, recipe, source provenance or byte count is incompatible.");
             }
         }
 
@@ -109,6 +112,23 @@ public sealed class VisualConditioningFrameStager(
             Cleanup(directory);
             throw;
         }
+    }
+
+    private static bool HasFramePtsProvenance(string producerVersion, long sourcePts)
+    {
+        const string marker = ";frame-pts=";
+        int start = producerVersion.IndexOf(marker, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return false;
+        }
+        start += marker.Length;
+        int end = producerVersion.IndexOf(';', start);
+        ReadOnlySpan<char> value = end < 0
+            ? producerVersion.AsSpan(start)
+            : producerVersion.AsSpan(start, end - start);
+        return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long published) &&
+            published == sourcePts;
     }
 
     private static IReadOnlyList<ExpectedStagedCell> SourceOriginCells(

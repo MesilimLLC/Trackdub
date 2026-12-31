@@ -261,8 +261,10 @@ public sealed partial class TrackdubSession
                 {
                     throw new InvalidDataException("Decoder did not return the requested real source PTS.");
                 }
-                Consumed++;
                 yield return cursor.Current;
+                // Count only after the consumer resumes past the yielded frame.
+                // A detector that stops early leaves the count short and is rejected.
+                Consumed++;
             }
         }
     }

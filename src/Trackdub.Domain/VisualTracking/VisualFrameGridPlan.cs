@@ -124,7 +124,13 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
     {
         long divisor = ValidateGeometry(source, shot, range, frameRate);
         long denominator = source.TimeBaseDenominator;
-        Int128 firstIndex = ((Int128)(range.Start - shot.Range.Start) * divisor) / denominator;
+        long startOffset = range.Start - shot.Range.Start;
+        Int128 firstIndex = ((Int128)startOffset * divisor) / denominator;
+        // Cell ends are exclusive: skip the preceding cell when its rational end lands on the range start.
+        if (FloorToLong((firstIndex + 1) * denominator, divisor) <= startOffset)
+        {
+            firstIndex++;
+        }
         Int128 endIndex = (((Int128)(range.End - shot.Range.Start) * divisor) + denominator - 1) / denominator;
         long count = checked((long)(endIndex - firstIndex));
         if (count <= 0 || count > MaximumCells)

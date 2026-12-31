@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -16,6 +17,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
     internal const int MaxSessionFrames = 10_000;
     internal const long MaxSessionDecodedBytes = 4L * 1024 * 1024 * 1024;
     internal const long MaxSessionExportBytes = 4L * 1024 * 1024 * 1024;
+    private static readonly TimeSpan DisposeGateTimeout = TimeSpan.FromSeconds(1);
 
     private static readonly ProcessRunOptions SessionOptions = new(
         Timeout: TimeSpan.FromMinutes(10),
@@ -201,21 +203,39 @@ public sealed partial class FfmpegSemanticSourceDecoder
         }
     }
 
-    private static (int Width, int Height) ReadPngDimensions(string path)
+    private static (int Width, int Height, long Length, string Sha256) ReadAndHashPng(string path)
     {
         Span<byte> header = stackalloc byte[24];
-        using (var stream = File.OpenRead(path))
-        {
-            stream.ReadExactly(header);
-        }
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+            81920, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        stream.ReadExactly(header);
         ReadOnlySpan<byte> signature = [137, 80, 78, 71, 13, 10, 26, 10];
         if (!header[..8].SequenceEqual(signature) || BinaryPrimitives.ReadInt32BigEndian(header[8..12]) != 13 ||
             !header[12..16].SequenceEqual("IHDR"u8))
         {
             throw new InvalidDataException("Exported frame is not a PNG image.");
         }
+
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(header);
+        long length = header.Length;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(81920);
+        try
+        {
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                hash.AppendData(buffer, 0, read);
+                length = checked(length + read);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
         return (BinaryPrimitives.ReadInt32BigEndian(header[16..20]),
-            BinaryPrimitives.ReadInt32BigEndian(header[20..24]));
+            BinaryPrimitives.ReadInt32BigEndian(header[20..24]), length,
+            Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant());
     }
 
     private sealed class FrameSession(
@@ -332,17 +352,21 @@ public sealed partial class FfmpegSemanticSourceDecoder
                     {
                         throw new InvalidDataException("Exact PNG export is incomplete.");
                     }
-                    var (width, height) = ReadPngDimensions(exported);
+                    long declaredLength = new FileInfo(exported).Length;
+                    if (checked(exportedBytes + declaredLength) > MaxSessionExportBytes)
+                    {
+                        throw new InvalidDataException("Exact PNG export exceeds the documented byte bound.");
+                    }
+                    var (width, height, length, hash) = ReadAndHashPng(exported);
                     if (width != source.Width || height != source.Height)
                     {
                         throw new InvalidDataException("Exact PNG geometry differs from the reviewed source.");
                     }
-                    string hash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(exported))).ToLowerInvariant();
-                    exportedBytes = checked(exportedBytes + new FileInfo(exported).Length);
-                    if (exportedBytes > MaxSessionExportBytes)
+                    if (length != declaredLength)
                     {
-                        throw new InvalidDataException("Exact PNG export exceeds the documented byte bound.");
+                        throw new InvalidDataException("Exact PNG export changed while it was hashed.");
                     }
+                    exportedBytes = checked(exportedBytes + length);
                     string fileName = FormattableString.Invariant($"frame-{nonce}-{index:D7}.png");
                     string finalPath = Path.Join(destination, fileName);
                     files.Add(new(framePts[index], finalPath, hash, width, height));
@@ -418,21 +442,27 @@ public sealed partial class FfmpegSemanticSourceDecoder
             {
                 return;
             }
-            await gate.WaitAsync().ConfigureAwait(false);
+            if (!await gate.WaitAsync(DisposeGateTimeout).ConfigureAwait(false))
+            {
+                // A decode/export caller may still be inside its bounded FFmpeg operation.
+                // Leave the gate alive for that caller and make future session use fail closed.
+                Volatile.Write(ref disposed, true);
+                return;
+            }
             try
             {
-                disposed = true;
+                Volatile.Write(ref disposed, true);
             }
             finally
             {
                 gate.Release();
+                gate.Dispose();
             }
-            gate.Dispose();
         }
 
         private void EnsureOpen()
         {
-            ObjectDisposedException.ThrowIf(disposed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed), this);
             if (completed)
             {
                 throw new InvalidOperationException("Exact frame session is already complete.");
