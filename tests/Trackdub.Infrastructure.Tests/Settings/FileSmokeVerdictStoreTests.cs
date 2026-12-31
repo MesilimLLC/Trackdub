@@ -60,6 +60,44 @@ public sealed class FileSmokeVerdictStoreTests
     }
 
     [Fact]
+    public void RecordVerified_PrunesOnlyTheRecordingBackendsStaleVerdicts()
+    {
+        string path = NewStorePath();
+        try
+        {
+            var store = new FileSmokeVerdictStore(path);
+            SmokeVerdictKey onnx = CreateKey(ModelSha, ExecutionProviderKind.TensorRTRtx, "560.35.03");
+            var ggml = new SmokeVerdictKey(
+                ModelSha, ExecutionProviderKind.Vulkan, onnx.GpuArchitecture, onnx.DriverVersion, TrtRtxEpVersion: null,
+                BackendId: RuntimeBackendIds.Ggml, BackendVersion: "1.0",
+                ExecutionVerificationLevel: RuntimeExecutionVerificationLevels.SelectedProviderOnly);
+
+            store.RecordVerified(onnx);
+            store.RecordVerified(ggml);
+            store.RecordVerified(onnx);
+
+            Assert.True(store.IsVerified(onnx));
+            Assert.True(store.IsVerified(ggml));
+
+            SmokeVerdictKey newDriverGgml = ggml with { DriverVersion = "570.86.16" };
+            store.RecordVerified(newDriverGgml);
+
+            Assert.True(store.IsVerified(newDriverGgml));
+            Assert.False(store.IsVerified(ggml));
+            Assert.True(store.IsVerified(onnx));
+
+            store.RecordVerified(onnx with { DriverVersion = "570.86.16" });
+
+            Assert.False(store.IsVerified(onnx));
+            Assert.True(store.IsVerified(newDriverGgml));
+        }
+        finally
+        {
+            DeleteStore(path);
+        }
+    }
+
+    [Fact]
     public void RecordVerified_PersistsAcrossStoreInstances()
     {
         string path = NewStorePath();

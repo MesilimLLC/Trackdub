@@ -35,10 +35,22 @@ public sealed record SmokeVerdictKey(
         ? MachineFingerprint
         : $"{MachineFingerprint}|{Normalize(BackendVersion)}";
 
-    /// <summary>True when <paramref name="stableString"/> (from <see cref="ToStableString"/>) was recorded on this machine state, whatever its backend configuration.</summary>
-    public bool IsRecordedOnSameMachine(string stableString) =>
-        stableString.EndsWith(MachineFingerprint, StringComparison.Ordinal) ||
-        stableString.Contains(MachineFingerprint + "|", StringComparison.Ordinal);
+    /// <summary>
+    /// True when recording this verdict should drop <paramref name="stableString"/> (from <see cref="ToStableString"/>):
+    /// same backend, different machine state. Backends record different runtime versions, so one backend's
+    /// fingerprint says nothing about whether another backend's verdict is stale.
+    /// </summary>
+    public bool Supersedes(string stableString) =>
+        string.Equals(BackendOf(stableString), RuntimeBackendIds.Normalize(BackendId), StringComparison.Ordinal) &&
+        !stableString.EndsWith(MachineFingerprint, StringComparison.Ordinal) &&
+        !stableString.Contains(MachineFingerprint + "|", StringComparison.Ordinal);
+
+    // Legacy ONNX entries are "model|provider|arch|driver|trt|ort" and carry no backend id; longer entries lead with it.
+    private static string BackendOf(string stableString)
+    {
+        string[] parts = stableString.Split('|');
+        return parts.Length >= 10 ? parts[0] : RuntimeBackendIds.Onnx;
+    }
 
     /// <summary>Model identity + execution provider (plus orthogonal backend identity and per-verdict verification evidence for non-legacy verdicts).</summary>
     public string EntryId => UsesLegacyOnnxFormat
