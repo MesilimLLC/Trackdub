@@ -1066,6 +1066,14 @@ public sealed class TtsOrchestrationService(
             throw new InvalidOperationException("No transcript segments are assigned to this speaker; assign speech before generating a voice-cloned dub.");
         }
 
+        assignedSegments = assignedSegments
+            .Where(segment => TranscriptWorkflowUtilities.IsSpeakerHeardIn(state.SpeakerTurns, segment))
+            .ToArray();
+        if (assignedSegments.Length == 0)
+        {
+            throw new InvalidOperationException("This speaker is not heard in any assigned transcript line; reassign lines before generating a voice-cloned dub.");
+        }
+
         AudioClipRange[] ranges = string.Equals(mode, "packed", StringComparison.Ordinal)
             ? BuildPackedAutoReferenceRanges(assignedSegments)
             : [BuildSingleAutoReferenceRange(assignedSegments)];

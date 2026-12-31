@@ -478,7 +478,7 @@ public sealed class SpeakerAssignmentService(
                 .CanCompareWithPriorDiarizationAsync(prior, normalizedAudioPath, requireAudioRecord: rerun is null, cancellationToken)
                 .ConfigureAwait(false);
             var matches = SpeakerTimelineReconciler.Match(comparable ? prior : null, activeSpeakers, diarizedTurns);
-            await DropUnprovenConsentMatchesAsync(diarizedTurns, matches, cancellationToken).ConfigureAwait(false);
+            await DropUnprovenConsentMatchesAsync(prior, diarizedTurns, matches, cancellationToken).ConfigureAwait(false);
             await ReuseUntouchedSpeakersAsync(prior, activeSpeakers, diarizedTurns, matches, cancellationToken)
                 .ConfigureAwait(false);
             HashSet<string> reservedSpeakerNames = activeSpeakers
@@ -578,14 +578,16 @@ public sealed class SpeakerAssignmentService(
         }
     }
 
-    // Only the primary voice is decoded, so another model can put a different voice on the same overlapped
-    // span. That is not enough evidence to carry clone consent forward.
+    // Only the primary voice is decoded, so another model or provider can put a different voice on the same
+    // overlapped span. Unless both runs used the same one, that is not enough to carry clone consent forward.
     private async Task DropUnprovenConsentMatchesAsync(
+        PriorDiarization prior,
         IReadOnlyList<DiarizedSpeakerTurn> turns,
         Dictionary<string, ProjectSpeaker> matches,
         CancellationToken cancellationToken)
     {
-        if (speakerConsentService is null)
+        if (speakerConsentService is null || matches.Count == 0 ||
+            await UsedSameRuntimeAsync(prior, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
@@ -599,6 +601,20 @@ public sealed class SpeakerAssignmentService(
                 matches.Remove(key);
             }
         }
+    }
+
+    private async Task<bool> UsedSameRuntimeAsync(PriorDiarization prior, CancellationToken cancellationToken)
+    {
+        Guid? run = prior.Turns.Count == 0 ? null : prior.Turns[0].StageRunId;
+        IReadOnlyList<StageRunRecord> runs = await stageRunStore
+            .ListByProjectAsync(prior.ProjectId, cancellationToken)
+            .ConfigureAwait(false);
+        StageRunRuntimeInfo? before = runs.FirstOrDefault(record => record.Id == run)?.RuntimeInfo;
+        StageRuntimeExecutionSummary? now = diarizationStageHandler.LastExecutionSummary;
+        return before?.ModelId is not null && now is not null &&
+            string.Equals(before.ModelId, now.ModelId, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(before.ModelVariant, now.ModelVariant, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(before.SelectedProvider, now.SelectedProvider, StringComparison.OrdinalIgnoreCase);
     }
 
     // Transcription identifies speakers without an open project state. The audio it diarizes belongs to the

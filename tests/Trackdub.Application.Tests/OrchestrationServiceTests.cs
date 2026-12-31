@@ -1608,6 +1608,62 @@ public sealed partial class OrchestrationServiceTests
     }
 
     [Fact]
+    public async Task TtsOrchestrationService_GenerateTtsForSpeakerAsync_skips_automatic_lines_the_speaker_is_not_heard_in()
+    {
+        var consent = new FakeConsentService();
+        consent.GrantVoiceCloningConsent();
+        var ttsEngine = new FakeVoiceCloneTtsEngine(consent) { SampleRate = 1000, DurationSamples = 1000 };
+        var clipExtractor = new FakeAudioClipExtractor();
+        using var workspace = new TemporaryTestWorkspace();
+        TtsServiceContext context = CreateTtsServiceContext(
+            ttsEngine,
+            consent,
+            new FakeAuditLog(),
+            new FakeReferenceClipAnalyzer(),
+            workspace.Root,
+            clipExtractor);
+        TranscriptProjectState state = AddNormalizedAudioArtifact(
+            CreateTranslatedProjectState(),
+            context.ArtifactStore);
+        Guid speakerId = state.Speakers[0].Id;
+        TranscriptRevision transcriptRevision = state.CurrentTranscriptRevision!;
+        TranscriptSegment correctedSegment = TranscriptSegment.Create(
+            transcriptRevision.Id,
+            0,
+            1d,
+            3d,
+            "Corrected speaker line.",
+            speakerId,
+            "en",
+            speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic);
+        TranscriptSegment otherVoice = TranscriptSegment.Create(
+            transcriptRevision.Id, 1, 10d, 20d, "A line from before the speaker ID was reused.", speakerId, "en",
+            speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic);
+        state = state with
+        {
+            TranscriptSegments = [correctedSegment, otherVoice],
+            SpeakerTurns =
+            [
+                SpeakerTurn.Create(
+                    state.ProjectState.Project.Id,
+                    speakerId,
+                    0d,
+                    4d,
+                    confidence: 0.99d)
+            ]
+        };
+
+        await context.Service.GenerateTtsForSpeakerAsync(
+            state,
+            new GenerateTtsForSpeakerRequest(speakerId, UseReferenceClipForVoiceCloning: true),
+            TestContext.Current.CancellationToken);
+
+        AudioClipRange range = Assert.Single(clipExtractor.LastRanges);
+        Assert.Equal(1d, range.StartSeconds);
+        Assert.Equal(3d, range.EndSeconds);
+    }
+
+    [Fact]
     public async Task TtsOrchestrationService_GenerateTtsForSpeakerAsync_preserves_uploaded_reference_clip()
     {
         var consent = new FakeConsentService();

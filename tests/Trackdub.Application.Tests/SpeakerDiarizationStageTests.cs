@@ -548,7 +548,10 @@ public sealed class SpeakerDiarizationStageTests
         ];
         await transcripts.SaveRevisionAsync(initial, segments, token);
         state = state with { Speakers = [placeholder], TranscriptSegments = segments };
-        var engine = new HookedDiarizationEngine(diarizationEngine);
+        var engine = new HookedDiarizationEngine(diarizationEngine)
+        {
+            LastExecutionSummary = new StageRuntimeExecutionSummary("cpu", "cpu", "model-a"),
+        };
         var visualMaps = new StubVisualMapRepository();
         SpeakerAssignmentService service = BuildSpeakerAssignmentService(
             speakers, new SqliteProjectStageRunStore(database), engine,
@@ -621,8 +624,7 @@ public sealed class SpeakerDiarizationStageTests
 
             Guid[] silent = state.Speakers.Select(speaker => speaker.Id)
                 .Except(state.SpeakerTurns.Select(turn => turn.SpeakerId)).ToArray();
-            // The consented voice is only ever heard overlapped, so not even an identical replay retains it.
-            if (protection == "untouched" || (!boundaryMoves && protection != "consented"))
+            if (protection == "untouched" || !boundaryMoves)
             {
                 Assert.Empty(silent);
                 Assert.Equal(detected, state.SpeakerTurns.Select(turn => turn.SpeakerId));
@@ -646,6 +648,8 @@ public sealed class SpeakerDiarizationStageTests
     [InlineData("renamed-overlapping", false)]
     [InlineData("consented-overlapping", false)]
     [InlineData("changed-audio", false)]
+    [InlineData("consented-overlapping-same-model", false)]
+    [InlineData("consented-overlapping-other-model", false)]
     public async Task CreateDiarizationAsync_does_not_accumulate_speakers_in_sqlite(string scenario, bool placeholderFirst)
     {
         CancellationToken token = TestContext.Current.CancellationToken;
@@ -667,10 +671,17 @@ public sealed class SpeakerDiarizationStageTests
 
         TranscriptProjectState state = BuildRerunDiarizationState();
         var consents = new SqliteSpeakerConsentService(database);
+        var reportingEngine = new HookedDiarizationEngine(
+            scenario is "renamed" or "changed-audio" ? new NonOverlappingDiarizationEngine() : diarizationEngine);
+        if (scenario.EndsWith("-model", StringComparison.Ordinal))
+        {
+            reportingEngine.LastExecutionSummary = new StageRuntimeExecutionSummary("cpu", "cpu", "model-a");
+        }
+
         SpeakerAssignmentService service = BuildSpeakerAssignmentService(
             speakers,
             new SqliteProjectStageRunStore(database),
-            scenario is "renamed" or "changed-audio" ? new NonOverlappingDiarizationEngine() : null,
+            reportingEngine,
             transcripts: transcripts,
             consents: consents);
 
@@ -694,6 +705,22 @@ public sealed class SpeakerDiarizationStageTests
         if (scenario != "untouched")
         {
             await speakers.RenameSpeakerAsync(projectId, detected[1], "Alice", token);
+        }
+
+        if (scenario.EndsWith("-model", StringComparison.Ordinal))
+        {
+            await consents.RecordConsentAsync(projectId, detected[1], false, null, token);
+            if (scenario == "consented-overlapping-other-model")
+            {
+                reportingEngine.LastExecutionSummary = new StageRuntimeExecutionSummary("cpu", "cpu", "model-b");
+            }
+
+            DiarizationResult replay = await IdentifyAsync();
+
+            Assert.Equal(
+                scenario == "consented-overlapping-same-model",
+                replay.Turns.Any(turn => turn.SpeakerId == detected[1]));
+            return;
         }
 
         // Identical boundaries do not prove the voice for these, so the identity stays put without turns.
@@ -937,8 +964,11 @@ public sealed class SpeakerDiarizationStageTests
         }
     }
 
-    private sealed class HookedDiarizationEngine(ISpeakerDiarizationEngine inner) : ISpeakerDiarizationEngine
+    private sealed class HookedDiarizationEngine(ISpeakerDiarizationEngine inner)
+        : ISpeakerDiarizationEngine, IStageRuntimeExecutionReporter
     {
+        public StageRuntimeExecutionSummary? LastExecutionSummary { get; set; }
+
         public Func<Task>? DuringDiarization { get; set; }
 
         public async Task<IReadOnlyList<DiarizedSpeakerTurn>> DiarizeAsync(
