@@ -722,12 +722,10 @@ public sealed class SpeakerAssignmentService(
             .ThenBy(candidate => candidate.SpeakerIndex);
 
         var reused = new HashSet<Guid>();
-        foreach (var candidate in candidates)
+        foreach (var candidate in candidates.Where(candidate =>
+            !matches.ContainsKey(candidate.Key) && reused.Add(candidate.Speaker.Id)))
         {
-            if (!matches.ContainsKey(candidate.Key) && reused.Add(candidate.Speaker.Id))
-            {
-                matches.Add(candidate.Key, candidate.Speaker);
-            }
+            matches.Add(candidate.Key, candidate.Speaker);
         }
     }
 
