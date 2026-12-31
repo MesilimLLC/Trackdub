@@ -14,9 +14,9 @@ public sealed class EnrolledOverlapCommandTests
     }
 
     [Theory]
-    [InlineData("2",true)]
-    [InlineData("3",true)]
-    [InlineData("4",false)]
+    [InlineData("2", true)]
+    [InlineData("3", true)]
+    [InlineData("4", false)]
     public void BlindRescue_RequiresSupportedExplicitCount(string count, bool valid)
     {
         var args = new[] { "rescue-blind-overlap", "--project", "fixture.trackdub", "--model", "sepformer-libri3mix", "--source-count", count, "--start-seconds", "1", "--end-seconds", "3" };

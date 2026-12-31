@@ -19,9 +19,15 @@ public sealed class ExplicitOverlapRoutingTests
         RuntimeModelIntegrityStatus integrity, bool allowed)
     {
         using var fixture = new PackageFixture();
-        var planner = new FakeRuntimePlanner { PlanHandler = _ => fixture.Plan with {
-            ModelId = model, Variant = variant, ModelIntegrityStatus = integrity
-        }};
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = _ => fixture.Plan with
+            {
+                ModelId = model,
+                Variant = variant,
+                ModelIntegrityStatus = integrity
+            }
+        };
         var adapter = new CapturingAdapter();
         var engine = new RoutedOverlapRescueEngine(planner, [adapter], manifestRegistry: fixture.Registry);
         var request = fixture.Request;
@@ -67,7 +73,7 @@ public sealed class ExplicitOverlapRoutingTests
         public string Digest { get; }
         public OverlapRescueRequest Request { get; } = new("region.wav", "target.wav", string.Empty, 1, 3, "voxlock",
             PreferredExecutionProvider: "cpu", RequirePreferredExecutionProvider: true, PreferredModelVariantAlias: "int8")
-            { RequiredModelId = "arbazsiddiqui/voxlock" };
+        { RequiredModelId = "arbazsiddiqui/voxlock" };
 
         public PackageFixture()
         {
@@ -82,12 +88,28 @@ public sealed class ExplicitOverlapRoutingTests
             }
             Digest = hashes["chunk_int8.onnx"];
             string graph = Path.Join(Root, "chunk_int8.onnx");
-            entry = entry with { RootDirectory = Root, DefaultBenchmarkEntryPath = graph, Sha256 = Digest,
-                DownloadFileHashes = hashes, Variants = [entry.Variants.Single(v => v.Alias == "int8") with { EntryPath = graph }] };
+            entry = entry with
+            {
+                RootDirectory = Root,
+                DefaultBenchmarkEntryPath = graph,
+                Sha256 = Digest,
+                DownloadFileHashes = hashes,
+                Variants = [entry.Variants.Single(v => v.Alias == "int8") with { EntryPath = graph }]
+            };
             Registry = BundledModelManifestRegistry.CreateForTests(Path.Join(Root, "manifest.json"), [entry]);
-            Plan = new StageRuntimePlan { Stage = RuntimeStage.OverlapRescue, Status = StageRuntimePlanStatus.Ready, EngineFamily = "voxlock",
-                ModelId = entry.ModelId, Variant = "int8", ModelIntegrityStatus = RuntimeModelIntegrityStatus.Verified,
-                ModelRevisionHash = Digest, ModelRootPath = Root, ModelEntryPath = graph, ExecutionProvider = ExecutionProviderKind.Cpu };
+            Plan = new StageRuntimePlan
+            {
+                Stage = RuntimeStage.OverlapRescue,
+                Status = StageRuntimePlanStatus.Ready,
+                EngineFamily = "voxlock",
+                ModelId = entry.ModelId,
+                Variant = "int8",
+                ModelIntegrityStatus = RuntimeModelIntegrityStatus.Verified,
+                ModelRevisionHash = Digest,
+                ModelRootPath = Root,
+                ModelEntryPath = graph,
+                ExecutionProvider = ExecutionProviderKind.Cpu
+            };
         }
 
         public void Dispose() => Directory.Delete(Root, recursive: true);

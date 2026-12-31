@@ -7,11 +7,12 @@ namespace Trackdub.Inference.Onnx.FaceAnalysis;
 internal static class CandidateFaceDecoders
 {
     internal static IReadOnlyList<FaceDetectionResult> DecodeScrfd(int width, int height, int stride,
-        float[] scores, float[] distances, double scale)
+        float[] scores, float[] distances, double scaleX, double scaleY)
     {
         int columns = width / stride;
         int count = checked(columns * (height / stride) * 2);
-        if (scale <= 0 || !double.IsFinite(scale) || scores.Length != count || distances.Length != count * 4)
+        if (scaleX <= 0 || scaleY <= 0 || !double.IsFinite(scaleX) || !double.IsFinite(scaleY) ||
+            scores.Length != count || distances.Length != count * 4)
             throw new InvalidDataException("Unexpected SCRFD output shape or scale.");
         var faces = new List<FaceDetectionResult>();
         for (int i = 0; i < count; ++i)
@@ -25,10 +26,12 @@ internal static class CandidateFaceDecoders
                 throw new InvalidDataException("Invalid SCRFD distance.");
             if (score < .5f) continue;
             int cell = i / 2;
-            double x = ((cell % columns) - distances[offset]) * stride / scale;
-            double y = ((cell / columns) - distances[offset + 1]) * stride / scale;
-            double w = (distances[offset] + distances[offset + 2]) * stride / scale;
-            double h = (distances[offset + 1] + distances[offset + 3]) * stride / scale;
+            int column = cell % columns;
+            int row = cell / columns;
+            double x = ((double)column - distances[offset]) * stride / scaleX;
+            double y = ((double)row - distances[offset + 1]) * stride / scaleY;
+            double w = (distances[offset] + distances[offset + 2]) * stride / scaleX;
+            double h = (distances[offset + 1] + distances[offset + 3]) * stride / scaleY;
             faces.Add(Box(x, y, w, h, score));
         }
         return faces;
@@ -52,8 +55,10 @@ internal static class CandidateFaceDecoders
             int offset = i * 4;
             double w = Math.Exp(boxes[offset + 2]) * stride;
             double h = Math.Exp(boxes[offset + 3]) * stride;
-            double x = (((i % columns) + boxes[offset]) * stride) - (w / 2);
-            double y = (((i / columns) + boxes[offset + 1]) * stride) - (h / 2);
+            int column = i % columns;
+            int row = i / columns;
+            double x = (((double)column + boxes[offset]) * stride) - (w / 2);
+            double y = (((double)row + boxes[offset + 1]) * stride) - (h / 2);
             for (int k = 0; k < 10; ++k)
                 if (!float.IsFinite(keypoints[(i * 10) + k])) throw new InvalidDataException("Invalid YuNet keypoint.");
             faces.Add(Box(x / scaleX, y / scaleY, w / scaleX, h / scaleY, score));
