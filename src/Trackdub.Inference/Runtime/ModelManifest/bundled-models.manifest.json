@@ -12481,6 +12481,464 @@
         "whisperkit-small"
       ],
       "explicit_selection_only": true
+    },
+    {
+      "model_id": "arbazsiddiqui/voxlock",
+      "display_name": "VoxLock (enrolled speaker overlap rescue, CPU)",
+      "task": "overlap-rescue",
+      "engine_family": "voxlock",
+      "capabilities": [
+        "overlap-speech-rescue",
+        "speaker-enrollment",
+        "target-speaker-extraction"
+      ],
+      "quality_caveats": [
+        "Requires independently identified clean enrollment; no blind separation",
+        "Not qualified for crowded natural overlap; opt-in only",
+        "CPU only; one target per pass"
+      ],
+      "tier": "fast",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "commercial_license_evidence_url": "https://raw.githubusercontent.com/arbazsiddiqui/voxlock/c42b0bc84ef431bc5f26222dd38b659c292f7bcf/NOTICE",
+      "audit_notes": "Exact upstream model and Git LFS hashes verified; upstream Apache-2.0 LICENSE and NOTICE from c42b0bc84ef431bc5f26222dd38b659c292f7bcf record author confirmation for REAL-TSE baseline code and trained parameters. No demo audio distributed. CPU parity verified; natural crowded overlap quality remains unqualified; no automatic routing.",
+      "source_url": "https://huggingface.co/arbazsiddiqui/voxlock",
+      "revision": "2413b292bc2c337bfc19a9802aaf3e011e68e9c4",
+      "sha256": "c50ffdc8d723fd4f91cb08889f3d0143491f95967b705f35c444a0b4afe88172",
+      "aliases": [
+        "voxlock"
+      ],
+      "root_path": "../../../../models/voxlock",
+      "benchmark_entry": "chunk_int8.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "enroll.onnx",
+        "LICENSE",
+        "NOTICE"
+      ],
+      "download_file_sources": {
+        "enroll.onnx": "https://huggingface.co/arbazsiddiqui/voxlock/resolve/2413b292bc2c337bfc19a9802aaf3e011e68e9c4/onnx/v2/enroll.onnx",
+        "chunk_int8.onnx": "https://huggingface.co/arbazsiddiqui/voxlock/resolve/2413b292bc2c337bfc19a9802aaf3e011e68e9c4/onnx/v2/chunk_int8.onnx",
+        "chunk.onnx": "https://huggingface.co/arbazsiddiqui/voxlock/resolve/2413b292bc2c337bfc19a9802aaf3e011e68e9c4/onnx/v2/chunk.onnx",
+        "LICENSE": "https://raw.githubusercontent.com/arbazsiddiqui/voxlock/c42b0bc84ef431bc5f26222dd38b659c292f7bcf/LICENSE",
+        "NOTICE": "https://raw.githubusercontent.com/arbazsiddiqui/voxlock/c42b0bc84ef431bc5f26222dd38b659c292f7bcf/NOTICE"
+      },
+      "download_file_hashes": {
+        "enroll.onnx": "81f305c9b7a32f13d1401f53bb4c6301826a607c9e807e60912f36ef1b9fae29",
+        "chunk_int8.onnx": "c50ffdc8d723fd4f91cb08889f3d0143491f95967b705f35c444a0b4afe88172",
+        "chunk.onnx": "11093eda6001794ffa03cd018dc343b12848fc739a2f151e26530e0a66f9659a",
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "NOTICE": "245ce5d9925659adae2f664a2f4886f11dceabc1c9a99d151a9140afecb0d457"
+      },
+      "variants": [
+        {
+          "alias": "int8",
+          "entry_path": "chunk_int8.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu"
+          ],
+          "download_files": [
+            "enroll.onnx",
+            "LICENSE",
+            "NOTICE"
+          ]
+        },
+        {
+          "alias": "fp32",
+          "entry_path": "chunk.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "download_files": [
+            "enroll.onnx",
+            "LICENSE",
+            "NOTICE"
+          ]
+        }
+      ]
+    },
+    {
+      "model_id": "speechbrain/sepformer-libri3mix",
+      "display_name": "SepFormer Libri3Mix (three-speaker overlap rescue)",
+      "task": "overlap-rescue",
+      "engine_family": "sepformer-libri3mix",
+      "capabilities": [
+        "overlap-speech-rescue",
+        "three-speaker-separation"
+      ],
+      "quality_caveats": [
+        "Exactly three blind outputs; 8 kHz native training/decode; source identity may flip; opt-in only"
+      ],
+      "tier": "balanced",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": false,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "commercial_license_evidence_url": "https://huggingface.co/speechbrain/sepformer-libri3mix/tree/1f2d824e2333aec9e60d0030fb144885c1afc426",
+      "audit_notes": "Owner accepted Tier 2 risk on 2026-12-30; see docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md. Explicit candidate only; no production quality qualification. Derived graph is not available from upstream. Import a pinned package or use an independently configured authorized content-addressed mirror; no public automatic acquisition is advertised.",
+      "risk_acceptance": {
+        "decision_record": "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+        "accepted_risks": [
+          "licence indemnity to the licensor where applicable",
+          "termination and deletion on licence end where applicable",
+          "licensor's right to change terms where applicable",
+          "unverified training-data provenance",
+          "clean versus noisy Libri3Mix checkpoint recipe not independently confirmed; possible WHAM noise lineage"
+        ],
+        "owner": "Mesilim LLC product owner",
+        "date": "2026-12-30"
+      },
+      "source_url": "https://github.com/speechbrain/speechbrain",
+      "revision": "1f2d824e2333aec9e60d0030fb144885c1afc426",
+      "sha256": "12e6682a913c400cc8d711b4f7e6d6ed0ccfbe3dcc0714be979c9f3f99ca9764",
+      "aliases": [
+        "sepformer-libri3mix"
+      ],
+      "root_path": "../../../../models/sepformer-libri3mix",
+      "benchmark_entry": "model.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "upstream-model-card.md",
+        "export-report.json",
+        "LICENSE-APACHE-2.0.txt"
+      ],
+      "download_file_sources": {
+        "upstream-model-card.md": "https://huggingface.co/speechbrain/sepformer-libri3mix/resolve/1f2d824e2333aec9e60d0030fb144885c1afc426/README.md"
+      },
+      "download_file_hashes": {
+        "model.onnx": "12e6682a913c400cc8d711b4f7e6d6ed0ccfbe3dcc0714be979c9f3f99ca9764",
+        "upstream-model-card.md": "6142a012cfee79a25a1181ba23cc456c8ddc580bf4e094c7bb5b72c38cf7b548",
+        "export-report.json": "7f5e7edb33909b77f71e502dc4239e964564e8dec2f6d029993b3eb53bceedd5",
+        "LICENSE-APACHE-2.0.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "model.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu",
+            "cuda"
+          ]
+        }
+      ]
+    },
+    {
+      "model_id": "alibabasglab/AV_MossFormer2_TSE_16K",
+      "display_name": "AV MossFormer2 (visual target overlap rescue)",
+      "task": "overlap-rescue",
+      "engine_family": "av-mossformer2-tse",
+      "capabilities": [
+        "overlap-speech-rescue",
+        "target-speaker-extraction",
+        "mouth-conditioning"
+      ],
+      "quality_caveats": [
+        "Requires reviewed synchronized mouth crop per target; no blind source output; residual bleed remains; opt-in only; do not distribute S3FD"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": false,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "commercial_license_evidence_url": "https://huggingface.co/alibabasglab/AV_MossFormer2_TSE_16K/tree/f168d2502161cf7ef5d55872d5f01f89e88e4c2e",
+      "audit_notes": "Owner accepted Tier 2 risk on 2026-12-30; see docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md. Explicit candidate only; no production quality qualification. Derived graph is not available from upstream. Import a pinned package or use an independently configured authorized content-addressed mirror; no public automatic acquisition is advertised.",
+      "risk_acceptance": {
+        "decision_record": "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+        "accepted_risks": [
+          "licence indemnity to the licensor where applicable",
+          "termination and deletion on licence end where applicable",
+          "licensor's right to change terms where applicable",
+          "unverified training-data provenance",
+          "reported noncommercial training sources TCD-TIMIT, LRS2 and WHAM; no S3FD dependency included"
+        ],
+        "owner": "Mesilim LLC product owner",
+        "date": "2026-12-30"
+      },
+      "source_url": "https://github.com/modelscope/ClearerVoice-Studio",
+      "revision": "f168d2502161cf7ef5d55872d5f01f89e88e4c2e",
+      "sha256": "426e6fb5521869b9b2c16119f535ce7bff1280435099db8e5aacea6494d6e873",
+      "aliases": [
+        "av-mossformer2"
+      ],
+      "root_path": "../../../../models/av-mossformer2",
+      "benchmark_entry": "model.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "upstream-model-card.md",
+        "export-report.json",
+        "LICENSE"
+      ],
+      "download_file_sources": {
+        "upstream-model-card.md": "https://huggingface.co/alibabasglab/AV_MossFormer2_TSE_16K/resolve/f168d2502161cf7ef5d55872d5f01f89e88e4c2e/README.md",
+        "LICENSE": "https://raw.githubusercontent.com/modelscope/ClearerVoice-Studio/6b3774dc79c46ae8bed2a4fa5f706f0ac8c75c61/LICENSE"
+      },
+      "download_file_hashes": {
+        "model.onnx": "426e6fb5521869b9b2c16119f535ce7bff1280435099db8e5aacea6494d6e873",
+        "upstream-model-card.md": "8da0f2fbf556d17a7eb292481d44e8b4d47764207d66acf8fa9d2795c8e9acbb",
+        "export-report.json": "8fe2d63224c04eecbb46fccc78751c6c8dada54ad6e5337301c4dac5ab76f74e",
+        "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "model.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu",
+            "cuda"
+          ]
+        }
+      ]
+    },
+    {
+      "model_id": "opencv/yunet",
+      "display_name": "YuNet (face detection candidate)",
+      "task": "face-detection",
+      "engine_family": "opencv-yunet",
+      "capabilities": [
+        "face-detection",
+        "face-boxes"
+      ],
+      "quality_caveats": [
+        "CPU candidate; small face recall and production crop geometry need qualification; no automatic selection"
+      ],
+      "tier": "fast",
+      "lane": "commercial",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "commercial_use_verified": false,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "commercial_license_evidence_url": "https://github.com/opencv/opencv_zoo/blob/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/LICENSE",
+      "audit_notes": "Owner accepted Tier 2 risk on 2026-12-30; see docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md. Explicit candidate only; no production quality qualification.",
+      "risk_acceptance": {
+        "decision_record": "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+        "accepted_risks": [
+          "licence indemnity to the licensor where applicable",
+          "termination and deletion on licence end where applicable",
+          "licensor's right to change terms where applicable",
+          "unverified training-data provenance",
+          "reported WIDER FACE noncommercial/ND training lineage"
+        ],
+        "owner": "Mesilim LLC product owner",
+        "date": "2026-12-30"
+      },
+      "source_url": "https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet",
+      "revision": "48b10fa505aeb51fbd127fc60a5c660040e823b7",
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "aliases": [
+        "yunet"
+      ],
+      "root_path": "../../../../models/yunet",
+      "benchmark_entry": "face_detection_yunet_2023mar.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "LICENSE"
+      ],
+      "download_file_sources": {
+        "face_detection_yunet_2023mar.onnx": "https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        "LICENSE": "https://raw.githubusercontent.com/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/LICENSE"
+      },
+      "download_file_hashes": {
+        "face_detection_yunet_2023mar.onnx": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "LICENSE": "c83b8120c50ccbd4c4f96edf53141bdd566ebb8f8e9227e415326aa1b1aba958"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "face_detection_yunet_2023mar.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ]
+    },
+    {
+      "model_id": "metrika-labs/FaceDetector-medium",
+      "display_name": "Metrika Medium (SCRFD face detector candidate)",
+      "task": "face-detection",
+      "engine_family": "metrika-scrfd",
+      "capabilities": [
+        "face-detection",
+        "face-boxes"
+      ],
+      "quality_caveats": [
+        "CPU candidate; no keypoints; claimed training annotations and benchmark metrics not independently validated; opt-in only"
+      ],
+      "tier": "balanced",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": false,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "commercial_license_evidence_url": "https://huggingface.co/metrika-labs/FaceDetector-medium/blob/c5daea0ecaa32d8234011081983b379c7d7a17dd/LICENSE",
+      "audit_notes": "Owner accepted Tier 2 risk on 2026-12-30; see docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md. Explicit candidate only; no production quality qualification.",
+      "risk_acceptance": {
+        "decision_record": "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+        "accepted_risks": [
+          "licence indemnity to the licensor where applicable",
+          "termination and deletion on licence end where applicable",
+          "licensor's right to change terms where applicable",
+          "unverified training-data provenance",
+          "publisher claims Google Open Images with own face annotations; training lineage and grantor track record not independently confirmed"
+        ],
+        "owner": "Mesilim LLC product owner",
+        "date": "2026-12-30"
+      },
+      "source_url": "https://huggingface.co/metrika-labs/FaceDetector-medium",
+      "revision": "c5daea0ecaa32d8234011081983b379c7d7a17dd",
+      "sha256": "e889c2c549dd275d81243a82b505db3ed4240ec3f2f3b1eb46eb847dcf3c3bdd",
+      "aliases": [
+        "metrika-face-medium"
+      ],
+      "root_path": "../../../../models/metrika-face-medium",
+      "benchmark_entry": "model.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+        "config.json"
+      ],
+      "download_file_sources": {
+        "model.onnx": "https://huggingface.co/metrika-labs/FaceDetector-medium/resolve/c5daea0ecaa32d8234011081983b379c7d7a17dd/model.onnx",
+        "LICENSE": "https://huggingface.co/metrika-labs/FaceDetector-medium/resolve/c5daea0ecaa32d8234011081983b379c7d7a17dd/LICENSE",
+        "NOTICE": "https://huggingface.co/metrika-labs/FaceDetector-medium/resolve/c5daea0ecaa32d8234011081983b379c7d7a17dd/NOTICE",
+        "README.md": "https://huggingface.co/metrika-labs/FaceDetector-medium/resolve/c5daea0ecaa32d8234011081983b379c7d7a17dd/README.md",
+        "config.json": "https://huggingface.co/metrika-labs/FaceDetector-medium/resolve/c5daea0ecaa32d8234011081983b379c7d7a17dd/config.json"
+      },
+      "download_file_hashes": {
+        "model.onnx": "e889c2c549dd275d81243a82b505db3ed4240ec3f2f3b1eb46eb847dcf3c3bdd",
+        "LICENSE": "7cee4a0f79107556a3e2db609b15655d07925497ecea3b66c21f43b58ef1616e",
+        "NOTICE": "f2108db7d30b75de406e65f47e23355738ad38eb41f278c9e9450b89af232b5b",
+        "README.md": "fe3d67514b9ea10aec0705eaf14ea79bb2332d5acfc47b3fed52737876249b65",
+        "config.json": "62c870403f500fac2f2d24b3819bb8de41678fc64433c91d7d83d94165d8adc5"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "model.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ]
+    },
+    {
+      "model_id": "metrika-labs/FaceDetector-small",
+      "display_name": "Metrika Small (YuNet face detector candidate)",
+      "task": "face-detection",
+      "engine_family": "metrika-yunet",
+      "capabilities": [
+        "face-detection",
+        "face-boxes"
+      ],
+      "quality_caveats": [
+        "CPU candidate; no production qualification; no keypoints consumed; original-size dynamic bottom/right padding to a multiple of 32; Small/Medium/BlazeFace qualification pending; opt-in only"
+      ],
+      "tier": "fast",
+      "lane": "commercial",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": false,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "explicit_selection_only": true,
+      "commercial_license_evidence_url": "https://huggingface.co/metrika-labs/FaceDetector-small/blob/2714889ad582cd222ecb462c3388ae75ee910394/LICENSE",
+      "audit_notes": "Owner accepted Tier 2 risk for Metrika Small on 2026-12-31; see docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md. Explicit CPU-only candidate; no production quality qualification or default change.",
+      "risk_acceptance": {
+        "decision_record": "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+        "accepted_risks": [
+          "licence indemnity to the licensor where applicable",
+          "termination and deletion on licence end where applicable",
+          "licensor's right to change terms where applicable",
+          "unverified training-data provenance",
+          "publisher claims Google Open Images with own face annotations; training lineage and grantor track record not independently confirmed"
+        ],
+        "owner": "Mesilim LLC product owner",
+        "date": "2026-12-31"
+      },
+      "source_url": "https://huggingface.co/metrika-labs/FaceDetector-small",
+      "revision": "2714889ad582cd222ecb462c3388ae75ee910394",
+      "sha256": "019f04bea7793c298bf9a49d626f0b75a7c3d4918bbffd59a299272c5c0803f5",
+      "aliases": [
+        "metrika-face-small"
+      ],
+      "root_path": "../../../../models/metrika-face-small",
+      "benchmark_entry": "model.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_files": [
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+        "config.json"
+      ],
+      "download_file_sources": {
+        "model.onnx": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/onnx/model.onnx",
+        "LICENSE": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/LICENSE",
+        "NOTICE": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/NOTICE",
+        "README.md": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/README.md",
+        "config.json": "https://huggingface.co/metrika-labs/FaceDetector-small/resolve/2714889ad582cd222ecb462c3388ae75ee910394/config.json"
+      },
+      "download_file_hashes": {
+        "model.onnx": "019f04bea7793c298bf9a49d626f0b75a7c3d4918bbffd59a299272c5c0803f5",
+        "LICENSE": "7cee4a0f79107556a3e2db609b15655d07925497ecea3b66c21f43b58ef1616e",
+        "NOTICE": "6370e6b912b5d3520fe3a50fcd4c48553426d83fd4d2f80a48c14808e891a09d",
+        "README.md": "ed7f017370ee78161c01988463e9665c7cb5a00c950eac40e127e4c14ba65778",
+        "config.json": "7bee204698547263e530d3e8e6933081f891f6445696db7350de946b0ac283de"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "model.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ]
     }
   ]
 }

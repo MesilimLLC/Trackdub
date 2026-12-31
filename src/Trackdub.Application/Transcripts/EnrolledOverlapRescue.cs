@@ -1,6 +1,7 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.VisualTracking;
+using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Speakers;
@@ -16,7 +17,8 @@ public sealed class EnrolledOverlapRescue(
     OverlapRescueCandidateTranscriptionService transcription)
 {
     public async Task<OverlapRescueStageResult> RunAsync(TranscriptProjectState state, OverlapRegion region,
-        Guid speakerId, string modelAlias, CancellationToken cancellationToken)
+        Guid speakerId, string modelAlias, CancellationToken cancellationToken,
+        string? requiredModelId = null, string? preferredVariantAlias = null, bool transcribeCandidates = true, ExecutionProviderKind? preferredProvider = null, bool requirePreferredProvider = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelAlias);
         MediaAsset asset = TranscriptWorkflowUtilities.GetRequiredMediaAsset(state);
@@ -28,8 +30,10 @@ public sealed class EnrolledOverlapRescue(
             throw new ArgumentException("Expected a project speaker and an untargeted source interval.");
         }
 
-        ProjectArtifact audio = TranscriptWorkflowUtilities.ResolveAsrAudioArtifact(state.ProjectState.Artifacts, state.StageRuns)
-            ?? throw new InvalidOperationException("Source audio is unavailable.");
+        ProjectArtifact audio = requiredModelId is not null
+            ? ExplicitOverlapEvidence.ResolveOriginalMix(state, asset, region.StartSeconds, region.EndSeconds)
+            : TranscriptWorkflowUtilities.ResolveAsrAudioArtifact(state.ProjectState.Artifacts, state.StageRuns)
+                ?? throw new InvalidOperationException("Source audio is unavailable.");
         if (audio.MediaAssetId != asset.Id || audio.ProjectId != asset.ProjectId)
         {
             throw new InvalidOperationException("Enrollment and rescue must use the same media.");
@@ -55,8 +59,19 @@ public sealed class EnrolledOverlapRescue(
         try
         {
             string path = Path.Join(directory, "reference.wav");
+            double enrollmentEnd = Math.Min(turn.StartSeconds + 6, turn.EndSeconds);
+            if (requiredModelId is not null)
+            {
+                _ = ExplicitOverlapEvidence.ResolveOriginalMix(state, asset, turn.StartSeconds, enrollmentEnd);
+                await ExplicitOverlapEvidence.VerifyAsync(asset, audio, store, fingerprints, cancellationToken).ConfigureAwait(false);
+            }
             var clip = await clips.ExtractAsync(store.GetPath(audio.RelativePath), turn.StartSeconds,
-                Math.Min(turn.StartSeconds + 6, turn.EndSeconds), path, cancellationToken).ConfigureAwait(false);
+                enrollmentEnd, path, cancellationToken).ConfigureAwait(false);
+            if (requiredModelId is not null)
+            {
+                ExplicitOverlapEvidence.VerifyClip(audio, clip, turn.StartSeconds, enrollmentEnd);
+                await ExplicitOverlapEvidence.VerifyAsync(asset, audio, store, fingerprints, cancellationToken).ConfigureAwait(false);
+            }
             if (clip.DurationSeconds < 3)
             {
                 throw new InvalidOperationException("Enrollment audio is too short.");
@@ -66,8 +81,10 @@ public sealed class EnrolledOverlapRescue(
             var target = new OverlapRescueTarget(speakerId, path, track) { EnrollmentAudioSha256 = digest.Sha256 };
             var planned = region with { RequestedSourceCount = 1, Targets = [target] };
             var result = await stage.HandleAsync(new OverlapRescueStageRequest(asset.ProjectId, asset, audio,
-                [planned], state.ProjectState.Artifacts, modelAlias), null, cancellationToken).ConfigureAwait(false);
-            await transcription.TranscribeCandidatesAsync(state, result, null, cancellationToken).ConfigureAwait(false);
+                [planned], state.ProjectState.Artifacts, modelAlias, preferredProvider, requirePreferredProvider,
+                PreferredModelVariantAlias: preferredVariantAlias, RequiredModelId: requiredModelId), null, cancellationToken).ConfigureAwait(false);
+            if (transcribeCandidates)
+                await transcription.TranscribeCandidatesAsync(state, result, null, cancellationToken).ConfigureAwait(false);
             return result;
         }
         finally

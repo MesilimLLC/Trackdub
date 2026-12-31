@@ -44,3 +44,21 @@ For an individual proposed link, use `session.ReviewVisualBindingAsync(revisionI
 - Schema migration 36 adds revision metadata and historical speaker references. Keep the project database and `artifacts/visual-map/` together when moving or backing up a project. Older builds that only support schema 35 cannot open upgraded databases.
 - A dedicated SQLite write transaction checks the expected parent and active speaker ownership. A create-only file promotion precedes commit. An interruption can leave an unreferenced manifest. Only committed rows select readable revisions.
 - This layer stores sparse metadata and loads one manifest on demand. Automatic tracking, dense mask storage, overlap extraction, candidate scoring, approval and repair are separate capabilities. Treat map JSON as private project data.
+
+## Explicit overlap and face review
+
+With a current reviewed project and locally installed, hash-pinned model package:
+
+```sh
+trackdub face-detect --project ./scene.trackdub --revision <revision-id> --frame-pts <original-pts> --model metrika-face-medium
+trackdub face-detect --project ./scene.trackdub --revision <revision-id> --frame-pts <original-pts> --model metrika-face-small
+trackdub face-detect --project ./scene.trackdub --revision <revision-id> --frame-pts <original-pts> --model yunet
+trackdub rescue-blind-overlap --project ./scene.trackdub --start-seconds 19.25 --end-seconds 20.25 --source-count 3 --model sepformer-libri3mix --audio-only
+trackdub rescue-overlap --project ./scene.trackdub --speaker <speaker-id> --start-seconds 19.25 --end-seconds 20.25 --model voxlock@int8 --audio-only
+trackdub rescue-visual-overlap --project ./scene.trackdub --revision <revision-id> --speaker <speaker-id> --track <track-id> --start-pts <start-pts> --end-pts <end-pts> --model av-mossformer2
+```
+
+- Face preview is a fixed CPU-only operation and refuses required non-CPU provider pins. Boxes are review candidates; the operation neither creates identities nor writes the map. Only exact zero-origin, unrotated, square-pixel source frames are supported.
+- Explicit blind and enrolled rescue require a verified zero-origin, single-stream original audio clock and the untrimmed normalized mix fingerprint. They refuse an interval outside actual audio coverage, including a silently truncated clip. Legacy automatic ASR-source routing is unchanged. Blind output order never establishes speaker identity; enrolled rescue additionally requires an independent clean turn. `--audio-only` avoids candidate ASR; neither route modifies the accepted transcript.
+- Reviewed visual rescue requires complete synchronized, confirmed mouth-frame evidence on the current map revision and the exact original audio region. It emits an audition file and provenance receipt only; it does not provide automatic transcript, identity or lip-synthesis authorization.
+- VoxLock, YuNet and Metrika Small/Medium have pinned upstream downloadable artifacts. Metrika Small is an explicit fixed-CPU, original-size dynamic-padding YuNet profile; it neither consumes keypoints nor changes the BlazeFace default. The Libri3Mix and MossFormer2 native exports **are not published in their upstream model-card repositories**; use the verified local package or an independently configured authorized digest-addressed mirror (`TRACKDUB_MODEL_MIRROR_BASE_URL` and `TRACKDUB_MODEL_MIRROR_LAYOUT`). Public automatic acquisition is not available for these derived graphs without a configured eligible mirror. See the [risk acceptance record](../legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md). All new candidates require explicit selection; none is a production default or quality qualification.

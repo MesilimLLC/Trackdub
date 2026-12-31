@@ -29,9 +29,37 @@ common = _load_module("manifest_schema_common_test", "manifest_schema_common.py"
 inventory_mod = _load_module("generate_model_inventory_test", "generate-model-inventory.py")
 validator_mod = _load_module("validate_manifest_schema_test", "validate-manifest-schema.py")
 audit_mod = _load_module("audit_bundled_model_manifest_test", "audit-bundled-model-manifest.py")
+hash_mod = _load_module("verify_manifest_hashes_test", "verify-manifest-hashes.py")
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
+
+
+class DerivedArtifactSourceTests(unittest.TestCase):
+    def test_pinned_explicit_package_does_not_invent_public_graph_url(self) -> None:
+        model = {
+            "model_id": "example/derived",
+            "source_url": "https://github.com/example/project",
+            "revision": "abc123",
+            "explicit_selection_only": True,
+            "commercial_allowed": True,
+            "commercial_use_verified": True,
+            "redistribution_allowed": True,
+            "license": "MIT",
+            "hash_verification": {"mode": "required"},
+            "benchmark_entry": "model.onnx",
+            "sha256": SHA_A,
+            "download_file_hashes": {"model.onnx": SHA_A},
+        }
+        self.assertIsNone(common.resolve_url(model, "model.onnx"))
+        self.assertTrue(common.is_pinned_local_or_mirror_only(model, "model.onnx"))
+        self.assertTrue(hash_mod.verify_model_structural(model)[0])
+        self.assertFalse(hash_mod.verify_model_structural({**model, "explicit_selection_only": False})[0])
+        self.assertFalse(hash_mod.verify_model_structural({**model, "download_file_hashes": {}})[0])
+        self.assertIsNone(common.resolve_url(model, "export-report.json"))
+        inventory = inventory_mod.build_inventory({"models": [model]})
+        self.assertFalse(inventory["models"][0]["eligible_for_public_mirror"])
+        self.assertFalse(inventory["models"][0]["files"][0]["eligible_for_public_mirror"])
 
 
 class MirrorValidationTests(unittest.TestCase):

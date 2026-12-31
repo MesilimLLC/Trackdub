@@ -657,3 +657,17 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - `facebook/sam3`, pinned revision `3c879f39826c281e95690f02c7821c4de09afae7`: Meta SAM License (Nov 19, 2025), [license](https://huggingface.co/facebook/sam3/blob/3c879f39826c281e95690f02c7821c4de09afae7/LICENSE). User-authorized upstream access only; retain the upstream license and required acknowledgement. Trackdub does not redistribute or mirror this gated checkpoint.
 - `facebook/sam2.1-hiera-large`, pinned revision `665f8e2ad61cf5f53d65644ff27c8ee525124610`: Meta SAM 2.1, [Apache-2.0](https://github.com/facebookresearch/sam2/blob/0c5f8c54321b08c451d7680e12892f8017f819ca/LICENSE), [model card](https://huggingface.co/facebook/sam2.1-hiera-large/tree/665f8e2ad61cf5f53d65644ff27c8ee525124610). Credit Meta; retain license and notices. The worker acquires the original safetensors bundle, not an app-hosted mirror. SA-V is documented under CC BY 4.0.
 - Both workers require explicit selection and exact per-file checks before inference. No new weights or licenses are redistributed in this PR; the model catalog stores the authoritative hash metadata.
+
+## VoxLock enrolled speaker rescue
+
+- `arbazsiddiqui/voxlock`, [model revision 2413b292bc2c337bfc19a9802aaf3e011e68e9c4](https://huggingface.co/arbazsiddiqui/voxlock/tree/2413b292bc2c337bfc19a9802aaf3e011e68e9c4), Apache-2.0; Copyright 2026 Arbaz Siddiqui. Credit Ke Zhang for the REAL-TSE baseline code and trained parameters, as documented in the upstream [NOTICE](https://github.com/arbazsiddiqui/voxlock/blob/c42b0bc84ef431bc5f26222dd38b659c292f7bcf/NOTICE) and [LICENSE](https://github.com/arbazsiddiqui/voxlock/blob/c42b0bc84ef431bc5f26222dd38b659c292f7bcf/LICENSE). The manifest pins both notices and all three ONNX files. Do not distribute upstream demo clips or unrelated training assets.
+- CPU INT8 and FP32 are explicit, enrollment-conditioned selections; native inference parity does not establish production quality on crowded overlap.
+
+## Tier 2 overlap and face candidates
+
+- `speechbrain/sepformer-libri3mix`: Apache-2.0, SpeechBrain and Libri3Mix/LibriSpeech contributors. The locally exported graph is pinned separately; carry Apache-2.0 license text and upstream model-card attribution.
+- `alibabasglab/AV_MossFormer2_TSE_16K`: Apache-2.0, Alibaba Speech Lab and ClearerVoice-Studio contributors; carry pinned upstream LICENSE and model card. No S3FD or training media distributed.
+- `opencv/yunet`: MIT, OpenCV Zoo YuNet contributors; carry the pinned model-directory LICENSE.
+- `metrika-labs/FaceDetector-medium`: Apache-2.0, Metrika Labs; carry pinned LICENSE and NOTICE.
+- `metrika-labs/FaceDetector-small`, pinned revision `2714889ad582cd222ecb462c3388ae75ee910394`: Apache-2.0, Metrika Labs; carry pinned LICENSE and NOTICE. The NOTICE credits YuNet by Wei Wu, Hanyang Peng and Shiqi Yu. Local reference copies: `METRIKA-FACEDETECTOR-APACHE-2.0.txt` and `METRIKA-FACEDETECTOR-NOTICE-SMALL.txt`.
+- See [Tier 2 owner risk acceptance record](TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md) for known limitations and unresolved provenance.

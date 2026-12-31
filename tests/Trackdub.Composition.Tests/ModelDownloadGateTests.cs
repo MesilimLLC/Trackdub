@@ -45,6 +45,20 @@ public sealed class ModelDownloadGateTests : IDisposable
     }
 
     [Theory]
+    [InlineData("sepformer-libri3mix")]
+    [InlineData("av-mossformer2")]
+    public void DerivedGraph_requires_a_configured_authorized_mirror(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        Assert.True(registry!.TryResolve(alias, out var selected));
+        var entry = selected!.Entry;
+        Assert.False(ModelDownloadManifestFiles.CanDownloadFromHuggingFace(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.onnx", "https://example.invalid/blobs/sha256", disableMirrors: true));
+        Assert.True(ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.onnx", "https://example.invalid/blobs/sha256", disableMirrors: false));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "not-pinned.onnx", "https://example.invalid/blobs/sha256", disableMirrors: false));
+    }
+
+    [Theory]
     [InlineData("sam3")]
     [InlineData("sam2.1")]
     public void VisualTrackerWorkerAssetsNeverEnterGenericDownloadOrCacheReadiness(string selection)

@@ -81,12 +81,17 @@ public sealed partial class FfmpegSemanticSourceDecoder
         return FormattableString.Invariant($"atrim=start_pts={start}:end_pts={end},ashowinfo@{nativeMarker},asetpts=PTS-STARTPTS,aformat=sample_fmts=flt,pan=mono|c0<{mean},aresample=48000:async=0,asettb=1/48000,ashowinfo@{monoMarker}");
     }
 
-    public async Task<string> VerifyRegionWaveAsync(string wavePath, long sampleCount48Khz, CancellationToken cancellationToken)
+    public Task<string> VerifyRegionWaveAsync(string wavePath, long sampleCount48Khz, CancellationToken cancellationToken) =>
+        VerifyCandidateWaveAsync(wavePath, SamAudioSampleRate, sampleCount48Khz, cancellationToken);
+
+    public async Task<string> VerifyCandidateWaveAsync(string wavePath, int sampleRate, long sampleCount, CancellationToken cancellationToken)
     {
+        if (sampleRate is not (8000 or 16000 or 48000) || sampleCount <= 0)
+            throw new ArgumentException("Unsupported candidate sample clock.");
         await using var wave = File.OpenRead(wavePath);
         var info = await WavePcm16.ReadInfoAsync(wave, cancellationToken).ConfigureAwait(false);
-        if (info.SampleRate != SamAudioSampleRate || info.ChannelCount != 1 || info.SampleFrames != sampleCount48Khz)
-            throw new InvalidDataException("Expected mono PCM16 on the exact regional 48 kHz clock.");
+        if (info.SampleRate != sampleRate || info.ChannelCount != 1 || info.SampleFrames != sampleCount)
+            throw new InvalidDataException("Expected mono PCM16 on the exact requested regional sample clock.");
         wave.Position = 0;
         return Convert.ToHexString(await SHA256.HashDataAsync(wave, cancellationToken).ConfigureAwait(false));
     }
