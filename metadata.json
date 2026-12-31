@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5DQ4VZ4YPW2XQFJT1ARFC5",
+  "strategy": "manual-commit",
+  "branch": "feature/model-download-performance-progress",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/development/TROUBLESHOOTING.md",
+    "src/Trackdub.Composition/Runtime/ModelDownloadByteProgress.cs",
+    "src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs",
+    "src/Trackdub.Composition/Runtime/ModelDownloadOrchestrator.cs",
+    "src/Trackdub.Contracts/Licensing/IModelDownloaderContract.cs",
+    "src/Trackdub.Infrastructure/FileSystem/Sha256FileFingerprintService.cs",
+    "src/Trackdub.Infrastructure/Licensing/HuggingFaceDownloadOptions.cs",
+    "src/Trackdub.Infrastructure/Licensing/HuggingFaceModelDownloader.cs",
+    "src/Trackdub.Infrastructure/Licensing/ModelDownloadHttpClientFactory.cs",
+    "src/Trackdub.Infrastructure/Licensing/ModelDownloaderAdapter.cs",
+    "src/Trackdub.Infrastructure/Licensing/ParallelRangeDownloader.cs",
+    "src/Trackdub.Infrastructure/Licensing/PartialDownloadState.cs",
+    "tests/Trackdub.Composition.Tests/ModelDownloadMirrorFallbackTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/HuggingFaceDownloadTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/ModelDownloaderAdapterTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/PartialDownloadStateTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/Sha256FileFingerprintServiceTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 13302,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 434273,
+    "output_tokens": 1466,
+    "api_call_count": 4
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
