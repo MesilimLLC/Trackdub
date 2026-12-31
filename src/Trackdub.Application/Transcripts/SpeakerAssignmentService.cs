@@ -473,8 +473,12 @@ public sealed class SpeakerAssignmentService(
             PriorDiarization prior = rerun is { State: var priorState }
                 ? PriorDiarization.From(priorState)
                 : await LoadPriorDiarizationAsync(projectId, mediaAssetId, cancellationToken).ConfigureAwait(false);
-            bool unedited = await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(prior, cancellationToken).ConfigureAwait(false);
-            var matches = SpeakerTimelineReconciler.Match(unedited ? prior : null, activeSpeakers, diarizedTurns);
+            // A rerun keeps matching artifacts that predate the audio record; transcription never matched them.
+            bool comparable = await transcriptArtifactWriter
+                .CanCompareWithPriorDiarizationAsync(prior, normalizedAudioPath, requireAudioRecord: rerun is null, cancellationToken)
+                .ConfigureAwait(false);
+            var matches = SpeakerTimelineReconciler.Match(comparable ? prior : null, activeSpeakers, diarizedTurns);
+            await DropUnprovenConsentMatchesAsync(diarizedTurns, matches, cancellationToken).ConfigureAwait(false);
             await ReuseUntouchedSpeakersAsync(prior, activeSpeakers, diarizedTurns, matches, cancellationToken)
                 .ConfigureAwait(false);
             HashSet<string> reservedSpeakerNames = activeSpeakers
@@ -571,6 +575,29 @@ public sealed class SpeakerAssignmentService(
             }
 
             return null;
+        }
+    }
+
+    // Only the primary voice is decoded, so another model can put a different voice on the same overlapped
+    // span. That is not enough evidence to carry clone consent forward.
+    private async Task DropUnprovenConsentMatchesAsync(
+        IReadOnlyList<DiarizedSpeakerTurn> turns,
+        Dictionary<string, ProjectSpeaker> matches,
+        CancellationToken cancellationToken)
+    {
+        if (speakerConsentService is null)
+        {
+            return;
+        }
+
+        foreach ((string key, ProjectSpeaker speaker) in matches.ToArray())
+        {
+            if (turns.Where(turn => string.Equals(turn.NormalizedSpeakerKey, key, StringComparison.OrdinalIgnoreCase))
+                    .All(turn => turn.HasOverlap) &&
+                await speakerConsentService.GetConsentAsync(speaker.Id, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                matches.Remove(key);
+            }
         }
     }
 

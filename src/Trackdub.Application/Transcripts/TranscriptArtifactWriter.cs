@@ -247,8 +247,8 @@ public sealed class TranscriptArtifactWriter(
     internal Task<IReadOnlyList<ProjectArtifact>> ListProjectArtifactsAsync(Guid projectId, CancellationToken cancellationToken) =>
         mediaAssetRepository.GetArtifactsAsync(projectId, cancellationToken);
 
-    internal async Task<bool> IsDiarizationTimelineUneditedAsync(
-        PriorDiarization prior, CancellationToken cancellationToken)
+    internal async Task<bool> CanCompareWithPriorDiarizationAsync(
+        PriorDiarization prior, string inputAudioPath, bool requireAudioRecord, CancellationToken cancellationToken)
     {
         Guid projectId = prior.ProjectId;
         if (prior.MediaAssetId is not Guid mediaAssetId || prior.Turns.Count == 0 ||
@@ -277,8 +277,20 @@ public sealed class TranscriptArtifactWriter(
 
             DiarizationResultArtifactDocument? document = await artifactStore
                 .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken).ConfigureAwait(false);
-            return document?.StageRunId == run && document.Turns is not null &&
-                document.Turns.OrderBy(t => t.Id).SequenceEqual(prior.Turns.OrderBy(t => t.Id));
+            if (document?.StageRunId != run || document.Turns is null ||
+                !document.Turns.OrderBy(t => t.Id).SequenceEqual(prior.Turns.OrderBy(t => t.Id)))
+            {
+                return false;
+            }
+
+            // Matching boundaries from different audio say nothing about who is speaking.
+            if (document.AudioSha256 is null)
+            {
+                return !requireAudioRecord;
+            }
+
+            FileFingerprint input = await fileFingerprintService.ComputeAsync(inputAudioPath, cancellationToken).ConfigureAwait(false);
+            return string.Equals(input.Sha256, document.AudioSha256, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {

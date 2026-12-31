@@ -219,7 +219,7 @@ public sealed class SpeakerReferenceClipService(
         }
 
         TranscriptSegment? segment = state.TranscriptSegments
-            .Where(candidate => candidate.SpeakerId == request.SpeakerId)
+            .Where(candidate => candidate.SpeakerId == request.SpeakerId && IsHeardIn(state.SpeakerTurns, candidate))
             .OrderByDescending(candidate => candidate.EndSeconds - candidate.StartSeconds)
             .FirstOrDefault();
         if (segment is not null)
@@ -242,6 +242,25 @@ public sealed class SpeakerReferenceClipService(
         }
 
         throw new InvalidOperationException("No speaker turn or transcript segment is available for reference clip extraction.");
+    }
+
+    // Identification can hand a speaker ID to another voice while automatic segments still name it.
+    private static bool IsHeardIn(IReadOnlyList<SpeakerTurn> turns, TranscriptSegment segment)
+    {
+        if (segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic ||
+            !turns.Any(turn => turn.SpeakerId == segment.SpeakerId))
+        {
+            return true;
+        }
+
+        Dictionary<Guid, double> heard = turns
+            .GroupBy(turn => turn.SpeakerId)
+            .ToDictionary(
+                speaker => speaker.Key,
+                speaker => speaker.Sum(turn => Math.Max(0d,
+                    Math.Min(turn.EndSeconds, segment.EndSeconds) - Math.Max(turn.StartSeconds, segment.StartSeconds))));
+        double own = heard[segment.SpeakerId!.Value];
+        return own > 0d && own >= heard.Values.Max();
     }
 
     private static ProjectArtifact ResolveReferenceClipSourceAudioArtifact(TranscriptProjectState state)
