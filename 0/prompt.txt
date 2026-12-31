@@ -1,0 +1,306 @@
+/compact
+
+---
+
+somewhat related but not really, please read and audit and return with thoughts/plan: # Engineering Handoff: NVIDIA Speech Models and Inference Backends
+
+## Objective
+
+Evaluate NVIDIA's expanded ACE speech model offerings and DIN Deploy reference implementations for integration into Trackdub, leveraging our existing ONNX Runtime, Windows ML, TensorRT RTX, GGML and Vulkan infrastructure.
+
+Prioritize reuse of existing inference backends over introducing additional runtime dependencies.
+
+## 1. NVIDIA DIN Deploy
+
+Repository: https://github.com/NVIDIA/din-deploy
+
+DIN Deploy is an Apache 2.0-licensed collection of NVIDIA reference implementations for exporting models to ONNX and executing them through native C++ applications using ONNX Runtime and TensorRT RTX.
+
+### Relevant models
+
+| Model | Purpose | Priority |
+|---|---|---|
+| Parakeet TDT 0.6B v3 | Multilingual ASR | P0 |
+| Nemotron 3.5 ASR Streaming 0.6B | Streaming multilingual ASR | P0 |
+| Qwen3 ASR 0.6B | Multilingual ASR | P1 |
+| Qwen3 ASR 1.7B | Higher-capacity multilingual ASR | P1 |
+| Qwen3 Forced Aligner 0.6B | Transcript alignment | P1 |
+| Whisper family | ASR | P1 |
+| SAM 2 | Visual segmentation and tracking | P2 |
+
+### NVIDIA-published benchmarks
+
+Results obtained on DGX Spark using TensorRT RTX versus CPU execution:
+
+| Model | TensorRT RTX | CPU |
+|---|---:|---:|
+| Parakeet v3 | 206.41x real time | 14.44x |
+| Whisper Large v3 Turbo | 58.5x | 3.8x |
+| Nemotron 3.5 ASR | 39.01x | 3.24x |
+
+These are vendor benchmarks, not Trackdub measurements or expected RTX 5070 performance.
+
+### Tasks
+
+- Review the repository's ONNX exporters, model-specific preprocessing, decoding, timestamp handling and execution provider configuration.
+- Compare NVIDIA's Parakeet exports against our existing ONNX artifacts.
+- Determine whether exported models work with the Windows ML-distributed `NvTensorRtRtxExecutionProvider`.
+- Identify any differences between the standalone TensorRT RTX EP and the Windows ML-distributed version.
+- Evaluate FP16 model exports before investigating further quantization.
+- Reuse compatible components within existing Trackdub inference contracts.
+- Investigate Qwen3 Forced Aligner for word-level timing and dubbing synchronization.
+
+RNNT implementation:
+https://github.com/NVIDIA/din-deploy/tree/main/asr/rnnt
+
+## 2. NVIDIA ACE Nemotron ASR Developer Pack
+
+Documentation:
+https://docs.nvidia.com/ace-for-games/nemotron-asr/1.1/developer-pack.html
+
+The current developer pack provides native GGML-based implementations of:
+
+- Parakeet TDT 0.6B v2
+- Parakeet TDT 0.6B v3
+- Nemotron Speech Streaming English 0.6B
+- Nemotron 3.5 ASR Streaming 0.6B
+- Silero VAD v6.2
+
+Supported execution backends include CPU, CUDA, Vulkan and D3D12. The same GGUF model artifacts can be used across these backends.
+
+### Nemotron 3.5 ASR
+
+Model: https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b
+
+Capabilities:
+
+- Cache-aware FastConformer RNNT architecture.
+- 600M parameters.
+- 40 language-locales.
+- Language conditioning and automatic language detection.
+- Runtime-adjustable streaming latency.
+- Word and phrase boosting.
+- Punctuation and capitalization.
+- Partial streaming transcription.
+
+Evaluate for live transcription, incremental previews, multilingual ASR and potential improvements to interactive dubbing workflows.
+
+### Integration direction
+
+Trackdub recently added explicit GGML/Vulkan inference support. Investigate compatibility with these models before introducing NVIGI as an independent dependency.
+
+Existing GGML support does not automatically establish compatibility with NVIDIA's GGUF architectures. Review tensor layouts, model metadata, graph construction, preprocessing and decoding implementations.
+
+## 3. NVIDIA ACE Qwen3 TTS
+
+Documentation:
+https://docs.nvidia.com/ace-for-games/qwen-tts/1.0/getting-started.html
+
+The developer pack implements Qwen3 TTS 0.6B Base using:
+
+- `qwen-talker-0.6b-base-Q4_K_M.gguf`
+- `qwen-talker-0.6b-base-Q8_0.gguf`
+- `qwen-tokenizer-12hz-F32.gguf`
+
+Supported GPU backends:
+
+- CUDA
+- Vulkan
+- D3D12
+
+Capabilities include ten supported languages, streaming synthesis, voice cloning and 24 kHz mono audio output.
+
+### Tasks
+
+- Determine whether the GGUF artifacts can run through Trackdub's existing GGML infrastructure.
+- Identify model-specific graph and audio codec requirements.
+- Compare Q4_K_M and Q8_0 precision against equivalent PyTorch Base checkpoints.
+- Evaluate voice similarity, pronunciation, timing accuracy and generation speed.
+- Investigate reusable reference speaker embeddings and ICL conditioning.
+- Ensure voice consent and reference-audio governance requirements remain enforced.
+
+Do not directly compare Base and CustomVoice variants as equivalent checkpoints.
+
+## 4. NVIDIA ACE Chatterbox TTS
+
+Documentation:
+https://docs.nvidia.com/ace-for-games/chatterbox-tts/getting-started.html
+
+| Model | Parameters | Approximate VRAM |
+|---|---:|---:|
+| Chatterbox Turbo | 350M | 2.3 GB |
+| Chatterbox Multilingual | 520M | 3.5 GB |
+
+Both support zero-shot voice cloning.
+
+Turbo supports nonverbal expression tags such as laughter, sighing, coughing and gasping. The multilingual variant supports configurable pacing but does not support these same expression tags.
+
+### Trackdub applications
+
+- Expressive dialogue synthesis.
+- Preservation of nonverbal dialogue elements.
+- Multilingual dubbing.
+- Lightweight local voice cloning.
+- Alternative TTS model for constrained hardware.
+
+Evaluate CUDA, Vulkan and D3D12 implementations and determine whether integration is possible through our existing GGML backend.
+
+## 5. Additional models to investigate
+
+| Model | Use case | Priority |
+|---|---|---|
+| Riva ASR 140M | Lightweight transcription | P2 |
+| Riva Magpie Flow TTS | Alternative ONNX-based TTS | P2 |
+| Silero VAD v6.2 | Speech-state detection | P2 |
+| Audio2Emotion 3D | Audio-derived emotional features | P3 |
+
+Confirm current availability, supported formats, runtime requirements and licensing before integration.
+
+## 6. Preferred architecture
+
+Maintain existing runtime-neutral inference contracts.
+
+Investigate the following execution paths:
+
+| Format | Backend |
+|---|---|
+| ONNX | CPU |
+| ONNX | DirectML |
+| ONNX | CUDA |
+| ONNX | TensorRT |
+| ONNX | Windows ML TensorRT RTX |
+| ONNX | Windows ML vendor EPs |
+| ONNX | Windows ML CG EP / DirectX CGC |
+| GGUF | GGML CPU |
+| GGUF | GGML CUDA |
+| GGUF | GGML Vulkan |
+
+NVIGI should initially be treated as a reference implementation or optional backend, not a mandatory dependency.
+
+Do not duplicate existing inference providers where compatibility can be achieved through model-specific adapters.
+
+## 7. Benchmark and qualification requirements
+
+Use the existing Trackdub evaluation corpus and preserve source-group isolation and reference quality controls.
+
+### ASR metrics
+
+- Word error rate and character error rate.
+- Real-time factor.
+- Cold and warm initialization latency.
+- Peak RAM and VRAM.
+- Language identification accuracy.
+- Timestamp accuracy and drift.
+- Streaming partial-result latency.
+- Long-form transcription reliability.
+
+### TTS metrics
+
+- Real-time factor.
+- Time to first audio.
+- Peak RAM and VRAM.
+- Speaker similarity.
+- Intelligibility.
+- Pronunciation accuracy.
+- Duration adherence.
+- Cross-language voice consistency.
+- Audible artifacts and nonverbal expression quality.
+
+### Hardware coverage
+
+Start with the existing Ryzen 7 5700X3D, RTX 5070 12 GB and 64 GB RAM workstation.
+
+Expand qualification to AMD GPUs, Intel GPUs, integrated graphics and CPU-only systems where hardware is available.
+
+Record actual backend placement, precision and fallback behavior. A successful inference session alone is insufficient proof of hardware acceleration.
+
+## 8. Licensing and distribution
+
+Maintain separate governance records for:
+
+- Upstream model weights.
+- Converted model artifacts.
+- Exporter source code.
+- Inference implementation source code.
+- Prebuilt NVIDIA plugin binaries.
+- NVIGI Core.
+- Third-party runtime DLLs and dependencies.
+
+Known licensing information:
+
+| Component | License |
+|---|---|
+| DIN Deploy source | Apache 2.0 |
+| Qwen3 TTS upstream weights | Apache 2.0 |
+| Chatterbox Turbo upstream weights | MIT |
+| Nemotron 3.5 ASR weights | OpenMDW 1.1 |
+| NVIDIA Chatterbox plugin pack | NVIDIA proprietary agreement |
+| NVIGI Core | Separately licensed |
+
+Licensing of upstream weights does not automatically authorize redistribution of NVIDIA's packaged binaries.
+
+Do not publish restricted NVIDIA artifacts through public Trackdub download infrastructure without confirming redistribution rights. Use the appropriate gated acquisition workflow where required.
+
+## 9. Execution priorities
+
+### P0
+
+- Evaluate DIN Deploy's Parakeet v3 ONNX export with TensorRT RTX and Windows ML.
+- Evaluate Parakeet v3 GGUF with the existing GGML/Vulkan backend.
+- Compare both against existing Trackdub Parakeet implementation.
+- Evaluate Nemotron 3.5 ASR through ONNX and GGML.
+
+### P1
+
+- Evaluate Qwen3 TTS Q4_K_M and Q8_0.
+- Evaluate Chatterbox Turbo and Multilingual.
+- Investigate Qwen3 ASR and Forced Aligner.
+- Evaluate experimental Windows ML CGC compatibility.
+
+### P2
+
+- Qualify cross-vendor GPU execution.
+- Investigate Riva and Magpie Flow.
+- Evaluate shared native runtime components.
+- Complete licensing and distribution qualification.
+
+## Expected deliverables
+
+1. Existing backend and model support gap analysis.
+2. Model/backend compatibility matrix with measured results.
+3. Reproducible export and benchmark scripts.
+4. Licensing and redistribution findings.
+5. Recommended model and backend selections.
+6. Implementation plan and scoped PRs for qualified improvements.
+
+Do not replace existing production models or runtime defaults until compatibility, performance and output-quality improvements have been demonstrated.
+
+---
+
+@[Quote] wait this is dumb isnt it? Why not do it the more official way. 
+
+Testing out DIN deploy seems like good value atleast@[Quote]  lets def look into this next@[Quote] agreed
+@[Quote] agreed
+agreed with analysis overall too.  Im good with doing Phase 0 then phase 1 and rest of your plan.
+
+before starting,  what model and effort should i set you to?
+
+---
+
+begin phase 0 on new worktree
+
+---
+
+yes to Commit Phase 0 locally on feat/phase0-qwen-aligner-gpu (without pushing), but look into viability of snakers4/silero-vad real quick
+
+---
+
+Pin & benchmark silero-vad v6.3 right away
+
+---
+
+commit then kick off ohase 1
+
+---
+
+do we have current benchmarks for nemotron about if it falls back to cpu or what it uses? (out current version i mean)
