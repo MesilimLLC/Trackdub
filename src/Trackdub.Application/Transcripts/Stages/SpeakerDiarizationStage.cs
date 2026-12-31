@@ -110,7 +110,8 @@ public sealed class SpeakerDiarizationStage(
             Speakers = diarizationResult.Speakers,
             Turns = diarizationResult.Turns,
             StageRunId = stageRunId,
-            VadStageRunId = context.VadStageRunId
+            VadStageRunId = context.VadStageRunId,
+            Audio = context.AudioRoutingPlan.DiarizationAudioArtifact
         };
         return artifactWriter.WriteDiarizationArtifactAsync(request, cancellationToken);
     }
