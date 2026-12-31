@@ -15,7 +15,8 @@ public sealed partial class DubbingPipelineEngine
         IDubbingSession Session,
         DubbingSessionOptions Options,
         string[] StageNames,
-        TranscriptProjectState? State);
+        TranscriptProjectState? State,
+        ResumeAssessment ResumeAssessment);
 
     /// <summary>Run bookkeeping carried into any pre-flight failure result.</summary>
     private sealed record PreFlightRun(
@@ -162,11 +163,9 @@ public sealed partial class DubbingPipelineEngine
         if (stage == RuntimeStage.Separation && !context.Options.EnableStemSeparation)
             return false;
 
-        return context.Options.ForceRerun ||
-            !await HasValidExistingArtifactsAsync(
-                new ArtifactResumeContext(context.Session, context.Options, context.ExecutionSnapshot),
-                stageName,
-                context.CancellationToken).ConfigureAwait(false);
+        return !await context.Target.ResumeAssessment
+            .IsResumableAsync(stageName, context.CancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

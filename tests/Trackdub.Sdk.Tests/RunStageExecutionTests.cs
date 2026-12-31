@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using Trackdub.Application.Dubbing;
 using Trackdub.Application.Pipeline;
+using Trackdub.Application.Runtime;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
@@ -194,6 +195,35 @@ public sealed class RunStageExecutionTests : IDisposable
         Assert.Equal(StageStatus.Skipped, outcome.Status);
         Assert.Equal(StageSkipReasonCodes.DisabledByOption, outcome.ReasonCode);
         Assert.Empty(outcome.ArtifactPaths);
+    }
+
+    [Fact]
+    public async Task OpenProjectResumeAsync_SkipsRuntimeCapabilityProbe()
+    {
+        string tempDir = CreateTempProjectDir();
+        string projectDir = Path.Join(tempDir, "sample.trackdub");
+        Directory.CreateDirectory(projectDir);
+        string mediaPath = Path.Join(tempDir, "video.mp4");
+        await File.WriteAllBytesAsync(
+            mediaPath,
+            [0x00, 0x00, 0x00, 0x20],
+            TestContext.Current.CancellationToken);
+
+        var selectionService = new FakeRuntimeSelectionService();
+        using TrackdubSessionFactory factory = CreateFactory(services =>
+            services.Replace(ServiceDescriptor.Singleton<IRuntimeSelectionService>(selectionService)));
+
+        await using TrackdubSession session = factory.CreateSession(projectDir);
+        await session.Workspace.CreateMediaSpineAsync(
+            new CreateTranscriptProjectRequest("sample", mediaPath),
+            TestContext.Current.CancellationToken);
+
+        selectionService.ResetCapabilitiesCalls();
+        TranscriptProjectState state = await session.Workspace.Project.OpenProjectResumeAsync(
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, selectionService.CapabilitiesCallCount);
+        Assert.NotEqual(Guid.Empty, state.ProjectState.Project.Id);
     }
 
     [Fact]

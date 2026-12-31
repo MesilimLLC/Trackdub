@@ -73,6 +73,14 @@ public sealed class TranscriptProjectStateService(
             ProjectOpenReadProfile.Shell,
             cancellationToken);
 
+    public Task<TranscriptProjectState> OpenProjectResumeAsync(
+        string? requestedTranslationTargetLanguage,
+        CancellationToken cancellationToken) =>
+        OpenInternalAsync(
+            requestedTranslationTargetLanguage,
+            ProjectOpenReadProfile.Resume,
+            cancellationToken);
+
     private async Task<TranscriptProjectState> OpenInternalAsync(
         string? requestedTranslationTargetLanguage,
         ProjectOpenReadProfile profile,
@@ -131,7 +139,7 @@ public sealed class TranscriptProjectStateService(
             cancellationToken).ConfigureAwait(false);
 
         List<StageRunRecord> stageRuns = new();
-        if (selectionService != null)
+        if (!profile.SkipRuntimeCapabilityProbe && selectionService != null)
         {
             var capabilities = await selectionService.GetCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
             HashSet<string> supportedProviders = capabilities
@@ -447,6 +455,17 @@ public sealed class TranscriptProjectStateService(
         public bool IncludeLipSyncStates { get; init; }
         public bool IncludeLipSynthesisStates { get; init; }
         public bool IncludeMixPlan { get; init; }
+        public bool SkipRuntimeCapabilityProbe { get; init; }
+
+        private static ProjectOpenReadProfile Lean { get; } = new()
+        {
+            IncludeWaveformSummary = false,
+            IncludeTtsCandidates = false,
+            IncludeLipSyncStates = false,
+            IncludeLipSynthesisStates = false,
+            IncludeMixPlan = false,
+            SkipRuntimeCapabilityProbe = false,
+        };
 
         public static ProjectOpenReadProfile Full { get; } = new()
         {
@@ -455,15 +474,14 @@ public sealed class TranscriptProjectStateService(
             IncludeLipSyncStates = true,
             IncludeLipSynthesisStates = true,
             IncludeMixPlan = true,
+            SkipRuntimeCapabilityProbe = false,
         };
 
-        public static ProjectOpenReadProfile Shell { get; } = new()
+        public static ProjectOpenReadProfile Shell { get; } = Lean;
+
+        public static ProjectOpenReadProfile Resume { get; } = Lean with
         {
-            IncludeWaveformSummary = false,
-            IncludeTtsCandidates = false,
-            IncludeLipSyncStates = false,
-            IncludeLipSynthesisStates = false,
-            IncludeMixPlan = false,
+            SkipRuntimeCapabilityProbe = true,
         };
     }
 }

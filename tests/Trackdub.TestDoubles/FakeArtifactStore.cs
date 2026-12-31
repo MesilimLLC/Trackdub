@@ -22,6 +22,8 @@ public sealed class FakeArtifactStore(string? rootDirectory = null) : IArtifactS
 
     public int EnsureLayoutCallCount { get; private set; }
 
+    public int ExistsCallCount { get; private set; }
+
     public string? FailingJsonWriteFileName { get; set; }
 
     /// <summary>Registers a blob so <see cref="Exists"/> returns true and <see cref="GetPath"/> is meaningful.</summary>
@@ -145,5 +147,9 @@ public sealed class FakeArtifactStore(string? rootDirectory = null) : IArtifactS
                 ? relativePath
                 : Path.GetFullPath(Path.Join(rootDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar)));
 
-    public bool Exists(string relativePath) => blobs.ContainsKey(relativePath);
+    public bool Exists(string relativePath)
+    {
+        ExistsCallCount++;
+        return blobs.ContainsKey(relativePath);
+    }
 }

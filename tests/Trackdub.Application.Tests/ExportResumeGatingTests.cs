@@ -406,6 +406,120 @@ public sealed class ExportResumeGatingTests
         Assert.True(canResume);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CanResumeStageAsync_fails_closed_when_manifest_identity_is_missing(
+        bool changeGatingFlag)
+    {
+        using var temp = new TempDir();
+        ExportResumeFixture fixture = await ExportResumeFixture.CreateAsync(temp.Path, BaselineGating());
+        string manifestRelativePath = ProjectArtifactPaths.GetExportManifestRelativePath(
+            Assert.Single(fixture.State.StageRuns).Id);
+        fixture.ArtifactStore.Seed(manifestRelativePath, "{}"u8.ToArray());
+
+        Dictionary<string, string> snapshot = BaselineSnapshot();
+        if (changeGatingFlag)
+        {
+            snapshot[ExportResumeGating.ApplyTimbrePolishKey] = "False";
+        }
+
+        bool canResume = await StageArtifactResumeEvaluator.CanResumeStageAsync(
+            fixture.State,
+            fixture.ArtifactStore,
+            StageNames.Export,
+            snapshot,
+            temp.Path,
+            exportPath: fixture.ExportRelativePath,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(canResume);
+    }
+
+    [Fact]
+    public async Task CanResumeStageAsync_fails_closed_when_manifest_gating_omits_changed_snapshot_key()
+    {
+        using var temp = new TempDir();
+        ExportManifestGating baseline = BaselineGating();
+        var persistedFlags = new Dictionary<string, string>(baseline.Flags);
+        persistedFlags.Remove(ExportResumeGating.ApplyTimbrePolishKey);
+        ExportResumeFixture fixture = await ExportResumeFixture.CreateAsync(
+            temp.Path,
+            new ExportManifestGating(persistedFlags));
+        Dictionary<string, string> snapshot = BaselineSnapshot();
+        snapshot[ExportResumeGating.ApplyTimbrePolishKey] = "False";
+
+        bool canResume = await StageArtifactResumeEvaluator.CanResumeStageAsync(
+            fixture.State,
+            fixture.ArtifactStore,
+            StageNames.Export,
+            snapshot,
+            temp.Path,
+            exportPath: fixture.ExportRelativePath,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(canResume);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CanResumeStageAsync_fails_closed_when_manifest_gating_has_no_flags(
+        bool nullFlags)
+    {
+        using var temp = new TempDir();
+        ExportManifestGating gating = nullFlags
+            ? new ExportManifestGating(null!)
+            : new ExportManifestGating(new Dictionary<string, string>());
+        ExportResumeFixture fixture = await ExportResumeFixture.CreateAsync(temp.Path, gating);
+
+        bool canResume = await StageArtifactResumeEvaluator.CanResumeStageAsync(
+            fixture.State,
+            fixture.ArtifactStore,
+            StageNames.Export,
+            BaselineSnapshot(),
+            temp.Path,
+            exportPath: fixture.ExportRelativePath,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(canResume);
+    }
+
+    [Theory]
+    [InlineData("corrupt", true)]
+    [InlineData("corrupt", false)]
+    [InlineData("missing", true)]
+    [InlineData("missing", false)]
+    public async Task CanResumeStageAsync_fails_closed_when_manifest_is_unreadable(
+        string manifestState,
+        bool changeGatingFlag)
+    {
+        using var temp = new TempDir();
+        ExportResumeFixture fixture = await ExportResumeFixture.CreateAsync(temp.Path, BaselineGating());
+        string manifestRelativePath = ProjectArtifactPaths.GetExportManifestRelativePath(
+            Assert.Single(fixture.State.StageRuns).Id);
+        fixture.ArtifactStore.Seed(
+            manifestRelativePath,
+            manifestState == "corrupt" ? "{not valid json"u8.ToArray() : []);
+
+        Dictionary<string, string> snapshot = BaselineSnapshot();
+        if (changeGatingFlag)
+        {
+            snapshot[ExportResumeGating.ApplyTimbrePolishKey] = "False";
+        }
+
+        bool canResume = await StageArtifactResumeEvaluator.CanResumeStageAsync(
+            fixture.State,
+            fixture.ArtifactStore,
+            StageNames.Export,
+            snapshot,
+            temp.Path,
+            exportPath: fixture.ExportRelativePath,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(canResume);
+    }
+
     [Fact]
     public async Task CanResumeStageAsync_returns_false_when_export_output_missing()
     {

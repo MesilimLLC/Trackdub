@@ -17,6 +17,10 @@ namespace Trackdub.Application.Dubbing;
 /// </summary>
 internal static class DubbingExecutionSnapshot
 {
+    internal const string UseVoiceCloningKey = "UseVoiceCloning";
+    internal const string VoiceCloneKeyPrefix = "VoiceClone:";
+    internal const string VoiceKeyPrefix = "Voice:";
+
     private static readonly (string StageName, RuntimeStage Stage, Func<RuntimeModelSelections, string?> ModelAlias)[]
         ModelSnapshotStages =
         [
@@ -60,7 +64,7 @@ internal static class DubbingExecutionSnapshot
             ["ForceRerun"] = options.ForceRerun.ToString(),
             ["EnableAsrTextRefinement"] = options.EnableAsrTextRefinement.ToString(),
             ["EnableSpeechAudioPreparation"] = options.EnableSpeechAudioPreparation.ToString(),
-            ["UseVoiceCloning"] = options.UseVoiceCloning.ToString(),
+            [UseVoiceCloningKey] = options.UseVoiceCloning.ToString(),
         };
 
         // All is the historical behavior, so omit it from the snapshot and keep existing
@@ -89,12 +93,18 @@ internal static class DubbingExecutionSnapshot
         AddEntries(snapshot, options.ModelPreferences?
             .Select(static pair => ($"Model:{pair.Key}", pair.Value)));
         AddEntries(snapshot, options.VoiceCloneBySpeakerId?
-            .Select(static pair => ($"VoiceClone:{pair.Key:D}", pair.Value.ToString())));
+            .Select(static pair => (FormatVoiceCloneKey(pair.Key), pair.Value.ToString())));
         AddEntries(snapshot, options.VoiceAssignmentOverrides?
-            .Select(static pair => ($"Voice:{pair.Key}", pair.Value)));
+            .Select(static pair => (FormatVoiceKey(pair.Key), pair.Value)));
 
         return snapshot;
     }
+
+    internal static string FormatVoiceCloneKey(Guid speakerId) =>
+        $"{VoiceCloneKeyPrefix}{speakerId:D}";
+
+    internal static string FormatVoiceKey(string speakerKey) =>
+        $"{VoiceKeyPrefix}{speakerKey}";
 
     /// <summary>
     /// Merges resolved runtime model aliases (settings, starter packs, explicit preferences)

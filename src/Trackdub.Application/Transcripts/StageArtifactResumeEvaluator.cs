@@ -14,8 +14,159 @@ using Trackdub.Domain.Tts;
 
 namespace Trackdub.Application.Transcripts;
 
+/// <summary>
+/// Shared inputs and derived indexes for artifact-resume decisions. One instance can back
+/// every stage check in a run so TTS snapshot dictionaries, take groupings, and text hashes
+/// are built once per state instead of once per stage.
+/// </summary>
+internal sealed class StageResumeEvaluationContext
+{
+    private Dictionary<Guid, ProjectArtifact>? ttsArtifactsById;
+    private Dictionary<int, TtsTake>? latestTtsTakesBySegmentIndex;
+    private Dictionary<int, TtsTake>? latestNonStaleTtsTakesBySegmentIndex;
+    private Dictionary<int, Guid?>? speakerIdBySegmentIndex;
+    private Dictionary<Guid, VoiceAssignment>? voiceAssignmentsById;
+    private Dictionary<(int SegmentIndex, string Text), string>? ttsTextHashes;
+    private TtsSnapshotDecisions? ttsSnapshotDecisions;
+
+    public StageResumeEvaluationContext(
+        TranscriptProjectState state,
+        IArtifactStore artifactStore,
+        IReadOnlyDictionary<string, string> snapshot,
+        string projectRootPath,
+        string? targetLanguageCode,
+        string? exportPath)
+    {
+        State = state;
+        ArtifactStore = artifactStore;
+        Snapshot = snapshot;
+        ProjectRootPath = projectRootPath;
+        TargetLanguageCode = targetLanguageCode;
+        ExportPath = exportPath;
+    }
+
+    public TranscriptProjectState State { get; }
+    public IArtifactStore ArtifactStore { get; }
+    public IReadOnlyDictionary<string, string> Snapshot { get; }
+    public string ProjectRootPath { get; }
+    public string? TargetLanguageCode { get; }
+    public string? ExportPath { get; }
+
+    public Dictionary<Guid, ProjectArtifact> TtsArtifactsById =>
+        ttsArtifactsById ??= State.ProjectState.Artifacts
+            .Where(artifact => artifact.Kind == ArtifactKind.TtsTake)
+            .ToDictionary(artifact => artifact.Id);
+
+    public Dictionary<int, TtsTake> LatestTtsTakesBySegmentIndex =>
+        latestTtsTakesBySegmentIndex ??= State.TtsTakes
+            .GroupBy(take => take.SegmentIndex)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(take => take.SelectionTimeUtc).First());
+
+    public Dictionary<int, TtsTake> LatestNonStaleTtsTakesBySegmentIndex =>
+        latestNonStaleTtsTakesBySegmentIndex ??= State.TtsTakes
+            .Where(take => !take.IsStale)
+            .GroupBy(take => take.SegmentIndex)
+            .ToDictionary(
+                group => group.Key,
+                group => group.OrderByDescending(take => take.SelectionTimeUtc).First());
+
+    public Dictionary<int, Guid?> SpeakerIdBySegmentIndex =>
+        speakerIdBySegmentIndex ??= State.TranscriptSegments
+            .GroupBy(segment => segment.SegmentIndex)
+            .ToDictionary(group => group.Key, group => group.First().SpeakerId);
+
+    public Dictionary<Guid, VoiceAssignment> VoiceAssignmentsById
+    {
+        get
+        {
+            if (voiceAssignmentsById is not null)
+            {
+                return voiceAssignmentsById;
+            }
+
+            var byId = new Dictionary<Guid, VoiceAssignment>();
+            foreach (VoiceAssignment assignment in State.VoiceAssignments)
+            {
+                byId[assignment.Id] = assignment;
+            }
+
+            voiceAssignmentsById = byId;
+            return byId;
+        }
+    }
+
+    public string GetTtsTextHash(TranslatedSegment segment)
+    {
+        ttsTextHashes ??= new Dictionary<(int SegmentIndex, string Text), string>();
+        (int SegmentIndex, string Text) key = (segment.SegmentIndex, segment.Text);
+        if (!ttsTextHashes.TryGetValue(key, out string? hash))
+        {
+            hash = TtsTextHash.Compute(segment.SegmentIndex, segment.Text);
+            ttsTextHashes[key] = hash;
+        }
+
+        return hash;
+    }
+
+    public TtsSnapshotDecisions GetTtsSnapshotDecisions()
+    {
+        if (ttsSnapshotDecisions is not null)
+        {
+            return ttsSnapshotDecisions;
+        }
+
+        bool useCloning = Snapshot.TryGetValue(
+                              DubbingExecutionSnapshot.UseVoiceCloningKey,
+                              out string? cloningFlag) &&
+                          bool.TryParse(cloningFlag, out bool cloningRequested) &&
+                          cloningRequested;
+
+        var cloneIntentBySpeakerId = new Dictionary<Guid, bool>();
+        var voiceOverrideBySpeakerId = new Dictionary<Guid, string>();
+        foreach ((string key, string value) in Snapshot)
+        {
+            if (key.StartsWith(DubbingExecutionSnapshot.VoiceCloneKeyPrefix, StringComparison.Ordinal) &&
+                Guid.TryParse(
+                    key.AsSpan(DubbingExecutionSnapshot.VoiceCloneKeyPrefix.Length),
+                    out Guid cloneSpeakerId) &&
+                bool.TryParse(value, out bool clone))
+            {
+                cloneIntentBySpeakerId[cloneSpeakerId] = clone;
+            }
+            else if (key.StartsWith(DubbingExecutionSnapshot.VoiceKeyPrefix, StringComparison.Ordinal) &&
+                     !string.IsNullOrWhiteSpace(value) &&
+                     UnattendedVoiceSelection.TryMatchSpeaker(
+                         State.Speakers,
+                         key[DubbingExecutionSnapshot.VoiceKeyPrefix.Length..],
+                         out ProjectSpeaker? speaker) &&
+                     speaker is not null)
+            {
+                voiceOverrideBySpeakerId[speaker.Id] = value;
+            }
+        }
+
+        ttsSnapshotDecisions = new TtsSnapshotDecisions(
+            useCloning,
+            cloneIntentBySpeakerId,
+            voiceOverrideBySpeakerId,
+            cloneIntentBySpeakerId.Count > 0);
+        return ttsSnapshotDecisions;
+    }
+}
+
+internal sealed record TtsSnapshotDecisions(
+    bool UseCloning,
+    IReadOnlyDictionary<Guid, bool> CloneIntentBySpeakerId,
+    IReadOnlyDictionary<Guid, string> VoiceOverrideBySpeakerId,
+    bool HasCloneMap);
+
 public static class StageArtifactResumeEvaluator
 {
+    private static readonly IReadOnlyDictionary<string, string> EmptySnapshot =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
     public static StageRunRecord? GetLatestSuccessfulRun(
         IReadOnlyList<StageRunRecord> runs,
         string stageName) =>
@@ -114,6 +265,23 @@ public static class StageArtifactResumeEvaluator
         ArgumentException.ThrowIfNullOrWhiteSpace(stageName);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectRootPath);
 
+        return OutputsPresent(
+            new StageResumeEvaluationContext(
+                state,
+                artifactStore,
+                EmptySnapshot,
+                projectRootPath,
+                targetLanguageCode,
+                exportPath),
+            stageName);
+    }
+
+    private static bool OutputsPresent(
+        StageResumeEvaluationContext context,
+        string stageName)
+    {
+        TranscriptProjectState state = context.State;
+        IArtifactStore artifactStore = context.ArtifactStore;
         IReadOnlyList<ProjectArtifact> artifacts = state.ProjectState.Artifacts;
 
         return stageName switch
@@ -140,11 +308,11 @@ public static class StageArtifactResumeEvaluator
             _ when string.Equals(stageName, StageNames.Translation, StringComparison.OrdinalIgnoreCase) =>
                 state.CurrentTranslationRevision is not null &&
                 !state.IsTranslationStale &&
-                (targetLanguageCode is null ||
-                 string.Equals(state.SelectedTranslationTargetLanguage, targetLanguageCode, StringComparison.OrdinalIgnoreCase)),
+                (context.TargetLanguageCode is null ||
+                 string.Equals(state.SelectedTranslationTargetLanguage, context.TargetLanguageCode, StringComparison.OrdinalIgnoreCase)),
 
             _ when string.Equals(stageName, StageNames.Tts, StringComparison.OrdinalIgnoreCase) =>
-                TtsOutputsPresent(state, artifactStore, artifacts),
+                TtsOutputsPresent(context),
 
             _ when string.Equals(stageName, StageNames.LipSync, StringComparison.OrdinalIgnoreCase) =>
                 LipSyncOutputsPresent(state.StageRuns, artifacts, artifactStore),
@@ -161,7 +329,7 @@ public static class StageArtifactResumeEvaluator
                     ArtifactKind.SpeechEnhancedAudio),
 
             _ when string.Equals(stageName, StageNames.Export, StringComparison.OrdinalIgnoreCase) =>
-                ExportOutputsPresent(state.StageRuns, projectRootPath, exportPath),
+                ExportOutputsPresent(state.StageRuns, context.ProjectRootPath, context.ExportPath),
 
             _ when string.Equals(stageName, StageNames.OverlapRescue, StringComparison.OrdinalIgnoreCase) =>
                 OverlapRescueOutputsPresent(state.StageRuns, artifacts, artifactStore),
@@ -179,6 +347,29 @@ public static class StageArtifactResumeEvaluator
         string? targetLanguageCode = null,
         string? exportPath = null)
     {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(artifactStore);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stageName);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectRootPath);
+
+        return CanResumeStage(
+            new StageResumeEvaluationContext(
+                state,
+                artifactStore,
+                snapshot,
+                projectRootPath,
+                targetLanguageCode,
+                exportPath),
+            stageName);
+    }
+
+    private static bool CanResumeStage(
+        StageResumeEvaluationContext context,
+        string stageName)
+    {
+        TranscriptProjectState state = context.State;
+        IReadOnlyDictionary<string, string> snapshot = context.Snapshot;
         StageRunRecord? latestRun = GetLatestSuccessfulRun(state.StageRuns, stageName);
         if (latestRun is null)
         {
@@ -206,24 +397,18 @@ public static class StageArtifactResumeEvaluator
             return false;
         }
 
-        if (!TtsDecisionsMatchSnapshot(stageName, state, snapshot))
+        if (!TtsDecisionsMatchSnapshot(context, stageName))
         {
             return false;
         }
 
         if (string.Equals(stageName, StageNames.Separation, StringComparison.OrdinalIgnoreCase) &&
-            SeparationConditioningMatches(state, artifactStore, latestRun, snapshot) is { } canResume)
+            SeparationConditioningMatches(state, context.ArtifactStore, latestRun, snapshot) is { } canResume)
         {
             return canResume;
         }
 
-        return OutputsPresent(
-            state,
-            artifactStore,
-            stageName,
-            projectRootPath,
-            targetLanguageCode,
-            exportPath);
+        return OutputsPresent(context, stageName);
     }
 
     // Null leaves the existing unprompted resume rules in place.
@@ -261,7 +446,7 @@ public static class StageArtifactResumeEvaluator
     /// RestoreOriginalPan, MatchOriginalLoudness, BurnInSubtitles, SubtitleSource,
     /// SubtitleFormats, VideoEncoder) differs from the current snapshot.
     /// </summary>
-    public static async Task<bool> CanResumeStageAsync(
+    public static Task<bool> CanResumeStageAsync(
         TranscriptProjectState state,
         IArtifactStore artifactStore,
         string stageName,
@@ -271,14 +456,30 @@ public static class StageArtifactResumeEvaluator
         string? exportPath = null,
         CancellationToken cancellationToken = default)
     {
-        if (!CanResumeStage(
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(artifactStore);
+        ArgumentException.ThrowIfNullOrWhiteSpace(stageName);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectRootPath);
+
+        return CanResumeStageAsync(
+            new StageResumeEvaluationContext(
                 state,
                 artifactStore,
-                stageName,
                 snapshot,
                 projectRootPath,
                 targetLanguageCode,
-                exportPath))
+                exportPath),
+            stageName,
+            cancellationToken);
+    }
+
+    internal static async Task<bool> CanResumeStageAsync(
+        StageResumeEvaluationContext context,
+        string stageName,
+        CancellationToken cancellationToken)
+    {
+        if (!CanResumeStage(context, stageName))
         {
             return false;
         }
@@ -286,8 +487,8 @@ public static class StageArtifactResumeEvaluator
         if (string.Equals(stageName, StageNames.AudioPreparation, StringComparison.OrdinalIgnoreCase))
         {
             return await AudioPreparationAuditMatchesAsync(
-                state,
-                artifactStore,
+                context.State,
+                context.ArtifactStore,
                 cancellationToken).ConfigureAwait(false);
         }
 
@@ -298,12 +499,12 @@ public static class StageArtifactResumeEvaluator
 
         // External timeline files can change without an execution snapshot change.
         // Re-render while placements exist until their content is part of resume identity.
-        if (TimelineMediaMixPreparer.GetPlacements(state).Count > 0) return false;
+        if (TimelineMediaMixPreparer.GetPlacements(context.State).Count > 0) return false;
 
         return await ExportGatingMatchesSnapshotAsync(
-            state,
-            artifactStore,
-            snapshot,
+            context.State,
+            context.ArtifactStore,
+            context.Snapshot,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -428,27 +629,46 @@ public static class StageArtifactResumeEvaluator
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            // A manifest that cannot be read tells us nothing about the prior run's flags.
-            // Preserve existing behavior (resume) rather than force a spurious rerun.
-            return true;
+            // A manifest that cannot be read tells us nothing about the prior run's flags, so
+            // resume must fail closed and rerun rather than reuse a possibly stale export.
+            return false;
         }
 
-        if (manifest?.HasTimelineMedia == true) return false;
-        IReadOnlyDictionary<string, string>? persistedFlags = manifest?.Gating?.Flags;
-        if (persistedFlags is null || persistedFlags.Count == 0)
+        if (manifest is null)
+        {
+            // A missing or unparseable-as-null manifest cannot prove the prior flags match.
+            return false;
+        }
+
+        if (manifest.ProjectId != state.ProjectState.Project.Id ||
+            manifest.ExportStageRunId != latestExportRun.Id)
+        {
+            // Identity must match before the legacy no-gating fallback can trust this manifest.
+            return false;
+        }
+
+        if (manifest.HasTimelineMedia) return false;
+        if (manifest.Gating is null)
         {
             // Older projects have no persisted gating flags. There is nothing to compare against,
             // so preserve the pre-existing resume behavior rather than force a spurious rerun.
             return true;
         }
 
+        IReadOnlyDictionary<string, string>? persistedFlags = manifest.Gating.Flags;
+        if (persistedFlags is null || persistedFlags.Count == 0)
+        {
+            // Gating exists but carries no flags to compare against, so the prior values
+            // cannot be proven to match.
+            return false;
+        }
+
         foreach (string key in ExportResumeGating.GatingKeys)
         {
             if (!persistedFlags.TryGetValue(key, out string? persistedValue))
             {
-                // Flag absent from the persisted set: the prior run did not record it, so we
-                // cannot prove a change. Skip it rather than force a rerun.
-                continue;
+                // Gating exists but omitted a key we compare, so the prior value cannot be proven.
+                return false;
             }
 
             snapshot.TryGetValue(key, out string? currentValue);
@@ -560,27 +780,16 @@ public static class StageArtifactResumeEvaluator
         return artifactStore.Exists(provenanceRelativePath);
     }
 
-    private static bool TtsOutputsPresent(
-        TranscriptProjectState state,
-        IArtifactStore artifactStore,
-        IReadOnlyList<ProjectArtifact> artifacts)
+    private static bool TtsOutputsPresent(StageResumeEvaluationContext context)
     {
+        TranscriptProjectState state = context.State;
         if (state.CurrentTranslationRevision is null || state.TranslatedSegments.Count == 0)
         {
             return false;
         }
 
-        Dictionary<Guid, ProjectArtifact> artifactsById = artifacts
-            .Where(artifact => artifact.Kind == ArtifactKind.TtsTake)
-            .ToDictionary(artifact => artifact.Id);
-
-        Dictionary<int, TtsTake> latestTakesBySegmentIndex = state.TtsTakes
-            .GroupBy(take => take.SegmentIndex)
-            .ToDictionary(
-                group => group.Key,
-                group => group
-                    .OrderByDescending(take => take.SelectionTimeUtc)
-                    .First());
+        Dictionary<Guid, ProjectArtifact> artifactsById = context.TtsArtifactsById;
+        Dictionary<int, TtsTake> latestTakesBySegmentIndex = context.LatestTtsTakesBySegmentIndex;
 
         foreach (TranslatedSegment segment in state.TranslatedSegments)
         {
@@ -598,7 +807,7 @@ public static class StageArtifactResumeEvaluator
             // synthesized for different words and must not be resumed.
             if (!string.Equals(
                     take.TranslatedTextHash,
-                    TtsTextHash.Compute(segment.SegmentIndex, segment.Text),
+                    context.GetTtsTextHash(segment),
                     StringComparison.OrdinalIgnoreCase))
             {
                 return false;
@@ -610,7 +819,7 @@ public static class StageArtifactResumeEvaluator
                 return false;
             }
 
-            if (!ArtifactExists(artifactStore, artifact))
+            if (!ArtifactExists(context.ArtifactStore, artifact))
             {
                 return false;
             }
@@ -747,59 +956,20 @@ public static class StageArtifactResumeEvaluator
     /// exposes fallback rows).
     /// </summary>
     private static bool TtsDecisionsMatchSnapshot(
-        string stageName,
-        TranscriptProjectState state,
-        IReadOnlyDictionary<string, string> snapshot)
+        StageResumeEvaluationContext context,
+        string stageName)
     {
         if (!string.Equals(stageName, StageNames.Tts, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        bool useCloning = snapshot.TryGetValue("UseVoiceCloning", out string? cloningFlag) &&
-                          bool.TryParse(cloningFlag, out bool cloningRequested) &&
-                          cloningRequested;
-
-        var cloneIntentBySpeakerId = new Dictionary<Guid, bool>();
-        var voiceOverrideBySpeakerId = new Dictionary<Guid, string>();
-        foreach ((string key, string value) in snapshot)
-        {
-            if (key.StartsWith("VoiceClone:", StringComparison.Ordinal) &&
-                Guid.TryParse(key.AsSpan("VoiceClone:".Length), out Guid cloneSpeakerId) &&
-                bool.TryParse(value, out bool clone))
-            {
-                cloneIntentBySpeakerId[cloneSpeakerId] = clone;
-            }
-            else if (key.StartsWith("Voice:", StringComparison.Ordinal) &&
-                     !string.IsNullOrWhiteSpace(value) &&
-                     UnattendedVoiceSelection.TryMatchSpeaker(
-                         state.Speakers,
-                         key["Voice:".Length..],
-                         out ProjectSpeaker? speaker) &&
-                     speaker is not null)
-            {
-                voiceOverrideBySpeakerId[speaker.Id] = value;
-            }
-        }
-
-        bool hasCloneMap = cloneIntentBySpeakerId.Count > 0;
-
-        var assignmentsById = new Dictionary<Guid, VoiceAssignment>();
-        foreach (VoiceAssignment assignment in state.VoiceAssignments)
-        {
-            assignmentsById[assignment.Id] = assignment;
-        }
-
-        Dictionary<int, Guid?> speakerIdBySegmentIndex = state.TranscriptSegments
-            .GroupBy(segment => segment.SegmentIndex)
-            .ToDictionary(group => group.Key, group => group.First().SpeakerId);
-
-        Dictionary<int, TtsTake> latestTakesBySegmentIndex = state.TtsTakes
-            .Where(take => !take.IsStale)
-            .GroupBy(take => take.SegmentIndex)
-            .ToDictionary(
-                group => group.Key,
-                group => group.OrderByDescending(take => take.SelectionTimeUtc).First());
+        TranscriptProjectState state = context.State;
+        IReadOnlyDictionary<string, string> snapshot = context.Snapshot;
+        TtsSnapshotDecisions decisions = context.GetTtsSnapshotDecisions();
+        Dictionary<Guid, VoiceAssignment> assignmentsById = context.VoiceAssignmentsById;
+        Dictionary<int, Guid?> speakerIdBySegmentIndex = context.SpeakerIdBySegmentIndex;
+        Dictionary<int, TtsTake> latestTakesBySegmentIndex = context.LatestNonStaleTtsTakesBySegmentIndex;
 
         foreach (TranslatedSegment segment in state.TranslatedSegments)
         {
@@ -819,9 +989,10 @@ public static class StageArtifactResumeEvaluator
             // clone-map entry wins; with no map, global cloning applies to speakers that have
             // no explicit voice override.
             bool wantsClone = speakerId is Guid resolvedSpeakerId &&
-                (cloneIntentBySpeakerId.TryGetValue(resolvedSpeakerId, out bool cloneIntent)
+                (decisions.CloneIntentBySpeakerId.TryGetValue(resolvedSpeakerId, out bool cloneIntent)
                     ? cloneIntent
-                    : !hasCloneMap && useCloning && !voiceOverrideBySpeakerId.ContainsKey(resolvedSpeakerId));
+                    : !decisions.HasCloneMap && decisions.UseCloning &&
+                      !decisions.VoiceOverrideBySpeakerId.ContainsKey(resolvedSpeakerId));
 
             VoiceAssignment? assignment =
                 assignmentsById.TryGetValue(take.VoiceAssignmentId, out VoiceAssignment? persisted)
@@ -859,7 +1030,7 @@ public static class StageArtifactResumeEvaluator
                 {
                     string? expectedVoiceId =
                         speakerId is Guid stockSpeakerId &&
-                        voiceOverrideBySpeakerId.TryGetValue(stockSpeakerId, out string? overrideVoiceId)
+                        decisions.VoiceOverrideBySpeakerId.TryGetValue(stockSpeakerId, out string? overrideVoiceId)
                             ? overrideVoiceId
                             : assignment?.VoiceVariant;
 
