@@ -1,0 +1,80 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB5DMZZ56HWFFEQEYACG9AD6",
+  "session_id": "0e922385-ecb2-4296-a1a2-94b5465e55e0",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-31T06:47:28.518982Z",
+  "branch": "feat/reviewed-overlap-face-catalog",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/legal/THIRD_PARTY_NOTICES.md",
+    "docs/legal/TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md",
+    "src/Trackdub.Application/Transcripts/EnrolledOverlapRescue.cs",
+    "src/Trackdub.Application/Transcripts/ExplicitOverlapEvidence.cs",
+    "src/Trackdub.Application/Transcripts/OverlapRescueStageHandler.cs",
+    "src/Trackdub.Cli/Commands/ProjectCommand.cs",
+    "src/Trackdub.Cli/Handlers/ProjectHandler.cs",
+    "src/Trackdub.Cli/Program.cs",
+    "src/Trackdub.Composition/CompositionRoot.Infrastructure.cs",
+    "src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs",
+    "src/Trackdub.Contracts/Pipeline/IOverlapRescueEngine.cs",
+    "src/Trackdub.Contracts/SemanticPrompts/IRegionalSourceAudioDecoder.cs",
+    "src/Trackdub.Contracts/VisualTracking/IExactSourceFrameDecoder.cs",
+    "src/Trackdub.Contracts/VisualTracking/ISourceFaceCandidateDetector.cs",
+    "src/Trackdub.Inference.Onnx/FaceAnalysis/CandidateFaceDecoders.cs",
+    "src/Trackdub.Inference.Onnx/FaceAnalysis/CandidateOnnxFaceDetector.cs",
+    "src/Trackdub.Inference.Onnx/FaceAnalysis/PinnedSourceFaceCandidateDetector.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json",
+    "src/Trackdub.Inference/Runtime/Routing/RoutedOverlapRescueEngine.cs",
+    "src/Trackdub.Media/Extraction/FfmpegSemanticSourceDecoder.RegionalAudio.cs",
+    "src/Trackdub.Media/Extraction/FfmpegSemanticSourceDecoder.VideoFrame.cs",
+    "src/Trackdub.Media/Extraction/FfmpegSemanticSourceDecoder.cs",
+    "src/Trackdub.Sdk/TrackdubSession.BlindOverlap.cs",
+    "src/Trackdub.Sdk/TrackdubSession.EnrolledOverlap.cs",
+    "src/Trackdub.Sdk/TrackdubSession.FacePreview.cs",
+    "src/Trackdub.Sdk/TrackdubSession.VisualOverlap.cs",
+    "tests/Trackdub.Application.Tests/ExplicitOverlapEvidenceTests.cs",
+    "tests/Trackdub.Composition.Tests/ModelDownloadGateTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/CandidateFaceDecodersTests.cs",
+    "tests/Trackdub.Inference.Tests/ExplicitOverlapRoutingTests.cs",
+    "tests/Trackdub.Inference.Tests/OverlapAndFaceCatalogTests.cs",
+    "tests/Trackdub.Media.Tests/FfmpegSemanticSourceDecoderTests.cs",
+    "tests/Trackdub.Sdk.Tests/EnrolledOverlapCommandTests.cs",
+    "tests/Trackdub.Sdk.Tests/OverlapCatalogRuntimeTests.cs",
+    "tests/Trackdub.Sdk.Tests/ReviewedModelCommandTests.cs"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-high",
+  "turn_id": "cde15aab33c8",
+  "token_usage": {
+    "input_tokens": 209734,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 529589,
+    "output_tokens": 9218,
+    "api_call_count": 9
+  },
+  "session_token_usage": {
+    "input_tokens": 209734,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 529589,
+    "output_tokens": 9218,
+    "api_call_count": 9
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}

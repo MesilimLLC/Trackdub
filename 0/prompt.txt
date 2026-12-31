@@ -1,0 +1,131 @@
+Microsoft is introducing an entirely new GPU inference backend for ONNX models, called the DirectX Compute Graph Compiler (DX CGC).
+What’s particularly interesting for Trackdub is that you can access it without replacing your existing ONNX Runtime inference implementation.
+1. A new ONNX Runtime execution provider
+The new provider is:
+WinMLCGExecutionProvider
+It became experimentally available in Windows ML 2.9.42.
+Trackdub / LinML
+ONNX Runtime
+CUDA / TensorRT
+DirectML
+Windows ML CG EP
+DirectX Compute Graph Compiler
+Graph compilation and hardware-specific optimization
+NVIDIA
+AMD
+Intel
+Qualcomm
+Target architecture. Initial vendor-specific acceleration is focused on NVIDIA.
+You retain your .onnx models and existing ONNX Runtime session APIs. CGC performs compilation when the session is created. Microsoft Learn
+2. How is this different from DirectML?
+Capability
+DirectML EP
+Windows ML CG EP
+ONNX compatibility
+Yes
+Yes
+Cross-vendor GPU support
+Yes
+Intended
+DirectX 12
+Yes
+Yes
+MLIR-based compilation
+No
+Yes
+Vendor-specific compiler backends
+Not in the same form
+Yes
+Production ready
+Yes
+Experimental
+CGC is designed to optimize computational graphs, rather than simply dispatching individual neural network operators. Its architecture is intended to support:
+Operator fusion.
+Memory planning.
+Hardware-specific optimizations.
+Shared GPU fallback kernels.
+DirectX-integrated resource management and profiling.
+Interestingly, CGC can still use DirectML internally for portions of its execution. It isn’t completely independent of DirectML. devblogs.microsoft.com +1
+3. Three ways to run your existing ONNX models
+Option A: ONNX Runtime execution provider
+ONNX
+ORT + CG EP
+GPU
+Minimal integration changes.
+Option B: Native Windows ML Runtime
+ONNX
+CGC compiler
+GPU
+Greater control over the compiler and execution pipeline.
+Option C: Precompiled model
+ONNX
+CGIR artifact
+GPU
+Reusable compiled model artifacts.
+Microsoft supports several artifact formats:
+Format
+Purpose
+.onnx
+Original portable model
+.mlir
+Intermediate representation
+.mlirbc
+Portable compiled intermediate representation
+.oir
+Device, driver and runtime-specific compiled artifact
+This is particularly relevant to Trackdub’s model distribution and caching system. Microsoft Learn
+4. Which Trackdub models could benefit?
+Microsoft has already validated several relevant model architectures.
+Model
+CGC status
+Whisper Tiny
+Whisper Medium
+Nemotron 3.5 ASR Streaming
+YOLOv8 / YOLO11
+CLIP
+Parakeet TDT
+Qwen3 TTS
+Demucs
+NLLB-200
+SepFormer
+Validated architectures do not guarantee that every ONNX export or quantization variant will work. Microsoft Learn
+5. You can benchmark it today
+Microsoft has updated its Windows ML CLI to support CGC.
+Benchmark an existing ONNX model using the new execution provider:
+winml perf -m model.onnx --runtime winml-ort --ep winmlcg
+Benchmark using the native runtime:
+winml perf -m model.onnx --runtime winml-runtime
+Convert an ONNX model into CGIR:
+winml export -m model.onnx --target cgir -o model.mlir
+Requirements include Windows 11 24H2 or later, Windows ML CLI 0.5 or later, and a compatible GPU driver. Microsoft specifically recommends NVIDIA driver 621.47 for its initial experimental release. Microsoft Learn
+6. C# integration
+Since Trackdub is .NET-based, you can register the new execution provider using:
+OrtEnv.Instance().RegisterExecutionProviderLibrary(
+"WinMLCGExecutionProvider",
+"WinMLCGEp.dll");
+With the NuGet package:
+dotnet add package Microsoft.Windows.AI.MachineLearning --version 2.9.42-experimental
+Registration is only the first step; you still need to select the appropriate GPU and configure the session. Microsoft Learn
+7. What I’d actually do for Trackdub
+Add CGC as an experimental inference backend and compare it against:
+ONNX Runtime CPU
+DirectML
+CUDA
+TensorRT RTX
+Windows ML vendor execution providers
+Windows ML CG EP
+Native Windows ML CGC
+Measure cold initialization, warm inference, real-time factor, peak RAM, peak VRAM and output quality using your existing evaluation corpus.
+My assessment
+CGC has the potential to become a much more compelling cross-vendor Windows GPU backend than traditional DirectML. Whether it can compete with specialized providers such as TensorRT remains unproven.
+I would not replace your existing acceleration backends yet. CGC currently has limited model coverage, no inherent CPU fallback, and an experimental native deployment footprint of approximately 110 MB per architecture.
+However, given Trackdub’s existing ONNX infrastructure, this is absolutely worth a feasibility milestone.
+Resources:
+[Windows ML CGC announcement](https://devblogs.microsoft.com/foundry-on-windows/winml-cgc/?utm_source=chatgpt.com)
+[Execution provider documentation](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/supported-execution-providers?utm_source=chatgpt.com)
+[CGC benchmarking guide](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/command-line/getting-started/cgc-setup?utm_source=chatgpt.com)
+[Windows ML GitHub repository](https://github.com/microsoft/WindowsML?utm_source=chatgpt.com)
+
+---
+
+Update winml cli globally and proceed with phase 0
