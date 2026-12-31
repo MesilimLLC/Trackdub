@@ -101,6 +101,49 @@ public partial class TranscriptProjectServiceTests
     }
 
     [Fact]
+    public async Task DeleteEmptySpeakerAsync_write_waits_for_diarization_publication()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        (FakeServiceScope scope, TranscriptProjectState state) = await CreateWorkspaceProjectAsync();
+        Guid projectId = state.ProjectState.Project.Id;
+        ProjectSpeaker emptySpeaker = await scope.SpeakerRepository.CreateSpeakerAsync(projectId, token);
+
+        Task write;
+        using (var publication = new TranscriptCommitGate(projectId))
+        {
+            await publication.EnterAsync(token);
+            write = scope.Workspace.Speakers.DeleteEmptySpeakerAsync(new DeleteEmptySpeakerRequest(emptySpeaker.Id), token);
+
+            Assert.False(write.IsCompleted);
+            Assert.Contains(scope.SpeakerRepository.Speakers, speaker => speaker.Id == emptySpeaker.Id);
+        }
+
+        await write;
+        Assert.DoesNotContain(scope.SpeakerRepository.Speakers, speaker => speaker.Id == emptySpeaker.Id);
+    }
+
+    [Fact]
+    public async Task DeleteEmptySpeakerAsync_write_is_rejected_when_speaker_turns_change_while_waiting()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        (FakeServiceScope scope, TranscriptProjectState state) = await CreateWorkspaceProjectAsync();
+        Guid projectId = state.ProjectState.Project.Id;
+        ProjectSpeaker emptySpeaker = await scope.SpeakerRepository.CreateSpeakerAsync(projectId, token);
+
+        Task write;
+        using (var publication = new TranscriptCommitGate(projectId))
+        {
+            await publication.EnterAsync(token);
+            write = scope.Workspace.Speakers.DeleteEmptySpeakerAsync(new DeleteEmptySpeakerRequest(emptySpeaker.Id), token);
+            scope.SpeakerRepository.Turns.Add(SpeakerTurn.Create(projectId, emptySpeaker.Id, 0.0, 2.0));
+        }
+
+        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => write);
+        Assert.Equal("The speaker changed. Reload before saving.", exception.Message);
+        Assert.Contains(scope.SpeakerRepository.Speakers, speaker => speaker.Id == emptySpeaker.Id);
+    }
+
+    [Fact]
     public async Task AssignSpeakerToSegmentAsync_creates_new_revision_with_override()
     {
         string tempDirectory = CreateTempDirectory();

@@ -652,7 +652,7 @@ public sealed class SpeakerAssignmentService(
     {
         Guid projectId = prior.ProjectId;
         var merged = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
-        // Voice assignments are not serialized with diarization, so the snapshot may predate one.
+        // The rerun snapshot predates inference, so reread assignments inside the commit gate.
         IReadOnlyList<VoiceAssignment> assignedSinceSnapshot = voiceAssignmentRepository is null
             ? []
             : await voiceAssignmentRepository.GetAllAsync(projectId, cancellationToken).ConfigureAwait(false);
