@@ -185,6 +185,11 @@ public sealed class GgmlNativeModuleGuardTests
 
             byte[] nameBytes = Encoding.ASCII.GetBytes(importedModuleNames[index]);
             int nameOffset = sectionRawOffset + (stringCursorRva - sectionRva);
+            if (nameOffset + nameBytes.Length >= image.Length)
+            {
+                throw new InvalidOperationException("The synthetic PE section is too small for the import names.");
+            }
+
             Array.Copy(nameBytes, 0, image, nameOffset, nameBytes.Length);
             stringCursorRva += nameBytes.Length + 1;
         }

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
 
@@ -122,21 +121,13 @@ internal static class GgmlNativeModuleGuard
             return [];
         }
 
-        PEMemoryBlock table = peReader.GetSectionData(header.ImportTableDirectory.RelativeVirtualAddress);
-        if (table.Length == 0)
-        {
-            throw new InvalidDataException("The PE import table is not inside a section.");
-        }
-
-        BlobReader reader = table.GetReader();
+        using BinaryReader reader = new(stream, Encoding.UTF8, leaveOpen: true);
+        long descriptorStart = RvaToFileOffset(peReader.PEHeaders.SectionHeaders, header.ImportTableDirectory.RelativeVirtualAddress);
         List<string> names = [];
+
         for (int index = 0; index < 1024; index++)
         {
-            if (reader.RemainingBytes < 20)
-            {
-                throw new InvalidDataException("The PE import table has no terminating descriptor.");
-            }
-
+            stream.Position = descriptorStart + (index * 20L);
             uint originalFirstThunk = reader.ReadUInt32();
             uint timeDateStamp = reader.ReadUInt32();
             uint forwarderChain = reader.ReadUInt32();
@@ -149,30 +140,35 @@ internal static class GgmlNativeModuleGuard
 
             if (nameRva != 0)
             {
-                if (nameRva > int.MaxValue)
-                {
-                    throw new InvalidDataException("A PE import module name has an invalid RVA.");
-                }
-
-                PEMemoryBlock nameBlock = peReader.GetSectionData((int)nameRva);
-                if (nameBlock.Length == 0)
-                {
-                    throw new InvalidDataException("A PE import module name is not inside a section.");
-                }
-
-                names.Add(ReadNullTerminatedAscii(nameBlock.GetReader()));
+                stream.Position = RvaToFileOffset(peReader.PEHeaders.SectionHeaders, nameRva);
+                names.Add(ReadNullTerminatedAscii(reader));
             }
         }
 
         throw new InvalidDataException("The PE import table has no terminating descriptor.");
     }
 
-    private static string ReadNullTerminatedAscii(BlobReader reader)
+    private static long RvaToFileOffset(IEnumerable<SectionHeader> sections, long rva)
+    {
+        foreach (SectionHeader section in sections)
+        {
+            long virtualAddress = section.VirtualAddress;
+            long rawSize = section.SizeOfRawData;
+            if (rva >= virtualAddress && rva < virtualAddress + rawSize)
+            {
+                return section.PointerToRawData + (rva - virtualAddress);
+            }
+        }
+
+        throw new InvalidDataException($"RVA 0x{rva:X} is not inside a PE section.");
+    }
+
+    private static string ReadNullTerminatedAscii(BinaryReader reader)
     {
         using MemoryStream bytes = new();
         for (int index = 0; index < 512; index++)
         {
-            if (reader.RemainingBytes == 0)
+            if (reader.BaseStream.Position >= reader.BaseStream.Length)
             {
                 throw new InvalidDataException("A PE import module name is unterminated.");
             }
