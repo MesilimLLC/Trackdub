@@ -319,12 +319,12 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         {
             await PlayUntilFramesAdvanceAsync(ct);
             await Backend.SeekAsync(TimeSpan.FromSeconds(ClipSeconds - 1), ct);
-            Assert.True(
-                await WaitUntilAsync(
-                    () => !Backend.GetSnapshotAsync(ct).GetAwaiter().GetResult().IsPlaying,
-                    FrameTimeout,
-                    ct),
-                "Playback did not reach the end of the media.");
+            var elapsed = Stopwatch.StartNew();
+            while ((await Backend.GetSnapshotAsync(ct)).IsPlaying)
+            {
+                Assert.True(elapsed.Elapsed < FrameTimeout, "Playback did not reach the end of the media.");
+                await Task.Delay(20, ct);
+            }
         }
 
         public async Task CheckPausedOnAsync(double seconds, List<string> failures, CancellationToken ct)
@@ -368,7 +368,7 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
             int index = 0;
             for (int bit = 0; bit < FrameIndexBits; bit++)
             {
-                if (frame.Data[row + ((bit * blockWidth) + (blockWidth / 2)) * 4] > 127)
+                if (frame.Data[row + (((bit * blockWidth) + (blockWidth / 2)) * 4)] > 127)
                 {
                     index |= 1 << bit;
                 }
