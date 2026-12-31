@@ -280,6 +280,11 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         return low;
     }
 
+    /// <summary>Hashes the once-enumerated original frame timeline for proposal evidence.
+    /// The same canonical little-endian encoding is used by all grid plans.</summary>
+    public static string HashOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
+        => HashAndValidateOriginalPts(source, originalPts);
+
     private static string HashAndValidateOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
     {
         ArgumentNullException.ThrowIfNull(originalPts);

@@ -1,0 +1,81 @@
+using Trackdub.Contracts.VisualTracking;
+using Trackdub.Domain.VisualTracking;
+using Trackdub.Sdk;
+
+namespace Trackdub.Sdk.Tests;
+
+public sealed class VisualTrackProposalSdkTests
+{
+    private readonly VisualSourceKey source = new(Guid.NewGuid(), Guid.NewGuid(), new string('a', 64),
+        0, 1, 1000, 0, 1000, 64, 64, 0, 1, 1, "test");
+
+    [Fact]
+    public void ShotLocalSamplingUsesRealPtsAndMarksMissingCellsAsSourceGaps()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        long[] timeline = [0, 120, 160, 900];
+        var policy = new FaceTrackSamplingPolicy(25, 40, .5, .3, 10);
+
+        var plan = TrackdubSession.BuildSamplingPlan(source, shot, timeline, policy);
+        var merged = TrackdubSession.MergeFrames(plan, new SourceFaceCandidates(source, "provider",
+            [new(120, [Box(120)]), new(160, [Box(160)])]));
+
+        Assert.Equal([120, 160], plan.RealPts);
+        Assert.Equal(3, plan.Cells.Count);
+        Assert.Equal(new long?[] { 120, 160, null }, plan.Selected);
+        Assert.Equal(3, merged.Length);
+        Assert.False(merged[0].IsSourceGap);
+        Assert.False(merged[1].IsSourceGap);
+        Assert.True(merged[2].IsSourceGap);
+        Assert.Equal(180, merged[2].Pts);
+        Assert.Empty(merged[2].Detections);
+    }
+
+    [Fact]
+    public void TwoShotSamplingNeverBorrowsAcrossTheCut()
+    {
+        var first = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var second = new VisualShot(Guid.NewGuid(), new(100, 200));
+        long[] timeline = [0, 50, 100, 150];
+        var policy = new FaceTrackSamplingPolicy(25, 40, .5, .3, 10);
+
+        var a = TrackdubSession.BuildSamplingPlan(source, first, timeline, policy);
+        var b = TrackdubSession.BuildSamplingPlan(source, second, timeline, policy);
+
+        Assert.Equal([0, 50], a.RealPts);
+        Assert.Equal([100, 150], b.RealPts);
+        Assert.DoesNotContain(a.RealPts, pts => pts >= first.Range.End);
+        Assert.DoesNotContain(b.RealPts, pts => pts < second.Range.Start);
+    }
+
+    [Fact]
+    public void SamplingRejectsCellsBeyondThePerShotBound()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 200));
+        var policy = new FaceTrackSamplingPolicy(25, 40, .5, .3, 2);
+        Assert.Throws<InvalidDataException>(() =>
+            TrackdubSession.BuildSamplingPlan(source, shot, [0, 50, 100, 150], policy));
+    }
+
+    [Fact]
+    public void MergeRejectsDetectorOutputThatMissesARealFrame()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var plan = TrackdubSession.BuildSamplingPlan(source, shot, [120, 160],
+            new FaceTrackSamplingPolicy(25, 40, .5, .3, 10));
+        var candidates = new SourceFaceCandidates(source, "provider", [new(120, [Box(120)])]);
+        Assert.Throws<InvalidDataException>(() => TrackdubSession.MergeFrames(plan, candidates));
+    }
+
+    [Fact]
+    public void EmptyShotSelectionUsesAllReviewedShotsInSourceOrder()
+    {
+        var a = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var b = new VisualShot(Guid.NewGuid(), new(100, 200));
+        var map = new VisualMap(source, [a, b], [], [], []);
+        Assert.Equal([a.Id, b.Id], TrackdubSession.SelectProposalShots(map, []).Select(shot => shot.Id));
+        Assert.Equal([b.Id], TrackdubSession.SelectProposalShots(map, [b.Id]).Select(shot => shot.Id));
+    }
+
+    private static VisualObservation Box(long pts) => new(pts, .1, .2, .2, .2, .9);
+}
