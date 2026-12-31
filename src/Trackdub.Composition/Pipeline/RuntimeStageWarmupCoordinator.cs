@@ -5,7 +5,7 @@ using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
-using Trackdub.Inference.Ggml.Whisper;
+using Trackdub.Inference.Ggml.Runtime;
 using Trackdub.Inference.Onnx.Kokoro;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
@@ -327,7 +327,7 @@ public sealed class RuntimeStageWarmupCoordinator(
                     return;
                 }
 
-                if (WhisperCppSmokeVerdicts.TryCreateKey(modelRevisionHash, hardwareProfile, plan.BackendVersion) is not { } ggmlKey)
+                if (GgmlVulkanSmokeVerdicts.TryCreateKey(modelRevisionHash, hardwareProfile, plan.BackendVersion) is not { } ggmlKey)
                 {
                     return;
                 }

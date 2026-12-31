@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Routing;
+using Trackdub.Inference.Ggml.Runtime;
 using Trackdub.Inference.Ggml.Whisper;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -21,7 +22,7 @@ public sealed class GgmlRuntimeCompositionTests
         Assert.IsType<CompositeRuntimePlanner>(provider.GetRequiredService<IRuntimePlanner>());
         Assert.Single(
             provider.GetServices<IRuntimeBackendPlanContributor>(),
-            contributor => contributor is WhisperCppRuntimePlanContributor);
+            contributor => contributor is GgmlRuntimePlanContributor);
         Assert.NotNull(provider.GetRequiredService<IWhisperCppVulkanReadinessProbe>());
         Assert.NotNull(provider.GetRequiredService<IWhisperCppRuntime>());
         Assert.IsType<WhisperCppSmokeTester>(provider.GetRequiredService<IExecutionProviderSmokeTester>());

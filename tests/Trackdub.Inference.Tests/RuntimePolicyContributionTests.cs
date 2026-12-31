@@ -494,6 +494,30 @@ public sealed class RuntimePolicyContributionTests
     }
 
     [Fact]
+    public void SamAudioVulkanPolicy_IsContributedByGgmlAndNotByOnnx()
+    {
+        var onnx = new RuntimePolicyRegistry(
+            [OnnxRuntimeProviderPolicyContributor.Instance],
+            [OnnxRuntimeEngineFamilyPolicyContributor.Instance]);
+        var ggml = new RuntimePolicyRegistry(
+            [Trackdub.Inference.Ggml.Runtime.GgmlRuntimeProviderPolicyContributor.Instance],
+            [Trackdub.Inference.Ggml.Runtime.GgmlEngineFamilyPolicyContributor.Instance]);
+
+        Assert.DoesNotContain(ExecutionProviderKind.Vulkan, onnx.SupportedProviders);
+        Assert.False(onnx.IsRecognizedExpectedRuntimeToken("audiocpp-vulkan"));
+        StageRuntimeRequirements onnxSeparation = onnx.StageRequirements[RuntimeStage.Separation];
+        Assert.DoesNotContain("sam-audio-vulkan", onnxSeparation.AllowedProvidersByEngineFamily!.Keys);
+        Assert.Null(onnxSeparation.AmdOnlyAutomaticEngineFamilies);
+
+        Assert.True(ggml.IsExpectedRuntimeTokenCompatible("audiocpp-vulkan", ExecutionProviderKind.Vulkan));
+        Assert.True(ggml.IsRecognizedExpectedRuntimeToken("audiocpp-vulkan"));
+        StageRuntimeRequirements ggmlSeparation = ggml.StageRequirements[RuntimeStage.Separation];
+        Assert.Equal([ExecutionProviderKind.Vulkan], ggmlSeparation.AllowedProvidersByEngineFamily!["sam-audio-vulkan"]);
+        Assert.Equal(["sam-audio-vulkan"], ggmlSeparation.AmdOnlyAutomaticEngineFamilies);
+        Assert.Null(ggmlSeparation.AllowedEngineFamilies);
+    }
+
+    [Fact]
     public void OnnxRuntimeProviderPolicyContributor_EvaluatesWhisperCoreMlMacOs27Guard()
     {
         var registry = new RuntimePolicyRegistry([OnnxRuntimeProviderPolicyContributor.Instance], []);

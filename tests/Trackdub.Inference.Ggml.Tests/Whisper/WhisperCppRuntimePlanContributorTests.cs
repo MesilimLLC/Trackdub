@@ -1,5 +1,6 @@
 using Trackdub.Contracts;
 using Trackdub.Domain;
+using Trackdub.Inference.Ggml.Runtime;
 using Trackdub.Inference.Ggml.Whisper;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
@@ -360,7 +361,7 @@ public sealed class WhisperCppRuntimePlanContributorTests : IDisposable
             NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Ada,
             GpuDriverVersion: "555.1");
         verdicts.RecordVerified(Assert.IsType<SmokeVerdictKey>(
-            WhisperCppSmokeVerdicts.TryCreateKey(sha, hardware, "1.9.6")));
+            GgmlVulkanSmokeVerdicts.TryCreateKey(sha, hardware, "1.9.6")));
         WhisperCppRuntimePlanContributor contributor = new(
             inner,
             CreateRegistry(),
@@ -385,7 +386,7 @@ public sealed class WhisperCppRuntimePlanContributorTests : IDisposable
             NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Ada,
             GpuDriverVersion: "555.1");
         verdicts.RecordVerified(Assert.IsType<SmokeVerdictKey>(
-            WhisperCppSmokeVerdicts.TryCreateKey(sha, recorded, "1.9.6")));
+            GgmlVulkanSmokeVerdicts.TryCreateKey(sha, recorded, "1.9.6")));
         WhisperCppRuntimePlanContributor contributor = new(
             inner,
             CreateRegistry(),
@@ -406,7 +407,7 @@ public sealed class WhisperCppRuntimePlanContributorTests : IDisposable
         FakePlanner inner = new(RunnableInnerPlan());
         InMemoryVerdictStore verdicts = new();
         HardwareProfile hardware = new("linux", "x64", true);
-        Assert.Null(WhisperCppSmokeVerdicts.TryCreateKey(sha, hardware, "1.9.6"));
+        Assert.Null(GgmlVulkanSmokeVerdicts.TryCreateKey(sha, hardware, "1.9.6"));
         verdicts.RecordVerified(new SmokeVerdictKey(
             sha,
             ExecutionProviderKind.Vulkan,

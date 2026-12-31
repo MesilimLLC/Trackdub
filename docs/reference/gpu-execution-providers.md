@@ -263,8 +263,12 @@ Limits:
 - audio.cpp does not add the output watermark that Meta's code and Trackdub's ONNX lane add.
 
 To make it the automatic choice on Radeon, add `sam-audio-vulkan` to the separation stage's
-`AllowedEngineFamilies` and, before `spleeter`, to its preferred aliases in `StageRuntimeRequirements.cs`. The
-rules that keep it off other GPUs, small cards and machines without the library are already in place.
+`AllowedEngineFamilies` in `GgmlEngineFamilyPolicyContributor`, and put it before `spleeter` in that stage's
+preferred aliases in `OnnxRuntimeEngineFamilyPolicyContributor`. The order has to be set there: contributors'
+alias lists are concatenated with ONNX first, so an alias added only by GGML ranks after `spleeter`. The rules
+that keep it off other GPUs, small cards and machines without the library are already in place. Also make
+`GgmlRuntimePlanContributor` claim automatic selections, which it does not do today, so that their plans are
+not labelled `onnx`.
 
 #### Whisper ASR on whisper.cpp
 

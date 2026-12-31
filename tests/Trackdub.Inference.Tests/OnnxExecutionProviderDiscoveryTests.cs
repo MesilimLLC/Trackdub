@@ -503,6 +503,8 @@ public sealed class OnnxExecutionProviderDiscoveryTests
             ready,
             ready ? "audio.cpp ready" : "audio.cpp missing",
             ["sam-audio-vulkan"]);
+
+        public string? TryReadInstalledVersion() => null;
     }
 
     private sealed class StubWhisperCppVulkanProbe(bool ready) : IWhisperCppVulkanReadinessProbe

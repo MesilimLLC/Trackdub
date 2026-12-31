@@ -260,7 +260,9 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
             plan.ModelId ?? string.Empty,
             plan.ModelAlias ?? string.Empty,
             plan.Variant,
-            detail);
+            detail,
+            plan.BackendId,
+            plan.BackendVersion);
 
     private static string FormatProvider(StageRuntimePlan plan) =>
         (plan.ExecutionProvider ?? ExecutionProviderKind.Cpu) switch

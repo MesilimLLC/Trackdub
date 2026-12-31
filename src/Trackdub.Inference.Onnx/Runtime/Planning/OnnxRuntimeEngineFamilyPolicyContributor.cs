@@ -86,12 +86,10 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                 AllowedProvidersByEngineFamily: new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["sam-audio"] = [ExecutionProviderKind.Cuda, ExecutionProviderKind.Cpu],
-                    ["sam-audio-vulkan"] = [ExecutionProviderKind.Vulkan],
                 },
                 AllowedEngineFamilies: ["sam-audio", "spleeter"],
                 PreferTopRankedModelUntilReady: true,
-                NvidiaOnlyAutomaticEngineFamilies: ["sam-audio"],
-                AmdOnlyAutomaticEngineFamilies: ["sam-audio-vulkan"]),
+                NvidiaOnlyAutomaticEngineFamilies: ["sam-audio"]),
             [RuntimeStage.OverlapRescue] = new(
                 RuntimeStage.OverlapRescue,
                 ModelTask.OverlapRescue,
