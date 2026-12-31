@@ -36,6 +36,7 @@ public sealed record DiarizationArtifactWriteRequest
     public required IReadOnlyList<SpeakerTurn> Turns { get; init; }
     public required Guid StageRunId { get; init; }
     public Guid? VadStageRunId { get; init; }
+    public ProjectArtifact? Audio { get; init; }
 }
 
 public sealed record RawAsrTranscriptArtifactLineage
@@ -456,18 +457,21 @@ public sealed class TranscriptArtifactWriter(
         document.Speakers.All(speaker => resolvableSpeakerIds.Contains(speaker.Id)) &&
         document.Turns.All(turn => resolvableSpeakerIds.Contains(turn.SpeakerId));
 
-    internal async Task<bool> IsDiarizationTimelineUneditedAsync(
-        TranscriptProjectState state, CancellationToken cancellationToken)
+    internal Task<IReadOnlyList<ProjectArtifact>> ListProjectArtifactsAsync(Guid projectId, CancellationToken cancellationToken) =>
+        mediaAssetRepository.GetArtifactsAsync(projectId, cancellationToken);
+
+    internal async Task<bool> CanCompareWithPriorDiarizationAsync(
+        PriorDiarization prior, string inputAudioPath, bool requireAudioRecord, CancellationToken cancellationToken)
     {
-        Guid projectId = state.ProjectState.Project.Id;
-        if (state.ProjectState.MediaAsset is not { } media || state.SpeakerTurns.Count == 0 ||
-            state.SpeakerTurns[0].StageRunId is not Guid run || run == Guid.Empty)
+        Guid projectId = prior.ProjectId;
+        if (prior.MediaAssetId is not Guid mediaAssetId || prior.Turns.Count == 0 ||
+            prior.Turns[0].StageRunId is not Guid run || run == Guid.Empty)
         {
             return false;
         }
 
-        ProjectArtifact[] artifacts = state.ProjectState.Artifacts.Where(a => a.ProjectId == projectId &&
-            a.MediaAssetId == media.Id && a.Kind == ArtifactKind.DiarizationResult && a.StageRunId == run).ToArray();
+        ProjectArtifact[] artifacts = prior.Artifacts.Where(a => a.ProjectId == projectId &&
+            a.MediaAssetId == mediaAssetId && a.Kind == ArtifactKind.DiarizationResult && a.StageRunId == run).ToArray();
         if (artifacts.Length != 1 || !artifactStore.Exists(artifacts[0].RelativePath))
         {
             return false;
@@ -486,10 +490,21 @@ public sealed class TranscriptArtifactWriter(
 
             DiarizationResultArtifactDocument? document = await artifactStore
                 .ReadJsonAsync<DiarizationResultArtifactDocument>(artifact.RelativePath, cancellationToken).ConfigureAwait(false);
-            return document?.StageRunId == run &&
-                document.Turns is { } turns &&
-                turns.All(static turn => turn is not null) &&
-                turns.OrderBy(static t => t.Id).SequenceEqual(state.SpeakerTurns.OrderBy(static t => t.Id));
+            if (document?.StageRunId != run || document.Turns is not { } turns ||
+                turns.Any(static turn => turn is null) ||
+                !turns.OrderBy(static t => t.Id).SequenceEqual(prior.Turns.OrderBy(static t => t.Id)))
+            {
+                return false;
+            }
+
+            // Matching boundaries from different audio say nothing about who is speaking.
+            if (document.AudioSha256 is null)
+            {
+                return !requireAudioRecord;
+            }
+
+            FileFingerprint input = await fileFingerprintService.ComputeAsync(inputAudioPath, cancellationToken).ConfigureAwait(false);
+            return string.Equals(input.Sha256, document.AudioSha256, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {
@@ -497,6 +512,43 @@ public sealed class TranscriptArtifactWriter(
             return false;
         }
     }
+    // Speaker boundaries shift between audio variants, so a rerun on another variant can strand a kept identity.
+    internal async Task<ProjectArtifact?> TryResolveIdentificationAudioAsync(
+        TranscriptProjectState state, Guid mediaAssetId, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ProjectArtifact> artifacts = state.ProjectState.Artifacts;
+        Guid? run = state.SpeakerTurns.Select(turn => turn.StageRunId).FirstOrDefault(id => id.HasValue);
+        ProjectArtifact? record = artifacts.FirstOrDefault(a => a.MediaAssetId == mediaAssetId &&
+            a.Kind == ArtifactKind.DiarizationResult && run.HasValue && a.StageRunId == run);
+        if (record is null || !artifactStore.Exists(record.RelativePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            DiarizationResultArtifactDocument? document = await artifactStore
+                .ReadJsonAsync<DiarizationResultArtifactDocument>(record.RelativePath, cancellationToken).ConfigureAwait(false);
+            ProjectArtifact? audio = artifacts.FirstOrDefault(a =>
+                a.MediaAssetId == mediaAssetId && a.Id == document?.AudioArtifactId);
+            if (audio is null || !artifactStore.Exists(audio.RelativePath) ||
+                !TranscriptWorkflowUtilities.HasCurrentSourceLineage(audio, artifacts))
+            {
+                return null;
+            }
+
+            FileFingerprint fingerprint = await fileFingerprintService.ComputeAsync(
+                artifactStore.GetPath(audio.RelativePath), cancellationToken).ConfigureAwait(false);
+            return string.Equals(fingerprint.Sha256, document!.AudioSha256, StringComparison.OrdinalIgnoreCase)
+                ? audio
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public async Task WriteDiarizationArtifactAsync(
         DiarizationArtifactWriteRequest request,
         CancellationToken cancellationToken)
@@ -512,7 +564,9 @@ public sealed class TranscriptArtifactWriter(
                 request.Turns,
                 DateTimeOffset.UtcNow)
             {
-                VadStageRunId = request.VadStageRunId
+                VadStageRunId = request.VadStageRunId,
+                AudioArtifactId = request.Audio?.Id,
+                AudioSha256 = request.Audio?.Sha256
             },
             cancellationToken).ConfigureAwait(false);
 
@@ -774,6 +828,8 @@ public sealed class TranscriptArtifactWriter(
         DateTimeOffset CreatedAtUtc)
     {
         public Guid? VadStageRunId { get; init; }
+        public Guid? AudioArtifactId { get; init; }
+        public string? AudioSha256 { get; init; }
     }
 
     private sealed record TranscriptRevisionArtifactDocument

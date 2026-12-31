@@ -208,6 +208,29 @@ public static class TranscriptWorkflowUtilities
         return sourceArtifactIds.Distinct().ToArray();
     }
 
+    // Identification can hand a speaker ID to another voice while automatic segments still name it.
+    public static bool IsSpeakerHeardIn(IReadOnlyList<SpeakerTurn> turns, TranscriptSegment segment)
+    {
+        if (segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic ||
+            !turns.Any(turn => turn.SpeakerId == segment.SpeakerId))
+        {
+            return true;
+        }
+
+        Dictionary<Guid, double> heard = turns
+            .GroupBy(turn => turn.SpeakerId)
+            .ToDictionary(
+                speaker => speaker.Key,
+                speaker => speaker.Sum(turn => Math.Max(0d,
+                    Math.Min(turn.EndSeconds, segment.EndSeconds) - Math.Max(turn.StartSeconds, segment.StartSeconds))));
+        double own = heard[segment.SpeakerId!.Value];
+        return own > 0d && own >= heard.Values.Max();
+    }
+
+    internal static bool HasCurrentSourceLineage(ProjectArtifact artifact, IReadOnlyList<ProjectArtifact> artifacts) =>
+        GetLatestArtifactByKind(artifacts, ArtifactKind.NormalizedAudio) is { } normalizedAudio &&
+        new AudioSourceLineageValidator(normalizedAudio, artifacts).IsCurrent(artifact);
+
     private sealed class AudioSourceLineageValidator(
         ProjectArtifact normalizedAudio,
         IReadOnlyList<ProjectArtifact> artifacts)
