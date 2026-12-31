@@ -4,13 +4,33 @@ using System.Security.Cryptography;
 
 namespace Trackdub.Domain.VisualTracking;
 
+public enum VisualFrameGridAnchor
+{
+    SourceOrigin,
+    ShotStart,
+    InferenceRange,
+}
+
 /// <summary>Output frame cell paired with the exact decoded source timestamp, or an explicit gap.</summary>
-public sealed record VisualMappedFrame(VisualInterval TargetRange, long? SourcePts);
+public sealed record VisualMappedFrame(
+    VisualInterval TargetRange,
+    long? SourcePts,
+    bool IsPartialEdge = false,
+    double? TimestampSeconds = null);
+
+/// <summary>One canonical or inference grid cell. NominalRange is the un-clipped rational cell;
+/// TargetRange is the actual in-range portion used for evidence and frame selection.</summary>
+public sealed record VisualFrameGridCell(
+    VisualInterval TargetRange,
+    VisualInterval NominalRange,
+    bool IsPartialEdge);
 
 public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, VisualInterval Range,
-    int FrameRate, long MaximumSkewPts, string OriginalPtsSha256, ImmutableArray<VisualMappedFrame> Cells)
+    int FrameRate, long MaximumSkewPts, string OriginalPtsSha256, ImmutableArray<VisualMappedFrame> Cells,
+    VisualFrameGridAnchor Anchor = VisualFrameGridAnchor.SourceOrigin)
 {
     private const int MaximumCells = 10000;
+    private const double TimestampToleranceSeconds = 1e-9;
 
     public static VisualFrameGridPlan Build(VisualSourceKey source, VisualShot shot, VisualInterval range,
         int frameRate, long maximumSkewPts, IReadOnlyList<long> originalPts)
@@ -75,6 +95,82 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         return plan;
     }
 
+    /// <summary>Builds the canonical per-shot evidence grid. The grid phase is anchored at
+    /// shot.Range.Start; only the requested range's first/last cells may be partial.</summary>
+    public static VisualFrameGridPlan BuildShotLocal(VisualSourceKey source, VisualShot shot, VisualInterval range,
+        int frameRate, long maximumSkewPts, IReadOnlyList<long> originalPts)
+    {
+        ValidateAnchoredRequest(source, shot, range, frameRate, maximumSkewPts);
+        var geometry = CalculateShotLocalCells(source, shot, range, frameRate);
+        return BuildAnchored(source, shot, range, frameRate, maximumSkewPts, originalPts,
+            VisualFrameGridAnchor.ShotStart, geometry, inference: false);
+    }
+
+    /// <summary>Builds the rebased inference grid handed to SAM-Audio. Its first timestamp is
+    /// exactly zero; its final cell may be short and uses the effective audio duration.</summary>
+    public static VisualFrameGridPlan BuildInference(VisualSourceKey source, VisualShot shot,
+        VisualInterval effectiveRange, int frameRate, long maximumSkewPts, IReadOnlyList<long> originalPts)
+    {
+        ValidateAnchoredRequest(source, shot, effectiveRange, frameRate, maximumSkewPts);
+        var geometry = CalculateInferenceCells(source, shot, effectiveRange, frameRate);
+        return BuildAnchored(source, shot, effectiveRange, frameRate, maximumSkewPts, originalPts,
+            VisualFrameGridAnchor.InferenceRange, geometry, inference: true);
+    }
+
+    /// <summary>Calculates canonical cells using shot.Range.Start as the phase origin and clipping
+    /// only the requested range's edges. This helper is shared by staging and proposal sampling.</summary>
+    public static IReadOnlyList<VisualFrameGridCell> CalculateShotLocalCells(VisualSourceKey source,
+        VisualShot shot, VisualInterval range, int frameRate)
+    {
+        long divisor = ValidateGeometry(source, shot, range, frameRate);
+        long denominator = source.TimeBaseDenominator;
+        Int128 firstIndex = ((Int128)(range.Start - shot.Range.Start) * divisor) / denominator;
+        Int128 endIndex = (((Int128)(range.End - shot.Range.Start) * divisor) + denominator - 1) / denominator;
+        long count = checked((long)(endIndex - firstIndex));
+        if (count <= 0 || count > MaximumCells)
+        {
+            throw new ArgumentException("Frame grid is empty or exceeds the cell bound.");
+        }
+
+        var cells = ImmutableArray.CreateBuilder<VisualFrameGridCell>(checked((int)count));
+        for (Int128 index = firstIndex; index < endIndex; index++)
+        {
+            long nominalStart = checked(shot.Range.Start + FloorToLong(index * denominator, divisor));
+            long nominalEnd = checked(shot.Range.Start + FloorToLong((index + 1) * denominator, divisor));
+            long targetStart = Math.Max(nominalStart, range.Start);
+            long targetEnd = Math.Min(nominalEnd, range.End);
+            bool partial = targetStart != nominalStart || targetEnd != nominalEnd;
+            cells.Add(new(new(targetStart, targetEnd), new(nominalStart, nominalEnd), partial));
+        }
+        return cells.MoveToImmutable();
+    }
+
+    /// <summary>Calculates inference cells from the effective range start. Only the final cell
+    /// may be partial, avoiding an extra cell caused by canonical-grid phase.</summary>
+    public static IReadOnlyList<VisualFrameGridCell> CalculateInferenceCells(VisualSourceKey source,
+        VisualShot shot, VisualInterval effectiveRange, int frameRate)
+    {
+        long divisor = ValidateGeometry(source, shot, effectiveRange, frameRate);
+        long denominator = source.TimeBaseDenominator;
+        Int128 count128 = (((Int128)(effectiveRange.End - effectiveRange.Start) * divisor) + denominator - 1) / denominator;
+        long count = checked((long)count128);
+        if (count <= 0 || count > MaximumCells)
+        {
+            throw new ArgumentException("Inference frame grid is empty or exceeds the cell bound.");
+        }
+
+        var cells = ImmutableArray.CreateBuilder<VisualFrameGridCell>(checked((int)count));
+        for (long index = 0; index < count; index++)
+        {
+            long nominalStart = checked(effectiveRange.Start + FloorToLong((Int128)index * denominator, divisor));
+            long nominalEnd = checked(effectiveRange.Start + FloorToLong((Int128)(index + 1) * denominator, divisor));
+            long targetEnd = Math.Min(nominalEnd, effectiveRange.End);
+            bool partial = targetEnd != nominalEnd;
+            cells.Add(new(new(nominalStart, targetEnd), new(nominalStart, nominalEnd), partial));
+        }
+        return cells.MoveToImmutable();
+    }
+
     public void Validate(VisualSourceKey expectedSource, VisualShot shot)
     {
         ArgumentNullException.ThrowIfNull(expectedSource);
@@ -83,9 +179,162 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         {
             throw new ArgumentException("Resampling plan source or shot does not match.");
         }
-        long step = ValidateGrid(Source, shot, Range, FrameRate, MaximumSkewPts);
         if (OriginalPtsSha256 is not { Length: 64 } || !OriginalPtsSha256.All(char.IsAsciiHexDigitLower) ||
-            Cells.IsDefault || Cells.Length != (Range.End - Range.Start) / step)
+            Cells.IsDefault)
+        {
+            throw new ArgumentException("Incomplete frame grid or original PTS provenance.");
+        }
+
+        if (Anchor == VisualFrameGridAnchor.SourceOrigin)
+        {
+            ValidateSourceOrigin(shot);
+            return;
+        }
+
+        bool inference = Anchor == VisualFrameGridAnchor.InferenceRange;
+        IReadOnlyList<VisualFrameGridCell> expected = Anchor switch
+        {
+            VisualFrameGridAnchor.ShotStart => CalculateShotLocalCells(Source, shot, Range, FrameRate),
+            VisualFrameGridAnchor.InferenceRange => CalculateInferenceCells(Source, shot, Range, FrameRate),
+            _ => throw new ArgumentException("Unknown frame grid anchor."),
+        };
+        ValidateAnchoredCells(expected, inference);
+    }
+
+    private static VisualFrameGridPlan BuildAnchored(VisualSourceKey source, VisualShot shot,
+        VisualInterval range, int frameRate, long maximumSkewPts, IReadOnlyList<long> originalPts,
+        VisualFrameGridAnchor anchor, IReadOnlyList<VisualFrameGridCell> geometry, bool inference)
+    {
+        string originalHash = HashAndValidateOriginalPts(source, originalPts);
+        var cells = ImmutableArray.CreateBuilder<VisualMappedFrame>(geometry.Count);
+        long? lastSource = null;
+        for (int index = 0; index < geometry.Count; index++)
+        {
+            var cell = geometry[index];
+            long? selected = SelectSourcePts(originalPts, cell.TargetRange, maximumSkewPts, lastSource);
+            if (selected.HasValue)
+            {
+                lastSource = selected;
+            }
+            double? timestamp = inference ? index / (double)frameRate : null;
+            cells.Add(new(cell.TargetRange, selected, cell.IsPartialEdge, timestamp));
+        }
+
+        var plan = new VisualFrameGridPlan(source, shot.Id, range, frameRate, maximumSkewPts,
+            originalHash, cells.MoveToImmutable(), anchor);
+        plan.Validate(source, shot);
+        return plan;
+    }
+
+    private static long? SelectSourcePts(IReadOnlyList<long> originalPts, VisualInterval cell,
+        long maximumSkewPts, long? lastSource)
+    {
+        if (cell.End <= cell.Start)
+        {
+            return null;
+        }
+
+        int index = LowerBound(originalPts, cell.Start);
+        Int128 midpointTwice = (Int128)cell.Start + cell.End;
+        Int128 allowedTwice = (Int128)maximumSkewPts * 2;
+        long? best = null;
+        Int128 bestDistance = default;
+        for (; index < originalPts.Count && originalPts[index] < cell.End; index++)
+        {
+            long candidate = originalPts[index];
+            if (lastSource.HasValue && candidate <= lastSource.Value)
+            {
+                continue;
+            }
+            Int128 distance = Int128.Abs(((Int128)candidate * 2) - midpointTwice);
+            if (distance > allowedTwice)
+            {
+                continue;
+            }
+            if (best is null || distance < bestDistance ||
+                (distance == bestDistance && candidate < best.Value))
+            {
+                best = candidate;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
+    private static int LowerBound(IReadOnlyList<long> values, long target)
+    {
+        int low = 0;
+        int high = values.Count;
+        while (low < high)
+        {
+            int middle = low + ((high - low) / 2);
+            if (values[middle] < target)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+        return low;
+    }
+
+    private static string HashAndValidateOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
+    {
+        ArgumentNullException.ThrowIfNull(originalPts);
+        long? previous = null;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> encoded = stackalloc byte[sizeof(long)];
+        foreach (long pts in originalPts)
+        {
+            if ((previous.HasValue && pts <= previous.Value) || pts < source.OriginPts ||
+                (Int128)pts - source.OriginPts >= source.DurationPts)
+            {
+                throw new ArgumentException("Decoded source PTS must be strictly ordered and inside the source.", nameof(originalPts));
+            }
+            previous = pts;
+            BinaryPrimitives.WriteInt64LittleEndian(encoded, pts);
+            hash.AppendData(encoded);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private static long ValidateGeometry(VisualSourceKey source, VisualShot shot, VisualInterval range,
+        int frameRate)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(shot);
+        new VisualMap(source, [shot], [], [], []).Validate();
+        if (range.End <= range.Start || !shot.Range.Contains(range) || frameRate <= 0)
+        {
+            throw new ArgumentException("Shot-local resampling range or frame rate is invalid.");
+        }
+        long divisor = checked((long)source.TimeBaseNumerator * frameRate);
+        if (divisor <= 0 || source.TimeBaseDenominator < divisor)
+        {
+            throw new NotSupportedException("Source timebase cannot represent the requested frame grid.");
+        }
+        return divisor;
+    }
+
+    private static void ValidateAnchoredRequest(VisualSourceKey source, VisualShot shot, VisualInterval range,
+        int frameRate, long maximumSkewPts)
+    {
+        long divisor = ValidateGeometry(source, shot, range, frameRate);
+        if (maximumSkewPts < 0 || (Int128)maximumSkewPts * divisor * 2 > source.TimeBaseDenominator)
+        {
+            throw new ArgumentException("Resampling skew bound is invalid.");
+        }
+    }
+
+    private static long FloorToLong(Int128 numerator, long denominator)
+        => checked((long)(numerator / denominator));
+
+    private void ValidateSourceOrigin(VisualShot shot)
+    {
+        long step = ValidateGrid(Source, shot, Range, FrameRate, MaximumSkewPts);
+        if (Cells.Length != (Range.End - Range.Start) / step)
         {
             throw new ArgumentException("Incomplete frame grid or original PTS provenance.");
         }
@@ -94,7 +343,8 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         {
             var cell = Cells[index];
             long target = checked(Range.Start + (index * step));
-            if (cell.TargetRange != new VisualInterval(target, checked(target + step)))
+            if (cell.TargetRange != new VisualInterval(target, checked(target + step)) ||
+                cell.IsPartialEdge || cell.TimestampSeconds is not null)
             {
                 throw new ArgumentException("Resampling target grid is shifted or incomplete.");
             }
@@ -107,6 +357,64 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
                     throw new ArgumentException("Mapped source frame is reused, out of range or too far from the target.");
                 }
                 previous = sourcePts;
+            }
+        }
+    }
+
+    private void ValidateAnchoredCells(IReadOnlyList<VisualFrameGridCell> expected, bool inference)
+    {
+        if (Cells.Length != expected.Count)
+        {
+            throw new ArgumentException("Incomplete frame grid.");
+        }
+        long? previous = null;
+        for (int index = 0; index < Cells.Length; index++)
+        {
+            var cell = Cells[index];
+            var geometry = expected[index];
+            if (cell.TargetRange != geometry.TargetRange || cell.IsPartialEdge != geometry.IsPartialEdge)
+            {
+                throw new ArgumentException("Shot-local frame grid geometry is shifted or incomplete.");
+            }
+            if (inference)
+            {
+                double expectedTimestamp = index / (double)FrameRate;
+                if (cell.TimestampSeconds is not double timestamp ||
+                    Math.Abs(timestamp - expectedTimestamp) > TimestampToleranceSeconds)
+                {
+                    throw new ArgumentException("Inference frame timestamps must start at zero and follow the frame rate.");
+                }
+            }
+            else if (cell.TimestampSeconds is not null)
+            {
+                throw new ArgumentException("Canonical frame grids do not carry inference timestamps.");
+            }
+
+            if (cell.SourcePts is long sourcePts)
+            {
+                Int128 midpointTwice = (Int128)geometry.TargetRange.Start + geometry.TargetRange.End;
+                if (sourcePts < geometry.TargetRange.Start || sourcePts >= geometry.TargetRange.End ||
+                    (previous.HasValue && sourcePts <= previous.Value) ||
+                    Int128.Abs(((Int128)sourcePts * 2) - midpointTwice) > (Int128)MaximumSkewPts * 2)
+                {
+                    throw new ArgumentException("Mapped source frame is reused, out of range or too far from the cell midpoint.");
+                }
+                previous = sourcePts;
+            }
+            else if (inference && index == 0)
+            {
+                throw new InvalidDataException("The first inference cell requires a real source frame.");
+            }
+        }
+
+        if (inference)
+        {
+            double duration = (Range.End - Range.Start) * Source.TimeBaseNumerator / (double)Source.TimeBaseDenominator;
+            double lastTimestamp = (Cells.Length - 1) / (double)FrameRate;
+            double step = 1d / FrameRate;
+            if (lastTimestamp >= duration || lastTimestamp + step + TimestampToleranceSeconds < duration)
+            {
+                throw new ArgumentException("Inference timestamps do not cover the effective audio duration.");
             }
         }
     }
