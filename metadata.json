@@ -3,7 +3,7 @@
   "checkpoint_id": "01MB60M8SC845NA28NHKNBM1B2",
   "strategy": "manual-commit",
   "branch": "fix/ggml-native-coexistence",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
     "src/Trackdub.Application/Dubbing/DubbingExecutionSnapshot.cs",
     "src/Trackdub.Application/Transcripts/StageArtifactResumeEvaluator.cs",
@@ -21,25 +21,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 904384,
-    "cache_creation_tokens": 0,
-    "cache_read_tokens": 3611520,
-    "output_tokens": 23548,
-    "api_call_count": 38
+    "input_tokens": 904456,
+    "cache_creation_tokens": 312062,
+    "cache_read_tokens": 13196175,
+    "output_tokens": 100228,
+    "api_call_count": 71
   },
   "redaction": {
-    "replacements": 122,
+    "replacements": 183,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 10,
       "credential_value": 95,
       "credentialed_uri": 0,
-      "entropy": 17,
-      "key_context": 0,
+      "entropy": 125,
+      "key_context": 1,
       "provider_token": 0,
       "shell_stdin": 0
     }
