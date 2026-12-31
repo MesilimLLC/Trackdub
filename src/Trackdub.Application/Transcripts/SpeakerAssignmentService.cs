@@ -2,12 +2,15 @@ using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
+using Trackdub.Domain.Tts;
+using Trackdub.Domain.VisualTracking;
 
 namespace Trackdub.Application.Transcripts;
 
@@ -23,9 +26,15 @@ public sealed class SpeakerAssignmentService(
     DiarizationStageHandler diarizationStageHandler,
     IApplicationLogger? logger = null,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
-    PipelineDegradationWriter? degradationWriter = null)
+    PipelineDegradationWriter? degradationWriter = null,
+    ISpeakerConsentService? speakerConsentService = null,
+    IVoiceAssignmentRepository? voiceAssignmentRepository = null,
+    IVisualMapRepository? visualMapRepository = null)
 {
     private readonly ISpeakerRepository speakerRepository = speakerRepository ?? throw new ArgumentNullException(nameof(speakerRepository));
+    private readonly ISpeakerConsentService? speakerConsentService = speakerConsentService;
+    private readonly IVoiceAssignmentRepository? voiceAssignmentRepository = voiceAssignmentRepository;
+    private readonly IVisualMapRepository? visualMapRepository = visualMapRepository;
     private readonly SegmentEditingService segmentEditingService = segmentEditingService ?? throw new ArgumentNullException(nameof(segmentEditingService));
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IProjectStageRunStore stageRunStore = stageRunStore ?? throw new ArgumentNullException(nameof(stageRunStore));
@@ -450,6 +459,11 @@ public sealed class SpeakerAssignmentService(
                 await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(candidateReplay.State, cancellationToken).ConfigureAwait(false)
                 ? candidateReplay.State : null;
             var matches = SpeakerTimelineReconciler.Match(verifiedPrior, activeSpeakers, diarizedTurns);
+            if (rerun is { State: var priorState } && activeSpeakers is [var placeholder] &&
+                await IsUntouchedPlaceholderAsync(priorState, placeholder, projectId, mediaAssetId, cancellationToken).ConfigureAwait(false))
+            {
+                matches[diarizedTurns.MinBy(turn => turn.StartSeconds)!.NormalizedSpeakerKey] = placeholder;
+            }
             HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -545,6 +559,66 @@ public sealed class SpeakerAssignmentService(
 
             return null;
         }
+    }
+
+    // Transcribing without diarization parks every segment on a "Speaker 1" stand-in. It is not a detected
+    // voice, so the first diarized speaker takes it over instead of being numbered after it.
+    private async Task<bool> IsUntouchedPlaceholderAsync(
+        TranscriptProjectState state,
+        ProjectSpeaker speaker,
+        Guid projectId,
+        Guid mediaAssetId,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(speaker.DisplayName, "Speaker 1", StringComparison.Ordinal) ||
+            state.SpeakerTurns.Count != 0 ||
+            state.VoiceAssignments.Any(assignment => assignment.SpeakerId == speaker.Id) ||
+            state.TranscriptSegments.Any(segment =>
+                segment.SpeakerId == speaker.Id && segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic))
+        {
+            return false;
+        }
+
+        // The rerun snapshot predates inference, so reread assignments inside the commit gate.
+        if (voiceAssignmentRepository is not null)
+        {
+            IReadOnlyList<VoiceAssignment> currentAssignments = await voiceAssignmentRepository
+                .GetAllAsync(projectId, cancellationToken)
+                .ConfigureAwait(false);
+            if (currentAssignments.Any(assignment => assignment.SpeakerId == speaker.Id))
+            {
+                return false;
+            }
+        }
+
+        // Consent is granted for one voice and must not follow the row to another.
+        if (speakerConsentService is not null &&
+            await speakerConsentService.GetConsentAsync(speaker.Id, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            return false;
+        }
+
+        if (visualMapRepository is null)
+        {
+            return true;
+        }
+
+        VisualMapRevision? visualMap;
+        try
+        {
+            visualMap = await visualMapRepository
+                .ReadAsync(projectId, mediaAssetId, null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // It may hold a face link the user ruled on, so an extra speaker is safer than reusing one.
+            logger?.LogWarning("Speakers were not reused because the visual map could not be read.", ex);
+            return false;
+        }
+
+        // Pending proposals count too: confirming one later would link this face to whoever takes the ID.
+        return visualMap is null || !visualMap.Map.ReferencedSpeakers().Contains(speaker.Id);
     }
 
     public async Task<SpeakerAssignmentResult> CreateDefaultSpeakerAssignmentAsync(

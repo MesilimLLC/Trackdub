@@ -5,6 +5,7 @@ using Trackdub.Application.Artifacts;
 using Trackdub.Application.Transcripts.Pipeline;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
+using Trackdub.Contracts.Transcripts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
@@ -31,7 +32,8 @@ public sealed class TtsOrchestrationService(
     IAudioTimeStretchService? audioTimeStretchService = null,
     TtsTimingOptions? timingOptions = null,
     IAudioClipExtractor? audioClipExtractor = null,
-    IReferenceClipAnalyzer? referenceClipAnalyzer = null)
+    IReferenceClipAnalyzer? referenceClipAnalyzer = null,
+    ISpeakerRepository? speakerRepository = null)
 {
     private readonly StartTtsStageHandler startTtsStageHandler = startTtsStageHandler ?? throw new ArgumentNullException(nameof(startTtsStageHandler));
     private readonly IVoiceAssignmentRepository voiceAssignmentRepository = voiceAssignmentRepository ?? throw new ArgumentNullException(nameof(voiceAssignmentRepository));
@@ -635,7 +637,8 @@ public sealed class TtsOrchestrationService(
             plan.UseReferenceClipForVoiceCloning,
             preferredExecutionProvider,
             requirePreferredExecutionProvider,
-            preferredModelVariantAlias);
+            preferredModelVariantAlias,
+            currentState.SpeakerTurns);
 
     // An explicit --voice override in the request must take precedence over any previously
     // persisted non-fallback assignment (e.g. on a resume run). Only when the request carries no
@@ -810,7 +813,7 @@ public sealed class TtsOrchestrationService(
                     IsFallback = false,
                     ReferenceClipArtifactId = existing.ReferenceClipArtifactId
                 };
-            await voiceAssignmentRepository.SaveAsync(assignment, cancellationToken).ConfigureAwait(false);
+            await SaveVoiceAssignmentAsync(currentState, assignment, cancellationToken).ConfigureAwait(false);
             return assignment;
         }
 
@@ -834,11 +837,44 @@ public sealed class TtsOrchestrationService(
                 speakerId,
                 ResolveVoiceModelId(normalizedVoiceId),
                 normalizedVoiceId);
-            await voiceAssignmentRepository.SaveAsync(assignment, cancellationToken).ConfigureAwait(false);
+            await SaveVoiceAssignmentAsync(currentState, assignment, cancellationToken).ConfigureAwait(false);
             return assignment;
         }
 
         return null;
+    }
+
+    private async Task SaveVoiceAssignmentAsync(
+        TranscriptProjectState currentState,
+        VoiceAssignment assignment,
+        CancellationToken cancellationToken)
+    {
+        using TranscriptCommitGate commit = await EnterSpeakerIdentityWriteAsync(
+            currentState,
+            assignment.SpeakerId,
+            cancellationToken).ConfigureAwait(false);
+        await voiceAssignmentRepository.SaveAsync(assignment, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<TranscriptCommitGate> EnterSpeakerIdentityWriteAsync(
+        TranscriptProjectState currentState,
+        Guid speakerId,
+        CancellationToken cancellationToken)
+    {
+        Guid projectId = currentState.ProjectState.Project.Id;
+        if (speakerRepository is null)
+        {
+            var commit = new TranscriptCommitGate(projectId);
+            await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+            return commit;
+        }
+
+        return await TranscriptCommitGate.EnterForSpeakerTurnsAsync(
+            projectId,
+            speakerId,
+            currentState.SpeakerTurns,
+            ct => speakerRepository.ListTurnsAsync(projectId, ct),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static string ResolveVoiceModelId(string voiceId) =>
@@ -925,7 +961,7 @@ public sealed class TtsOrchestrationService(
 
         ProjectArtifact referenceArtifact = capture.Artifact;
         VoiceAssignment updatedAssignment = await AssignReferenceClipArtifactAsync(
-            currentState.ProjectState.Project.Id,
+            currentState,
             assignment,
             referenceArtifact.Id,
             cancellationToken).ConfigureAwait(false);
@@ -1157,7 +1193,7 @@ public sealed class TtsOrchestrationService(
     }
 
     private async Task<VoiceAssignment> AssignReferenceClipArtifactAsync(
-        Guid projectId,
+        TranscriptProjectState currentState,
         VoiceAssignment existing,
         Guid referenceClipArtifactId,
         CancellationToken cancellationToken)
@@ -1168,11 +1204,11 @@ public sealed class TtsOrchestrationService(
             ReferenceClipArtifactId = referenceClipArtifactId
         };
 
-        await voiceAssignmentRepository.SaveAsync(assignment, cancellationToken).ConfigureAwait(false);
+        await SaveVoiceAssignmentAsync(currentState, assignment, cancellationToken).ConfigureAwait(false);
         if (existing.ReferenceClipArtifactId != referenceClipArtifactId)
         {
             await ttsTakeRepository
-                .MarkByVoiceAssignmentStaleAsync(projectId, assignment.Id, cancellationToken)
+                .MarkByVoiceAssignmentStaleAsync(currentState.ProjectState.Project.Id, assignment.Id, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -1350,7 +1386,7 @@ public sealed class TtsOrchestrationService(
                 IsFallback = true,
                 ReferenceClipArtifactId = null
             };
-            await voiceAssignmentRepository.SaveAsync(keptAssignment, cancellationToken).ConfigureAwait(false);
+            await SaveVoiceAssignmentAsync(currentState, keptAssignment, cancellationToken).ConfigureAwait(false);
             return keptAssignment;
         }
 
@@ -1460,7 +1496,7 @@ public sealed class TtsOrchestrationService(
                 IsFallback = true,
                 ReferenceClipArtifactId = null
             };
-            await voiceAssignmentRepository.SaveAsync(stockAssignment, cancellationToken).ConfigureAwait(false);
+            await SaveVoiceAssignmentAsync(currentState, stockAssignment, cancellationToken).ConfigureAwait(false);
             return stockAssignment;
         }
 
@@ -1479,7 +1515,7 @@ public sealed class TtsOrchestrationService(
 
         reservedStockVoiceIds?.Add(voice.VoiceId);
         VoiceAssignment assignment = buildKokoroAssignment(voice);
-        await voiceAssignmentRepository.SaveAsync(assignment, cancellationToken).ConfigureAwait(false);
+        await SaveVoiceAssignmentAsync(currentState, assignment, cancellationToken).ConfigureAwait(false);
         return assignment;
     }
 

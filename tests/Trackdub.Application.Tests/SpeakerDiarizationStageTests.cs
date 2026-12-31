@@ -5,6 +5,7 @@ using Trackdub.Application.Transcripts;
 using Trackdub.Application.Transcripts.Pipeline;
 using Trackdub.Application.Transcripts.Stages;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.AudioQuality;
@@ -13,6 +14,10 @@ using Trackdub.Domain.Projects;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
+using Trackdub.Domain.Translation;
+using Trackdub.Domain.Tts;
+using Trackdub.Domain.VisualTracking;
+using Trackdub.Infrastructure.Persistence.Sqlite;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Application.Tests;
@@ -28,6 +33,7 @@ public sealed class SpeakerDiarizationStageTests
     private readonly FakeTranscriptRepository transcriptRepository = new();
     private readonly FakeTtsTakeRepository ttsTakeRepository = new();
     private readonly FakeVoiceAssignmentRepository voiceAssignmentRepository = new();
+    private readonly FakeSpeakerConsentService speakerConsentService = new();
     private readonly FakeReferenceClipAnalyzer referenceClipAnalyzer = new();
     private readonly FakeReferenceClipTrimmer referenceClipTrimmer = new();
 
@@ -45,21 +51,28 @@ public sealed class SpeakerDiarizationStageTests
             referenceClipAnalyzer,
             referenceClipTrimmer);
 
-    private SpeakerAssignmentService BuildSpeakerAssignmentService() =>
+    private SpeakerAssignmentService BuildSpeakerAssignmentService(
+        ISpeakerRepository? speakers = null,
+        IProjectStageRunStore? stageRuns = null,
+        ISpeakerDiarizationEngine? engine = null,
+        IVisualMapRepository? visualMaps = null) =>
         new SpeakerAssignmentService(
-            speakerRepository,
+            speakers ?? speakerRepository,
             transcriptRepository,
             new SegmentEditingService(transcriptRepository, ttsTakeRepository, BuildArtifactWriter()),
             artifactStore,
-            stageRunStore,
+            stageRuns ?? stageRunStore,
             diarizationEngine,
             BuildReferenceClipService(),
             BuildArtifactWriter(),
             new DiarizationStageHandler(
-                diarizationEngine,
+                engine ?? diarizationEngine,
                 new WritingModelDownloader(),
                 modelCacheRoot: Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N")),
-                expectedSha256: SortFormerTestFixtures.ExpectedSha256));
+                expectedSha256: SortFormerTestFixtures.ExpectedSha256),
+            speakerConsentService: speakerConsentService,
+            voiceAssignmentRepository: voiceAssignmentRepository,
+            visualMapRepository: visualMaps);
 
     private TranscriptArtifactWriter BuildArtifactWriter() =>
         new TranscriptArtifactWriter(artifactStore, fingerprintService, mediaAssetRepository);
@@ -425,6 +438,56 @@ public sealed class SpeakerDiarizationStageTests
     }
 
     [Fact]
+    public async Task Tts_voice_assignment_requested_during_turn_replacement_waits_and_is_rejected()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        TranslationRevision translationRevision = TranslationRevision.Create(
+            projectId,
+            stageRunId: null,
+            state.CurrentTranscriptRevision!.Id,
+            "es",
+            revisionNumber: 1,
+            DateTimeOffset.UtcNow,
+            translationProvider: "fake",
+            modelId: "fake-translation-model");
+        state = state with
+        {
+            CurrentTranslationRevision = translationRevision,
+            TranslatedSegments = [TranslatedSegment.Create(translationRevision.Id, 0, 0.0, 2.0, "Linea traducida.")],
+            SelectedTranslationTargetLanguage = "es",
+            SpeakerTurns = [],
+            VoiceAssignments = []
+        };
+        SpeakerAssignmentService speakerAssignmentService = BuildSpeakerAssignmentService();
+        var ttsEngine = new FakeTtsEngine { SampleRate = 1000, DurationSamples = 1000 };
+        TtsOrchestrationService ttsService = BuildTtsOrchestrationService(ttsEngine);
+        Guid speakerId = state.Speakers[0].Id;
+        Task? write = null;
+        bool pendingAtReplacement = false;
+        speakerRepository.BeforeReplace = () =>
+        {
+            write = ttsService.GenerateTtsForAllSpeakersAsync(
+                state,
+                new GenerateTtsForAllSpeakersRequest(
+                    VoiceIdsBySpeakerId: new Dictionary<Guid, string>
+                    {
+                        [speakerId] = "am_adam"
+                    }),
+                token);
+            pendingAtReplacement = !write.IsCompleted;
+        };
+
+        await speakerAssignmentService.RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        Assert.True(pendingAtReplacement);
+        Assert.NotNull(write);
+        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => write);
+        Assert.Equal("The speaker changed. Reload before saving.", exception.Message);
+        Assert.Empty(voiceAssignmentRepository.All);
+    }
+
+    [Fact]
     public async Task RerunDiarizationAsync_writes_diarization_artifact_and_reassigns_speakers()
     {
         _ = BuildArtifactWriter();
@@ -446,6 +509,223 @@ public sealed class SpeakerDiarizationStageTests
             state.CurrentTranscriptRevision!.Id,
             TestContext.Current.CancellationToken);
         Assert.All(revisedSegments, segment => Assert.NotEqual(Guid.Empty, segment.SpeakerId));
+    }
+
+    [Fact]
+    public async Task RerunDiarizationAsync_replaces_the_default_speaker_in_sqlite_and_stays_stable_when_repeated()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string root = Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N"));
+        var database = new SqliteProjectDatabase(root);
+        var now = DateTimeOffset.UtcNow;
+        await new SqliteProjectRepository(database).InitializeAsync(new TrackdubProject(projectId, "Test Project", now, now), token);
+        var sqliteSpeakers = new SqliteSpeakerRepository(database);
+        ProjectSpeaker placeholder = await sqliteSpeakers.EnsureDefaultSpeakerAsync(projectId, token);
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        TranscriptSegment segment = Assert.Single(state.TranscriptSegments) with
+        {
+            SpeakerId = placeholder.Id,
+            SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Automatic,
+        };
+        await transcriptRepository.SaveRevisionAsync(state.CurrentTranscriptRevision!, [segment], token);
+        state = state with { Speakers = [placeholder], TranscriptSegments = [segment] };
+        SpeakerAssignmentService service = BuildSpeakerAssignmentService(
+            sqliteSpeakers,
+            new SqliteProjectStageRunStore(database),
+            new NonOverlappingDiarizationEngine());
+
+        for (int run = 0; run < 2; run++)
+        {
+            await service.RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+            IReadOnlyList<ProjectSpeaker> speakers = await sqliteSpeakers.ListSpeakersAsync(projectId, token);
+            IReadOnlyList<SpeakerTurn> turns = await sqliteSpeakers.ListTurnsAsync(projectId, token);
+            Assert.Equal(["Speaker 1", "Speaker 2"], speakers.Select(speaker => speaker.DisplayName).Order());
+            Assert.All(speakers, speaker => Assert.Contains(turns, turn => turn.SpeakerId == speaker.Id));
+            Assert.Equal(placeholder.Id, turns.MinBy(turn => turn.StartSeconds)!.SpeakerId);
+
+            TranscriptRevision revision = (await transcriptRepository.GetCurrentRevisionAsync(projectId, token))!;
+            state = state with
+            {
+                ProjectState = state.ProjectState with { Artifacts = [.. state.ProjectState.Artifacts, .. mediaAssetRepository.Artifacts] },
+                CurrentTranscriptRevision = revision,
+                TranscriptSegments = await transcriptRepository.GetSegmentsAsync(revision.Id, token),
+                Speakers = speakers,
+                SpeakerTurns = turns,
+            };
+        }
+    }
+
+    private TtsOrchestrationService BuildTtsOrchestrationService(FakeTtsEngine ttsEngine)
+    {
+        var voiceCatalog = new FakeVoiceCatalog();
+        var durationAnalysisService = new DurationAnalysisService();
+        var startTtsStageHandler = new StartTtsStageHandler(
+            ttsEngine,
+            voiceCatalog,
+            artifactStore,
+            fingerprintService,
+            mediaAssetRepository,
+            ttsTakeRepository,
+            stageRunStore,
+            durationAnalysisService,
+            commitBoundary: TestAtomicCommitBoundary.Create(null, ttsTakeRepository, artifactStore, mediaAssetRepository),
+            speakerRepository: speakerRepository);
+        return new TtsOrchestrationService(
+            startTtsStageHandler,
+            voiceAssignmentRepository,
+            ttsTakeRepository,
+            ttsEngine,
+            voiceCatalog,
+            artifactStore,
+            fingerprintService,
+            mediaAssetRepository,
+            referenceClipTrimmer,
+            durationAnalysisService,
+            speakerRepository: speakerRepository);
+    }
+
+    private sealed class NonOverlappingDiarizationEngine : ISpeakerDiarizationEngine
+    {
+        public Task<IReadOnlyList<DiarizedSpeakerTurn>> DiarizeAsync(
+            string normalizedAudioPath,
+            double durationSeconds,
+            IReadOnlyList<SpeechRegion> speechRegions,
+            CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<DiarizedSpeakerTurn>>(
+            [
+                new DiarizedSpeakerTurn("spk_0", 0.0, 5.8, Confidence: 0.9, HasOverlap: false),
+                new DiarizedSpeakerTurn("spk_1", 6.0, 11.8, Confidence: 0.9, HasOverlap: false),
+            ]);
+    }
+
+    private async Task<TranscriptProjectState> BuildAutomaticPlaceholderStateAsync(CancellationToken cancellationToken)
+    {
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        TranscriptSegment segment = Assert.Single(state.TranscriptSegments) with
+        {
+            SpeakerAssignmentOrigin = SpeakerAssignmentOrigin.Automatic,
+        };
+        state = state with { TranscriptSegments = [segment] };
+        await transcriptRepository.SaveRevisionAsync(
+            state.CurrentTranscriptRevision!,
+            state.TranscriptSegments,
+            cancellationToken);
+        speakerRepository.Seed(state.Speakers, []);
+        return state;
+    }
+
+    [Fact]
+    public async Task RerunDiarizationAsync_does_not_reuse_placeholder_when_voice_assignment_was_saved_after_snapshot()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        ProjectSpeaker placeholder = Assert.Single(state.Speakers);
+        var engine = new VoiceAssigningDiarizationEngine(voiceAssignmentRepository, projectId, placeholder.Id);
+
+        await BuildSpeakerAssignmentService(engine: engine).RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        Assert.DoesNotContain(speakerRepository.Turns, turn => turn.SpeakerId == placeholder.Id);
+        Assert.Equal(3, speakerRepository.Speakers.Count(speaker => speaker.ProjectId == projectId));
+    }
+
+    [Fact]
+    public async Task RerunDiarizationAsync_does_not_reuse_placeholder_with_voice_clone_consent()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        ProjectSpeaker placeholder = Assert.Single(state.Speakers);
+        speakerConsentService.GrantConsent(projectId, placeholder.Id);
+
+        await BuildSpeakerAssignmentService().RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        Assert.DoesNotContain(speakerRepository.Turns, turn => turn.SpeakerId == placeholder.Id);
+        Assert.Equal(3, speakerRepository.Speakers.Count(speaker => speaker.ProjectId == projectId));
+    }
+
+    [Theory]
+    [InlineData(BindingStatus.Confirmed, false)]
+    [InlineData(BindingStatus.Rejected, false)]
+    [InlineData(BindingStatus.Stale, false)]
+    [InlineData(BindingStatus.Proposed, false)]
+    public async Task RerunDiarizationAsync_does_not_reuse_placeholder_that_has_a_visual_binding(
+        BindingStatus status,
+        bool expectedReuse)
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TranscriptProjectState state = await BuildAutomaticPlaceholderStateAsync(token);
+        ProjectSpeaker placeholder = Assert.Single(state.Speakers);
+        var visualMaps = new StubVisualMapRepository(CreateVisualMapRevision(placeholder.Id, status));
+
+        await BuildSpeakerAssignmentService(visualMaps: visualMaps)
+            .RerunDiarizationAsync(state, new RerunDiarizationRequest(), token);
+
+        SpeakerTurn firstTurn = speakerRepository.Turns.MinBy(turn => turn.StartSeconds)!;
+        Assert.Equal(expectedReuse, firstTurn.SpeakerId == placeholder.Id);
+        Assert.Equal(expectedReuse ? 2 : 3, speakerRepository.Speakers.Count(speaker => speaker.ProjectId == projectId));
+    }
+
+    private sealed class VoiceAssigningDiarizationEngine(
+        FakeVoiceAssignmentRepository voiceAssignments,
+        Guid projectId,
+        Guid speakerId) : ISpeakerDiarizationEngine
+    {
+        public async Task<IReadOnlyList<DiarizedSpeakerTurn>> DiarizeAsync(
+            string normalizedAudioPath,
+            double durationSeconds,
+            IReadOnlyList<SpeechRegion> speechRegions,
+            CancellationToken cancellationToken)
+        {
+            await voiceAssignments.SaveAsync(
+                VoiceAssignment.Create(projectId, speakerId, "test-voice-model", "test-voice"),
+                cancellationToken);
+            return
+            [
+                new DiarizedSpeakerTurn("spk_0", 0.0, 5.8, Confidence: 0.9, HasOverlap: false),
+                new DiarizedSpeakerTurn("spk_1", 6.0, 11.8, Confidence: 0.9, HasOverlap: false),
+            ];
+        }
+    }
+
+    private VisualMapRevision CreateVisualMapRevision(Guid speakerId, BindingStatus status)
+    {
+        var source = new VisualSourceKey(
+            projectId,
+            mediaAssetId,
+            new string('a', 64),
+            0,
+            1,
+            90000,
+            0,
+            900000,
+            1920,
+            1080,
+            0,
+            1,
+            1,
+            "test-visual-source");
+        var shot = new VisualShot(Guid.NewGuid(), new VisualInterval(0, 100));
+        var track = new VisualTrack(
+            Guid.NewGuid(),
+            shot.Id,
+            "face",
+            "test",
+            [new VisualObservation(10, 0.5, 0.5, 0.25, 0.25, 0.99)]);
+        var binding = new SpeakerVisualBinding(speakerId, track.Id, shot.Range, status);
+        var map = new VisualMap(source, [shot], [track], [binding], []);
+        return new VisualMapRevision(Guid.NewGuid(), null, DateTimeOffset.UtcNow, map);
+    }
+
+    private sealed class StubVisualMapRepository(VisualMapRevision revision) : IVisualMapRepository
+    {
+        public Task<Guid?> GetCurrentIdAsync(Guid projectId, Guid assetId, CancellationToken cancellationToken) =>
+            Task.FromResult<Guid?>(revision.Id);
+
+        public Task<VisualMapRevision?> ReadAsync(Guid projectId, Guid assetId, Guid? revisionId, CancellationToken cancellationToken) =>
+            Task.FromResult<VisualMapRevision?>(revision);
+
+        public Task<VisualMapRevision> PublishAsync(VisualMap map, Guid? expectedParent, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     [Theory]

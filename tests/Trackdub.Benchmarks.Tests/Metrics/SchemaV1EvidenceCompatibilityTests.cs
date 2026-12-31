@@ -108,7 +108,7 @@ public sealed class SchemaV1EvidenceCompatibilityTests
         BenchmarkEvidenceReport report = (await BenchmarkReportExporter.LoadEvidenceJsonAsync(FixturePath))!;
         string markdown = BenchmarkReportExporter.RenderEvidenceMarkdown(report);
         Assert.Contains("Peak working set", markdown);
-        Assert.DoesNotContain("| Peak working set | — |", markdown);
+        Assert.DoesNotContain("| Peak working set | â€” |", markdown);
         var newer = report with
         {
             ProcessMemory = report.ProcessMemory! with { PeakWorkingSetBytes = 200000000L },
