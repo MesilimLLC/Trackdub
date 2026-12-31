@@ -6,6 +6,13 @@ namespace Trackdub.Inference.Onnx.FaceAnalysis;
 /// <summary>Decode the pinned SCRFD and YuNet graph families into source-frame boxes. No identity or landmark inference.</summary>
 internal static class CandidateFaceDecoders
 {
+    internal sealed record YuNetDecodeProfile(
+        float ScoreThreshold, float NmsThreshold, int TopK, bool UseKeypoints)
+    {
+        internal static YuNetDecodeProfile OpenCvYuNet { get; } = new(.9f, .3f, 5000, true);
+        internal static YuNetDecodeProfile MetrikaSmall { get; } = new(.5f, .45f, 5000, false);
+    }
+
     internal static IReadOnlyList<FaceDetectionResult> DecodeScrfd(int width, int height, int stride,
         float[] scores, float[] distances, double scaleX, double scaleY)
     {
@@ -38,8 +45,10 @@ internal static class CandidateFaceDecoders
     }
 
     internal static IReadOnlyList<FaceDetectionResult> DecodeYuNet(int width, int height, int stride,
-        float[] classes, float[] objects, float[] boxes, float[] keypoints, double scaleX, double scaleY)
+        float[] classes, float[] objects, float[] boxes, float[] keypoints, double scaleX, double scaleY,
+        YuNetDecodeProfile? profile = null)
     {
+        profile ??= YuNetDecodeProfile.OpenCvYuNet;
         int columns = width / stride;
         int count = checked(columns * (height / stride));
         if (scaleX <= 0 || scaleY <= 0 || !double.IsFinite(scaleX) || !double.IsFinite(scaleY) ||
@@ -51,7 +60,7 @@ internal static class CandidateFaceDecoders
             if (!float.IsFinite(classes[i]) || !float.IsFinite(objects[i]))
                 throw new InvalidDataException("Invalid YuNet score.");
             double score = Math.Sqrt(Math.Clamp(classes[i], 0, 1) * Math.Clamp(objects[i], 0, 1));
-            if (score < .9) continue;
+            if (score < profile.ScoreThreshold) continue;
             int offset = i * 4;
             double w = Math.Exp(boxes[offset + 2]) * stride;
             double h = Math.Exp(boxes[offset + 3]) * stride;
@@ -68,9 +77,14 @@ internal static class CandidateFaceDecoders
 
     internal static IReadOnlyList<FaceDetectionResult> Suppress(IReadOnlyList<FaceDetectionResult> values,
         double threshold, bool scrfd, double scaleX, double scaleY)
+        => Suppress(values, threshold, scrfd ? values.Count : 5000, scrfd, scaleX, scaleY);
+
+    internal static IReadOnlyList<FaceDetectionResult> Suppress(IReadOnlyList<FaceDetectionResult> values,
+        double threshold, int topK, bool scrfd, double scaleX, double scaleY)
     {
+        if (topK < 0) throw new ArgumentOutOfRangeException(nameof(topK));
         var result = new List<FaceDetectionResult>();
-        foreach (var face in values.OrderByDescending(x => x.Confidence).Take(scrfd ? values.Count : 5000))
+        foreach (var face in values.OrderByDescending(x => x.Confidence).Take(topK))
         {
             if (!result.Any(other => Iou(face.PrimaryFace!, other.PrimaryFace!, scrfd, scaleX, scaleY) > threshold))
                 result.Add(face);

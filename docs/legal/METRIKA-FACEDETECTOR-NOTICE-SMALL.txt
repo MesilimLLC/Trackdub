@@ -1,0 +1,4 @@
+Based on YuNet by Wei Wu, Hanyang Peng, and Shiqi Yu.
+
+Face detection training by Metrika Labs.
+Contributors: vladlinv

@@ -669,4 +669,5 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - `alibabasglab/AV_MossFormer2_TSE_16K`: Apache-2.0, Alibaba Speech Lab and ClearerVoice-Studio contributors; carry pinned upstream LICENSE and model card. No S3FD or training media distributed.
 - `opencv/yunet`: MIT, OpenCV Zoo YuNet contributors; carry the pinned model-directory LICENSE.
 - `metrika-labs/FaceDetector-medium`: Apache-2.0, Metrika Labs; carry pinned LICENSE and NOTICE.
+- `metrika-labs/FaceDetector-small`, pinned revision `2714889ad582cd222ecb462c3388ae75ee910394`: Apache-2.0, Metrika Labs; carry pinned LICENSE and NOTICE. The NOTICE credits YuNet by Wei Wu, Hanyang Peng and Shiqi Yu. Local reference copies: `METRIKA-FACEDETECTOR-APACHE-2.0.txt` and `METRIKA-FACEDETECTOR-NOTICE-SMALL.txt`.
 - See [Tier 2 owner risk acceptance record](TIER2_OVERLAP_FACE_MODEL_RISK_ACCEPTANCE_2026-12-30.md) for known limitations and unresolved provenance.

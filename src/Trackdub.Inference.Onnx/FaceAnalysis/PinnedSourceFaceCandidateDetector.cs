@@ -68,7 +68,7 @@ public sealed class PinnedSourceFaceCandidateDetector(
         if (blazeFace && (family != FaceAnalysisModelPaths.DetectorEngineFamily ||
             !string.Equals(Path.GetFileName(selection.EntryPath), FaceAnalysisModelPaths.DetectorFileName, StringComparison.Ordinal)))
             throw new NotSupportedException("Selected MediaPipe detector variant does not have a native preview implementation.");
-        if (!blazeFace && family is not ("metrika-scrfd" or "opencv-yunet"))
+        if (!blazeFace && family is not ("metrika-scrfd" or "opencv-yunet" or "metrika-yunet"))
             throw new NotSupportedException("This face-detection model has no verified native adapter.");
         string relativeGraph = Path.GetRelativePath(selection.Entry.RootDirectory, selection.EntryPath).Replace(Path.DirectorySeparatorChar, '/');
         if (!selection.Entry.DownloadFileHashes.TryGetValue(relativeGraph, out var hash))
@@ -89,14 +89,19 @@ public sealed class PinnedSourceFaceCandidateDetector(
         SessionPoolKey.InvalidateModelContentHash(graphPath);
         if (!string.Equals(SessionPoolKey.HashModelContent(graphPath), hash, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Selected detector graph identity changed before session acquisition.");
-        string version = blazeFace ? $"{family}:{hash}:cpu-weighted-nms-v1" : $"{family}:{hash}:cpu-native-decode-v1";
-        if (ScanWideFrames && source.Width >= 2L * source.Height) version += ":wide-squares-v1";
+        string version = blazeFace
+            ? $"{family}:{hash}:cpu-weighted-nms-v1"
+            : family == "metrika-yunet"
+                ? $"{family}:{hash}:opencv-yunet-pad32-v1"
+                : $"{family}:{hash}:cpu-native-decode-v1";
+        bool wideScan = ScanWideFrames && family != "metrika-yunet";
+        if (wideScan && source.Width >= 2L * source.Height) version += ":wide-squares-v1";
         var detector = blazeFace ? new BlazeFaceOnnxFaceDetector(extractor, () => graphPath, null) : null;
         var result = await DetectFramesAsync(source, version, frames,
             (pixels, ct) => detector is not null
                 ? detector.DetectCandidatesCoreAsync(pixels, graphPath, ct, strictOutput: true)
                 : CandidateOnnxFaceDetector.DetectAsync(pixels, graphPath, family, ct),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, wideScan).ConfigureAwait(false);
         await VerifyPackageAsync(root, package, cancellationToken).ConfigureAwait(false);
         return result;
     }
@@ -120,9 +125,9 @@ public sealed class PinnedSourceFaceCandidateDetector(
     internal async Task<SourceFaceCandidates> DetectFramesAsync(VisualSourceKey source, string version,
         IAsyncEnumerable<SourceRgbaFrame> frames,
         Func<TurnFrame, CancellationToken, Task<IReadOnlyList<FaceDetectionResult>>> detectCandidates,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, bool? wideScan = null)
     {
-        bool tiled = ScanWideFrames && source.Width >= 2L * source.Height;
+        bool tiled = (wideScan ?? ScanWideFrames) && source.Width >= 2L * source.Height;
         var result = ImmutableArray.CreateBuilder<VisualFaceFrame>();
         long? previousPts = null;
         await foreach (var frame in frames.WithCancellation(cancellationToken).ConfigureAwait(false))
