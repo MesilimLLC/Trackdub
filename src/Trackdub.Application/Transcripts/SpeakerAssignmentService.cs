@@ -271,7 +271,10 @@ public sealed class SpeakerAssignmentService(
         }
 
         MediaAsset mediaAsset = TranscriptWorkflowUtilities.GetRequiredMediaAsset(currentState);
-        ProjectArtifact diarizationAudio = TranscriptWorkflowUtilities.ResolveAsrAudioArtifact(
+        ProjectArtifact diarizationAudio = await transcriptArtifactWriter
+                .TryResolveIdentificationAudioAsync(currentState, mediaAsset.Id, cancellationToken)
+                .ConfigureAwait(false)
+            ?? TranscriptWorkflowUtilities.ResolveAsrAudioArtifact(
                 currentState.ProjectState.Artifacts,
                 currentState.StageRuns)
             ?? throw new InvalidOperationException("The project does not contain audio for speaker diarization.");
@@ -353,7 +356,7 @@ public sealed class SpeakerAssignmentService(
 
         Guid stageRunId = GetDiarizationStageRunId(diarizationResult);
         await transcriptArtifactWriter.WriteDiarizationArtifactAsync(
-            CreateDiarizationArtifactWriteRequest(currentState, mediaAsset, diarizationResult, stageRunId),
+            CreateDiarizationArtifactWriteRequest(currentState, mediaAsset, diarizationResult, stageRunId, diarizationAudio),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -367,7 +370,8 @@ public sealed class SpeakerAssignmentService(
         TranscriptProjectState currentState,
         MediaAsset mediaAsset,
         DiarizationResult result,
-        Guid stageRunId)
+        Guid stageRunId,
+        ProjectArtifact audio)
     {
         Guid? vadStageRunId = StageArtifactResumeEvaluator.GetLatestSuccessfulRun(
             currentState.StageRuns,
@@ -379,7 +383,8 @@ public sealed class SpeakerAssignmentService(
             Speakers = result.Speakers,
             Turns = result.Turns,
             StageRunId = stageRunId,
-            VadStageRunId = vadStageRunId
+            VadStageRunId = vadStageRunId,
+            Audio = audio
         };
     }
 

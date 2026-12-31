@@ -208,6 +208,10 @@ public static class TranscriptWorkflowUtilities
         return sourceArtifactIds.Distinct().ToArray();
     }
 
+    internal static bool HasCurrentSourceLineage(ProjectArtifact artifact, IReadOnlyList<ProjectArtifact> artifacts) =>
+        GetLatestArtifactByKind(artifacts, ArtifactKind.NormalizedAudio) is { } normalizedAudio &&
+        new AudioSourceLineageValidator(normalizedAudio, artifacts).IsCurrent(artifact);
+
     private sealed class AudioSourceLineageValidator(
         ProjectArtifact normalizedAudio,
         IReadOnlyList<ProjectArtifact> artifacts)

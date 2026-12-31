@@ -754,6 +754,119 @@ public sealed class SpeakerDiarizationStageTests
         Assert.NotEmpty(speakerRepository.Turns);
     }
 
+    [Theory]
+    [InlineData("current")]
+    [InlineData("not-recorded")]
+    [InlineData("missing-file")]
+    [InlineData("changed-file")]
+    [InlineData("replaced-source")]
+    public async Task RerunDiarizationAsync_reads_the_audio_of_the_last_identification_while_it_is_current(string scenario)
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        string root = Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N"));
+        var database = new SqliteProjectDatabase(root);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await new SqliteProjectRepository(database).InitializeAsync(new TrackdubProject(projectId, "Test Project", now, now), token);
+        var speakers = new SqliteSpeakerRepository(database);
+        var transcripts = new SqliteTranscriptRepository(database);
+        TranscriptProjectState state = BuildRerunDiarizationState();
+        ProjectArtifact normalized = Assert.Single(state.ProjectState.Artifacts);
+        ProjectArtifact identified = new(
+            Guid.NewGuid(), projectId, mediaAssetId, ArtifactKind.SpeechProcessedAudio, "audio/diarization.wav",
+            "hash-diarization.wav", 1024L, 30.0, 16000, 1, now,
+            Provenance: $"speech-processing:source={normalized.Id:D};stage=diarization");
+        artifactStore.Seed(identified.RelativePath);
+        await mediaAssetRepository.SaveArtifactAsync(identified, token);
+        var engine = new PathDependentDiarizationEngine(diarizationEngine);
+        var stageRuns = new SqliteProjectStageRunStore(database);
+        SpeakerAssignmentService service = BuildSpeakerAssignmentService(speakers, stageRuns, engine, transcripts: transcripts);
+        TranscriptGenerationContext context = BuildContext(enableDiarization: true) with
+        {
+            AudioRoutingPlan = TranscriptAudioRoutingPlan.Raw(identified, SpeechAudioSourceKind.FullMix),
+        };
+        context = await new SpeakerDiarizationStage(service, BuildArtifactWriter(), artifactStore, stageRuns)
+            .ExecuteAsync(context, token);
+        IReadOnlyList<SpeakerTurn> turns = context.DiarizationResult!.Turns;
+
+        TranscriptRevision revision = state.CurrentTranscriptRevision!;
+        TranscriptSegment[] segments = turns.Select((turn, index) => TranscriptSegment.Create(
+            revision.Id, index, turn.StartSeconds, turn.EndSeconds, "Hello", turn.SpeakerId, "en",
+            speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic)).ToArray();
+        await transcripts.SaveRevisionAsync(revision, segments, token);
+        Guid renamed = turns[0].SpeakerId;
+        await speakers.RenameSpeakerAsync(projectId, renamed, "Alice", token);
+
+        var enhancementRun = StageRunRecord.Start(projectId, StageNames.SpeechEnhancement, now).Complete(now);
+        ProjectArtifact enhanced = new(
+            Guid.NewGuid(), projectId, mediaAssetId, ArtifactKind.SpeechEnhancedAudio, "audio/speech.wav",
+            "hash-speech.wav", 1024L, 30.0, 16000, 1, now.AddMinutes(1), StageRunId: enhancementRun.Id);
+        artifactStore.Seed(enhanced.RelativePath);
+        await mediaAssetRepository.SaveArtifactAsync(enhanced, token);
+        ProjectArtifact[] later = [];
+        switch (scenario)
+        {
+            case "not-recorded":
+                ProjectArtifact record = mediaAssetRepository.Artifacts.Single(a => a.Kind == ArtifactKind.DiarizationResult);
+                await artifactStore.WriteJsonAsync(record.RelativePath, new { StageRunId = turns[0].StageRunId }, token);
+                break;
+            case "missing-file":
+                artifactStore.SeedPath(identified.RelativePath, "audio/gone/diarization.wav");
+                fingerprintService.SetFingerprint("audio/gone/diarization.wav", new FileFingerprint("gone", 0, now));
+                break;
+            case "changed-file":
+                fingerprintService.SetFingerprint(identified.RelativePath, new FileFingerprint("changed", 0, now));
+                break;
+            case "replaced-source":
+                later = [normalized with { Id = Guid.NewGuid(), CreatedAtUtc = now.AddMinutes(2) }];
+                break;
+        }
+
+        async Task<TranscriptProjectState> ReloadAsync()
+        {
+            TranscriptRevision current = (await transcripts.GetCurrentRevisionAsync(projectId, token))!;
+            return state with
+            {
+                ProjectState = state.ProjectState with { Artifacts = [.. mediaAssetRepository.Artifacts, .. later] },
+                CurrentTranscriptRevision = current,
+                TranscriptSegments = await transcripts.GetSegmentsAsync(current.Id, token),
+                Speakers = await speakers.ListSpeakersAsync(projectId, token),
+                SpeakerTurns = await speakers.ListTurnsAsync(projectId, token),
+                StageRuns = [enhancementRun],
+            };
+        }
+
+        engine.Paths.Clear();
+        await service.RerunDiarizationAsync(await ReloadAsync(), new RerunDiarizationRequest(), token);
+        await service.RerunDiarizationAsync(await ReloadAsync(), new RerunDiarizationRequest(), token);
+
+        string expected = scenario == "current" ? identified.RelativePath : enhanced.RelativePath;
+        Assert.Equal([expected, expected], engine.Paths);
+        if (scenario == "current")
+        {
+            Assert.Contains(await speakers.ListTurnsAsync(projectId, token), turn => turn.SpeakerId == renamed);
+            Assert.Equal(2, (await speakers.ListSpeakersAsync(projectId, token)).Count);
+        }
+    }
+
+    private sealed class PathDependentDiarizationEngine(ISpeakerDiarizationEngine inner) : ISpeakerDiarizationEngine
+    {
+        public List<string> Paths { get; } = [];
+
+        public async Task<IReadOnlyList<DiarizedSpeakerTurn>> DiarizeAsync(
+            string normalizedAudioPath,
+            double durationSeconds,
+            IReadOnlyList<SpeechRegion> speechRegions,
+            CancellationToken cancellationToken)
+        {
+            Paths.Add(normalizedAudioPath);
+            IReadOnlyList<DiarizedSpeakerTurn> turns =
+                await inner.DiarizeAsync(normalizedAudioPath, durationSeconds, speechRegions, cancellationToken);
+            return normalizedAudioPath.EndsWith("speech.wav", StringComparison.Ordinal)
+                ? [.. turns.Select(turn => turn with { EndSeconds = turn.EndSeconds - 0.3, HasOverlap = true })]
+                : turns;
+        }
+    }
+
     private sealed class HookedDiarizationEngine(ISpeakerDiarizationEngine inner) : ISpeakerDiarizationEngine
     {
         public Func<Task>? DuringDiarization { get; set; }
