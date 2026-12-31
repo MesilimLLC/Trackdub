@@ -88,7 +88,7 @@ public sealed partial class TrackdubSession
             if (runtime is null || !string.Equals(runtime.ModelId, resolved.Entry.ModelId, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(runtime.ModelVariant, variant, StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(runtime.SelectedProvider) || result.Metadata is not { } metadata ||
                 !metadata.TryGetValue("model_sha256", out string? modelHash) || string.IsNullOrWhiteSpace(modelHash) || !SameRegionalHash(resolved.Entry.Sha256, modelHash) ||
-                result.SampleRate != 16000 || result.ChannelCount != 1 || result.PermutationWarning || Math.Abs(result.DurationSeconds - count / 16000d) > 1e-9)
+                result.SampleRate != 16000 || result.ChannelCount != 1 || result.PermutationWarning || Math.Abs(result.DurationSeconds - (count / 16000d)) > 1e-9)
                 throw new InvalidDataException("Visual rescue lacks exact model, provider or output-clock evidence.");
             string candidateHash = await decoder.VerifyCandidateWaveAsync(candidate, 16000, count, cancellationToken).ConfigureAwait(false);
             await VerifyOverlapEvidenceAsync(revision, lease, media.SourceFilePath, input, audio, decoder, cancellationToken).ConfigureAwait(false);
