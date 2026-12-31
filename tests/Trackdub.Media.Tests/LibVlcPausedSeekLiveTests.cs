@@ -202,6 +202,7 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
+                // Expected for most delays; the checks below cover the player either way.
             }
 
             await Task.Delay(1000, ct);
