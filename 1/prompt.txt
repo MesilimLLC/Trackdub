@@ -1,0 +1,19 @@
+Background (from the session that started this one):
+Trackdub PR 1052 fixes lost paused seeks in `LibVlcCompositedPlaybackBackend`: `PauseAsync` now waits until paused, seeks wait out a 200 ms settle window after a pause, and the input is recreated when seeking from the end of the media. The Trackdub-gated shell still carries a workaround written for the old behaviour, which now only adds latency.
+
+Task:
+Work in the Trackdub-gated repository at `D:\Dev\Trackdub_Workspace\Trackdub-gated`, on its own branch or worktree. First check that https://github.com/MesilimLLC/Trackdub/pull/1052 is merged and that Trackdub-gated builds against a Trackdub revision containing it; if not, say so and stop.
+
+In `src/Trackdub.App.Avalonia/Playback/EditSourcePreview.cs`, `WaitForFrameAfterSeekAsync` returns false at once for the LibVLC backend ("LibVLC does not publish a frame for paused seeks"), so `SeekAsync` always calls `PreparePausedFrameAsync` and seeks a second time. The LibVLC backend now publishes a frame for paused seeks. Remove that special case if a test or a real run shows the frame arrives. Note that after a pause, or from the last second of the media, a LibVLC seek can take a few hundred ms, so check that the 100 ms wait is long enough for LibVLC before falling back.
+
+Done: LibVLC paused seeks in Edit preview no longer prepare and re-seek when a fresh frame arrives, existing tests pass, and a PR is open.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_1106bcb9-2bdb-4a40-8878-dd1e250e477a
+
+---
+
+is the core repo already revised?
+
+---
+
+Repin and proceed
