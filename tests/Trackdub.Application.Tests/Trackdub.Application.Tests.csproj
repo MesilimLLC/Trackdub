@@ -78,6 +78,7 @@
     <Compile Include="..\Trackdub.TestDoubles\FakeSpeakerRepository.cs" Link="TestDoubles\FakeSpeakerRepository.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeTtsTakeRepository.cs" Link="TestDoubles\FakeTtsTakeRepository.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeVoiceAssignmentRepository.cs" Link="TestDoubles\FakeVoiceAssignmentRepository.cs" />
+    <Compile Include="..\Trackdub.TestDoubles\FakeSpeakerConsentService.cs" Link="TestDoubles\FakeSpeakerConsentService.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeHardwareCapabilities.cs" Link="TestDoubles\FakeHardwareCapabilities.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeModelInventoryService.cs" Link="TestDoubles\FakeModelInventoryService.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeTtsCandidateGroupRepository.cs" Link="TestDoubles\FakeTtsCandidateGroupRepository.cs" />

@@ -356,6 +356,9 @@ public sealed record TranscriptProjectState(
     /// <summary>Stored revision only. Load and validate evidence before consuming it.</summary>
     public Guid? VisualMapRevisionId { get; init; }
 
+    /// <summary>Per-run lip-synthesis outcomes used by export carry-forward selection.</summary>
+    public IReadOnlyList<Trackdub.Domain.LipSynthesis.LipSynthesisSegment>? LipSynthesisSegments { get; init; }
+
     // The raw database identity snapshot must not be confused with UI default assignments.
     internal IReadOnlyList<(Guid Id, Guid? SpeakerId, SpeakerAssignmentOrigin Origin)>? PersistedSpeakerAssignments { get; init; }
 }

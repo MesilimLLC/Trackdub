@@ -1,13 +1,17 @@
+using System.Globalization;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
+using Trackdub.Domain.Tts;
+using Trackdub.Domain.VisualTracking;
 
 namespace Trackdub.Application.Transcripts;
 
@@ -23,9 +27,16 @@ public sealed class SpeakerAssignmentService(
     DiarizationStageHandler diarizationStageHandler,
     IApplicationLogger? logger = null,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
-    PipelineDegradationWriter? degradationWriter = null)
+    PipelineDegradationWriter? degradationWriter = null,
+    ISpeakerConsentService? speakerConsentService = null,
+    IVoiceAssignmentRepository? voiceAssignmentRepository = null,
+    IVisualMapRepository? visualMapRepository = null)
 {
     private readonly ISpeakerRepository speakerRepository = speakerRepository ?? throw new ArgumentNullException(nameof(speakerRepository));
+    private readonly ISpeakerConsentService? speakerConsentService = speakerConsentService;
+    private readonly IVoiceAssignmentRepository? voiceAssignmentRepository = voiceAssignmentRepository;
+    private readonly IVisualMapRepository? visualMapRepository = visualMapRepository;
+    private readonly ITranscriptRepository transcriptRepository = transcriptRepository ?? throw new ArgumentNullException(nameof(transcriptRepository));
     private readonly SegmentEditingService segmentEditingService = segmentEditingService ?? throw new ArgumentNullException(nameof(segmentEditingService));
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IProjectStageRunStore stageRunStore = stageRunStore ?? throw new ArgumentNullException(nameof(stageRunStore));
@@ -260,7 +271,10 @@ public sealed class SpeakerAssignmentService(
         }
 
         MediaAsset mediaAsset = TranscriptWorkflowUtilities.GetRequiredMediaAsset(currentState);
-        ProjectArtifact diarizationAudio = TranscriptWorkflowUtilities.ResolveAsrAudioArtifact(
+        ProjectArtifact diarizationAudio = await transcriptArtifactWriter
+                .TryResolveIdentificationAudioAsync(currentState, mediaAsset.Id, cancellationToken)
+                .ConfigureAwait(false)
+            ?? TranscriptWorkflowUtilities.ResolveAsrAudioArtifact(
                 currentState.ProjectState.Artifacts,
                 currentState.StageRuns)
             ?? throw new InvalidOperationException("The project does not contain audio for speaker diarization.");
@@ -342,7 +356,7 @@ public sealed class SpeakerAssignmentService(
 
         Guid stageRunId = GetDiarizationStageRunId(diarizationResult);
         await transcriptArtifactWriter.WriteDiarizationArtifactAsync(
-            CreateDiarizationArtifactWriteRequest(currentState, mediaAsset, diarizationResult, stageRunId),
+            CreateDiarizationArtifactWriteRequest(currentState, mediaAsset, diarizationResult, stageRunId, diarizationAudio),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -356,7 +370,8 @@ public sealed class SpeakerAssignmentService(
         TranscriptProjectState currentState,
         MediaAsset mediaAsset,
         DiarizationResult result,
-        Guid stageRunId)
+        Guid stageRunId,
+        ProjectArtifact audio)
     {
         Guid? vadStageRunId = StageArtifactResumeEvaluator.GetLatestSuccessfulRun(
             currentState.StageRuns,
@@ -368,7 +383,8 @@ public sealed class SpeakerAssignmentService(
             Speakers = result.Speakers,
             Turns = result.Turns,
             StageRunId = stageRunId,
-            VadStageRunId = vadStageRunId
+            VadStageRunId = vadStageRunId,
+            Audio = audio
         };
     }
 
@@ -425,6 +441,14 @@ public sealed class SpeakerAssignmentService(
                 return null;
             }
 
+            // Reusing a speaker ID must not interleave with writes keyed by it, from the eligibility checks
+            // through turn replacement. A rerun brings its own lease and keeps it through publication.
+            using var ownCommit = new TranscriptCommitGate(projectId);
+            if (rerun is null)
+            {
+                await ownCommit.EnterAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             if (rerun is { } replay)
             {
                 await replay.Commit.EnterAsync(cancellationToken).ConfigureAwait(false);
@@ -446,10 +470,17 @@ public sealed class SpeakerAssignmentService(
             IReadOnlyList<ProjectSpeaker> activeSpeakers = await speakerRepository
                 .ListSpeakersAsync(projectId, cancellationToken)
                 .ConfigureAwait(false);
-            TranscriptProjectState? verifiedPrior = rerun is { } candidateReplay &&
-                await transcriptArtifactWriter.IsDiarizationTimelineUneditedAsync(candidateReplay.State, cancellationToken).ConfigureAwait(false)
-                ? candidateReplay.State : null;
-            var matches = SpeakerTimelineReconciler.Match(verifiedPrior, activeSpeakers, diarizedTurns);
+            PriorDiarization prior = rerun is { State: var priorState }
+                ? PriorDiarization.From(priorState)
+                : await LoadPriorDiarizationAsync(projectId, mediaAssetId, cancellationToken).ConfigureAwait(false);
+            // A rerun keeps matching artifacts that predate the audio record; transcription never matched them.
+            bool comparable = await transcriptArtifactWriter
+                .CanCompareWithPriorDiarizationAsync(prior, normalizedAudioPath, requireAudioRecord: rerun is null, cancellationToken)
+                .ConfigureAwait(false);
+            var matches = SpeakerTimelineReconciler.Match(comparable ? prior : null, activeSpeakers, diarizedTurns);
+            await DropUnprovenConsentMatchesAsync(prior, diarizedTurns, matches, cancellationToken).ConfigureAwait(false);
+            await ReuseUntouchedSpeakersAsync(prior, activeSpeakers, diarizedTurns, matches, cancellationToken)
+                .ConfigureAwait(false);
             HashSet<string> reservedSpeakerNames = activeSpeakers
                 .Select(static speaker => speaker.DisplayName)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -546,6 +577,161 @@ public sealed class SpeakerAssignmentService(
             return null;
         }
     }
+
+    // Only the primary voice is decoded, so another model or provider can put a different voice on the same
+    // overlapped span. Unless both runs used the same one, that is not enough to carry clone consent forward.
+    private async Task DropUnprovenConsentMatchesAsync(
+        PriorDiarization prior,
+        IReadOnlyList<DiarizedSpeakerTurn> turns,
+        Dictionary<string, ProjectSpeaker> matches,
+        CancellationToken cancellationToken)
+    {
+        if (speakerConsentService is null || matches.Count == 0 ||
+            await UsedSameRuntimeAsync(prior, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
+        foreach ((string key, ProjectSpeaker speaker) in matches.ToArray())
+        {
+            if (turns.Where(turn => string.Equals(turn.NormalizedSpeakerKey, key, StringComparison.OrdinalIgnoreCase))
+                    .All(turn => turn.HasOverlap) &&
+                await speakerConsentService.GetConsentAsync(speaker.Id, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                matches.Remove(key);
+            }
+        }
+    }
+
+    private async Task<bool> UsedSameRuntimeAsync(PriorDiarization prior, CancellationToken cancellationToken)
+    {
+        Guid? run = prior.Turns.Count == 0 ? null : prior.Turns[0].StageRunId;
+        IReadOnlyList<StageRunRecord> runs = await stageRunStore
+            .ListByProjectAsync(prior.ProjectId, cancellationToken)
+            .ConfigureAwait(false);
+        StageRunRuntimeInfo? before = runs.FirstOrDefault(record => record.Id == run)?.RuntimeInfo;
+        StageRuntimeExecutionSummary? now = diarizationStageHandler.LastExecutionSummary;
+        return before?.ModelId is not null && now is not null &&
+            string.Equals(before.ModelId, now.ModelId, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(before.ModelVariant, now.ModelVariant, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(before.SelectedProvider, now.SelectedProvider, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Transcription identifies speakers without an open project state. The audio it diarizes belongs to the
+    // current media asset, so the source counts as available.
+    private async Task<PriorDiarization> LoadPriorDiarizationAsync(
+        Guid projectId,
+        Guid mediaAssetId,
+        CancellationToken cancellationToken)
+    {
+        TranscriptRevision? revision = await transcriptRepository
+            .GetCurrentRevisionAsync(projectId, cancellationToken)
+            .ConfigureAwait(false);
+        return new PriorDiarization(
+            projectId,
+            mediaAssetId,
+            SourceAvailable: true,
+            await speakerRepository.ListTurnsAsync(projectId, cancellationToken).ConfigureAwait(false),
+            revision is null
+                ? []
+                : await transcriptRepository.GetSegmentsAsync(revision.Id, cancellationToken).ConfigureAwait(false),
+            await transcriptArtifactWriter.ListProjectArtifactsAsync(projectId, cancellationToken).ConfigureAwait(false),
+            VoiceAssignments: []);
+    }
+
+    // A generated "Speaker N" that the user never worked with carries no identity worth keeping, so an unmatched
+    // cluster takes it over, closest in time first. This is not a continuity claim like SpeakerTimelineReconciler's.
+    // Creating another speaker instead would strand this one without turns, and it cannot be deleted while
+    // earlier transcript revisions reference it.
+    private async Task ReuseUntouchedSpeakersAsync(
+        PriorDiarization prior,
+        IReadOnlyList<ProjectSpeaker> activeSpeakers,
+        IReadOnlyList<DiarizedSpeakerTurn> turns,
+        Dictionary<string, ProjectSpeaker> matches,
+        CancellationToken cancellationToken)
+    {
+        Guid projectId = prior.ProjectId;
+        var merged = await speakerRepository.ListMergedSpeakersAsync(projectId, cancellationToken).ConfigureAwait(false);
+        // The rerun snapshot predates inference, so reread assignments inside the commit gate.
+        IReadOnlyList<VoiceAssignment> assignedSinceSnapshot = voiceAssignmentRepository is null
+            ? []
+            : await voiceAssignmentRepository.GetAllAsync(projectId, cancellationToken).ConfigureAwait(false);
+        VisualMapRevision? visualMap;
+        try
+        {
+            visualMap = visualMapRepository is null || prior.MediaAssetId is not Guid mediaAssetId
+                ? null
+                : await visualMapRepository.ReadAsync(projectId, mediaAssetId, null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // It may hold a face link for any of them, so an extra speaker is safer than reusing one.
+            logger?.LogWarning("Speakers were not reused because the visual map could not be read.", ex);
+            return;
+        }
+
+        HashSet<Guid> kept =
+        [
+            .. matches.Values.Select(speaker => speaker.Id),
+            .. merged.Select(entry => entry.MergedIntoSpeakerId),
+            .. prior.VoiceAssignments.Concat(assignedSinceSnapshot).Select(assignment => assignment.SpeakerId),
+            // Pending proposals count too: confirming one later would link that face to whoever takes the ID.
+            .. visualMap?.Map.ReferencedSpeakers() ?? [],
+            .. prior.Segments
+                .Where(segment => segment.SpeakerAssignmentOrigin != SpeakerAssignmentOrigin.Automatic)
+                .Select(segment => segment.SpeakerId)
+                .OfType<Guid>(),
+        ];
+
+        var untouched = new List<ProjectSpeaker>();
+        foreach (ProjectSpeaker speaker in activeSpeakers)
+        {
+            if (kept.Contains(speaker.Id) || !IsGeneratedDisplayName(speaker.DisplayName))
+            {
+                continue;
+            }
+
+            // Consent is granted for one voice and must not follow the row to another.
+            if (speakerConsentService is not null &&
+                await speakerConsentService.GetConsentAsync(speaker.Id, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                continue;
+            }
+
+            untouched.Add(speaker);
+        }
+
+        var clusters = turns
+            .OrderBy(turn => turn.StartSeconds)
+            .GroupBy(turn => turn.NormalizedSpeakerKey, StringComparer.OrdinalIgnoreCase)
+            .Where(cluster => !matches.ContainsKey(cluster.Key))
+            .ToArray();
+        ILookup<Guid, SpeakerTurn> priorTurns = prior.Turns.ToLookup(turn => turn.SpeakerId);
+        var candidates = clusters
+            .SelectMany((cluster, clusterIndex) => untouched.Select((speaker, speakerIndex) => new
+            {
+                cluster.Key,
+                Speaker = speaker,
+                ClusterIndex = clusterIndex,
+                SpeakerIndex = speakerIndex,
+                SharedSeconds = cluster.Sum(turn => priorTurns[speaker.Id].Sum(prior =>
+                    Math.Max(0d, Math.Min(turn.EndSeconds, prior.EndSeconds) - Math.Max(turn.StartSeconds, prior.StartSeconds)))),
+            }))
+            .OrderByDescending(candidate => candidate.SharedSeconds)
+            .ThenBy(candidate => candidate.ClusterIndex)
+            .ThenBy(candidate => candidate.SpeakerIndex);
+
+        var reused = new HashSet<Guid>();
+        foreach (var candidate in candidates.Where(candidate =>
+            !matches.ContainsKey(candidate.Key) && reused.Add(candidate.Speaker.Id)))
+        {
+            matches.Add(candidate.Key, candidate.Speaker);
+        }
+    }
+
+    private static bool IsGeneratedDisplayName(string displayName) =>
+        displayName.StartsWith("Speaker ", StringComparison.Ordinal) &&
+        int.TryParse(displayName.AsSpan("Speaker ".Length), NumberStyles.None, CultureInfo.InvariantCulture, out _);
 
     public async Task<SpeakerAssignmentResult> CreateDefaultSpeakerAssignmentAsync(
         Guid projectId,

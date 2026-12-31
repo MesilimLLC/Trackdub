@@ -219,7 +219,8 @@ public sealed class SpeakerReferenceClipService(
         }
 
         TranscriptSegment? segment = state.TranscriptSegments
-            .Where(candidate => candidate.SpeakerId == request.SpeakerId)
+            .Where(candidate => candidate.SpeakerId == request.SpeakerId &&
+                TranscriptWorkflowUtilities.IsSpeakerHeardIn(state.SpeakerTurns, candidate))
             .OrderByDescending(candidate => candidate.EndSeconds - candidate.StartSeconds)
             .FirstOrDefault();
         if (segment is not null)

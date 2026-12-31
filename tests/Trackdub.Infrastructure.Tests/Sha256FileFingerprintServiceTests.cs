@@ -49,6 +49,52 @@ public sealed class Sha256FileFingerprintServiceTests : IDisposable
     // ---------------------------------------------------------------
 
     [Fact]
+    public async Task ComputeAsync_large_binary_preserves_tail_and_digest_after_invalidation()
+    {
+        byte[] content = new byte[(3 * 1024 * 1024) + 31];
+        new Random(27).NextBytes(content);
+        string path = CreateTempFile(content);
+        var token = TestContext.Current.CancellationToken;
+        FileFingerprint first = await service.ComputeAsync(path, token);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant(), first.Sha256);
+        Assert.Equal(content.LongLength, first.SizeBytes);
+        content[^1] ^= 1;
+        await File.WriteAllBytesAsync(path, content, token);
+        File.SetLastWriteTimeUtc(path, first.LastWriteTimeUtc.UtcDateTime);
+        service.Invalidate(path);
+        FileFingerprint second = await service.ComputeAsync(path, token);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant(), second.Sha256);
+        Assert.NotEqual(first.Sha256, second.Sha256);
+    }
+
+    [Fact]
+    public async Task OptIn_large_model_fingerprint_matches_reference_with_bounded_overhead()
+    {
+        string? path = Environment.GetEnvironmentVariable("TRACKDUB_TEST_FINGERPRINT_PERFORMANCE_FILE");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(path), "Set an existing large benchmark file for host-specific performance validation.");
+        var token = TestContext.Current.CancellationToken;
+        string expected;
+        using (var warm = File.OpenRead(path!))
+            expected = Convert.ToHexString(SHA256.HashData(warm)).ToLowerInvariant();
+        double referenceSeconds = double.MaxValue, actualSeconds = double.MaxValue;
+        for (int i = 0; i < 2; i++)
+        {
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            using (var reference = File.OpenRead(path!))
+                Assert.Equal(expected, Convert.ToHexString(SHA256.HashData(reference)).ToLowerInvariant());
+            referenceSeconds = Math.Min(referenceSeconds, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds);
+            service.Invalidate(path!);
+            started = System.Diagnostics.Stopwatch.GetTimestamp();
+            FileFingerprint result = await service.ComputeAsync(path!, token);
+            actualSeconds = Math.Min(actualSeconds, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds);
+            Assert.Equal(expected, result.Sha256);
+            Assert.Equal(new FileInfo(path!).Length, result.SizeBytes);
+        }
+        Assert.True(actualSeconds <= (3 * referenceSeconds) + 0.15,
+            $"Full fingerprint took {actualSeconds:F3}s vs reference {referenceSeconds:F3}s.");
+    }
+
+    [Fact]
     public async Task ComputeAsync_returns_expected_sha256_for_known_content()
     {
         string content = "hello world";

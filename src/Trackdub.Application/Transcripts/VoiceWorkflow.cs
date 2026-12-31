@@ -16,7 +16,11 @@ public sealed class VoiceWorkflow(
         CancellationToken cancellationToken)
     {
         TranscriptProjectState currentState = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        await voiceAssignmentService.AssignVoiceToSpeakerAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        using (await TranscriptCommitGate.EnterForSpeakerAsync(currentState, request.SpeakerId, OpenAsync, cancellationToken).ConfigureAwait(false))
+        {
+            await voiceAssignmentService.AssignVoiceToSpeakerAsync(currentState, request, cancellationToken).ConfigureAwait(false);
+        }
+
         return await ReloadAsync(currentState.SelectedTranslationTargetLanguage, cancellationToken).ConfigureAwait(false);
     }
 

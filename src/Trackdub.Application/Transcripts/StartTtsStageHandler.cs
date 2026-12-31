@@ -7,10 +7,12 @@ using Trackdub.Application.Transcripts.Pipeline;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Projects;
+using Trackdub.Contracts.Transcripts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
+using Trackdub.Domain.Speakers;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
 using Trackdub.Domain.Translation;
@@ -32,7 +34,8 @@ public sealed record StartTtsStageRequest(
     bool UseReferenceClipForVoiceCloning = false,
     ExecutionProviderKind? PreferredExecutionProvider = null,
     bool RequirePreferredExecutionProvider = false,
-    string? PreferredModelVariantAlias = null);
+    string? PreferredModelVariantAlias = null,
+    IReadOnlyList<SpeakerTurn>? SpeakerTurns = null);
 
 public sealed record StartTtsStageResult(
     StageRunRecord StageRun,
@@ -59,7 +62,8 @@ public sealed class StartTtsStageHandler(
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
     IAtomicRevisionCommitBoundary? commitBoundary = null,
     TtsExecutionOptions? executionOptions = null,
-    ITtsAcceleratorPlacementResolver? placementResolver = null)
+    ITtsAcceleratorPlacementResolver? placementResolver = null,
+    ISpeakerRepository? speakerRepository = null)
     : IDisposable
 {
     private const string TtsAudioPostProcessVersion = "tts-audio-trim-v1";
@@ -569,7 +573,7 @@ public sealed class StartTtsStageHandler(
                 await RunSerializedPersistenceAsync(
                     async ct =>
                     {
-                        await EnsureVoiceCloningConsentAsync(request.SpeakerId, request.ProjectId, ct).ConfigureAwait(false);
+                        await EnsureVoiceCloningConsentAsync(request, ct).ConfigureAwait(false);
                         if (voiceCloneAuditLog is not null)
                         {
                             await voiceCloneAuditLog.AppendAsync(
@@ -613,7 +617,7 @@ public sealed class StartTtsStageHandler(
             await RunSerializedPersistenceAsync(
                 async ct =>
                 {
-                    await EnsureVoiceCloningConsentAsync(request.SpeakerId, request.ProjectId, ct).ConfigureAwait(false);
+                    await EnsureVoiceCloningConsentAsync(request, ct).ConfigureAwait(false);
                     if (voiceCloneAuditLog is not null)
                     {
                         await voiceCloneAuditLog.AppendAsync(
@@ -1095,13 +1099,12 @@ public sealed class StartTtsStageHandler(
     }
 
     private async Task EnsureVoiceCloningConsentAsync(
-        Guid speakerId,
-        Guid projectId,
+        StartTtsStageRequest request,
         CancellationToken cancellationToken)
     {
         if (speakerConsentService is not null)
         {
-            if (await speakerConsentService.IsConsentGrantedAsync(speakerId, cancellationToken).ConfigureAwait(false))
+            if (await speakerConsentService.IsConsentGrantedAsync(request.SpeakerId, cancellationToken).ConfigureAwait(false))
             {
                 consentService?.GrantVoiceCloningConsent();
                 return;
@@ -1109,9 +1112,10 @@ public sealed class StartTtsStageHandler(
 
             if (consentService?.IsVoiceCloningConsentGranted == true)
             {
+                using TranscriptCommitGate commit = await EnterSpeakerIdentityWriteAsync(request, cancellationToken).ConfigureAwait(false);
                 await speakerConsentService.RecordConsentAsync(
-                    projectId,
-                    speakerId,
+                    request.ProjectId,
+                    request.SpeakerId,
                     isThirdPartyConsent: false,
                     notes: null,
                     cancellationToken).ConfigureAwait(false);
@@ -1124,6 +1128,25 @@ public sealed class StartTtsStageHandler(
         }
 
         throw new ConsentRequiredException();
+    }
+
+    private async Task<TranscriptCommitGate> EnterSpeakerIdentityWriteAsync(
+        StartTtsStageRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (speakerRepository is null || request.SpeakerTurns is null)
+        {
+            var commit = new TranscriptCommitGate(request.ProjectId);
+            await commit.EnterAsync(cancellationToken).ConfigureAwait(false);
+            return commit;
+        }
+
+        return await TranscriptCommitGate.EnterForSpeakerTurnsAsync(
+            request.ProjectId,
+            request.SpeakerId,
+            request.SpeakerTurns,
+            ct => speakerRepository.ListTurnsAsync(request.ProjectId, ct),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static InferenceRequestOptions CreateTtsRequestOptions(

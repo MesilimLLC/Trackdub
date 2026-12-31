@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Contracts.Licensing;
 using Trackdub.Infrastructure.Licensing;
 
 namespace Trackdub.Infrastructure.Tests;
@@ -9,6 +10,125 @@ namespace Trackdub.Infrastructure.Tests;
 public sealed class ModelDownloaderAdapterTests
 {
     private static readonly HuggingFaceDownloadOptions SequentialDownloads = new() { ParallelDownloadsEnabled = false };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Pinned_hub_size_probe_accepts_only_matching_revision(bool matchesRevision)
+    {
+        const string revision = "1846881b6b3a3024392c1eea3ad983695bc23925";
+        using var client = new HttpClient(new HubMetadataHandler(revision, matchesRevision));
+        using var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), client, downloadOptions: SequentialDownloads);
+        var probe = Assert.IsAssignableFrom<IModelDownloadSizeProbe>(adapter);
+        var sizes = await probe.TryGetPinnedHubSizesAsync("onnx-community/whisper-base", revision, TestContext.Current.CancellationToken);
+        if (matchesRevision)
+        {
+            Assert.NotNull(sizes);
+            Assert.Equal(1, sizes["config.json"]);
+            Assert.Equal(999, sizes["onnx/model.onnx"]);
+        }
+        else Assert.Null(sizes);
+    }
+
+    [Fact]
+    public async Task Required_cli_does_not_issue_optional_http_repo_probes()
+    {
+        const string revision = "1846881b6b3a3024392c1eea3ad983695bc23925";
+        using var client = new HttpClient(new NeverRequestHandler());
+        using var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), client,
+            downloadOptions: SequentialDownloads with { CliPreference = HuggingFaceCliPreference.Required });
+        var probe = Assert.IsAssignableFrom<IModelDownloadSizeProbe>(adapter);
+        Assert.Null(await probe.TryGetPinnedHubSizesAsync("onnx-community/whisper-base", revision, TestContext.Current.CancellationToken));
+        Assert.Null(await probe.TryGetSizeAsync("onnx-community/whisper-base", "model.onnx", revision, TestContext.Current.CancellationToken));
+    }
+
+    private sealed class NeverRequestHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            throw new Xunit.Sdk.XunitException("Required CLI must not issue HTTP repo size probes.");
+    }
+
+    private sealed class HubMetadataHandler(string revision, bool matchesRevision) : HttpMessageHandler
+    {
+        // The handler owns the responses it hands out; disposing the client disposes them.
+        private readonly List<HttpResponseMessage> responses = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal($"https://huggingface.co/api/models/onnx-community/whisper-base/revision/{revision}?blobs=true", request.RequestUri!.AbsoluteUri);
+            string sha = matchesRevision ? revision : new string('a', 40);
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""
+                    {"sha":"{{sha}}","siblings":[{"rfilename":"config.json","size":1},{"rfilename":"onnx/model.onnx","size":999}]}
+                    """)
+            };
+            responses.Add(response);
+            return Task.FromResult(response);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (var response in responses) response.Dispose();
+                responses.Clear();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, 123L, true)]
+    [InlineData(HttpStatusCode.Forbidden, 123L, false)]
+    [InlineData(HttpStatusCode.NotFound, 123L, false)]
+    [InlineData(HttpStatusCode.PartialContent, 123L, false)]
+    [InlineData(HttpStatusCode.NoContent, 0L, false)]
+    [InlineData(HttpStatusCode.OK, null, false)]
+    public async Task Size_probe_uses_head_and_only_accepts_successful_known_lengths(
+        HttpStatusCode status, long? length, bool expectedKnown)
+    {
+        using var client = new HttpClient(new SizeResponseHandler(status, length));
+        using var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), client, downloadOptions: SequentialDownloads);
+        var probe = Assert.IsAssignableFrom<IModelDownloadSizeProbe>(adapter);
+        long? size = await probe.TryGetSizeAsync(new Uri("https://example.test/model.onnx"), TestContext.Current.CancellationToken);
+        Assert.Equal(expectedKnown ? length : null, size);
+    }
+
+    private sealed class SizeResponseHandler(HttpStatusCode status, long? length) : HttpMessageHandler
+    {
+        // The handler owns the responses it hands out; disposing the client disposes them.
+        private readonly List<HttpResponseMessage> responses = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Head, request.Method);
+            var content = new EmptyUnknownLengthContent();
+            content.Headers.ContentLength = length;
+            var response = new HttpResponseMessage(status) { Content = content };
+            responses.Add(response);
+            return Task.FromResult(response);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                foreach (var response in responses) response.Dispose();
+                responses.Clear();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
+    private sealed class EmptyUnknownLengthContent : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => Task.CompletedTask;
+        protected override bool TryComputeLength(out long length) { length = 0; return false; }
+    }
 
     [Fact]
     public async Task DownloadAsync_invalidates_model_fingerprint_after_successful_replacement()
@@ -68,12 +188,13 @@ public sealed class ModelDownloaderAdapterTests
         try
         {
             bool downloaded = await adapter.DownloadUriAsync(
-                new Uri("https://example.test/hush/weya_nc.dll"),
+                new Uri("https://example.test/hush/weya_nc.dll?sig=synthetic-review-secret"),
                 destinationPath);
 
             Assert.False(downloaded);
             Assert.False(File.Exists(destinationPath));
             Assert.Contains(logger.Errors, error => error.Contains("NotFound", StringComparison.Ordinal));
+            Assert.DoesNotContain(logger.Errors, error => error.Contains("synthetic-review-secret", StringComparison.Ordinal));
         }
         finally
         {

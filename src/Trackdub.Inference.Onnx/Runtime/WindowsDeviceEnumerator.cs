@@ -231,7 +231,8 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         {
             _logger.LogError("CreateDXGIFactory1 failed with HRESULT 0x{HResult:X8}.", hr);
             return deviceIndex;
-        }        try
+        }
+        try
         {
             uint adapterIndex = 0;
             while (true)

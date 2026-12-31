@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Trackdub.Inference.Apple;
 using Trackdub.Inference.Runtime.ModelManifest;
 
@@ -208,9 +209,9 @@ internal static class ModelDownloadManifestFiles
 
     public static string ResolveDownloadSourceDescription(BundledModelManifestEntry entry, string relativePath) =>
         TryResolveExternalDownloadSource(entry, relativePath, out Uri? sourceUri)
-            ? sourceUri.AbsoluteUri
+            ? RedactUriForLog(sourceUri)
             : CanDownloadFromHuggingFace(entry)
-                ? entry.SourceUrl
+                ? RedactUriForLog(new Uri(entry.SourceUrl))
                 : "no configured downloadable source";
 
     /// <summary>
@@ -362,7 +363,7 @@ internal static class ModelDownloadManifestFiles
                 null,
                 hfModelId,
                 revision,
-                entry.SourceUrl,
+                RedactUriForLog(new Uri(entry.SourceUrl)),
                 IsMirror: false));
         }
 
@@ -391,7 +392,7 @@ internal static class ModelDownloadManifestFiles
     internal static string RedactUriForLog(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri);
-        return uri.IsAbsoluteUri ? uri.GetLeftPart(UriPartial.Path) : uri.OriginalString;
+        return uri.IsAbsoluteUri ? uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped) : "[relative URI]";
     }
 
     internal static bool TryValidateMirrorUri(string url, [NotNullWhen(true)] out Uri? uri)
@@ -416,6 +417,13 @@ internal static class ModelDownloadManifestFiles
             return false;
         }
 
+        // A signed Azure Blob URL with a known expired expiry cannot serve any file.
+        // Drop it before network probes, retries or staged downloads. Do not inspect or log the signature.
+        if (host.EndsWith(".blob.core.windows.net", StringComparison.Ordinal) && HasExpiredAzureSas(candidate))
+        {
+            return false;
+        }
+
         string pathLower = candidate.AbsolutePath.ToLowerInvariant();
         foreach (string marker in MutableMirrorPathMarkers)
         {
@@ -427,6 +435,42 @@ internal static class ModelDownloadManifestFiles
 
         uri = candidate;
         return true;
+    }
+
+    private static bool HasExpiredAzureSas(Uri uri)
+    {
+        string? expiry = null;
+        bool hasSignature = false;
+        foreach (string parameter in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int separator = parameter.IndexOf('=');
+            string name = Uri.UnescapeDataString(separator >= 0 ? parameter[..separator] : parameter);
+            if (separator <= 0)
+            {
+                if (name.Equals("sig", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals("se", StringComparison.OrdinalIgnoreCase)) return false;
+                continue;
+            }
+            if (name.Equals("sig", StringComparison.OrdinalIgnoreCase))
+            {
+                if (hasSignature || separator == parameter.Length - 1) return false;
+                hasSignature = true;
+            }
+            else if (name.Equals("se", StringComparison.OrdinalIgnoreCase))
+            {
+                // Ambiguous duplicate fields or an unknown encoding must use normal server validation.
+                if (expiry is not null) return false;
+                expiry = Uri.UnescapeDataString(parameter[(separator + 1)..]);
+            }
+        }
+
+        return hasSignature && expiry is not null &&
+            DateTimeOffset.TryParseExact(expiry,
+                ["yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+                    "yyyy-MM-dd'T'HH:mm:sszzz", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"],
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset expiresAt) &&
+            expiresAt <= DateTimeOffset.UtcNow;
     }
 
     private static bool IsEnvTruthy(string? value) =>

@@ -15,9 +15,12 @@ public sealed partial class CatalogTranslationModelProvisioner
 
     private sealed class PreparationDownloadProgress(IProgress<string> progress, string modelId) : IProgress<ModelDownloadProgress>
     {
+        // An unknown total means the byte counts are indeterminate; never present zero as a measured percentage.
         public void Report(ModelDownloadProgress value) => progress.Report(
-            value.PercentComplete < 100
-                ? $"Downloading {modelId}: {value.PercentComplete}%"
-                : $"Verifying {modelId}");
+            value.PercentComplete >= 100
+                ? $"Verifying {modelId}"
+                : value.TotalBytes is > 0
+                    ? $"Downloading {modelId}: {value.PercentComplete}%"
+                    : $"Downloading {modelId}");
     }
 }

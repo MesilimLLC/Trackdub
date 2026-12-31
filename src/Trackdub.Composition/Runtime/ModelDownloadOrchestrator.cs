@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Trackdub.Application.Pipeline;
 using Trackdub.Composition.Components;
@@ -157,6 +158,15 @@ public sealed partial class ModelDownloadOrchestrator(
                 string benchmarkRelativePathForDownload = NormalizeRelativePath(
                     Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath));
 
+                ModelDownloadByteProgress? packageProgress = null;
+                if (progress is not null)
+                {
+                    progress.Report(new ModelDownloadProgress(0, null, 0, "Checking download sizes"));
+                    long?[] lengths = await ProbeDownloadSizesAsync(entry, filesToDownload,
+                        benchmarkRelativePathForDownload, cancellationToken).ConfigureAwait(false);
+                    packageProgress = new ModelDownloadByteProgress(progress, filesToDownload, lengths);
+                }
+
                 async Task<ModelDownloadResult?> DownloadFilesAsync(
                     IReadOnlyList<string> filesToDownload,
                     string benchmarkRelativePathForDownload)
@@ -191,24 +201,21 @@ public sealed partial class ModelDownloadOrchestrator(
                                 : Fail(modelId, $"No downloadable source configured for '{downloadFile}'.", gatedState);
                         }
 
-                        // Map this file's 0-100% onto the model's overall progress so the UI bar advances
-                        // monotonically across all files instead of resetting per file.
-                        IProgress<ModelDownloadProgress>? fileProgress = progress is null
-                            ? null
-                            : new AggregateDownloadProgress(progress, fileIndex, filesToDownload.Count);
-
                         string? expectedFileSha256 = ModelDownloadManifestFiles.ResolveExpectedSha256(
                             entry,
                             NormalizeRelativePath(downloadFile),
                             benchmarkRelativePathForDownload);
 
+                        long fileStarted = Stopwatch.GetTimestamp();
                         (bool downloaded, bool hashMismatch, string? fileError) = await DownloadFileAsync(
                             entry,
                             downloadFile,
                             destinationPath,
                             expectedFileSha256,
-                            fileProgress,
+                            () => packageProgress?.BeginFile(fileIndex),
                             cancellationToken).ConfigureAwait(false);
+
+                        logger?.LogInformation($"Model download phase=acquire-file model={modelId} file={downloadFile} elapsed_ms={Stopwatch.GetElapsedTime(fileStarted).TotalMilliseconds:F0} success={downloaded}");
 
                         if (!downloaded)
                         {
@@ -229,6 +236,7 @@ public sealed partial class ModelDownloadOrchestrator(
                                 : Fail(modelId, downloadFailureReason, gatedState);
                         }
 
+                        packageProgress?.FinishFile(fileIndex, new FileInfo(destinationPath).Length);
                         fileIndex++;
                     }
                     return null;
@@ -240,11 +248,15 @@ public sealed partial class ModelDownloadOrchestrator(
                     return fileFailure;
                 }
 
+                packageProgress?.ReportPhase("Verifying downloaded model files");
+                long verifyStarted = Stopwatch.GetTimestamp();
                 (string hashRelativePath, HashVerificationResult hashResult) = await VerifyRequiredFilesAsync(
                     entry,
                     modelRootDirectory,
                     allRequiredFiles,
                     cancellationToken).ConfigureAwait(false);
+
+                logger?.LogInformation($"Model download phase=verify model={modelId} elapsed_ms={Stopwatch.GetElapsedTime(verifyStarted).TotalMilliseconds:F0} success={hashResult.IsValid}");
 
                 if (!hashResult.IsValid)
                 {
@@ -256,6 +268,8 @@ public sealed partial class ModelDownloadOrchestrator(
                     return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
                 }
 
+                packageProgress?.ReportPhase("Finishing model installation");
+                long installStarted = Stopwatch.GetTimestamp();
                 await RegisterCacheRecordAsync(entry, modelRootDirectory, new VerifiedModelFiles(hashResult, allRequiredFiles), cancellationToken).ConfigureAwait(false);
                 // Sidecar caches are keyed by model root, so a fresh install of the same model id
                 // can differ from whatever was cached for that path (e.g. a mel-bin count read
@@ -264,6 +278,7 @@ public sealed partial class ModelDownloadOrchestrator(
                 // installed files, not stale state.
                 InvalidateSidecarCaches(modelRootDirectory);
                 await RefreshVoiceCatalogIfKokoroAsync(entry, cancellationToken).ConfigureAwait(false);
+                logger?.LogInformation($"Model download phase=install model={modelId} elapsed_ms={Stopwatch.GetElapsedTime(installStarted).TotalMilliseconds:F0}");
                 EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Installed);
                 // Trigger engine warming here, on the install path itself, rather than from a
                 // subscriber type the DI graph may never construct: this method only runs because
@@ -682,7 +697,7 @@ public sealed partial class ModelDownloadOrchestrator(
         string relativePath,
         string destinationPath,
         string? expectedSha256,
-        IProgress<ModelDownloadProgress>? progress,
+        Func<IProgress<ModelDownloadProgress>?> beginAttempt,
         CancellationToken cancellationToken)
     {
         IReadOnlyList<ModelDownloadManifestFiles.ModelDownloadCandidate> candidates =
@@ -697,13 +712,28 @@ public sealed partial class ModelDownloadOrchestrator(
         if (candidates.Count == 1 && !candidates[0].IsMirror)
         {
             ModelDownloadManifestFiles.ModelDownloadCandidate single = candidates[0];
-            bool ok = single.SourceUri is not null
-                ? await downloader
-                    .DownloadUriAsync(single.SourceUri, destinationPath, progress, cancellationToken)
-                    .ConfigureAwait(false)
-                : await downloader
-                    .DownloadAsync(single.HuggingFaceModelId!, relativePath, destinationPath, progress, cancellationToken, single.Revision)
-                    .ConfigureAwait(false);
+            IProgress<ModelDownloadProgress>? progress = beginAttempt();
+            bool ok;
+            try
+            {
+                ok = single.SourceUri is not null
+                    ? await downloader
+                        .DownloadUriAsync(single.SourceUri, destinationPath, progress, cancellationToken)
+                        .ConfigureAwait(false)
+                    : await downloader
+                        .DownloadAsync(single.HuggingFaceModelId!, relativePath, destinationPath, progress, cancellationToken, single.Revision)
+                        .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Downloader exceptions may contain signed URLs (including redirected CDN URLs).
+                return (false, false,
+                    $"Download attempt failed for '{relativePath}' from '{single.Description}' ({ex.GetType().Name}).");
+            }
             if (ok)
             {
                 logger?.LogInformation(
@@ -721,6 +751,7 @@ public sealed partial class ModelDownloadOrchestrator(
         {
             cancellationToken.ThrowIfCancellationRequested();
             ModelDownloadManifestFiles.ModelDownloadCandidate candidate = candidates[i];
+            IProgress<ModelDownloadProgress>? progress = beginAttempt();
             bool hasFallback = i + 1 < candidates.Count;
 
             bool downloaded;
@@ -738,11 +769,11 @@ public sealed partial class ModelDownloadOrchestrator(
             {
                 throw;
             }
-            catch (Exception ex) when (hasFallback)
+            catch (Exception ex)
             {
-                logger?.LogWarning($"Download attempt failed for '{relativePath}' from '{candidate.Description}'; falling back.", ex);
+                lastError = $"Download attempt failed for '{relativePath}' from '{candidate.Description}' ({ex.GetType().Name}).";
+                if (hasFallback) logger?.LogWarning($"{lastError} Falling back.");
                 TryDeleteStagedArtifacts(stagedPath);
-                lastError = ex.Message;
                 continue;
             }
 
@@ -872,21 +903,92 @@ public sealed partial class ModelDownloadOrchestrator(
         return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, reason);
     }
 
-    // Re-maps a single file's 0-100% progress onto the model's overall progress
-    // (file fileIndex of fileCount), so concurrent model downloads each show an
-    // independent, monotonically advancing bar instead of a per-file 0->100 reset.
-    private sealed class AggregateDownloadProgress(IProgress<ModelDownloadProgress> inner, int fileIndex, int fileCount)
-        : IProgress<ModelDownloadProgress>
+    // Best effort, concurrent and bounded; unknown lengths mean an indeterminate bar rather than invented percentages.
+    private async Task<long?[]> ProbeDownloadSizesAsync(BundledModelManifestEntry entry, IReadOnlyList<string> files,
+        string hashAnchor, CancellationToken cancellationToken)
     {
-        public void Report(ModelDownloadProgress value)
+        var sizes = new long?[files.Count];
+        if (downloader is not IModelDownloadSizeProbe probe || files.Count == 0) return sizes;
+        var sources = files.Select(file => ModelDownloadManifestFiles.ResolveDownloadCandidates(entry, file,
+            ModelDownloadManifestFiles.ResolveExpectedSha256(entry, NormalizeRelativePath(file), hashAnchor))).ToArray();
+        var pinnedFiles = sources.Select((candidates, index) => (Index: index,
+            File: candidates.Select(source => PinnedHubFile.TryResolve(source, files[index])).FirstOrDefault(reference => reference is not null)))
+            .Where(item => item.File is not null)
+            .GroupBy(item => (item.File!.ModelId, item.File.Revision));
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(TimeSpan.FromSeconds(3));
+        var parallel = new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = budget.Token };
+        try
         {
-            int safeCount = fileCount <= 0 ? 1 : fileCount;
-            double fileFraction = value.PercentComplete <= 0
-                ? 0d
-                : Math.Clamp(value.PercentComplete, 0, 100) / 100d;
-            int overall = (int)Math.Clamp(((fileIndex + fileFraction) / safeCount) * 100d, 0d, 100d);
-            inner.Report(value with { PercentComplete = overall });
+            // The pinned Hub metadata endpoint supplies exact lengths for a whole revision in one request.
+            // This avoids one redirect/probe per file and preserves mirror/upstream hash checking.
+            await Parallel.ForEachAsync(pinnedFiles, parallel, async (group, token) =>
+            {
+                var metadata = await TryOptionalSizeProbeAsync(
+                    () => probe.TryGetPinnedHubSizesAsync(group.Key.ModelId, group.Key.Revision, token), token).ConfigureAwait(false);
+                if (metadata is null) return;
+                foreach (var item in group)
+                    if (metadata.TryGetValue(item.File!.FileName, out long length) && length >= 0)
+                        sizes[item.Index] = length;
+            }).ConfigureAwait(false);
+
+            await Parallel.ForEachAsync(Enumerable.Range(0, files.Count).Where(i => sizes[i] is null),
+                parallel, async (i, token) =>
+                {
+                    foreach (var source in sources[i])
+                    {
+                        long? length = await TryOptionalSizeProbeAsync(
+                            () => source.SourceUri is { } uri
+                                ? probe.TryGetSizeAsync(uri, token)
+                                : probe.TryGetSizeAsync(source.HuggingFaceModelId!, files[i], source.Revision, token), token).ConfigureAwait(false);
+                        if (length is >= 0)
+                        {
+                            sizes[i] = length;
+                            break;
+                        }
+                    }
+                }).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // A slow or unavailable size lookup must not block actual transfer.
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        return sizes;
+    }
+
+    private static async Task<T?> TryOptionalSizeProbeAsync<T>(Func<Task<T?>> probe, CancellationToken cancellationToken)
+    {
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await probe().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException
+            or ArgumentException or FormatException or System.Text.Json.JsonException or NotSupportedException)
+        {
+            // This metadata is advisory. Even a malformed response or optional transport failure must
+            // leave verified downloads available. Do not log remote response details or signed URIs.
+            cancellationToken.ThrowIfCancellationRequested();
+            return default;
+        }
+    }
+
+    private sealed record PinnedHubFile(string ModelId, string Revision, string FileName)
+    {
+        internal static PinnedHubFile? TryResolve(ModelDownloadManifestFiles.ModelDownloadCandidate source, string localFile)
+        {
+            if (source.HuggingFaceModelId is { } modelId && IsPinned(source.Revision))
+                return new(modelId, source.Revision!, localFile);
+            if (source.SourceUri is not { Scheme: "https" } uri ||
+                !uri.Host.Equals("huggingface.co", StringComparison.OrdinalIgnoreCase)) return null;
+            string[] segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (segments.Length < 5 || segments[2] != "resolve" || !IsPinned(segments[3])) return null;
+            return new($"{Uri.UnescapeDataString(segments[0])}/{Uri.UnescapeDataString(segments[1])}",
+                segments[3], string.Join('/', segments.Skip(4).Select(Uri.UnescapeDataString)));
+        }
+
+        private static bool IsPinned(string? revision) => revision is { Length: 40 } && revision.All(Uri.IsHexDigit);
     }
 
     private Task RegisterCacheRecordAsync(

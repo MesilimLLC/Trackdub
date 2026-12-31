@@ -303,6 +303,16 @@ docker compose -f docker-compose.api.yml exec trackdub-api sqlite3 /data/trackdu
 
 **Symptoms:** Models fail to download; version mismatches; cache not being used.
 
+Desktop and CLI model downloads use native HTTP by default, retaining parallel
+range downloads for large files and SHA-256 checks before an install becomes ready.
+If Hugging Face authentication is needed, native HTTP reads `HF_TOKEN` or
+`HUGGING_FACE_HUB_TOKEN`. To use an existing authenticated Hugging Face CLI
+instead, explicitly set `TRACKDUB_HF_USE_CLI=auto` (CLI then HTTP fallback) or
+`TRACKDUB_HF_USE_CLI=require` (no HTTP fallback for Hub repository downloads).
+Progress estimates may be indeterminate if exact file lengths cannot be obtained;
+download completion is followed by verification and installation.
+
+
 **Diagnosis:**
 ```bash
 ls -la data/models/

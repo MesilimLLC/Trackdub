@@ -20,7 +20,9 @@ public sealed record LipSynthesisSegment(
     string? ModelId,
     /// <summary>True when an experimental (non-default-lane) provider produced this turn.</summary>
     bool UsedExperimentalProvider,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    /// <summary>Stage run that produced this per-turn outcome, when persisted.</summary>
+    Guid? StageRunId = null);
 
 /// <summary>
 /// Rich per-turn status. Skipped* variants are quality/availability guards that preserve the
