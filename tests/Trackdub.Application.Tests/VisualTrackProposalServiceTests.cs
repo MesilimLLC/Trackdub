@@ -169,6 +169,26 @@ public sealed class VisualTrackProposalServiceTests
     }
 
     [Fact]
+    public async Task ChangedRecipeReplacesUnreferencedPriorFamily()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var maps = new Maps(Map(shot));
+        var service = new VisualTrackProposalService(maps);
+        var first = await service.ProposeAsync(Batch(source, shot, maps.Current.Id,
+            Frames(Box(0, .1)), publish: true, recipe: "recipe-a"), Token);
+        var old = Assert.Single(first.ProposedMap.Tracks);
+
+        var changed = await service.ProposeAsync(Batch(source, shot, first.PublishedRevision!.Id,
+            Frames(Box(0, .1)), publish: true, recipe: "recipe-b"), Token);
+
+        Assert.True(changed.Changed);
+        Assert.Empty(changed.Conflicts);
+        var replacement = Assert.Single(changed.ProposedMap.Tracks);
+        Assert.NotEqual(old.Id, replacement.Id);
+        Assert.Equal("recipe-b", replacement.Proposal!.DetectorRecipeVersion);
+    }
+
+    [Fact]
     public async Task RecipeVersionChangesDeterministicIdentity()
     {
         var shot = new VisualShot(Guid.NewGuid(), new(0, 100));

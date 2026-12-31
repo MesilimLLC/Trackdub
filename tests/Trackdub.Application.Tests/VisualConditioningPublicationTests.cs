@@ -270,8 +270,12 @@ public sealed class VisualConditioningPublicationTests : IDisposable
             CancellationToken.None, requireCompleteCoverage: true);
 
         Assert.Equal(3, updated.Map.ConditioningArtifacts.Length);
-        Assert.Contains("frame-pts=160", updated.Map.ConditioningArtifacts[1].ProducerVersion, StringComparison.Ordinal);
-        Assert.Contains("inference-timestamp=0.04", updated.Map.ConditioningArtifacts[1].ProducerVersion, StringComparison.Ordinal);
+        string provenance = updated.Map.ConditioningArtifacts[1].ProducerVersion;
+        Assert.Contains("frame-pts=160", provenance, StringComparison.Ordinal);
+        Assert.Contains("inference-timestamp=0.04", provenance, StringComparison.Ordinal);
+        string[] fields = provenance.Split(';');
+        Assert.Equal($"source-pts-sha256={plan.OriginalPtsSha256}", fields[^2]);
+        Assert.Equal("frame-pts=160", fields[^1]);
         Assert.Equal(new VisualInterval(190, 210), updated.Map.ConditioningArtifacts[2].Range);
     }
 
