@@ -1,0 +1,89 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MB62VE8QV4SXZX1Q5D8MVRF4",
+  "session_id": "f109acef-60f8-48ba-9abc-cf7001205535",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-31T12:58:04.8797584Z",
+  "branch": "feat/shot-local-track-proposals",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/reference/visual-map.md",
+    "src/Trackdub.Application/VisualTracking/VisualConditioningPublicationService.cs",
+    "src/Trackdub.Contracts/VisualTracking/IVisualConditioningFrameStager.cs",
+    "src/Trackdub.Infrastructure/FileSystem/VisualConditioningFrameStager.cs",
+    "tests/Trackdub.Application.Tests/VisualConditioningPublicationTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/VisualConditioningFrameStagerTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "3ebaf0afde9c",
+  "checkpoint_transcript_start": 740,
+  "transcript_lines_at_start": 740,
+  "compact_transcript_start": 44,
+  "token_usage": {
+    "input_tokens": 40,
+    "cache_creation_tokens": 200815,
+    "cache_read_tokens": 4403608,
+    "output_tokens": 25786,
+    "api_call_count": 19
+  },
+  "session_token_usage": {
+    "input_tokens": 120,
+    "cache_creation_tokens": 520195,
+    "cache_read_tokens": 15432472,
+    "output_tokens": 112695,
+    "api_call_count": 56
+  },
+  "redaction": {
+    "replacements": 65,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 154,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01VUM5W8hhF93u8chsZ4DT1S",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:systematic-debugging"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "0e0eb3e4e9e5",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 79,
+        "end": 80,
+        "entry_ids": [
+          "fec451a7-10c3-4508-9aff-496d7c5e56ac"
+        ],
+        "tool_use_id": "toolu_01VUM5W8hhF93u8chsZ4DT1S"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01VUM5W8hhF93u8chsZ4DT1S"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:systematic-debugging",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
