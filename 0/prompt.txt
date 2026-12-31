@@ -1,0 +1,35 @@
+how much of my initial task is complete
+
+---
+
+Task TASK-1: Make resume skips lightweight and fail closed (status: in_progress; use ReadTask for full notes/links)
+
+Independent review found concrete follow-ups on commit 3568e119. Implement and test them on current branch fix/ggml-native-coexistence, preserving the existing uncommitted evaluator/test fix from another reviewer (do not overwrite it). Work with the current file contents.
+
+1) Real fail-open gap: ExportGatingMatchesSnapshotAsync in src/Trackdub.Application/Transcripts/StageArtifactResumeEvaluator.cs currently treats any non-null manifest with Gating==null as legacy and returns true. A valid JSON manifest `{}` deserializes to a non-null ExportManifest with ProjectId=Guid.Empty and ExportStageRunId=null, so it hits the Gating==null legacy path and resumes export even with changed flags. Fix: before the `if (manifest.Gating is null)` legacy fallback, verify manifest identity matches current state/latest export run: `manifest.ProjectId == state.ProjectState.Project.Id && manifest.ExportStageRunId == latestExportRun.Id`; otherwise return false. Keep genuine legacy manifests (Gating null, but identity valid) resuming true. Add regression test writing a `{}` manifest (raw bytes) and asserting false. Also add a test where gating exists but omits one GatingKeys entry while current snapshot changed for that key, asserting false (covers the new omitted-key branch).
+
+2) Reduce ProjectOpenReadProfile duplication in TranscriptProjectStateService.cs while keeping Resume exclusions identical to Shell. Review finding: Resume repeats all five Include* flags from Shell; only ApplyRuntimeCapabilityDowngrade differs, and the bool defaulting false is unsafe for future profiles. Preferred: introduce a private static Lean base (all Include flags false, SkipRuntimeCapabilityProbe false), set Shell = Lean, Resume = Lean with { SkipRuntimeCapabilityProbe = true }, Full explicit all true. Rename ApplyRuntimeCapabilityDowngrade -> SkipRuntimeCapabilityProbe and invert the check (`!profile.SkipRuntimeCapabilityProbe && selectionService != null`). Update all three profiles coherently so Shell still applies downgrade, Resume skips it, Full applies it. Ensure no other references to the old name.
+
+3) Centralize snapshot key literals. Add internal constants/helpers in src/Trackdub.Application/Dubbing/DubbingExecutionSnapshot.cs for UseVoiceCloningKey, VoiceCloneKeyPrefix, VoiceKeyPrefix (and optional formatters). Use them in CaptureExecutionSnapshot where `UseVoiceCloning`, `$"VoiceClone:{...:D}"`, `$"Voice:{...}"` are built. Use the same constants in StageResumeEvaluationContext.GetTtsSnapshotDecisions in StageArtifactResumeEvaluator.cs (TryGetValue and StartsWith/slicing), so format cannot drift. Keep behavior identical.
+
+4) Reduce new internal surface: make `StageArtifactResumeEvaluator.OutputsPresent(StageResumeEvaluationContext, string)` and `CanResumeStage(StageResumeEvaluationContext, string)` private (they are only called inside the class). Keep `CanResumeStageAsync(StageResumeEvaluationContext, string, CancellationToken)` internal for ResumeAssessment.
+
+5) Reuse shared test doubles. In tests/Trackdub.TestDoubles/FakeHardwareCapabilities.cs add `public int CapabilitiesCallCount { get; private set; }`, increment in FakeRuntimeSelectionService.GetCapabilitiesAsync, add ResetCapabilitiesCalls. In RunStageExecutionTests use FakeRuntimeSelectionService instead of nested CountingRuntimeSelectionService and delete nested class. In tests/Trackdub.TestDoubles/FakeArtifactStore.cs add `public int ExistsCallCount { get; private set; }` and increment in Exists. In StageRunHygieneTests use FakeArtifactStore instead of ToggleArtifactStore, seed regionsArtifact.RelativePath; replace ExistsCalls with ExistsCallCount; delete ToggleArtifactStore class. Keep FakeResumeSession (no shared equivalent).
+
+Run focused tests (ExportResumeGatingTests, StageWarmupSchedulingTests, StageRunHygieneTests, RunStageExecutionTests), then full Application.Tests and Sdk.Tests Release and solution Release -warnaserror build if practical. Commit all these changes (including the pre-existing uncommitted evaluator/test edits) with one imperative commit message, e.g. `Harden resume assessment and address review findings`. Do not push yet until I confirm; I will create a clean branch/PR containing only resume commits. Report exact test results and commit id.
+
+---
+
+Conversation history has been compacted - previous messages may be summarized.
+
+---
+
+Task TASK-1: Make resume skips lightweight and fail closed (status: in_progress; use ReadTask for full notes/links)
+
+Status check: please report current progress on the review follow-ups, including which files changed, tests run/results, and whether you are blocked. We are waiting on your commit before creating the clean PR branch.
+
+---
+
+Task TASK-1: Make resume skips lightweight and fail closed (status: in_progress; use ReadTask for full notes/links)
+
+Quick compile catch on current diff: DubbingExecutionSnapshot.FormatVoiceKey is declared as `FormatVoiceKey(Guid speakerId)`, but `options.VoiceAssignmentOverrides` is IReadOnlyDictionary<string,string>, so `FormatVoiceKey(pair.Key)` passes a string and won't compile. Preserve the raw key semantics: use `internal static string FormatVoiceKey(string speakerKey) => $"{VoiceKeyPrefix}{speakerKey}";`. The Guid formatter is only needed for VoiceClone keys.
