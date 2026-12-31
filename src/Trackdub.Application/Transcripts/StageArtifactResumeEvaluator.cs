@@ -117,7 +117,9 @@ internal sealed class StageResumeEvaluationContext
             return ttsSnapshotDecisions;
         }
 
-        bool useCloning = Snapshot.TryGetValue("UseVoiceCloning", out string? cloningFlag) &&
+        bool useCloning = Snapshot.TryGetValue(
+                              DubbingExecutionSnapshot.UseVoiceCloningKey,
+                              out string? cloningFlag) &&
                           bool.TryParse(cloningFlag, out bool cloningRequested) &&
                           cloningRequested;
 
@@ -125,17 +127,19 @@ internal sealed class StageResumeEvaluationContext
         var voiceOverrideBySpeakerId = new Dictionary<Guid, string>();
         foreach ((string key, string value) in Snapshot)
         {
-            if (key.StartsWith("VoiceClone:", StringComparison.Ordinal) &&
-                Guid.TryParse(key.AsSpan("VoiceClone:".Length), out Guid cloneSpeakerId) &&
+            if (key.StartsWith(DubbingExecutionSnapshot.VoiceCloneKeyPrefix, StringComparison.Ordinal) &&
+                Guid.TryParse(
+                    key.AsSpan(DubbingExecutionSnapshot.VoiceCloneKeyPrefix.Length),
+                    out Guid cloneSpeakerId) &&
                 bool.TryParse(value, out bool clone))
             {
                 cloneIntentBySpeakerId[cloneSpeakerId] = clone;
             }
-            else if (key.StartsWith("Voice:", StringComparison.Ordinal) &&
+            else if (key.StartsWith(DubbingExecutionSnapshot.VoiceKeyPrefix, StringComparison.Ordinal) &&
                      !string.IsNullOrWhiteSpace(value) &&
                      UnattendedVoiceSelection.TryMatchSpeaker(
                          State.Speakers,
-                         key["Voice:".Length..],
+                         key[DubbingExecutionSnapshot.VoiceKeyPrefix.Length..],
                          out ProjectSpeaker? speaker) &&
                      speaker is not null)
             {
@@ -272,7 +276,7 @@ public static class StageArtifactResumeEvaluator
             stageName);
     }
 
-    internal static bool OutputsPresent(
+    private static bool OutputsPresent(
         StageResumeEvaluationContext context,
         string stageName)
     {
@@ -360,7 +364,7 @@ public static class StageArtifactResumeEvaluator
             stageName);
     }
 
-    internal static bool CanResumeStage(
+    private static bool CanResumeStage(
         StageResumeEvaluationContext context,
         string stageName)
     {
@@ -636,13 +640,27 @@ public static class StageArtifactResumeEvaluator
             return false;
         }
 
+        if (manifest.ProjectId != state.ProjectState.Project.Id ||
+            manifest.ExportStageRunId != latestExportRun.Id)
+        {
+            // Identity must match before the legacy no-gating fallback can trust this manifest.
+            return false;
+        }
+
         if (manifest.HasTimelineMedia) return false;
-        IReadOnlyDictionary<string, string>? persistedFlags = manifest.Gating?.Flags;
-        if (persistedFlags is null || persistedFlags.Count == 0)
+        if (manifest.Gating is null)
         {
             // Older projects have no persisted gating flags. There is nothing to compare against,
             // so preserve the pre-existing resume behavior rather than force a spurious rerun.
             return true;
+        }
+
+        IReadOnlyDictionary<string, string>? persistedFlags = manifest.Gating.Flags;
+        if (persistedFlags is null || persistedFlags.Count == 0)
+        {
+            // Gating exists but carries no flags to compare against, so the prior values
+            // cannot be proven to match.
+            return false;
         }
 
         foreach (string key in ExportResumeGating.GatingKeys)

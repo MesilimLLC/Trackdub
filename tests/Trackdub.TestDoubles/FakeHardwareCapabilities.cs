@@ -69,6 +69,9 @@ public sealed class FakeRuntimeSelectionService : Trackdub.Application.Runtime.I
 {
     public Func<RuntimeStage, ExecutionProviderKind?, RuntimeRoute>? SelectRouteHandler { get; set; }
     public List<ProviderCapability> Capabilities { get; set; } = [];
+    public int CapabilitiesCallCount { get; private set; }
+
+    public void ResetCapabilitiesCalls() => CapabilitiesCallCount = 0;
 
     public Task<RuntimeRoute> SelectRouteAsync(
         RuntimeStage stage,
@@ -81,6 +84,7 @@ public sealed class FakeRuntimeSelectionService : Trackdub.Application.Runtime.I
     public Task<IReadOnlyList<ProviderCapability>> GetCapabilitiesAsync(
         CancellationToken cancellationToken = default)
     {
+        CapabilitiesCallCount++;
         return Task.FromResult<IReadOnlyList<ProviderCapability>>(Capabilities);
     }
 }

@@ -1860,7 +1860,7 @@ public sealed class StageArtifactResumeEvaluatorTests
         StageRunRecord vadRun = StageRunRecord
             .Start(projectId, StageNames.Vad, now.AddHours(-1))
             .Complete(now);
-        var artifactStore = new ToggleArtifactStore();
+        var artifactStore = new FakeArtifactStore();
         var regionsArtifact = new ProjectArtifact(
             Guid.NewGuid(),
             projectId,
@@ -1874,6 +1874,7 @@ public sealed class StageArtifactResumeEvaluatorTests
             null,
             now,
             StageRunId: vadRun.Id);
+        artifactStore.Seed(regionsArtifact.RelativePath);
         TranscriptProjectState state = CreateState(projectId, [vadRun], [regionsArtifact]);
         var session = new FakeResumeSession(artifactStore);
         var options = new DubbingSessionOptions
@@ -1885,15 +1886,15 @@ public sealed class StageArtifactResumeEvaluatorTests
         var assessment = new DubbingPipelineEngine.ResumeAssessment(session, options, snapshot, state);
 
         Assert.True(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
-        Assert.Equal(1, artifactStore.ExistsCalls);
+        Assert.Equal(1, artifactStore.ExistsCallCount);
         Assert.Equal(0, session.WorkspaceAccessCalls);
 
         Assert.True(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
-        Assert.Equal(1, artifactStore.ExistsCalls);
+        Assert.Equal(1, artifactStore.ExistsCallCount);
 
         snapshot["Unrelated"] = "changed";
         Assert.True(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
-        Assert.Equal(2, artifactStore.ExistsCalls);
+        Assert.Equal(2, artifactStore.ExistsCallCount);
 
         assessment.InvalidateAfterStateChange();
         Assert.False(await assessment.IsResumableAsync(StageNames.Vad, TestContext.Current.CancellationToken));
@@ -1924,33 +1925,6 @@ public sealed class StageArtifactResumeEvaluatorTests
             transcriptLanguage: persistedLanguage);
 
         return (state, artifactStore);
-    }
-
-    private sealed class ToggleArtifactStore : IArtifactStore
-    {
-        public int ExistsCalls { get; private set; }
-
-        public Task EnsureLayoutAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public ArtifactWriteHandle CreateWriteHandle(string relativePath) =>
-            throw new NotSupportedException();
-
-        public Task CommitAsync(ArtifactWriteHandle handle, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-
-        public Task WriteJsonAsync<T>(string relativePath, T value, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
-
-        public Task<T?> ReadJsonAsync<T>(string relativePath, CancellationToken cancellationToken) =>
-            Task.FromResult<T?>(default);
-
-        public string GetPath(string relativePath) => relativePath;
-
-        public bool Exists(string relativePath)
-        {
-            ExistsCalls++;
-            return true;
-        }
     }
 
     private sealed class FakeResumeSession(IArtifactStore artifactStore) : IDubbingSession

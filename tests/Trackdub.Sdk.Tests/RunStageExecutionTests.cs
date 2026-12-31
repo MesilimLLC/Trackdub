@@ -209,7 +209,7 @@ public sealed class RunStageExecutionTests : IDisposable
             [0x00, 0x00, 0x00, 0x20],
             TestContext.Current.CancellationToken);
 
-        var selectionService = new CountingRuntimeSelectionService();
+        var selectionService = new FakeRuntimeSelectionService();
         using TrackdubSessionFactory factory = CreateFactory(services =>
             services.Replace(ServiceDescriptor.Singleton<IRuntimeSelectionService>(selectionService)));
 
@@ -222,7 +222,7 @@ public sealed class RunStageExecutionTests : IDisposable
         TranscriptProjectState state = await session.Workspace.Project.OpenProjectResumeAsync(
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, selectionService.CapabilitiesCalls);
+        Assert.Equal(0, selectionService.CapabilitiesCallCount);
         Assert.NotEqual(Guid.Empty, state.ProjectState.Project.Id);
     }
 
@@ -736,26 +736,6 @@ public sealed class RunStageExecutionTests : IDisposable
             IProgress<ModelDownloadProgress>? downloadProgress = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("Test must not download.");
-    }
-
-    private sealed class CountingRuntimeSelectionService : IRuntimeSelectionService
-    {
-        public int CapabilitiesCalls { get; private set; }
-
-        public void ResetCapabilitiesCalls() => CapabilitiesCalls = 0;
-
-        public Task<IReadOnlyList<ProviderCapability>> GetCapabilitiesAsync(
-            CancellationToken cancellationToken = default)
-        {
-            CapabilitiesCalls++;
-            return Task.FromResult<IReadOnlyList<ProviderCapability>>([]);
-        }
-
-        public Task<RuntimeRoute> SelectRouteAsync(
-            RuntimeStage stage,
-            ExecutionProviderKind? preference = null,
-            CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 
     private sealed class ThrowingSessionFactory : IDubbingSessionFactory
