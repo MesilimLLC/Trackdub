@@ -294,7 +294,7 @@ public sealed class OverlapRescueStageHandler(
                 !double.IsFinite(rescueResult.DurationSeconds))
                 throw new InvalidDataException("Explicit overlap rescue lacks verified model or output-clock evidence.");
             long samples = checked((long)Math.Round(clip.DurationSeconds * rescueResult.SampleRate));
-            if (samples <= 0 || Math.Abs(rescueResult.DurationSeconds * rescueResult.SampleRate - samples) > 1e-5)
+            if (samples <= 0 || Math.Abs((rescueResult.DurationSeconds * rescueResult.SampleRate) - samples) > 1e-5)
                 throw new InvalidDataException("Overlap result duration does not match the extracted source clock.");
             var decoder = reviewedAudioDecoder ?? throw new InvalidOperationException("Explicit candidate clock verification is unavailable.");
             verifiedCandidateHashes = new();

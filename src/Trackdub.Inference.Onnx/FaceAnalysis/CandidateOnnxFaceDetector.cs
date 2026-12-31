@@ -65,11 +65,11 @@ internal static class CandidateOnnxFaceDetector
                 else
                     frame.SampleRgb((float)Math.Clamp((x + .5) * stepX, .5, frame.Width - .5),
                         (float)Math.Clamp((y + .5) * stepY, .5, frame.Height - .5), rgb);
-                int i = y * width + x;
+                int i = (y * width) + x;
                 for (int channel = 0; channel < 3; channel++)
                 {
                     float pixel = Math.Clamp(MathF.Round(rgb[scrfd ? channel : 2 - channel]), 0, 255);
-                    tensor[i + channel * plane] = scrfd ? (pixel - 127.5f) / 128f : pixel;
+                    tensor[i + (channel * plane)] = scrfd ? (pixel - 127.5f) / 128f : pixel;
                 }
             }
         }
@@ -85,7 +85,7 @@ internal static class CandidateOnnxFaceDetector
         for (int col = (int)Math.Floor(left); col < Math.Ceiling(right); ++col)
         {
             double overlap = (Math.Min(right, col + 1) - Math.Max(left, col)) * (Math.Min(bottom, row + 1) - Math.Max(top, row));
-            int i = (row * frame.Width + col) * 4;
+            int i = ((row * frame.Width) + col) * 4;
             r += frame.Rgba[i] * overlap; g += frame.Rgba[i + 1] * overlap; b += frame.Rgba[i + 2] * overlap; weight += overlap;
         }
         rgb[0] = (float)(r / weight); rgb[1] = (float)(g / weight); rgb[2] = (float)(b / weight);

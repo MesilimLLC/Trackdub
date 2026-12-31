@@ -57,7 +57,7 @@ public static class ExplicitOverlapEvidence
             clip.SampleRate <= 0 || !double.IsFinite(clip.DurationSeconds) || clip.DurationSeconds <= 0)
             throw new InvalidDataException("Explicit overlap clip sample clock differs from the original normalized mix.");
         long expected = checked((long)Math.Ceiling(endSeconds * clip.SampleRate) - (long)Math.Floor(startSeconds * clip.SampleRate));
-        if (Math.Abs(clip.DurationSeconds * clip.SampleRate - expected) > 1e-5)
+        if (Math.Abs((clip.DurationSeconds * clip.SampleRate) - expected) > 1e-5)
             throw new InvalidDataException("Explicit overlap clip does not cover the complete requested source interval.");
     }
 }

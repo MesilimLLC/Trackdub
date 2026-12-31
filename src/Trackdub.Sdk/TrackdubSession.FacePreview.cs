@@ -28,7 +28,7 @@ public sealed partial class TrackdubSession
         // runtime stage. Honor an explicitly required SDK/CLI global CPU pin; refuse other hard pins.
         var settings = await Services.GetRequiredService<IStudioSettingsService>().LoadAsync(cancellationToken).ConfigureAwait(false);
         if (settings.RequirePreferredExecutionProviders &&
-            (settings.PreferredExecutionProvider is { } preferred && preferred != ExecutionProviderKind.Cpu ||
+            ((settings.PreferredExecutionProvider is { } preferred && preferred != ExecutionProviderKind.Cpu) ||
              settings.HardwareOverrides?.Values.Any(provider => provider != ExecutionProviderKind.Cpu) == true))
             throw new NotSupportedException("Face preview is CPU-only and cannot honor a required non-CPU execution provider.");
         using var projectLock = ProjectLock.Acquire(ProjectRootPath);
