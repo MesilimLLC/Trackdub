@@ -38,6 +38,7 @@ public sealed class StageNameConsistencyTests
         "lip-sync",
         "lip-synthesis",
         "overlap-rescue",
+        "overlap-rescue-review",
         "text-refinement-asr",
         "text-refinement-translation",
     ];
