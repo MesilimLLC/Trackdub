@@ -43,6 +43,7 @@ from manifest_schema_common import (  # noqa: E402
     NON_COMMERCIAL_LICENSES,
     is_commercially_cleared_model,
     is_missing_license,
+    is_pinned_local_or_mirror_only,
     is_valid_sha256,
     license_text,
     normalize_relative_path,
@@ -167,11 +168,14 @@ def build_inventory(
         if missing_license:
             missing_licenses.append({"model_id": model_id, "license": license_name or "<empty>"})
 
+        local_or_configured_mirror_only = any(is_pinned_local_or_mirror_only(model, path)
+            for path in (model.get("download_file_hashes") or {}))
         model_eligible = (
             commercially_cleared
             and redistribution_allowed
             and not deprecated
             and not missing_license
+            and not local_or_configured_mirror_only
             and license_name.lower() not in NON_COMMERCIAL_LICENSES
         )
         if not model_eligible:
@@ -188,6 +192,8 @@ def build_inventory(
                 reasons.append("unknown_license")
             if license_name.lower() in NON_COMMERCIAL_LICENSES:
                 reasons.append("non_commercial_license")
+            if local_or_configured_mirror_only:
+                reasons.append("local_or_configured_mirror_only")
             ineligible_models.append({"model_id": model_id, "reasons": reasons})
 
         hashes_map = {

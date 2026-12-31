@@ -59,6 +59,102 @@ internal static class ProjectCommand
         return command;
     }
 
+    internal static Command CreateVisualOverlapCommand()
+    {
+        var project = new Option<string>("--project") { Required = true };
+        var model = new Option<string>("--model") { Required = true, Description = "Explicit mouth-conditioned overlap model" };
+        var revision = new Option<Guid>("--revision") { Required = true };
+        var speaker = new Option<Guid>("--speaker") { Required = true };
+        var track = new Option<Guid>("--track") { Required = true };
+        var start = new Option<long>("--start-pts") { Required = true };
+        var end = new Option<long>("--end-pts") { Required = true };
+        var command = new Command("rescue-visual-overlap", "Extract one reviewed visible speaker from an original source region") { project, model, revision, speaker, track, start, end };
+        command.Validators.Add(result =>
+        {
+            if (result.GetValue(revision) == Guid.Empty || result.GetValue(speaker) == Guid.Empty || result.GetValue(track) == Guid.Empty ||
+                result.GetValue(start) < 0 || result.GetValue(end) <= result.GetValue(start)) result.AddError("Supply valid reviewed source, speaker, track and interval.");
+        });
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.RescueVisualOverlapAsync(factory, result.GetValue(project)!,
+                new(result.GetValue(revision), result.GetValue(speaker), result.GetValue(track), new(result.GetValue(start), result.GetValue(end)), result.GetValue(model)!), Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
+    internal static Command CreateFacePreviewCommand()
+    {
+        var project = new Option<string>("--project") { Required = true };
+        var model = new Option<string>("--model") { Required = true, Description = "Explicit catalog face detector alias" };
+        var revision = new Option<Guid>("--revision") { Required = true };
+        var frame = new Option<long>("--frame-pts") { Required = true, Description = "Exact original source frame PTS" };
+        var command = new Command("face-detect", "Preview candidate face boxes on one exact original frame (CPU only)") { project, model, revision, frame };
+        command.Validators.Add(result =>
+        {
+            if (result.GetValue(revision) == Guid.Empty || result.GetValue(frame) < 0) result.AddError("Supply a valid visual map revision and original PTS.");
+        });
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.PreviewFaceAsync(factory, result.GetValue(project)!,
+                new(result.GetValue(revision), result.GetValue(frame), result.GetValue(model)!), Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
+    internal static Command CreateBlindOverlapCommand()
+    {
+        var project = new Option<string>("--project") { Required = true, Description = "Existing .trackdub project" };
+        var model = new Option<string>("--model") { Required = true, Description = "Explicit blind overlap rescue model alias" };
+        var count = new Option<int>("--source-count") { Required = true, Description = "Exact number of requested blind outputs (2 or 3)" };
+        var start = new Option<double>("--start-seconds") { Required = true };
+        var end = new Option<double>("--end-seconds") { Required = true };
+        var audioOnly = new Option<bool>("--audio-only") { Description = "Generate review audio without running candidate ASR" };
+        var command = new Command("rescue-blind-overlap", "Generate reviewed-candidate audio for an explicit two- or three-source region")
+        { project, model, count, start, end, audioOnly };
+        command.Validators.Add(result =>
+        {
+            double a = result.GetValue(start), b = result.GetValue(end);
+            if (!double.IsFinite(a) || !double.IsFinite(b) || a < 0 || b <= a || b - a > 30)
+                result.AddError("Supply a finite source region of at most 30 seconds.");
+            if (result.GetValue(count) is not (2 or 3)) result.AddError("Requested blind source count must be 2 or 3.");
+        });
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.RescueBlindOverlapAsync(factory, result.GetValue(project)!,
+                new(result.GetValue(count), result.GetValue(start), result.GetValue(end), result.GetValue(model)!, !result.GetValue(audioOnly)), Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
+    internal static Command CreateEnrolledOverlapCommand()
+    {
+        var project = new Option<string>("--project") { Required = true, Description = "Existing .trackdub project" };
+        var model = new Option<string>("--model") { Required = true, Description = "Explicit enrollment-conditioned overlap model alias" };
+        var speaker = new Option<Guid>("--speaker") { Required = true, Description = "Stable project speaker ID" };
+        var start = new Option<double>("--start-seconds") { Required = true };
+        var end = new Option<double>("--end-seconds") { Required = true };
+        var audioOnly = new Option<bool>("--audio-only") { Description = "Generate review audio without running candidate ASR" };
+        var command = new Command("rescue-overlap", "Rescue a selected speaker from an overlapping region using independent clean enrollment")
+        { project, model, speaker, start, end, audioOnly };
+        command.Validators.Add(result =>
+        {
+            double a = result.GetValue(start), b = result.GetValue(end);
+            if (!double.IsFinite(a) || !double.IsFinite(b) || a < 0 || b <= a || b - a > 30)
+                result.AddError("Supply a finite source region of at most 30 seconds.");
+            if (result.GetValue(speaker) == Guid.Empty) result.AddError("Supply a project speaker ID.");
+        });
+        command.SetAction(async (ParseResult result, CancellationToken token) =>
+        {
+            using var factory = CliParseHelpers.TryBuildFactory(result, out int exitCode);
+            return factory is null ? exitCode : await ProjectHandler.RescueEnrolledOverlapAsync(factory, result.GetValue(project)!,
+                new(result.GetValue(speaker), result.GetValue(start), result.GetValue(end), result.GetValue(model)!, !result.GetValue(audioOnly)), Console.Out, token).ConfigureAwait(false);
+        });
+        return command;
+    }
+
     internal static Command CreateSeparateRegionCommand()
     {
         var command = new Command("separate-region", "Extract a reviewed speaker from an exact source region with SAM-Audio Small TV");

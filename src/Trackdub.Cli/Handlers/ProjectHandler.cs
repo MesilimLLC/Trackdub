@@ -125,6 +125,98 @@ internal static class ProjectHandler
         }
     }
 
+    internal static async Task<int> RescueVisualOverlapAsync(TrackdubSessionFactory factory, string projectPath,
+        ReviewedVisualOverlapRequest request, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode)) return exitCode;
+        try
+        {
+            await using var session = factory.CreateSession(root);
+            var result = await session.RescueReviewedVisualOverlapAsync(request, cancellationToken: token).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(result, CliJsonOptions.Default)).ConfigureAwait(false);
+            return Program.ExitSuccess;
+        }
+        catch (ProjectLockedException ex)
+        {
+            CliErrorReporter.ReportError(ErrorCode.ProjectLocked, CliProjectLock.DescribeProjectLocked(ex));
+            return Program.ExitPipelineFailure;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+            return Program.ExitArgumentError;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or JsonException or Trackdub.Infrastructure.Persistence.Sqlite.ProjectDatabaseException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.StageFailed, ex.Message);
+            return Program.ExitPipelineFailure;
+        }
+    }
+
+    internal static async Task<int> PreviewFaceAsync(TrackdubSessionFactory factory, string projectPath,
+        FacePreviewRequest request, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode)) return exitCode;
+        try
+        {
+            await using var session = factory.CreateSession(root);
+            var result = await session.DetectReviewedFrameFacesAsync(request, token).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(result, CliJsonOptions.Default)).ConfigureAwait(false);
+            return Program.ExitSuccess;
+        }
+        catch (ProjectLockedException ex)
+        {
+            CliErrorReporter.ReportError(ErrorCode.ProjectLocked, CliProjectLock.DescribeProjectLocked(ex));
+            return Program.ExitPipelineFailure;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+            return Program.ExitArgumentError;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or JsonException or Trackdub.Infrastructure.Persistence.Sqlite.ProjectDatabaseException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.StageFailed, ex.Message);
+            return Program.ExitPipelineFailure;
+        }
+    }
+
+    internal static Task<int> RescueBlindOverlapAsync(TrackdubSessionFactory factory, string projectPath,
+        BlindOverlapRequest request, TextWriter output, CancellationToken token) =>
+        RunExplicitOverlapAsync(factory, projectPath, (session, ct) => session.RescueBlindOverlapAsync(request, ct), output, token);
+
+    internal static Task<int> RescueEnrolledOverlapAsync(TrackdubSessionFactory factory, string projectPath,
+        EnrolledOverlapRequest request, TextWriter output, CancellationToken token) =>
+        RunExplicitOverlapAsync(factory, projectPath, (session, ct) => session.RescueEnrolledOverlapAsync(request, ct), output, token);
+
+    private static async Task<int> RunExplicitOverlapAsync(TrackdubSessionFactory factory, string projectPath,
+        Func<TrackdubSession, CancellationToken, Task<OverlapRescueStageResult>> run, TextWriter output, CancellationToken token)
+    {
+        if (!TryVisualMapRoot(projectPath, out string root, out int exitCode)) return exitCode;
+        try
+        {
+            await using var session = factory.CreateSession(root);
+            var result = await run(session, token).ConfigureAwait(false);
+            await output.WriteLineAsync(JsonSerializer.Serialize(result, CliJsonOptions.Default)).ConfigureAwait(false);
+            return result.StageRun.Status == Trackdub.Domain.StageRunStatus.Completed ? Program.ExitSuccess : Program.ExitPipelineFailure;
+        }
+        catch (ProjectLockedException ex)
+        {
+            CliErrorReporter.ReportError(ErrorCode.ProjectLocked, CliProjectLock.DescribeProjectLocked(ex));
+            return Program.ExitPipelineFailure;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.InvalidArgument, ex.Message);
+            return Program.ExitArgumentError;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or Trackdub.Infrastructure.Persistence.Sqlite.ProjectDatabaseException)
+        {
+            CliErrorReporter.ReportError(ErrorCode.StageFailed, ex.Message);
+            return Program.ExitPipelineFailure;
+        }
+    }
+
     internal static async Task<int> SeparateRegionAsync(TrackdubSessionFactory factory, string projectPath,
         RegionalSeparationRequest request, string? anchorPath, TextWriter output, CancellationToken token)
     {

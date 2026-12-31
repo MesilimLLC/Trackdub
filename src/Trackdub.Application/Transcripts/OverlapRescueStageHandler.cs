@@ -4,6 +4,7 @@ using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.Projects;
+using Trackdub.Contracts.SemanticPrompts;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
 using Trackdub.Domain.Media;
@@ -20,7 +21,8 @@ public sealed record OverlapRescueStageRequest(
     string? PreferredModelAlias = null,
     ExecutionProviderKind? PreferredExecutionProvider = null,
     bool RequirePreferredExecutionProvider = false,
-    string? PreferredModelVariantAlias = null);
+    string? PreferredModelVariantAlias = null,
+    string? RequiredModelId = null);
 
 public sealed record OverlapRescueCandidateArtifact(
     int CandidateIndex,
@@ -81,7 +83,8 @@ public sealed class OverlapRescueStageHandler(
     IProjectStageRunStore stageRunStore,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
     IApplicationLogger? logger = null,
-    PipelineDegradationWriter? degradationWriter = null)
+    PipelineDegradationWriter? degradationWriter = null,
+    IRegionalSourceAudioDecoder? reviewedAudioDecoder = null)
 {
     private readonly IOverlapRescueEngine overlapRescueEngine = overlapRescueEngine ?? throw new ArgumentNullException(nameof(overlapRescueEngine));
     private readonly IAudioClipExtractor audioClipExtractor = audioClipExtractor ?? throw new ArgumentNullException(nameof(audioClipExtractor));
@@ -228,9 +231,15 @@ public sealed class OverlapRescueStageHandler(
                 region.Targets?[index]))
             .ToArray();
 
-        await audioClipExtractor
+        bool explicitReview = request.RequiredModelId is not null;
+        if (explicitReview)
+            await ExplicitOverlapEvidence.VerifyAsync(request.MediaAsset, request.SourceAudioArtifact, artifactStore,
+                fileFingerprintService, cancellationToken).ConfigureAwait(false);
+        var clip = await audioClipExtractor
             .ExtractAsync(sourceAudioPath, region.StartSeconds, region.EndSeconds, regionTempPath, cancellationToken)
             .ConfigureAwait(false);
+        if (explicitReview)
+            ExplicitOverlapEvidence.VerifyClip(request.SourceAudioArtifact, clip, region.StartSeconds, region.EndSeconds);
 
         var engineRequest = new OverlapRescueRequest(
             regionTempPath,
@@ -243,7 +252,8 @@ public sealed class OverlapRescueStageHandler(
             request.RequirePreferredExecutionProvider,
             request.PreferredModelVariantAlias)
         {
-            Sources = region.RequestedSourceCount == 2 && region.Targets is null ? null : sourceRequests
+            Sources = region.RequestedSourceCount == 2 && region.Targets is null ? null : sourceRequests,
+            RequiredModelId = request.RequiredModelId
         };
         IReadOnlyList<OverlapRescueSourceRequest> validatedSources = engineRequest.GetSources();
         OverlapRescueResult rescueResult = await overlapRescueEngine.RescueAsync(
@@ -273,10 +283,32 @@ public sealed class OverlapRescueStageHandler(
 
         IReadOnlyList<OverlapRescueCandidateOutcome> outcomes = rescueResult.GetCandidateOutcomes(validatedSources);
         ValidateCandidateOutputs(outcomes, sourceRequests);
-
+        string? modelSha256 = null;
+        Dictionary<int, string>? verifiedCandidateHashes = null;
+        if (explicitReview)
+        {
+            if (rescueResult.Metadata is not { } evidence || !evidence.TryGetValue("model_sha256", out modelSha256) ||
+                modelSha256 is not { Length: 64 } || !modelSha256.All(char.IsAsciiHexDigit) ||
+                !evidence.TryGetValue("model_integrity", out var integrity) || integrity != "Verified" ||
+                rescueResult.SampleRate is not (8000 or 16000 or 48000) || rescueResult.ChannelCount != 1 ||
+                !double.IsFinite(rescueResult.DurationSeconds))
+                throw new InvalidDataException("Explicit overlap rescue lacks verified model or output-clock evidence.");
+            long samples = checked((long)Math.Round(clip.DurationSeconds * rescueResult.SampleRate));
+            if (samples <= 0 || Math.Abs(rescueResult.DurationSeconds * rescueResult.SampleRate - samples) > 1e-5)
+                throw new InvalidDataException("Overlap result duration does not match the extracted source clock.");
+            var decoder = reviewedAudioDecoder ?? throw new InvalidOperationException("Explicit candidate clock verification is unavailable.");
+            verifiedCandidateHashes = new();
+            foreach (var outcome in outcomes.Where(o => o.Status == OverlapRescueCandidateStatus.Completed))
+                verifiedCandidateHashes.Add(outcome.CandidateIndex, await decoder.VerifyCandidateWaveAsync(sourceRequests[outcome.CandidateIndex].OutputPath,
+                    rescueResult.SampleRate, samples, cancellationToken).ConfigureAwait(false));
+            await ExplicitOverlapEvidence.VerifyAsync(request.MediaAsset, request.SourceAudioArtifact, artifactStore,
+                fileFingerprintService, cancellationToken).ConfigureAwait(false);
+        }
         string engineFamily = ResolveEngineFamily(rescueResult);
         string baseProvenance =
             $"engine_family={engineFamily};region_index={regionIndex};overlap_detection={region.DetectionSource};parent_stage_run_id={stageRun.Id:D}";
+        if (explicitReview)
+            baseProvenance += $";source_artifact_id={request.SourceAudioArtifact.Id:D};source_audio_sha256={request.SourceAudioArtifact.Sha256};model_sha256={modelSha256}";
         var candidates = new List<OverlapRescueCandidateArtifact>(outcomes.Count);
         var regionArtifacts = new List<ProjectArtifact>(outcomes.Count + 1);
 
@@ -301,6 +333,8 @@ public sealed class OverlapRescueStageHandler(
             FileFingerprint fingerprint = await fileFingerprintService
                 .ComputeAsync(artifactStore.GetPath(relativePath), cancellationToken).ConfigureAwait(false);
 
+            if (verifiedCandidateHashes is not null && !string.Equals(fingerprint.Sha256, verifiedCandidateHashes[outcome.CandidateIndex], StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Explicit overlap candidate changed during artifact promotion.");
             string targetProvenance = target is null ? string.Empty :
                 $";target_speaker_id={target.SpeakerId:D};target_visual_track_id={target.VisualTrackId?.ToString("D") ?? "none"}";
             if (enrollmentHash is not null)
@@ -333,7 +367,11 @@ public sealed class OverlapRescueStageHandler(
                 candidate.TargetSpeakerId,
                 candidate.TargetVisualTrackId,
                 candidate.SkipReason,
-                candidate.EnrollmentAudioSha256)).ToArray());
+                candidate.EnrollmentAudioSha256)).ToArray())
+        {
+            ModelSha256 = modelSha256,
+            SourceAudioSha256 = explicitReview ? request.SourceAudioArtifact.Sha256 : null
+        };
         await CommitMetadataAsync(metadataRelativePath, metadataPayload, cancellationToken).ConfigureAwait(false);
         FileFingerprint metadataFingerprint = await fileFingerprintService
             .ComputeAsync(artifactStore.GetPath(metadataRelativePath), cancellationToken).ConfigureAwait(false);
@@ -469,7 +507,13 @@ internal sealed record OverlapRescueRegionMetadata(
     string OverlapDetection,
     string EngineFamily,
     Guid ParentStageRunId,
-    IReadOnlyList<OverlapRescueCandidateMetadata> Candidates);
+    IReadOnlyList<OverlapRescueCandidateMetadata> Candidates)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ModelSha256 { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceAudioSha256 { get; init; }
+}
 
 internal sealed record OverlapRescueCandidateMetadata(
     int CandidateIndex,

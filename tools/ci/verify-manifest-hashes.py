@@ -16,6 +16,7 @@ from manifest_schema_common import (
     hash_required_paths,
     is_valid_sha256,
     is_managed_asset,
+    is_pinned_local_or_mirror_only,
     resolve_url,
 )
 
@@ -151,6 +152,9 @@ def verify_model_structural(model: dict) -> tuple[bool, list[str]]:
             continue
         url = resolve_url(model, file_path)
         if not url:
+            if is_pinned_local_or_mirror_only(model, file_path):
+                lines.append(f"  OK   {file_path}: digest-pinned local or configured mirror only; no public upstream artifact")
+                continue
             lines.append(
                 f"  WARN {file_path}: cannot build resolve URL (revision={model.get('revision')})"
             )
@@ -175,7 +179,10 @@ def verify_model_hf(model: dict, *, compute_missing: bool) -> tuple[bool, list[s
         expected = expected_hash(model, file_path)
         url = resolve_url(model, file_path)
         if not url:
-            lines.append(f"  SKIP {file_path}: cannot build resolve URL (revision={model.get('revision')})")
+            if is_pinned_local_or_mirror_only(model, file_path):
+                lines.append(f"  SKIP {file_path}: local/configured mirror only; no public artifact fetched or verified")
+            else:
+                lines.append(f"  SKIP {file_path}: cannot build resolve URL (revision={model.get('revision')})")
             continue
 
         try:

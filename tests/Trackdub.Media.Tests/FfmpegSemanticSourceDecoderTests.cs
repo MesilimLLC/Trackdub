@@ -1,5 +1,7 @@
 using Trackdub.Domain.VisualTracking;
 using Trackdub.Media.Extraction;
+using Trackdub.Media.Waveforms;
+using System.Security.Cryptography;
 
 namespace Trackdub.Media.Tests;
 
@@ -70,6 +72,30 @@ public sealed class FfmpegSemanticSourceDecoderTests
     }
 
     [Fact]
+    public async Task Output_candidate_requires_native_rate_and_exact_mono_sample_count()
+    {
+        var directory = Directory.CreateTempSubdirectory("regional-candidate-test-");
+        try
+        {
+            string path = Path.Join(directory.FullName, "candidate.wav");
+            var decoder = new FfmpegSemanticSourceDecoder();
+            var token = TestContext.Current.CancellationToken;
+            await WavePcm16.WriteMonoAsync(path, new float[1600], 16000, token);
+            await using (var sample = File.OpenRead(path))
+            {
+                string sha = Convert.ToHexString(await SHA256.HashDataAsync(sample, token));
+                Assert.Equal(sha, await decoder.VerifyCandidateWaveAsync(path, 16000, 1600, token));
+            }
+            await Assert.ThrowsAsync<InvalidDataException>(() => decoder.VerifyCandidateWaveAsync(path, 16000, 1599, token));
+            await Assert.ThrowsAsync<InvalidDataException>(() => decoder.VerifyCandidateWaveAsync(path, 48000, 1600, token));
+            await Assert.ThrowsAsync<ArgumentException>(() => decoder.VerifyCandidateWaveAsync(path, 44100, 1600, token));
+            await WavePcm16.WriteSamplesAsync(path, new float[3200], 16000, 2, token);
+            await Assert.ThrowsAsync<InvalidDataException>(() => decoder.VerifyCandidateWaveAsync(path, 16000, 1600, token));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task OptIn_original_dev_source_produces_exact_48k_region()
     {
         string? path = Environment.GetEnvironmentVariable("TRACKDUB_SEMANTIC_DECODE_DEV_FIXTURE");
@@ -112,5 +138,12 @@ public sealed class FfmpegSemanticSourceDecoderTests
         Assert.Equal(frameSha256!.ToLowerInvariant(),
             input.FrameSha256.ToLowerInvariant());
         Assert.All(input.Mono16Khz, sample => Assert.InRange(sample, -1f, 1f));
+        var frame = await new FfmpegSemanticSourceDecoder().DecodeFrameAsync(path!, source, 24576,
+            TestContext.Current.CancellationToken);
+        Assert.Equal(24576L, frame.Pts);
+        Assert.Equal(source.Width * source.Height * 4, frame.Pixels.Length);
+        Assert.Equal(frameSha256!.ToLowerInvariant(), Convert.ToHexString(SHA256.HashData(frame.Pixels)).ToLowerInvariant());
+        await Assert.ThrowsAsync<InvalidDataException>(() => new FfmpegSemanticSourceDecoder().DecodeFrameAsync(
+            path!, source, 24577, TestContext.Current.CancellationToken));
     }
 }

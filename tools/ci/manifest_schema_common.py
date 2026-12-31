@@ -100,10 +100,30 @@ def resolve_url(model: dict, file_path: str) -> str | None:
 
     revision = model.get("revision")
     source_url = str(model.get("source_url", "")).strip()
-    if not revision or revision == "cache-installed" or not source_url:
+    if not revision or revision == "cache-installed" or urlparse(source_url).netloc.lower() != "huggingface.co":
         return None
 
     return f"{source_url.rstrip('/')}/resolve/{revision}/{file_path}"
+
+
+def is_pinned_local_or_mirror_only(model: dict, file_path: str) -> bool:
+    """An explicit commercial package may contain derived bytes unavailable upstream.
+
+    Match runtime acquisition: a configured authorized digest-addressed mirror or an imported
+    local package is required; an upstream GitHub provenance URL is not a downloadable graph.
+    Do not infer this exception for worker-managed assets or unpinned/automatic models.
+    """
+    source = urlparse(str(model.get("source_url", "")))
+    return (
+        model.get("explicit_selection_only") is True
+        and is_commercially_cleared_model(model)
+        and model.get("redistribution_allowed") is True
+        and not is_managed_asset(model)
+        and source.scheme == "https" and bool(source.netloc) and source.netloc.lower() != "huggingface.co"
+        and str((model.get("hash_verification") or {}).get("mode", "")).lower() == "required"
+        and is_valid_sha256(str((model.get("download_file_hashes") or {}).get(file_path, "")))
+        and file_path not in (model.get("download_file_sources") or {})
+    )
 
 
 def iter_audited_family_model_ids(family_models: dict[str, list[str]]) -> list[str]:
