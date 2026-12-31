@@ -1322,6 +1322,143 @@ public sealed partial class OrchestrationServiceTests
     }
 
     [Fact]
+    public async Task TtsOrchestrationService_requested_voice_write_waits_for_diarization_publication()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        var ttsEngine = new FakeTtsEngine { SampleRate = 1000, DurationSamples = 1000 };
+        TtsServiceContext context = CreateTtsServiceContext(ttsEngine);
+        TranscriptProjectState state = CreateTranslatedProjectState() with { VoiceAssignments = [] };
+        Guid projectId = state.ProjectState.Project.Id;
+        Guid speakerId = state.Speakers[0].Id;
+
+        Task generation;
+        using (var publication = new TranscriptCommitGate(projectId))
+        {
+            await publication.EnterAsync(cancellationToken);
+            generation = context.Service.GenerateTtsForAllSpeakersAsync(
+                state,
+                new GenerateTtsForAllSpeakersRequest(
+                    VoiceIdsBySpeakerId: new Dictionary<Guid, string>
+                    {
+                        [speakerId] = "am_adam"
+                    }),
+                cancellationToken);
+
+            Assert.False(generation.IsCompleted);
+            Assert.Empty(context.VoiceAssignmentRepository.All);
+        }
+
+        await generation;
+        VoiceAssignment assignment = Assert.Single(context.VoiceAssignmentRepository.All);
+        Assert.Equal(speakerId, assignment.SpeakerId);
+        Assert.Equal("am_adam", assignment.VoiceVariant);
+    }
+
+    [Fact]
+    public async Task TtsOrchestrationService_requested_voice_write_is_rejected_when_speaker_turns_change_while_waiting()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        var ttsEngine = new FakeTtsEngine { SampleRate = 1000, DurationSamples = 1000 };
+        TtsServiceContext context = CreateTtsServiceContext(ttsEngine);
+        TranscriptProjectState state = CreateTranslatedProjectState() with { VoiceAssignments = [] };
+        Guid projectId = state.ProjectState.Project.Id;
+        Guid speakerId = state.Speakers[0].Id;
+
+        Task generation;
+        using (var publication = new TranscriptCommitGate(projectId))
+        {
+            await publication.EnterAsync(cancellationToken);
+            generation = context.Service.GenerateTtsForAllSpeakersAsync(
+                state,
+                new GenerateTtsForAllSpeakersRequest(
+                    VoiceIdsBySpeakerId: new Dictionary<Guid, string>
+                    {
+                        [speakerId] = "am_adam"
+                    }),
+                cancellationToken);
+            context.SpeakerRepository.Seed([], [SpeakerTurn.Create(projectId, speakerId, 0.0, 2.0)]);
+        }
+
+        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => generation);
+        Assert.Equal("The speaker changed. Reload before saving.", exception.Message);
+        Assert.Empty(context.VoiceAssignmentRepository.All);
+        Assert.Empty(context.TtsTakeRepository.All);
+    }
+
+    [Fact]
+    public async Task TtsOrchestrationService_voice_clone_consent_write_waits_for_diarization_publication()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        var consent = new FakeConsentService();
+        consent.GrantVoiceCloningConsent();
+        var speakerConsentService = new FakeSpeakerConsentService();
+        var ttsEngine = new FakeVoiceCloneTtsEngine(consent) { SampleRate = 1000, DurationSamples = 1000 };
+        using var workspace = new TemporaryTestWorkspace();
+        TtsServiceContext context = CreateTtsServiceContext(
+            ttsEngine,
+            consent,
+            new FakeAuditLog(),
+            new FakeReferenceClipAnalyzer(),
+            workspace.Root,
+            speakerConsentService: speakerConsentService);
+        (TranscriptProjectState state, Guid speakerId, _) = CreateVoiceClonedTranslatedProjectState(context.ArtifactStore);
+        Guid projectId = state.ProjectState.Project.Id;
+
+        Task generation;
+        using (var publication = new TranscriptCommitGate(projectId))
+        {
+            await publication.EnterAsync(cancellationToken);
+            generation = context.Service.GenerateTtsForSpeakerAsync(
+                state,
+                new GenerateTtsForSpeakerRequest(speakerId, UseReferenceClipForVoiceCloning: true),
+                cancellationToken);
+
+            Assert.False(generation.IsCompleted);
+            Assert.Null(await speakerConsentService.GetConsentAsync(speakerId, cancellationToken));
+        }
+
+        await generation;
+        Assert.NotNull(await speakerConsentService.GetConsentAsync(speakerId, cancellationToken));
+        Assert.Single(context.TtsTakeRepository.All);
+    }
+
+    [Fact]
+    public async Task TtsOrchestrationService_voice_clone_consent_write_is_rejected_when_speaker_turns_change_while_waiting()
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        var consent = new FakeConsentService();
+        consent.GrantVoiceCloningConsent();
+        var speakerConsentService = new FakeSpeakerConsentService();
+        var ttsEngine = new FakeVoiceCloneTtsEngine(consent) { SampleRate = 1000, DurationSamples = 1000 };
+        using var workspace = new TemporaryTestWorkspace();
+        TtsServiceContext context = CreateTtsServiceContext(
+            ttsEngine,
+            consent,
+            new FakeAuditLog(),
+            new FakeReferenceClipAnalyzer(),
+            workspace.Root,
+            speakerConsentService: speakerConsentService);
+        (TranscriptProjectState state, Guid speakerId, _) = CreateVoiceClonedTranslatedProjectState(context.ArtifactStore);
+        Guid projectId = state.ProjectState.Project.Id;
+
+        Task generation;
+        using (var publication = new TranscriptCommitGate(projectId))
+        {
+            await publication.EnterAsync(cancellationToken);
+            generation = context.Service.GenerateTtsForSpeakerAsync(
+                state,
+                new GenerateTtsForSpeakerRequest(speakerId, UseReferenceClipForVoiceCloning: true),
+                cancellationToken);
+            context.SpeakerRepository.Seed([], [SpeakerTurn.Create(projectId, speakerId, 0.0, 2.0)]);
+        }
+
+        InvalidOperationException exception = await Assert.ThrowsAsync<InvalidOperationException>(() => generation);
+        Assert.Equal("The speaker changed. Reload before saving.", exception.Message);
+        Assert.Null(await speakerConsentService.GetConsentAsync(speakerId, cancellationToken));
+        Assert.Empty(context.TtsTakeRepository.All);
+    }
+
+    [Fact]
     public async Task TtsOrchestrationService_GenerateTtsForAllSpeakersAsync_auto_captures_clone_without_voice_assignment()
     {
         var consent = new FakeConsentService();
@@ -1596,6 +1733,64 @@ public sealed partial class OrchestrationServiceTests
                     confidence: 0.99d)
             ]
         };
+        context.SpeakerRepository.Seed([], state.SpeakerTurns);
+
+        await context.Service.GenerateTtsForSpeakerAsync(
+            state,
+            new GenerateTtsForSpeakerRequest(speakerId, UseReferenceClipForVoiceCloning: true),
+            TestContext.Current.CancellationToken);
+
+        AudioClipRange range = Assert.Single(clipExtractor.LastRanges);
+        Assert.Equal(1d, range.StartSeconds);
+        Assert.Equal(3d, range.EndSeconds);
+    }
+
+    [Fact]
+    public async Task TtsOrchestrationService_GenerateTtsForSpeakerAsync_skips_automatic_lines_the_speaker_is_not_heard_in()
+    {
+        var consent = new FakeConsentService();
+        consent.GrantVoiceCloningConsent();
+        var ttsEngine = new FakeVoiceCloneTtsEngine(consent) { SampleRate = 1000, DurationSamples = 1000 };
+        var clipExtractor = new FakeAudioClipExtractor();
+        using var workspace = new TemporaryTestWorkspace();
+        TtsServiceContext context = CreateTtsServiceContext(
+            ttsEngine,
+            consent,
+            new FakeAuditLog(),
+            new FakeReferenceClipAnalyzer(),
+            workspace.Root,
+            clipExtractor);
+        TranscriptProjectState state = AddNormalizedAudioArtifact(
+            CreateTranslatedProjectState(),
+            context.ArtifactStore);
+        Guid speakerId = state.Speakers[0].Id;
+        TranscriptRevision transcriptRevision = state.CurrentTranscriptRevision!;
+        TranscriptSegment correctedSegment = TranscriptSegment.Create(
+            transcriptRevision.Id,
+            0,
+            1d,
+            3d,
+            "Corrected speaker line.",
+            speakerId,
+            "en",
+            speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic);
+        TranscriptSegment otherVoice = TranscriptSegment.Create(
+            transcriptRevision.Id, 1, 10d, 20d, "A line from before the speaker ID was reused.", speakerId, "en",
+            speakerAssignmentOrigin: SpeakerAssignmentOrigin.Automatic);
+        state = state with
+        {
+            TranscriptSegments = [correctedSegment, otherVoice],
+            SpeakerTurns =
+            [
+                SpeakerTurn.Create(
+                    state.ProjectState.Project.Id,
+                    speakerId,
+                    0d,
+                    4d,
+                    confidence: 0.99d)
+            ]
+        };
+        context.SpeakerRepository.Seed([], state.SpeakerTurns);
 
         await context.Service.GenerateTtsForSpeakerAsync(
             state,
@@ -2025,10 +2220,12 @@ public sealed partial class OrchestrationServiceTests
         string? artifactRoot = null,
         IAudioClipExtractor? audioClipExtractor = null,
         FakeReferenceClipTrimmer? referenceClipTrimmer = null,
-        IVoiceCatalog? voiceCatalog = null)
+        IVoiceCatalog? voiceCatalog = null,
+        FakeSpeakerConsentService? speakerConsentService = null)
     {
         var voiceAssignmentRepository = new FakeVoiceAssignmentRepository();
         var ttsTakeRepository = new FakeTtsTakeRepository();
+        var speakerRepository = new FakeSpeakerRepository();
         voiceCatalog ??= new FakeVoiceCatalog();
         var artifactStore = new FakeArtifactStore(artifactRoot);
         var fileFingerprintService = new FakeFileFingerprintService();
@@ -2049,7 +2246,9 @@ public sealed partial class OrchestrationServiceTests
             consentService: consentService,
             voiceCloneAuditLog: auditLog,
             referenceClipAnalyzer: referenceClipAnalyzer,
-            commitBoundary: TestAtomicCommitBoundary.Create(null, ttsTakeRepository, artifactStore, mediaAssetRepository));
+            commitBoundary: TestAtomicCommitBoundary.Create(null, ttsTakeRepository, artifactStore, mediaAssetRepository),
+            speakerConsentService: speakerConsentService,
+            speakerRepository: speakerRepository);
         var service = new TtsOrchestrationService(
             startTtsStageHandler,
             voiceAssignmentRepository,
@@ -2062,7 +2261,8 @@ public sealed partial class OrchestrationServiceTests
             referenceClipTrimmer,
             durationAnalysisService,
             audioClipExtractor: audioClipExtractor,
-            referenceClipAnalyzer: referenceClipAnalyzer);
+            referenceClipAnalyzer: referenceClipAnalyzer,
+            speakerRepository: speakerRepository);
 
         return new TtsServiceContext(
             service,
@@ -2071,7 +2271,8 @@ public sealed partial class OrchestrationServiceTests
             artifactStore,
             mediaAssetRepository,
             voiceAssignmentRepository,
-            referenceClipTrimmer);
+            referenceClipTrimmer,
+            speakerRepository);
     }
 
     private static TranscriptProjectState CreateTranscriptProjectState(
@@ -2397,7 +2598,8 @@ public sealed partial class OrchestrationServiceTests
         FakeArtifactStore ArtifactStore,
         FakeMediaAssetRepository MediaAssetRepository,
         FakeVoiceAssignmentRepository VoiceAssignmentRepository,
-        FakeReferenceClipTrimmer ReferenceClipTrimmer);
+        FakeReferenceClipTrimmer ReferenceClipTrimmer,
+        FakeSpeakerRepository SpeakerRepository);
 
     private sealed class FakeTranslatedWordAlignmentService(
         Func<TranslatedWordAlignmentRequest, TranslatedWordAlignmentResult> handler) : ITranslatedWordAlignmentService

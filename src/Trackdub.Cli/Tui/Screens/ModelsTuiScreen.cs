@@ -399,7 +399,9 @@ internal sealed class ModelsTuiScreen : ITuiScreen, ITuiOverlayScreen
                                 : 100.0 * report.BytesDownloaded / report.TotalBytes.Value;
                             task.Value = Math.Clamp(percent, 0, 100);
                         }
-                        else if (!string.IsNullOrWhiteSpace(report.Message))
+                        // Phase messages ("Checking download sizes", verification, installation) must
+                        // surface even when byte totals are known, not only while they are indeterminate.
+                        if (!string.IsNullOrWhiteSpace(report.Message))
                         {
                             task.Description = $"{packId}: {report.Message}";
                         }
@@ -642,7 +644,9 @@ internal sealed class ModelsTuiScreen : ITuiScreen, ITuiOverlayScreen
                                 : 100.0 * report.BytesDownloaded / report.TotalBytes.Value;
                             task.Value = Math.Clamp(percent, 0, 100);
                         }
-                        else if (!string.IsNullOrWhiteSpace(report.Message))
+                        // Phase messages ("Checking download sizes", verification, installation) must
+                        // surface even when byte totals are known, not only while they are indeterminate.
+                        if (!string.IsNullOrWhiteSpace(report.Message))
                         {
                             task.Description = $"{label}: {report.Message}";
                         }

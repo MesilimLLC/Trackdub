@@ -436,8 +436,25 @@ actor WhisperKitService {
                 sourceLanguage: request.sourceLanguage,
                 locale: request.locale
             )
-            let decodeOptions = DecodingOptions(language: langCode)
             let inferStart = Date()
+            // TranscriptionResult.language silently falls back to English when in-transcribe
+            // language detection fails or samples an unsupported token, so take the reported
+            // locale only from a standalone detection call that recognized the sampled token.
+            let detectedLanguage: String?
+            if langCode == nil {
+                if let detected = try? await pipe.detectLanguage(audioPath: audioPath),
+                   detected.langProbs[detected.language] != nil {
+                    detectedLanguage = detected.language
+                } else {
+                    detectedLanguage = nil
+                }
+            } else {
+                detectedLanguage = nil
+            }
+            let effectiveLanguage = langCode ?? detectedLanguage
+            let decodeOptions = effectiveLanguage == nil
+                ? DecodingOptions(language: nil, detectLanguage: true)
+                : DecodingOptions(language: effectiveLanguage)
             let results = try await pipe.transcribe(audioPath: audioPath, decodeOptions: decodeOptions)
             let inferMs = Date().timeIntervalSince(inferStart) * 1000.0
             let wasCancelled = cancelled
@@ -478,7 +495,7 @@ actor WhisperKitService {
                 locale: Self.reportedLocale(
                     sourceLanguage: request.sourceLanguage,
                     locale: request.locale,
-                    detectedLanguage: results.first?.language
+                    detectedLanguage: detectedLanguage
                 ),
                 audioDurationSeconds: audioDurationSeconds,
                 audioSampleRateHz: sampleRateHz,

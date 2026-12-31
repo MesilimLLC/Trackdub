@@ -308,4 +308,48 @@ public partial class TranscriptProjectServiceTests
         Assert.All(created.TranscriptSegments, segment => Assert.Equal(speaker.Id, segment.SpeakerId));
         Assert.DoesNotContain(created.StageRuns, stageRun => stageRun.StageName == "diarization");
     }
+
+    [Fact]
+    public async Task RerunDiarizationAsync_after_transcribing_without_speaker_detection_leaves_no_placeholder_speaker()
+    {
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+
+        FakeServiceScope scope = CreateScope(tempDirectory);
+        await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest("Transcript Demo", sourcePath, EnableSpeakerDiarization: false),
+            TestContext.Current.CancellationToken);
+
+        TranscriptProjectState rediarized = await scope.Service.RerunDiarizationAsync(
+            new RerunDiarizationRequest(),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Speaker 1", "Speaker 2"], rediarized.Speakers.Select(speaker => speaker.DisplayName).Order());
+        Assert.All(rediarized.Speakers, speaker => Assert.Contains(rediarized.SpeakerTurns, turn => turn.SpeakerId == speaker.Id));
+    }
+
+    [Fact]
+    public async Task RerunDiarizationAsync_keeps_a_renamed_sole_speaker_out_of_the_new_clusters()
+    {
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+
+        FakeServiceScope scope = CreateScope(tempDirectory);
+        TranscriptProjectState created = await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest("Transcript Demo", sourcePath, EnableSpeakerDiarization: false),
+            TestContext.Current.CancellationToken);
+        Guid narratorId = Assert.Single(created.Speakers).Id;
+        await scope.Service.RenameSpeakerAsync(
+            new RenameSpeakerRequest(narratorId, "Narrator"),
+            TestContext.Current.CancellationToken);
+
+        TranscriptProjectState rediarized = await scope.Service.RerunDiarizationAsync(
+            new RerunDiarizationRequest(),
+            TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(rediarized.SpeakerTurns, turn => turn.SpeakerId == narratorId);
+        Assert.Equal(3, rediarized.Speakers.Count);
+    }
 }

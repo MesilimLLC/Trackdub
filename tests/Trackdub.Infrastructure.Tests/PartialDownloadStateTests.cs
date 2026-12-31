@@ -106,6 +106,44 @@ public sealed class PartialDownloadStateTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Signed_resume_identity_does_not_persist_credentials_and_migrates_legacy(bool legacy)
+    {
+        string tempRoot = CreateTempRoot();
+        Directory.CreateDirectory(tempRoot);
+        string partialPath = Path.Join(tempRoot, "model.onnx.partial");
+        var uri = new Uri("https://example.test/model.onnx?sig=synthetic-resume-secret");
+        await File.WriteAllBytesAsync(partialPath, new byte[512]);
+        if (legacy)
+            await File.WriteAllTextAsync(PartialDownloadState.MetaPath(partialPath),
+                $$"""{"committedBytes":512,"expectedTotalBytes":2048,"sourceUri":"{{uri}}","updatedAtUtc":"2020-01-01T00:00:00Z"}""");
+        else
+            PartialDownloadState.RecordCommittedBytes(partialPath, 512, 2048, uri);
+
+        try
+        {
+            using var httpClient = new HttpClient(new ResumeProbeHandler(2048));
+            long offset = await PartialDownloadState.PrepareResumeAsync(httpClient, uri, partialPath, null,
+                TestContext.Current.CancellationToken);
+            Assert.Equal(512, offset);
+            string metadata = await File.ReadAllTextAsync(PartialDownloadState.MetaPath(partialPath));
+            Assert.Contains("sourceSha256", metadata, StringComparison.Ordinal);
+            Assert.DoesNotContain("synthetic-resume-secret", metadata, StringComparison.Ordinal);
+            Assert.DoesNotContain("sourceUri", metadata, StringComparison.Ordinal);
+
+            long differentSource = await PartialDownloadState.PrepareResumeAsync(httpClient,
+                new Uri("https://example.test/Model.onnx?sig=synthetic-resume-secret"), partialPath, null,
+                TestContext.Current.CancellationToken);
+            Assert.Equal(0, differentSource);
+        }
+        finally
+        {
+            DeleteTempRoot(tempRoot);
+        }
+    }
+
     [Fact]
     public async Task HuggingFaceModelDownloader_discards_stale_partial_and_downloads_fresh()
     {

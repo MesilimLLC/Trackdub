@@ -52,7 +52,7 @@ public sealed class HuggingFaceModelDownloader : IModelDownloader
         string tempPath = $"{resolvedDestinationPath}.partial";
 
         string resolvedRevision = string.IsNullOrWhiteSpace(revision) ? "main" : revision.Trim();
-        Uri downloadUri = BuildDownloadUri(modelId, resolvedRevision, fileName);
+        Uri downloadUri = BuildDownloadUri(modelId, resolvedRevision, fileName, downloadOptions.DisableXet);
         logger.LogInformation($"Downloading model from {downloadUri}");
 
         // Ensure destination directory exists
@@ -335,11 +335,11 @@ public sealed class HuggingFaceModelDownloader : IModelDownloader
         };
     }
 
-    private Uri BuildDownloadUri(string modelId, string revision, string fileName)
+    internal static Uri BuildDownloadUri(string modelId, string revision, string fileName, bool disableXet)
     {
         string encodedRevision = Uri.EscapeDataString(revision);
         string path = $"{HuggingFaceApiBase}/{modelId}/resolve/{encodedRevision}/{fileName}";
-        if (downloadOptions.DisableXet)
+        if (disableXet)
         {
             path += "?download=true";
         }

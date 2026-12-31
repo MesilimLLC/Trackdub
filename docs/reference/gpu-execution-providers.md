@@ -218,6 +218,13 @@ it changes device numbering for both runtimes; it is not the normal per-lane con
 Both runtimes execute inside the Trackdub process, so a crash in a native library or driver ends the process.
 Their memory is not part of the ONNX session pool's accounting.
 
+On Windows, the dynamically linked `-portable` audio.cpp archive cannot be combined with whisper.cpp in one
+process. It carries a different unversioned set of ggml DLLs, and Windows resolves those imports by DLL name;
+Trackdub refuses whichever runtime starts second rather than let one runtime bind the other's ggml. Use the
+normal Vulkan audio.cpp archive when both lanes are needed on an AVX2 CPU. If the CPU requires `-portable`,
+combining SAM-Audio Vulkan and whisper.cpp in one Trackdub process is unsupported. The normal audio.cpp
+archive statically links ggml.
+
 #### SAM-Audio on audio.cpp
 
 The SAM-Audio lane has not run on Radeon hardware yet, so nothing selects it by itself: Radeon keeps Spleeter.
