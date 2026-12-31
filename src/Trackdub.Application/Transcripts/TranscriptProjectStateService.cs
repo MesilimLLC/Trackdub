@@ -73,6 +73,14 @@ public sealed class TranscriptProjectStateService(
             ProjectOpenReadProfile.Shell,
             cancellationToken);
 
+    public Task<TranscriptProjectState> OpenProjectResumeAsync(
+        string? requestedTranslationTargetLanguage,
+        CancellationToken cancellationToken) =>
+        OpenInternalAsync(
+            requestedTranslationTargetLanguage,
+            ProjectOpenReadProfile.Resume,
+            cancellationToken);
+
     private async Task<TranscriptProjectState> OpenInternalAsync(
         string? requestedTranslationTargetLanguage,
         ProjectOpenReadProfile profile,
@@ -131,7 +139,7 @@ public sealed class TranscriptProjectStateService(
             cancellationToken).ConfigureAwait(false);
 
         List<StageRunRecord> stageRuns = new();
-        if (selectionService != null)
+        if (profile.ApplyRuntimeCapabilityDowngrade && selectionService != null)
         {
             var capabilities = await selectionService.GetCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
             HashSet<string> supportedProviders = capabilities
@@ -447,6 +455,7 @@ public sealed class TranscriptProjectStateService(
         public bool IncludeLipSyncStates { get; init; }
         public bool IncludeLipSynthesisStates { get; init; }
         public bool IncludeMixPlan { get; init; }
+        public bool ApplyRuntimeCapabilityDowngrade { get; init; }
 
         public static ProjectOpenReadProfile Full { get; } = new()
         {
@@ -455,6 +464,7 @@ public sealed class TranscriptProjectStateService(
             IncludeLipSyncStates = true,
             IncludeLipSynthesisStates = true,
             IncludeMixPlan = true,
+            ApplyRuntimeCapabilityDowngrade = true,
         };
 
         public static ProjectOpenReadProfile Shell { get; } = new()
@@ -464,6 +474,17 @@ public sealed class TranscriptProjectStateService(
             IncludeLipSyncStates = false,
             IncludeLipSynthesisStates = false,
             IncludeMixPlan = false,
+            ApplyRuntimeCapabilityDowngrade = true,
+        };
+
+        public static ProjectOpenReadProfile Resume { get; } = new()
+        {
+            IncludeWaveformSummary = false,
+            IncludeTtsCandidates = false,
+            IncludeLipSyncStates = false,
+            IncludeLipSynthesisStates = false,
+            IncludeMixPlan = false,
+            ApplyRuntimeCapabilityDowngrade = false,
         };
     }
 }

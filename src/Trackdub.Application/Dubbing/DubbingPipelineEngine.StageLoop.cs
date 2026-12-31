@@ -16,7 +16,8 @@ public sealed partial class DubbingPipelineEngine
         IDubbingSession Session,
         DubbingSessionOptions Options,
         RuntimeModelSelections RuntimeSelections,
-        Dictionary<string, string> ExecutionSnapshot);
+        Dictionary<string, string> ExecutionSnapshot,
+        ResumeAssessment ResumeAssessment);
 
     private sealed record StageRunTelemetry(
         IProgress<PipelineProgressEvent>? Progress,
@@ -332,7 +333,7 @@ public sealed partial class DubbingPipelineEngine
                 StageOutcome? gateOutcome = await callbacks.GateStageAsync(step.StageName, step.CancellationToken).ConfigureAwait(false);
                 if (gateOutcome is not null)
                 {
-                    await lookahead.DiscardIfTargetingAsync(step).ConfigureAwait(false);
+                    lookahead.DiscardIfTargeting(step);
                     callbacks.RecordOutcome(gateOutcome);
 
                     // The skipped model is no longer needed; preserve the following stage's
@@ -424,11 +425,9 @@ public sealed partial class DubbingPipelineEngine
                     "Skipped — optional model setup declined");
             }
 
-            bool hasValidArtifacts = !run.Options.ForceRerun &&
-                await HasValidExistingArtifactsAsync(
-                    new ArtifactResumeContext(run.Session, run.Options, run.ExecutionSnapshot),
-                    step.StageName,
-                    step.CancellationToken).ConfigureAwait(false);
+            bool hasValidArtifacts = await run.ResumeAssessment
+                .IsResumableAsync(step.StageName, step.CancellationToken)
+                .ConfigureAwait(false);
             return hasValidArtifacts
                 ? Skip(step.StageName, StageSkipReasonCodes.ExistingArtifactsValid, "Skipped — valid artifacts from prior run")
                 : null;
@@ -443,6 +442,10 @@ public sealed partial class DubbingPipelineEngine
                 telemetry,
                 step,
                 _ttsPrefetch).ConfigureAwait(false);
+
+            // Executing a stage may invalidate downstream artifacts or stale marks, so
+            // subsequent gates must re-read the project state before trusting a verdict.
+            run.ResumeAssessment.InvalidateAfterStateChange();
 
             if (IsTtsPrefetchSpent(step, outcome))
             {
@@ -516,17 +519,39 @@ public sealed partial class DubbingPipelineEngine
 
         public bool HasPendingWarmup => _pending is not null;
 
-        /// <summary>Joins and discards the verdict so no warmup task is left unobserved.</summary>
+        /// <summary>
+        /// Cancels and discards a pending warmup for the skipped stage without waiting for it,
+        /// while observing its completion so a failure never becomes an unobserved exception.
+        /// </summary>
         /// <returns>Whether a pending warmup was consumed.</returns>
-        public async Task<bool> DiscardIfTargetingAsync(StageStep step)
+        public bool DiscardIfTargeting(StageStep step)
         {
             if (TakePendingFor(step) is not { } pending)
             {
                 return false;
             }
 
-            await ObserveWarmupAsync(pending.Task, step.CancellationToken).ConfigureAwait(false);
+            pending.Cancellation?.Cancel();
+            _ = ObserveDiscardedWarmupAsync(pending.Task, pending.Cancellation);
             return true;
+        }
+
+        private static async Task ObserveDiscardedWarmupAsync(
+            Task<StageWarmupResult> task,
+            CancellationTokenSource? cancellation)
+        {
+            try
+            {
+                await task.ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+                // Discarded warmup is optimization-only; its failure or cancellation is irrelevant.
+            }
+            finally
+            {
+                cancellation?.Dispose();
+            }
         }
 
         public async Task<StageOutcome?> TakeFailedVerdictAsync(
@@ -536,8 +561,17 @@ public sealed partial class DubbingPipelineEngine
             if (TakePendingFor(step) is not { } pending)
                 return null;
 
-            StageWarmupResult? warmupResult =
-                await AwaitWarmupResultAsync(pending.Task, step.CancellationToken).ConfigureAwait(false);
+            StageWarmupResult? warmupResult;
+            try
+            {
+                warmupResult =
+                    await AwaitWarmupResultAsync(pending.Task, step.CancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                pending.Cancellation?.Dispose();
+            }
+
             StageOutcome? warmupSkip = BuildWarmupSkipOutcomeIfFailed(step.StageName, warmupResult);
             if (warmupSkip is not null)
             {
@@ -584,9 +618,19 @@ public sealed partial class DubbingPipelineEngine
         /// </summary>
         public async Task ObserveRemainingAsync(CancellationToken cancellationToken)
         {
-            if (_pending is not null)
+            if (_pending is not { } pending)
             {
-                await ObserveWarmupAsync(_pending.Task, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            _pending = null;
+            try
+            {
+                await ObserveWarmupAsync(pending.Task, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                pending.Cancellation?.Dispose();
             }
         }
 
@@ -610,15 +654,25 @@ public sealed partial class DubbingPipelineEngine
 
         private PendingStageWarmup? Start(
             IStageWarmupCoordinator warmupCoordinator,
-            WarmupStart next) =>
-            StartNextStageWarmup(
+            WarmupStart next)
+        {
+            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(next.CancellationToken);
+            PendingStageWarmup? pending = StartNextStageWarmup(
                 warmupCoordinator,
                 schedule.StagesToRun,
                 next.NextIndex,
                 schedule.RuntimeSelections,
                 schedule.Options,
                 schedule.DeclinedOptionalStages,
-                next.CancellationToken);
+                cancellation.Token);
+            if (pending is null)
+            {
+                cancellation.Dispose();
+                return null;
+            }
+
+            return pending with { Cancellation = cancellation };
+        }
     }
 
     /// <summary>
@@ -698,7 +752,10 @@ public sealed partial class DubbingPipelineEngine
         coordinator is { AllowsConcurrentWarmup: true } && pendingWarmup is null;
 
     /// <summary>An in-flight warmup for a named pipeline stage; optimization-only.</summary>
-    internal sealed record PendingStageWarmup(string StageName, Task<StageWarmupResult> Task);
+    internal sealed record PendingStageWarmup(
+        string StageName,
+        Task<StageWarmupResult> Task,
+        CancellationTokenSource? Cancellation = null);
 
     /// <summary>
     /// Starts warmup for the first stage after <paramref name="startIndex"/> that maps to a

@@ -90,39 +90,6 @@ public sealed partial class DubbingPipelineEngine
     }
 
     /// <summary>
-    /// Checks whether a stage has valid existing artifacts from a prior run
-    /// that match the current execution snapshot.
-    /// </summary>
-    private static async Task<bool> HasValidExistingArtifactsAsync(
-        ArtifactResumeContext context,
-        string stageName,
-        CancellationToken cancellationToken)
-    {
-        IArtifactStore? artifactStore = context.Session.Services.GetService<IArtifactStore>();
-        if (artifactStore is null)
-        {
-            return false;
-        }
-
-        TranscriptProjectState? state = await TryOpenProjectStateAsync(context.Session, cancellationToken)
-            .ConfigureAwait(false);
-        if (state is null)
-        {
-            return false;
-        }
-
-        return await StageArtifactResumeEvaluator.CanResumeStageAsync(
-            state,
-            artifactStore,
-            stageName,
-            context.ExecutionSnapshot,
-            context.Session.ProjectRootPath,
-            context.Options.TargetLanguageCode,
-            ResolveExportResumePath(context, stageName),
-            cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>
     /// Opens the project for the artifact-resume gate. Any miss that means "no usable
     /// prior state" (I/O, access, missing project, schema-mismatch SQLite) is a clean
     /// non-resume, not a failure.
@@ -133,7 +100,7 @@ public sealed partial class DubbingPipelineEngine
     {
         try
         {
-            return await session.Workspace.Project.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return await session.Workspace.Project.OpenProjectResumeAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsArtifactResumeSafeMiss(ex))
         {

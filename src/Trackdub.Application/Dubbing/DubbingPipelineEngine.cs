@@ -150,9 +150,10 @@ public sealed partial class DubbingPipelineEngine(
                 cancellationToken).ConfigureAwait(false);
 
             // --- Pre-flight checks and runtime selections ---
+            var resumeAssessment = new ResumeAssessment(session, options, executionSnapshot, initialProjectState);
             (DubbingRunResult? preFlightResult, IReadOnlySet<string> declinedOptionalStages,
                 RuntimeModelSelections? runtimeSelections) = await PrepareStageInputsAsync(
-                    new PreFlightTarget(session, options, stagesToRun, initialProjectState),
+                    new PreFlightTarget(session, options, stagesToRun, initialProjectState, resumeAssessment),
                     new PreFlightRun(runId, runStart, stageOutcomes, executionSnapshot),
                     scopedProgress,
                     cancellationToken).ConfigureAwait(false);
@@ -162,7 +163,7 @@ public sealed partial class DubbingPipelineEngine(
             }
 
             // --- Execute stages ---
-            var runContext = new StageRunContext(session, options, runtimeSelections!, executionSnapshot);
+            var runContext = new StageRunContext(session, options, runtimeSelections!, executionSnapshot, resumeAssessment);
             var telemetry = new StageRunTelemetry(scopedProgress, projectId, runId);
             var loopPlan = new StageLoopPlan(stagesToRun, declinedOptionalStages, stageOutcomes);
             await RunStageLoopAndPostExportAsync(runContext, telemetry, loopPlan, cancellationToken)
@@ -424,7 +425,7 @@ public sealed partial class DubbingPipelineEngine(
             }
 
             TranscriptProjectState state = await session.Workspace.Project
-                .OpenAsync(cancellationToken).ConfigureAwait(false);
+                .OpenProjectResumeAsync(cancellationToken).ConfigureAwait(false);
             return (state, state.ProjectState.Project.Id);
         }
         // OperationCanceledException naturally propagates through filter-less try-blocks; no
@@ -584,11 +585,9 @@ public sealed partial class DubbingPipelineEngine(
         PreFlightRun run,
         string stageName,
         CancellationToken cancellationToken) =>
-        target.Options.ForceRerun
-        || !await HasValidExistingArtifactsAsync(
-            new ArtifactResumeContext(target.Session, target.Options, run.ExecutionSnapshot),
-            stageName,
-            cancellationToken).ConfigureAwait(false);
+        !await target.ResumeAssessment
+            .IsResumableAsync(stageName, cancellationToken)
+            .ConfigureAwait(false);
 
     /// <summary>
     /// Ensures one stage's models through the legacy checker. Returns the failure detail
@@ -722,7 +721,7 @@ public sealed partial class DubbingPipelineEngine(
         TranscriptWorkspace workspace = session.Workspace;
         try
         {
-            return await workspace.Project.OpenAsync(cancellationToken).ConfigureAwait(false);
+            return await workspace.Project.OpenProjectResumeAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (IsProjectMissingException(ex))
         {
