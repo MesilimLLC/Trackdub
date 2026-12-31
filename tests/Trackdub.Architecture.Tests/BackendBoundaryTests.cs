@@ -69,6 +69,7 @@ public sealed class BackendBoundaryTests
         Assert.True(graph.ContainsKey(projectName), $"Expected project '{projectName}'.");
         HashSet<string> closure = CollectTransitiveDependencies(graph, projectName);
         Assert.DoesNotContain("Trackdub.Inference.Apple", closure);
+        Assert.DoesNotContain("Trackdub.Inference.Ggml", closure);
         Assert.DoesNotContain("Trackdub.Inference.OpenVino", closure);
     }
 

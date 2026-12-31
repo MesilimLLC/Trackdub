@@ -187,9 +187,9 @@ engine families that a GGML-native readiness probe reports as ready:
 No other model can be planned on Vulkan. Each lane needs the GPU vendor's normal driver with Vulkan support;
 no ROCm install is involved.
 
-The vendor-neutral Vulkan loader/device-numbering code, the audio.cpp binding, the whisper.cpp binding, and
-the whisper.cpp engine live in `Trackdub.Inference.Ggml`. The SAM-Audio engine, readiness probe and smoke
-tester remain in `Trackdub.Inference.Onnx` and consume the shared core.
+The vendor-neutral Vulkan loader/device-numbering code, the audio.cpp and whisper.cpp bindings, and both
+lanes' engines, readiness probes and smoke testers live in `Trackdub.Inference.Ggml`.
+`Trackdub.Inference.Onnx` does not reference it.
 
 #### Shared Vulkan device selection
 
