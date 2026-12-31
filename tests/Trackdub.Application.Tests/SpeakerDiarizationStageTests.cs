@@ -809,10 +809,6 @@ public sealed class SpeakerDiarizationStageTests
                 ProjectArtifact record = mediaAssetRepository.Artifacts.Single(a => a.Kind == ArtifactKind.DiarizationResult);
                 await artifactStore.WriteJsonAsync(record.RelativePath, new { StageRunId = turns[0].StageRunId }, token);
                 break;
-            case "missing-file":
-                artifactStore.SeedPath(identified.RelativePath, "audio/gone/diarization.wav");
-                fingerprintService.SetFingerprint("audio/gone/diarization.wav", new FileFingerprint("gone", 0, now));
-                break;
             case "changed-file":
                 fingerprintService.SetFingerprint(identified.RelativePath, new FileFingerprint("changed", 0, now));
                 break;
@@ -826,7 +822,18 @@ public sealed class SpeakerDiarizationStageTests
             TranscriptRevision current = (await transcripts.GetCurrentRevisionAsync(projectId, token))!;
             return state with
             {
-                ProjectState = state.ProjectState with { Artifacts = [.. mediaAssetRepository.Artifacts, .. later] },
+                ProjectState = state.ProjectState with
+                {
+                    // "missing-file" points the recorded artifact at a path the store never received.
+                    Artifacts =
+                    [
+                        .. mediaAssetRepository.Artifacts.Select(artifact =>
+                            scenario == "missing-file" && artifact.Id == identified.Id
+                                ? artifact with { RelativePath = "audio/gone.wav" }
+                                : artifact),
+                        .. later,
+                    ],
+                },
                 CurrentTranscriptRevision = current,
                 TranscriptSegments = await transcripts.GetSegmentsAsync(current.Id, token),
                 Speakers = await speakers.ListSpeakersAsync(projectId, token),
