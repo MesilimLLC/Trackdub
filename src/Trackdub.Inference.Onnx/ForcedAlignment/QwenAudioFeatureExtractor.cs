@@ -21,11 +21,16 @@ internal sealed class QwenAudioFeatureExtractor
     private const int FrequencyBins = 1 + (FftSize / 2);
 
     private readonly float[] hannWindow = QwenMelSpectrogramMath.BuildPeriodicHannWindow(FftSize);
-    private readonly float[,] melFilters = QwenMelSpectrogramMath.BuildMelFilterBank(SampleRate, FftSize, MelBins);
+    private readonly float[,] melFilters;
     private readonly float[][] dftCos = BuildDftBasis(FftSize, FrequencyBins, isSin: false);
     private readonly float[][] dftSin = BuildDftBasis(FftSize, FrequencyBins, isSin: true);
-    private readonly SparseMelFilter[] sparseMelFilters = BuildSparseMelFilters(
-        QwenMelSpectrogramMath.BuildMelFilterBank(SampleRate, FftSize, MelBins));
+    private readonly SparseMelFilter[] sparseMelFilters;
+
+    public QwenAudioFeatureExtractor()
+    {
+        melFilters = QwenMelSpectrogramMath.BuildMelFilterBank(SampleRate, FftSize, MelBins);
+        sparseMelFilters = BuildSparseMelFilters(melFilters);
+    }
 
     private readonly record struct SparseMelFilter(int StartBin, float[] Weights);
 
