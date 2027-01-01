@@ -255,4 +255,56 @@ public sealed class TrtRtxUnsupportedOpScannerTests
             Assert.Equal(["FastGelu"], ops);
         });
     }
+
+    [Fact]
+    public void FindUnsupportedOps_DeeplyNestedSubgraphExceedingLimit_FallsBackAndReportsContribOp()
+    {
+        byte[] graph = BuildGraphProto([BuildNodeProto("Attention", domain: "com.microsoft")]);
+        for (int i = 0; i < 17; i++)
+        {
+            graph = BuildGraphProto([BuildNodeProto("If", domain: "", BuildSubgraphAttribute(6, graph))]);
+        }
+
+        byte[] model = BuildModelProto(graph);
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["Attention"], ops);
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_OversizedDomainField_FallsBackAndReportsContribOp()
+    {
+        // Oversized domain on Attention would fail open as empty/standard domain if TryReadString returned true.
+        // A separate com.microsoft NoOp provides the domain marker only when ScanRawMarkers fallback runs.
+        string hugeDomain = new string('x', 65 * 1024);
+        byte[] model = BuildModelProto(BuildGraphProto([
+            BuildNodeProto("Attention", domain: hugeDomain),
+            BuildNodeProto("NoOp", domain: "com.microsoft"),
+        ]));
+
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["Attention"], ops);
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_VarintOverflowIn10thByte_FallsBackAndReportsContribOp()
+    {
+        // Field 99 (invalid/unknown varint) with 10-byte overflowing varint (10th byte = 0x02),
+        // followed by a raw Attention + com.microsoft marker so fallback detection is exercised.
+        byte[] overflowVarint = [0x98, 0x06, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x02];
+        byte[] payload = Concat(
+            overflowVarint,
+            BuildGraphProto([BuildNodeProto("Attention", domain: "com.microsoft")]));
+
+        WithTempModel(payload, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["Attention"], ops);
+        });
+    }
 }

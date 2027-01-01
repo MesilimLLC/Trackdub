@@ -222,10 +222,7 @@ public sealed class NemotronDiarizationEngineTests
     [Fact]
     public async Task DiarizeAndDiarizeWithActivity_DispatchToCudaWorkerWhenPlannedOnCuda()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        Assert.SkipWhen(!OperatingSystem.IsWindows(), "CUDA worker dispatch test runs on Windows only.");
 
         StageRuntimePlan plan = new()
         {

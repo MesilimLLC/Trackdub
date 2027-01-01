@@ -79,6 +79,7 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                     "nemotron-3-diarization",
                     "nemotron-diarization",
                     "nemotron-diar-8spk",
+                    "nvidia-nemotron-3-diarization",
                 ],
                 defaultOnnxStageAllowedProviders,
                 ["default"],
