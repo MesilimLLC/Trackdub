@@ -17,6 +17,10 @@ namespace Trackdub.Inference.Onnx.Whisper;
 /// </list>
 /// When a session reports host-resident memory only (CPU tests or fallback), the exact same
 /// ping-pong structure runs over host <see cref="OrtValue"/> buffers.
+/// <para>
+/// Not thread-safe: <see cref="RunEncoder"/>, <see cref="DecodeGreedy"/> and <see cref="Dispose"/>
+/// must not be called concurrently on one instance. Each transcription call owns its own decoder.
+/// </para>
 /// </summary>
 internal sealed class WhisperDinKvDecoder : IDisposable
 {
