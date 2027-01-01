@@ -252,6 +252,51 @@ public sealed class ModelDownloadManifestFilesTests
         Assert.Equal(string.Empty, ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry));
     }
 
+    [Fact]
+    public void ResolveRequiredFiles_for_nemotron_asr_default_excludes_windows_rtx_weights()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
+            candidate.ModelId.Equals("tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry);
+
+        Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("NOTICE.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("LICENSE.OpenMDW-1.1", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("encoder.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("encoder.onnx.data", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("decoder_joint.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("config.json", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("tokenizer.model", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain(files, f => f.StartsWith("windows-rtx/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ResolveRequiredFiles_for_nemotron_asr_windows_rtx_excludes_fp32_weights()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
+            candidate.ModelId.Equals("tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry, "windows-rtx");
+
+        Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("NOTICE.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("LICENSE.OpenMDW-1.1", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/preprocessor.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/encoder_step.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/predict_step.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/metadata.json", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/vocab.txt", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("encoder.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("decoder_joint.onnx", files, StringComparer.OrdinalIgnoreCase);
+    }
+
     private static BundledModelManifestEntry CreateEntry(
         IReadOnlyList<string> downloadFiles,
         string benchmarkEntry,

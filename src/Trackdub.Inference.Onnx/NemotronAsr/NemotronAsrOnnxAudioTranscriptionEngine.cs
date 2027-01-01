@@ -69,7 +69,18 @@ public sealed class NemotronAsrOnnxAudioTranscriptionEngine(
         ArgumentNullException.ThrowIfNull(request.Regions);
         EnsurePlanReady(plan, RuntimeStage.Asr);
 
-        NemotronAsrModelPaths modelPaths = ResolveModelPaths(ResolvePlannedModelPath(plan));
+        string plannedEntryPath = ResolvePlannedModelPath(plan);
+        if (NemotronAsrDinRunner.IsDinExportEntry(plannedEntryPath))
+        {
+            (IReadOnlyList<RecognizedTranscriptSegment> dinSegments, StageRuntimeExecutionSummary dinSummary) =
+                await NemotronAsrDinRunner
+                    .TranscribeAsync(request, plan, plannedEntryPath, cancellationToken)
+                    .ConfigureAwait(false);
+            LastExecutionSummary = dinSummary;
+            return dinSegments;
+        }
+
+        NemotronAsrModelPaths modelPaths = ResolveModelPaths(plannedEntryPath);
         NemotronAsrSentencePieceVocab vocab = await NemotronAsrSentencePieceVocab
             .LoadAsync(modelPaths.TokenizerPath, cancellationToken)
             .ConfigureAwait(false);
