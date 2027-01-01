@@ -63,8 +63,8 @@ public sealed class NemotronDiarizationEngineTests
         float[] data = new float[frames * speakers];
         for (int s = 0; s < speakers; s++)
         {
-            data[(s * 2) * speakers + s] = 0.9f;
-            data[((s * 2) + 1) * speakers + s] = 0.8f;
+            data[((s * 2) * speakers) + s] = 0.9f;
+            data[(((s * 2) + 1) * speakers) + s] = 0.8f;
         }
 
         data[7] = 0.6f;
@@ -90,12 +90,12 @@ public sealed class NemotronDiarizationEngineTests
         float[] data = new float[frames * speakers];
         for (int f = 0; f < 400; f++)
         {
-            data[f * speakers + 0] = 0.9f;
+            data[(f * speakers) + 0] = 0.9f;
         }
 
         for (int f = 400; f < 500; f++)
         {
-            data[f * speakers + 1] = 0.9f;
+            data[(f * speakers) + 1] = 0.9f;
         }
 
         var tensor = new DenseTensor<float>(data, [frames, speakers]);
@@ -115,10 +115,10 @@ public sealed class NemotronDiarizationEngineTests
         const int frames = 4;
         const int speakers = 8;
         float[] data = new float[frames * speakers];
-        data[0 * speakers + 2] = 0.9f;
-        data[1 * speakers + 2] = 0.9f;
-        data[1 * speakers + 6] = 0.7f;
-        data[3 * speakers + 0] = 0.8f;
+        data[(0 * speakers) + 2] = 0.9f;
+        data[(1 * speakers) + 2] = 0.9f;
+        data[(1 * speakers) + 6] = 0.7f;
+        data[(3 * speakers) + 0] = 0.8f;
 
         var tensor = new DenseTensor<float>(data, [frames, speakers]);
         DiarizationFrameActivity? activity = DiarizationTurnDecoder.DecodeFrameActivity(
@@ -167,35 +167,45 @@ public sealed class NemotronDiarizationEngineTests
     public void CreateSmokeProbeInputs_ProducesExpectedFixedShapesTypesAndValues()
     {
         IReadOnlyList<NamedOnnxValue> inputs = NemotronDiarizationEngine.CreateSmokeProbeInputs();
-        try
+        using var disposableInputs = new DisposableInputs(inputs.OfType<IDisposable>());
+
+        Assert.Equal(6, inputs.Count);
+        Dictionary<string, NamedOnnxValue> byName = inputs.ToDictionary(v => v.Name, StringComparer.Ordinal);
+
+        Tensor<float> samples = byName["samples"].AsTensor<float>();
+        Assert.Equal([1, 486_753], samples.Dimensions.ToArray());
+
+        Tensor<long> sampleBounds = byName["sample_bounds"].AsTensor<long>();
+        Assert.Equal([2], sampleBounds.Dimensions.ToArray());
+        Assert.Equal([257L, 486_753L], sampleBounds.ToArray());
+
+        Tensor<long> featureLength = byName["feature_length"].AsTensor<long>();
+        Assert.Equal([1], featureLength.Dimensions.ToArray());
+        Assert.Equal([3040L], featureLength.ToArray());
+
+        Tensor<float> history = byName["history"].AsTensor<float>();
+        Assert.Equal([1, 304, 512], history.Dimensions.ToArray());
+
+        Tensor<float> historyPreds = byName["history_preds"].AsTensor<float>();
+        Assert.Equal([1, 264, 8], historyPreds.Dimensions.ToArray());
+
+        Tensor<long> historyLength = byName["history_length"].AsTensor<long>();
+        Assert.Equal([1], historyLength.Dimensions.ToArray());
+        Assert.Equal([0L], historyLength.ToArray());
+    }
+
+    private sealed class DisposableInputs : IDisposable
+    {
+        private readonly IEnumerable<IDisposable> _disposables;
+
+        public DisposableInputs(IEnumerable<IDisposable> disposables)
         {
-            Assert.Equal(6, inputs.Count);
-            Dictionary<string, NamedOnnxValue> byName = inputs.ToDictionary(v => v.Name, StringComparer.Ordinal);
-
-            Tensor<float> samples = byName["samples"].AsTensor<float>();
-            Assert.Equal([1, 486_753], samples.Dimensions.ToArray());
-
-            Tensor<long> sampleBounds = byName["sample_bounds"].AsTensor<long>();
-            Assert.Equal([2], sampleBounds.Dimensions.ToArray());
-            Assert.Equal([257L, 486_753L], sampleBounds.ToArray());
-
-            Tensor<long> featureLength = byName["feature_length"].AsTensor<long>();
-            Assert.Equal([1], featureLength.Dimensions.ToArray());
-            Assert.Equal([3040L], featureLength.ToArray());
-
-            Tensor<float> history = byName["history"].AsTensor<float>();
-            Assert.Equal([1, 304, 512], history.Dimensions.ToArray());
-
-            Tensor<float> historyPreds = byName["history_preds"].AsTensor<float>();
-            Assert.Equal([1, 264, 8], historyPreds.Dimensions.ToArray());
-
-            Tensor<long> historyLength = byName["history_length"].AsTensor<long>();
-            Assert.Equal([1], historyLength.Dimensions.ToArray());
-            Assert.Equal([0L], historyLength.ToArray());
+            _disposables = disposables;
         }
-        finally
+
+        public void Dispose()
         {
-            foreach (IDisposable value in inputs.OfType<IDisposable>())
+            foreach (IDisposable value in _disposables)
             {
                 value.Dispose();
             }
