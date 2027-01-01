@@ -1,10 +1,15 @@
-using System.Numerics;
-using MathNet.Numerics.IntegralTransforms;
+using System.Collections.Concurrent;
+using System.Numerics.Tensors;
 
 namespace Trackdub.Inference.Onnx;
 
 internal static class QwenMelSpectrogramMath
 {
+    private readonly record struct DftBasis(float[][] Cos, float[][] Sin);
+
+    private readonly record struct SparseMelFilter(int StartBin, float[] Weights);
+
+    private static readonly ConcurrentDictionary<int, DftBasis> DftBasisCache = new();
     public static float[] BuildPeriodicHannWindow(int length)
     {
         var window = new float[length];
@@ -60,23 +65,37 @@ internal static class QwenMelSpectrogramMath
     {
         int frequencyBins = 1 + (fftSize / 2);
         var result = new float[frequencyBins, frameCount];
-        var spectrum = new Complex[fftSize];
+        DftBasis basis = DftBasisCache.GetOrAdd(fftSize, static size => BuildDftBasis(size, 1 + (size / 2)));
+        float[][] cosTable = basis.Cos;
+        float[][] sinTable = basis.Sin;
+        var windowed = new float[fftSize];
 
         for (int frameIndex = 0; frameIndex < frameCount; frameIndex++)
         {
             int sampleOffset = frameIndex * hopLength;
-            Array.Clear(spectrum);
+            bool hasSignal = false;
             for (int sampleIndex = 0; sampleIndex < fftSize; sampleIndex++)
             {
-                double windowed = paddedSamples[sampleOffset + sampleIndex] * hannWindow[sampleIndex];
-                spectrum[sampleIndex] = new Complex(windowed, 0);
+                float sample = paddedSamples[sampleOffset + sampleIndex];
+                if (sample != 0f)
+                {
+                    hasSignal = true;
+                }
+
+                windowed[sampleIndex] = sample * hannWindow[sampleIndex];
             }
 
-            Fourier.Forward(spectrum, FourierOptions.Matlab);
+            // All-zero windows (e.g. right-padded silence tail) have zero power across every bin.
+            if (!hasSignal)
+            {
+                continue;
+            }
+
             for (int binIndex = 0; binIndex < frequencyBins; binIndex++)
             {
-                double magnitude = spectrum[binIndex].Magnitude;
-                result[binIndex, frameIndex] = (float)(magnitude * magnitude);
+                float re = TensorPrimitives.Dot(windowed, cosTable[binIndex]);
+                float im = TensorPrimitives.Dot(windowed, sinTable[binIndex]);
+                result[binIndex, frameIndex] = (re * re) + (im * im);
             }
         }
 
@@ -89,21 +108,106 @@ internal static class QwenMelSpectrogramMath
         int frequencyBins = melFilters.GetLength(1);
         int frameCount = powerSpectrum.GetLength(1);
         var melSpectrum = new float[melBins, frameCount];
-        for (int melIndex = 0; melIndex < melBins; melIndex++)
+        SparseMelFilter[] sparseFilters = BuildSparseMelFilters(melFilters);
+        var framePower = new float[frequencyBins];
+
+        for (int frameIndex = 0; frameIndex < frameCount; frameIndex++)
         {
-            for (int frameIndex = 0; frameIndex < frameCount; frameIndex++)
+            bool hasSignal = false;
+            for (int binIndex = 0; binIndex < frequencyBins; binIndex++)
             {
-                double sum = 0;
-                for (int binIndex = 0; binIndex < frequencyBins; binIndex++)
+                float p = powerSpectrum[binIndex, frameIndex];
+                framePower[binIndex] = p;
+                if (p != 0f)
                 {
-                    sum += melFilters[melIndex, binIndex] * powerSpectrum[binIndex, frameIndex];
+                    hasSignal = true;
+                }
+            }
+
+            if (!hasSignal)
+            {
+                continue;
+            }
+
+            for (int melIndex = 0; melIndex < melBins; melIndex++)
+            {
+                SparseMelFilter filter = sparseFilters[melIndex];
+                if (filter.Weights.Length == 0)
+                {
+                    continue;
                 }
 
-                melSpectrum[melIndex, frameIndex] = (float)sum;
+                melSpectrum[melIndex, frameIndex] = TensorPrimitives.Dot(
+                    framePower.AsSpan(filter.StartBin, filter.Weights.Length),
+                    filter.Weights);
             }
         }
 
         return melSpectrum;
+    }
+
+    private static DftBasis BuildDftBasis(int fftSize, int frequencyBins)
+    {
+        var cos = new float[frequencyBins][];
+        var sin = new float[frequencyBins][];
+        double scale = (2.0 * Math.PI) / fftSize;
+        for (int k = 0; k < frequencyBins; k++)
+        {
+            var cosRow = new float[fftSize];
+            var sinRow = new float[fftSize];
+            for (int n = 0; n < fftSize; n++)
+            {
+                double angle = scale * k * n;
+                cosRow[n] = (float)Math.Cos(angle);
+                sinRow[n] = (float)(-Math.Sin(angle));
+            }
+
+            cos[k] = cosRow;
+            sin[k] = sinRow;
+        }
+
+        return new DftBasis(cos, sin);
+    }
+
+    private static SparseMelFilter[] BuildSparseMelFilters(float[,] dense)
+    {
+        int melBins = dense.GetLength(0);
+        int frequencyBins = dense.GetLength(1);
+        var filters = new SparseMelFilter[melBins];
+        for (int m = 0; m < melBins; m++)
+        {
+            int start = -1;
+            int end = -1;
+            for (int k = 0; k < frequencyBins; k++)
+            {
+                if (dense[m, k] != 0f)
+                {
+                    if (start < 0)
+                    {
+                        start = k;
+                    }
+
+                    end = k;
+                }
+            }
+
+            if (start < 0)
+            {
+                filters[m] = new SparseMelFilter(0, []);
+                continue;
+            }
+
+            int len = end - start + 1;
+            var weights = new float[len];
+            for (int i = 0; i < len; i++)
+            {
+                weights[i] = dense[m, start + i];
+            }
+
+            filters[m] = new SparseMelFilter(start, weights);
+        }
+
+        return filters;
     }
 
     public static void NormalizeLogMel(float[,] melSpectrum)
