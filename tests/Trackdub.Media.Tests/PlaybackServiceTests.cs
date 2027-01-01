@@ -187,44 +187,12 @@ public sealed class PlaybackServiceTests
     }
 
     [Fact]
-    public async Task Open_falls_back_from_libmpv_to_libvlc_when_libmpv_open_fails()
+    public async Task Open_reports_unavailable_when_libmpv_loads_nothing()
     {
         var mpvBackend = new FakePlaybackBackend { WarningOnOpen = "libmpv compositor initialization failed." };
-        var vlcBackend = new FakePlaybackBackend();
-        var probe = new LibMpvPlaybackCapabilityProbeStub();
-        var factory = new FakePlaybackBackendFactory()
-            .Add(PlaybackBackendKind.LibMpv, mpvBackend)
-            .Add(PlaybackBackendKind.LibVlc, vlcBackend);
-        var service = new PlaybackService(probe, factory);
-        var source = new MediaSourceDescriptor(
-            @"D:\media\sample.mp4",
-            new MediaProbeSnapshot(
-                "mp4",
-                "MP4",
-                5.0,
-                2048,
-                [new MediaAudioStream(0, "aac", 2, 44100, 5.0)],
-                [new MediaVideoStream(1, "h264", 1280, 720, 24.0, 5.0)]));
-
-        PlaybackOpenResult openResult = await service.OpenAsync(source, TestContext.Current.CancellationToken);
-
-        Assert.True(openResult.IsBackendAvailable);
-        Assert.True(openResult.Snapshot.IsLoaded);
-        Assert.Equal(PlaybackBackendKind.LibVlc, openResult.Assessment.PreferredBackend);
-        Assert.NotNull(openResult.Assessment.WarningMessage);
-        Assert.Contains("LibVLC fallback", openResult.Assessment.WarningMessage, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Open_reports_unavailable_when_libmpv_and_libvlc_both_fail_to_load()
-    {
-        var mpvBackend = new FakePlaybackBackend { WarningOnOpen = "libmpv failed." };
-        var vlcBackend = new FakePlaybackBackend { WarningOnOpen = "VLC failed." };
-        var probe = new LibMpvPlaybackCapabilityProbeStub();
-        var factory = new FakePlaybackBackendFactory()
-            .Add(PlaybackBackendKind.LibMpv, mpvBackend)
-            .Add(PlaybackBackendKind.LibVlc, vlcBackend);
-        var service = new PlaybackService(probe, factory);
+        var service = new PlaybackService(
+            new LibMpvPlaybackCapabilityProbeStub(),
+            new FakePlaybackBackendFactory().Add(PlaybackBackendKind.LibMpv, mpvBackend));
         var source = new MediaSourceDescriptor(
             @"D:\media\sample.mp4",
             new MediaProbeSnapshot(
@@ -239,7 +207,8 @@ public sealed class PlaybackServiceTests
 
         Assert.False(openResult.IsBackendAvailable);
         Assert.False(openResult.Snapshot.IsLoaded);
-        Assert.Equal(PlaybackBackendKind.LibVlc, openResult.Assessment.PreferredBackend);
+        Assert.Equal(PlaybackBackendKind.LibMpv, openResult.Assessment.PreferredBackend);
+        Assert.Contains("libmpv compositor initialization failed.", openResult.Snapshot.WarningMessage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -351,71 +320,6 @@ public sealed class PlaybackServiceTests
         // The exception message must surface as a warning so the UI can display it,
         // rather than escaping as an unhandled exception and showing a generic error.
         Assert.Contains("libmpv compositor initialization failed", openResult.Snapshot.WarningMessage, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Open_falls_back_to_libvlc_when_libmpv_throws_and_libvlc_succeeds()
-    {
-        var mpvBackend = new FakePlaybackBackend
-        {
-            ExceptionOnOpen = new InvalidOperationException("libmpv hw decode unavailable.")
-        };
-        var vlcBackend = new FakePlaybackBackend();
-        var probe = new LibMpvPlaybackCapabilityProbeStub();
-        var factory = new FakePlaybackBackendFactory()
-            .Add(PlaybackBackendKind.LibMpv, mpvBackend)
-            .Add(PlaybackBackendKind.LibVlc, vlcBackend);
-        var service = new PlaybackService(probe, factory);
-        var source = new MediaSourceDescriptor(
-            @"D:\media\sample.mp4",
-            new MediaProbeSnapshot(
-                "mp4",
-                "MP4",
-                5.0,
-                2048,
-                [new MediaAudioStream(0, "aac", 2, 44100, 5.0)],
-                [new MediaVideoStream(1, "h264", 1280, 720, 24.0, 5.0)]));
-
-        PlaybackOpenResult openResult = await service.OpenAsync(source, TestContext.Current.CancellationToken);
-
-        Assert.True(openResult.IsBackendAvailable);
-        Assert.True(openResult.Snapshot.IsLoaded);
-        Assert.Equal(PlaybackBackendKind.LibVlc, openResult.Assessment.PreferredBackend);
-        Assert.Contains("LibVLC fallback", openResult.Assessment.WarningMessage, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Open_returns_unavailable_when_libmpv_throws_and_libvlc_also_throws()
-    {
-        var mpvBackend = new FakePlaybackBackend
-        {
-            ExceptionOnOpen = new InvalidOperationException("libmpv hw decode failed.")
-        };
-        var vlcBackend = new FakePlaybackBackend
-        {
-            ExceptionOnOpen = new InvalidOperationException("LibVLC init failed.")
-        };
-        var probe = new LibMpvPlaybackCapabilityProbeStub();
-        var factory = new FakePlaybackBackendFactory()
-            .Add(PlaybackBackendKind.LibMpv, mpvBackend)
-            .Add(PlaybackBackendKind.LibVlc, vlcBackend);
-        var service = new PlaybackService(probe, factory);
-        var source = new MediaSourceDescriptor(
-            @"D:\media\sample.mp4",
-            new MediaProbeSnapshot(
-                "mp4",
-                "MP4",
-                5.0,
-                2048,
-                [new MediaAudioStream(0, "aac", 2, 44100, 5.0)],
-                [new MediaVideoStream(1, "h264", 1280, 720, 24.0, 5.0)]));
-
-        PlaybackOpenResult openResult = await service.OpenAsync(source, TestContext.Current.CancellationToken);
-
-        Assert.False(openResult.IsBackendAvailable);
-        Assert.False(openResult.Snapshot.IsLoaded);
-        Assert.Equal(PlaybackBackendKind.LibVlc, openResult.Assessment.PreferredBackend);
-        Assert.NotNull(openResult.Snapshot.WarningMessage);
     }
 
     [Fact]

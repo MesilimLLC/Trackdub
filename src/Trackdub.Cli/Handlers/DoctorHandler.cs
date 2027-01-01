@@ -485,7 +485,7 @@ internal static class DoctorHandler
         {
             Id = "playback-natives",
             Status = "warn",
-            Message = $"No bundled libmpv found under {nativeDirectory}. CLI pipeline runs do not require playback natives; Avalonia preview/export playback may fall back to bootstrap or LibVLC.",
+            Message = $"No bundled libmpv found under {nativeDirectory}. CLI pipeline runs do not require playback natives; Avalonia preview/export playback may use a bootstrapped or system libmpv.",
             Remediation = "For desktop preview, run tools/dev fetch scripts or publish with native/{rid}/ assets.",
         };
     }

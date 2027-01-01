@@ -132,7 +132,7 @@ product carries tiered features, activation, and support.
 | `Trackdub.Application` | Use cases, orchestration, pipeline stages |
 | `Trackdub.Infrastructure` | Persistence (SQLite), file I/O, integrations |
 | `Trackdub.Media` | Audio/video processing (FFmpeg) |
-| `Trackdub.Media.Playback` | libmpv/LibVLC playback surface |
+| `Trackdub.Media.Playback` | libmpv playback surface |
 | `Trackdub.Inference` | Model abstractions and pipeline stage contracts |
 | `Trackdub.Inference.Onnx` | ONNX Runtime session management and EP registration |
 | `Trackdub.InferenceWorker` | Windows-only out-of-process ONNX Runtime worker ([ADR-0017](docs/decisions/ADR-0017-ort130-inference-worker.md)) |
@@ -157,7 +157,7 @@ product carries tiered features, activation, and support.
 
 - .NET 11 SDK (11.0.100)
 - FFmpeg (for audio/video processing)
-- libmpv or LibVLC (for playback)
+- libmpv (for playback)
 - Optional: Docker with the NVIDIA Container Toolkit, for the Linux GPU container
 
 ## Build

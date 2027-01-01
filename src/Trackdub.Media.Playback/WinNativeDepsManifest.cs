@@ -39,7 +39,7 @@ internal static class WinNativeDepsManifestLoader
 
     /// <summary>
     /// Directory-rooted variant of <see cref="TryLoadFromApplicationDirectory"/>. Mirrors the base-directory
-    /// seam on <see cref="LibMpvRuntimeLocator"/> and <see cref="LibVlcRuntimeLocator"/> so tests can pin the
+    /// seam on <see cref="LibMpvRuntimeLocator"/> so tests can pin the
     /// manifest contract without writing into the test host's app directory.
     /// </summary>
     internal static WinNativeDepsManifestRoot? TryLoadFromDirectory(string baseDirectory)

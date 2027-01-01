@@ -11,12 +11,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
-  <!-- LibVLCSharp on all TFMs: Avalonia uses libmpv compositor first; LibVLC compositor is fallback.
-       WinUI shell stays Media Foundation via DefaultPlaybackBackendFactory. -->
-  <ItemGroup>
-    <PackageReference Include="LibVLCSharp" />
-  </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\Trackdub.Application\Trackdub.Application.csproj" />
     <ProjectReference Include="..\Trackdub.Domain\Trackdub.Domain.csproj" />

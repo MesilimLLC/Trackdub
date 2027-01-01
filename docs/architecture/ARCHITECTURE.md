@@ -127,7 +127,6 @@ Recommended media stack:
 ```text
 FFmpeg
 libmpv primary playback
-LibVLC fallback playback
 Avalonia rendering and custom controls
 ```
 
@@ -135,12 +134,11 @@ Suggested responsibilities:
 
 - **FFmpeg**: probing, audio extraction, normalization, muxing, and export verification.
 - **libmpv**: primary video preview playback where native dependencies are available.
-- **LibVLC**: fallback video preview playback when libmpv is unavailable or fails.
 - **Avalonia rendering/custom controls**: waveform, timeline, overlays, subtitles, speaker labels, confidence visuals, and desktop chrome.
 
 Readiness checks must report whether `ffmpeg` and `ffprobe` are already available; they must not silently download tools. Downloads, if offered, should be explicit user actions.
 
-Playback behavior must be validated through the Avalonia shell. For `.mkv` or other unsupported preview formats, prefer an explicit conversion/import-staging workflow unless the current libmpv/LibVLC path supports the format with overlays and fullscreen behavior intact.
+Playback behavior must be validated through the Avalonia shell. For `.mkv` or other unsupported preview formats, prefer an explicit conversion/import-staging workflow unless the current libmpv path supports the format with overlays and fullscreen behavior intact.
 
 ### 2.4 Persistence stack
 
