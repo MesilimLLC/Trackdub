@@ -262,6 +262,39 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
     }
 
     [Fact]
+    public async Task StagesShotStartFramesFromAppendedFramePtsWhenProducerVersionHasMarker()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('9', 64),
+            0, 1, 1000, 0, 1000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(110, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(110, 210);
+        long[] sourcePts = [120, 160, 200];
+        var plan = VisualFrameGridPlan.BuildShotLocal(source, shot, range, 25, 20, sourcePts);
+
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(110, 140), new(140, 180), new(180, 210)], pixels);
+        var path = Path.Join(root, "shot-start-duplicate-marker-mask.u8");
+        await File.WriteAllBytesAsync(path, pixels, Token);
+        string hash = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+        var store = new VisualConditioningArtifactStore(new FileSystemArtifactStore(root));
+        var publisher = new VisualConditioningPublicationService(test.Maps, store);
+        var published = await publisher.PublishAsync(test.Revision.Id, track.Id, plan,
+            VisualConditioningKind.MouthFrames, "detector;frame-pts=110", null,
+            [new(120, path, hash, null), new(160, path, hash, null), new(200, path, hash, null)],
+            Token, requireCompleteCoverage: true);
+
+        var request = new VisualConditioningStagingRequest(source, published.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.ShotStart);
+        await using var lease = await test.Stager.StageAsync(request, Token);
+
+        Assert.Equal(sourcePts, lease.Frames.Select(f => f.SourcePts));
+    }
+
+    [Fact]
     public async Task StagesInferenceGridWithRealSourcePtsAndZeroBasedTimestamps()
     {
         byte[] pixels = new byte[96 * 96];

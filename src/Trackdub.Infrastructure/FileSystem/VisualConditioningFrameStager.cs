@@ -139,7 +139,7 @@ public sealed class VisualConditioningFrameStager(
     {
         const string marker = ";frame-pts=";
         sourcePts = default;
-        int start = producerVersion.IndexOf(marker, StringComparison.Ordinal);
+        int start = producerVersion.LastIndexOf(marker, StringComparison.Ordinal);
         if (start < 0)
         {
             return false;
