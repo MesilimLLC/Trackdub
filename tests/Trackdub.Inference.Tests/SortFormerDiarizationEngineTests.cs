@@ -1,10 +1,12 @@
 using System.Buffers.Binary;
+using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Composition.Runtime.Planning;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx;
+using Trackdub.Inference.Onnx.Diarization;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.SortFormer;
 using Trackdub.Inference.Onnx.TensorRtRtx;
@@ -549,5 +551,63 @@ public sealed class SortFormerDiarizationEngineTests
             StageRuntimePlanningRequest request,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(plan);
+    }
+
+    [Fact]
+    public void DecodeTurns_NonFiniteProbability_IsSilentWhenTolerated()
+    {
+        // 10 frames of 1 s; speaker 0 active on frames 0-4, a NaN cell on frame 5,
+        // then silence. The NaN frame must read as silent, not abort decoding.
+        var tensor = new DenseTensor<float>(new float[10 * 4], [10, 4]);
+        for (int frame = 0; frame < 5; frame++)
+        {
+            tensor[frame, 0] = 0.9f;
+        }
+
+        tensor[5, 0] = float.NaN;
+
+        var options = new DiarizationDecodeOptions(
+            MaxSupportedSpeakers: 4,
+            ModelLabel: "SortFormer",
+            TreatNonFiniteAsSilence: true);
+        IReadOnlyList<DiarizedSpeakerTurn> turns =
+            DiarizationTurnDecoder.DecodeTurns(tensor, durationSeconds: 10, modelAlias: null, options);
+
+        DiarizedSpeakerTurn turn = Assert.Single(turns);
+        Assert.Equal(0, turn.StartSeconds);
+        Assert.Equal(5, turn.EndSeconds);
+    }
+
+    [Fact]
+    public void DecodeTurns_NonFiniteProbability_ThrowsWhenStrict()
+    {
+        var tensor = new DenseTensor<float>(new float[10 * 4], [10, 4]);
+        tensor[5, 0] = float.NaN;
+
+        var options = new DiarizationDecodeOptions(MaxSupportedSpeakers: 4, ModelLabel: "Nemotron-3-Diarization");
+        Assert.Throws<InvalidOperationException>(() =>
+            DiarizationTurnDecoder.DecodeTurns(tensor, durationSeconds: 10, modelAlias: null, options));
+    }
+
+    [Fact]
+    public void SortFormerFrameActivity_NonFiniteProbability_IsSilentButOutOfRangeThrows()
+    {
+        var tensor = new DenseTensor<float>(new float[10 * 4], [10, 4]);
+        for (int frame = 0; frame < 10; frame++)
+        {
+            tensor[frame, 0] = 0.9f;
+        }
+
+        tensor[5, 0] = float.NaN;
+
+        DiarizationFrameActivity? activity =
+            SortFormerDiarizationEngine.DecodeFrameActivity(tensor, durationSeconds: 10);
+        Assert.NotNull(activity);
+        Assert.DoesNotContain(activity!.Spans, span => span.ActiveSlots.Contains(0) &&
+            span.StartSeconds < 6 && span.EndSeconds > 5);
+
+        tensor[5, 0] = 1.2f;
+        Assert.Throws<InvalidOperationException>(() =>
+            SortFormerDiarizationEngine.DecodeFrameActivity(tensor, durationSeconds: 10));
     }
 }

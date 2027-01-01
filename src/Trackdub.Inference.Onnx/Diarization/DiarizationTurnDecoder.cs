@@ -11,7 +11,11 @@ internal sealed record DiarizationDecodeOptions(
     double? FixedSecondsPerFrame = null,
     bool MergeFragmentSpeakers = true,
     double FragmentSpeakerMaxSeconds = 3.0,
-    string ModelLabel = "Diarization");
+    string ModelLabel = "Diarization",
+    // SortFormer tolerated a non-finite probability before it moved onto this shared
+    // decoder (the comparisons simply read as silent); keep that per model instead of
+    // letting one bad cell abort diarization. Finite out-of-range values still throw.
+    bool TreatNonFiniteAsSilence = false);
 
 /// <summary>
 /// Pure probability-to-turn and frame-activity decoding shared across streaming diarization adapters.
@@ -73,7 +77,17 @@ internal static class DiarizationTurnDecoder
             for (int slot = 0; slot < slots; slot++)
             {
                 float probability = accessor(frame, slot);
-                if (!float.IsFinite(probability) || probability is < 0 or > 1)
+                if (!float.IsFinite(probability))
+                {
+                    if (!options.TreatNonFiniteAsSilence)
+                    {
+                        throw new InvalidOperationException($"Expected finite {options.ModelLabel} probabilities.");
+                    }
+
+                    continue;
+                }
+
+                if (probability is < 0 or > 1)
                 {
                     throw new InvalidOperationException($"Expected finite {options.ModelLabel} probabilities.");
                 }
@@ -142,7 +156,12 @@ internal static class DiarizationTurnDecoder
                 float probability = accessor(frameIndex, speakerIndex);
                 if (!float.IsFinite(probability))
                 {
-                    throw new InvalidOperationException($"Expected finite {options.ModelLabel} probabilities.");
+                    if (!options.TreatNonFiniteAsSilence)
+                    {
+                        throw new InvalidOperationException($"Expected finite {options.ModelLabel} probabilities.");
+                    }
+
+                    continue;
                 }
 
                 if (probability >= options.OverlapThreshold)
