@@ -32,6 +32,104 @@ public sealed class VisualTrackProposalSdkTests
     }
 
     [Fact]
+    public void TargetFrameSamplingSelectsTheRequestedCountAcrossTheShot()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 800));
+        long[] timeline = [0, 100, 200, 300, 400, 500, 600, 700];
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10)
+        {
+            TargetFramesPerShot = 4,
+        };
+
+        var plan = TrackdubSession.BuildSamplingPlan(source, shot, timeline, policy);
+
+        Assert.Equal(4, plan.Cells.Count);
+        Assert.Equal([100, 300, 500, 700], plan.RealPts);
+        Assert.Equal(new long?[] { 100, 300, 500, 700 }, plan.Selected);
+    }
+
+    [Fact]
+    public void TargetFrameSamplingMarksEmptyCellsAsSourceGaps()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 800));
+        long[] timeline = [100, 500];
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10)
+        {
+            TargetFramesPerShot = 4,
+        };
+
+        var plan = TrackdubSession.BuildSamplingPlan(source, shot, timeline, policy);
+        var merged = TrackdubSession.MergeFrames(plan, new SourceFaceCandidates(source, "provider",
+            [new(100, []), new(500, [])]));
+
+        Assert.Equal(new long?[] { 100, null, 500, null }, plan.Selected);
+        Assert.Equal([100, 500], plan.RealPts);
+        Assert.Equal(4, merged.Length);
+        Assert.True(merged[1].IsSourceGap);
+        Assert.True(merged[3].IsSourceGap);
+        Assert.Equal(200, merged[1].Pts);
+        Assert.Equal(600, merged[3].Pts);
+    }
+
+    [Fact]
+    public void TargetFrameSamplingRejectsCountAboveThePerShotBound()
+    {
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 3)
+        {
+            TargetFramesPerShot = 4,
+        };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => policy.Validate());
+    }
+
+    [Fact]
+    public void TargetFrameCountChangesSamplingPolicyIdentity()
+    {
+        var four = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10)
+        {
+            TargetFramesPerShot = 4,
+        };
+        var eight = four with { TargetFramesPerShot = 8 };
+
+        Assert.NotEqual(
+            VisualTrackProposalHashing.SamplingPolicySha256(four),
+            VisualTrackProposalHashing.SamplingPolicySha256(eight));
+    }
+
+    [Fact]
+    public void TargetFrameCountSeparatesFromFixedRateAndIgnoresSampleFps()
+    {
+        var fixedRate = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10);
+        var targetAt4 = fixedRate with { TargetFramesPerShot = 4 };
+        var targetAt25 = targetAt4 with { SampleFps = 25 };
+
+        Assert.NotEqual(
+            VisualTrackProposalHashing.SamplingPolicySha256(fixedRate),
+            VisualTrackProposalHashing.SamplingPolicySha256(targetAt4));
+        Assert.Equal(
+            VisualTrackProposalHashing.SamplingPolicySha256(targetAt4),
+            VisualTrackProposalHashing.SamplingPolicySha256(targetAt25));
+    }
+
+    [Fact]
+    public void TwoShotTargetCountSamplingNeverBorrowsAcrossTheCut()
+    {
+        var first = new VisualShot(Guid.NewGuid(), new(0, 400));
+        var second = new VisualShot(Guid.NewGuid(), new(400, 800));
+        long[] timeline = [50, 150, 250, 350, 450, 550, 650, 750];
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10, TargetFramesPerShot: 2);
+
+        var a = TrackdubSession.BuildSamplingPlan(source, first, timeline, policy);
+        var b = TrackdubSession.BuildSamplingPlan(source, second, timeline, policy);
+
+        Assert.Equal([50, 250], a.RealPts);
+        Assert.Equal([450, 650], b.RealPts);
+        Assert.DoesNotContain(a.RealPts, pts => pts >= first.Range.End);
+        Assert.DoesNotContain(b.RealPts, pts => pts < second.Range.Start);
+        Assert.Empty(a.RealPts.Intersect(b.RealPts));
+    }
+
+    [Fact]
     public void TwoShotSamplingNeverBorrowsAcrossTheCut()
     {
         var first = new VisualShot(Guid.NewGuid(), new(0, 100));

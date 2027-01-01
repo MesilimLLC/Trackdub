@@ -51,7 +51,9 @@ Visual conditioning uses an explicit grid anchor. `SourceOrigin` preserves the o
 
 ## Shot-local track proposals
 
-`TrackdubSession.ProposeVisualTracksAsync` samples real source PTS once per source, decodes the union of requested shot frames in one verified session, and publishes deterministic proposal tracks through `VisualTrackProposalService`. Source-frame gaps are explicit markers and never become a real frame with no face. Proposal identity includes the project/media source, shot, detector model/revision/graph/recipe and sampling policy. A same-evidence rerun is a no-op. Changed evidence replaces only unreferenced proposals; manual, confirmed, bound, active or conditioning-referenced tracks are preserved, and ambiguous ID/overlap conflicts publish nothing. Proposals never confirm a speaker.
+`VisualFrameSamplingPlanner` builds the shot-local sampling plan. Fixed-rate mode selects one real source PTS nearest each `1/SampleFps` cell. Setting `FaceTrackSamplingPolicy.TargetFramesPerShot` instead divides the shot into that many equal rational source-clock cells, with at most one real frame per cell and never an invented PTS. Target count is bounded by `MaximumFramesPerShot` and participates in sampling-policy identity. Empty cells are explicit source gaps, never a real frame with no face.
+
+`TrackdubSession.ProposeVisualTracksAsync` enumerates the real source PTS once per source, decodes the union of requested shot frames in one verified session, and publishes deterministic proposal tracks through `VisualTrackProposalService`. Proposal identity includes the project/media source, shot, detector model/revision/graph/recipe and sampling policy. A same-evidence rerun is a no-op. Changed evidence replaces only unreferenced proposals; manual, confirmed, bound, active or conditioning-referenced tracks are preserved, and ambiguous ID/overlap conflicts publish nothing. Proposals never confirm a speaker.
 
 ## Explicit overlap and face review
 

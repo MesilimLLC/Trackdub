@@ -116,6 +116,93 @@ public sealed class VisualFrameGridPlanTests
     }
 
     [Fact]
+    public void TargetCountGridUsesExactRationalBoundaries()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 1000));
+
+        var cells = VisualFrameGridPlan.CalculateTargetCountCells(source, shot, shot.Range, 3);
+
+        Assert.Equal(
+            [new VisualInterval(0, 333), new VisualInterval(333, 666), new VisualInterval(666, 1000)],
+            cells.Select(cell => cell.TargetRange));
+        Assert.All(cells, cell => Assert.False(cell.IsPartialEdge));
+    }
+
+    [Fact]
+    public void TargetCountGridPreservesNonZeroRangeStart()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(500, 1500));
+
+        var cells = VisualFrameGridPlan.CalculateTargetCountCells(source, shot, shot.Range, 3);
+
+        Assert.Equal(
+            [new VisualInterval(500, 833), new VisualInterval(833, 1166), new VisualInterval(1166, 1500)],
+            cells.Select(cell => cell.TargetRange));
+        Assert.All(cells, cell => Assert.False(cell.IsPartialEdge));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(10001)]
+    public void TargetCountGridRejectsOutOfRangeFrameCounts(int frameCount)
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 20000));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            VisualFrameGridPlan.CalculateTargetCountCells(source, shot, shot.Range, frameCount));
+    }
+
+    [Fact]
+    public void TargetCountGridRejectsFrameCountAboveTickLength()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 102));
+
+        Assert.Throws<ArgumentException>(() =>
+            VisualFrameGridPlan.CalculateTargetCountCells(source, shot, shot.Range, 3));
+    }
+
+    [Fact]
+    public void SamplingPlannerReturnsImmutableTargetCountPlan()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 800));
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10, TargetFramesPerShot: 4);
+
+        var plan = VisualFrameSamplingPlanner.Plan(source, shot, [100, 300, 500, 700], policy);
+
+        Assert.Equal(4, plan.Cells.Count);
+        Assert.Equal([100, 300, 500, 700], plan.RealPts);
+        Assert.Equal(new long?[] { 100, 300, 500, 700 }, plan.Selected);
+        Assert.IsType<System.Collections.Immutable.ImmutableArray<long?>>(plan.Selected);
+    }
+
+    [Fact]
+    public void SamplingPlannerRejectsUnorderedDuplicateAndOutOfSourcePts()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 800));
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10, TargetFramesPerShot: 2);
+
+        Assert.Throws<ArgumentException>(() =>
+            VisualFrameSamplingPlanner.Plan(source, shot, [300, 100], policy));
+        Assert.Throws<ArgumentException>(() =>
+            VisualFrameSamplingPlanner.Plan(source, shot, [100, 100], policy));
+        Assert.Throws<ArgumentException>(() =>
+            VisualFrameSamplingPlanner.Plan(source, shot, [-1, 100], policy));
+        Assert.Throws<ArgumentException>(() =>
+            VisualFrameSamplingPlanner.Plan(source, shot, [100, source.DurationPts], policy));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void SamplingPolicyRejectsNonPositiveTargetFrameCount(int target)
+    {
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10, TargetFramesPerShot: target);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => policy.Validate());
+    }
+
+    [Fact]
     public void InferenceGridRebasesToEffectiveRangeAndUsesZeroBasedTimestamps()
     {
         var source90 = source with { TimeBaseDenominator = 90000, DurationPts = 180000 };
