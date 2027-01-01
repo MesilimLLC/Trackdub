@@ -117,9 +117,14 @@ internal sealed class QwenAudioFeatureExtractor
         var windowed = new float[FftSize];
         var power = new float[FrequencyBins];
         int pad = FftSize / 2;
+        // Include any padded tail frames whose STFT window still overlaps real samples so
+        // normalization maxValue matches ExtractWithMask's full padded spectrogram.
+        int maxScanFrames = effectiveSamples == 0
+            ? validFrames
+            : Math.Clamp(1 + ((effectiveSamples - 1 + pad) / HopLength), validFrames, MaxFrames);
         float maxValue = float.NegativeInfinity;
 
-        for (int frameIndex = 0; frameIndex < validFrames; frameIndex++)
+        for (int frameIndex = 0; frameIndex < maxScanFrames; frameIndex++)
         {
             int frameStart = (frameIndex * HopLength) - pad;
             for (int n = 0; n < FftSize; n++)
@@ -158,7 +163,11 @@ internal sealed class QwenAudioFeatureExtractor
                     ? TensorPrimitives.Dot(power.AsSpan(filter.StartBin, filter.Weights.Length), filter.Weights)
                     : 0f;
                 float logValue = MathF.Log10(Math.Max(energy, 1e-10f));
-                data[(melIndex * validFrames) + frameIndex] = logValue;
+                if (frameIndex < validFrames)
+                {
+                    data[(melIndex * validFrames) + frameIndex] = logValue;
+                }
+
                 if (logValue > maxValue)
                 {
                     maxValue = logValue;

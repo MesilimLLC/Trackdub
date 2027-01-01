@@ -245,4 +245,133 @@ public sealed class QwenDinForcedAlignerTests
             }
         }
     }
+
+    [Fact]
+    public void ExtractValidFrames_TrailingImpulseBoundary_MatchesExtractWithMask()
+    {
+        var extractor = new QwenAudioFeatureExtractor();
+        var samples = new float[16_159];
+        samples[^1] = 1f;
+
+        (DenseTensor<float> full, _, int fullValidFrames) = extractor.ExtractWithMask(samples);
+        (float[] fast, int fastValidFrames) = extractor.ExtractValidFrames(samples);
+
+        Assert.Equal(101, fullValidFrames);
+        Assert.Equal(fullValidFrames, fastValidFrames);
+        float maxDiff = 0f;
+        for (int m = 0; m < 128; m++)
+        {
+            for (int f = 0; f < fastValidFrames; f++)
+            {
+                maxDiff = Math.Max(maxDiff, Math.Abs(full[0, m, f] - fast[(m * fastValidFrames) + f]));
+            }
+        }
+
+        Assert.True(maxDiff < 1e-4f, $"Max mel diff {maxDiff} exceeded 1e-4.");
+    }
+
+    [Fact]
+    public async Task AlignAsync_AfterDispose_ThrowsObjectDisposedException()
+    {
+        var aligner = new QwenDinForcedAligner(Path.GetTempPath());
+        aligner.Dispose();
+        aligner.Dispose(); // Idempotent double-dispose
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => aligner.AlignAsync(
+            new ForcedAlignmentRequest("unused.wav", "hello", "en", "seg-disposed", new ForcedAlignmentOptions()),
+            TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AlignAsync_EmptyAudioWav_ReturnsFailed()
+    {
+        string bundleDir = CreateMinimalDummyBundle();
+        string wavPath = Path.Join(bundleDir, "empty.wav");
+        WriteEmptyMonoPcm16Wav(wavPath);
+        try
+        {
+            using var aligner = new QwenDinForcedAligner(bundleDir);
+            ForcedAlignmentResult result = await aligner.AlignAsync(
+                new ForcedAlignmentRequest(wavPath, "hello", "en", "seg-empty-audio", new ForcedAlignmentOptions()),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(ForcedAlignmentStatus.Failed, result.Status);
+            Assert.Contains("data chunk", result.SkipReason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AlignAsync_HashMismatch_ReturnsFailed()
+    {
+        string bundleDir = CreateMinimalDummyBundle();
+        var wrongHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["encoder.onnx"] = new string('0', 64),
+            ["encoder.onnx.data"] = new string('0', 64),
+            ["aligner.onnx"] = new string('0', 64),
+            ["aligner.onnx.data"] = new string('0', 64),
+            ["metadata.json"] = new string('0', 64),
+            ["native.json"] = new string('0', 64),
+            ["processor/tokenizer.json"] = new string('0', 64),
+        };
+        try
+        {
+            using var aligner = new QwenDinForcedAligner(bundleDir, expectedFileHashes: wrongHashes);
+            Assert.True(aligner.IsAvailable);
+
+            ForcedAlignmentResult result = await aligner.AlignAsync(
+                new ForcedAlignmentRequest("unused.wav", "hello", "en", "seg-bad-hash", new ForcedAlignmentOptions()),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(ForcedAlignmentStatus.Failed, result.Status);
+            Assert.Contains("SHA-256 mismatch", result.SkipReason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    private static string CreateMinimalDummyBundle()
+    {
+        string dir = Path.Join(Path.GetTempPath(), $"qwen-din-bundle-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Join(dir, "processor"));
+        File.WriteAllBytes(Path.Join(dir, "encoder.onnx"), [1]);
+        File.WriteAllBytes(Path.Join(dir, "encoder.onnx.data"), [1]);
+        File.WriteAllBytes(Path.Join(dir, "aligner.onnx"), [1]);
+        File.WriteAllBytes(Path.Join(dir, "aligner.onnx.data"), [1]);
+        File.WriteAllText(
+            Path.Join(dir, "metadata.json"),
+            """{"audio_token_id":151676,"timestamp_token_id":151705,"num_labels":5000,"timestamp_segment_time":80,"audio_config":{"num_mel_bins":128,"n_window":50,"n_window_infer":800},"text_config":{"hidden_size":4}}""");
+        File.WriteAllText(
+            Path.Join(dir, "native.json"),
+            """{"audio_start":[151669],"audio_end":[151670]}""");
+        File.WriteAllText(
+            Path.Join(dir, "processor", "tokenizer.json"),
+            """{"model":{"vocab":{"h":1},"merges":[]}}""");
+        return dir;
+    }
+
+    private static void WriteEmptyMonoPcm16Wav(string path)
+    {
+        using var fs = File.Create(path);
+        using var bw = new BinaryWriter(fs);
+        bw.Write("RIFF"u8);
+        bw.Write(36);
+        bw.Write("WAVE"u8);
+        bw.Write("fmt "u8);
+        bw.Write(16);
+        bw.Write((short)1);      // PCM
+        bw.Write((short)1);      // Mono
+        bw.Write(16_000);        // SampleRate
+        bw.Write(32_000);        // ByteRate
+        bw.Write((short)2);      // BlockAlign
+        bw.Write((short)16);     // BitsPerSample
+        bw.Write("data"u8);
+        bw.Write(0);             // 0 data bytes
+    }
 }

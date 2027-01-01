@@ -107,26 +107,14 @@ internal static class QwenTimestampProcessor
         {
             int startPos = timestampPositions[wordIndex * 2];
             int endPos = timestampPositions[(wordIndex * 2) + 1];
-
-            (int startClass, double startConf) = ArgmaxWithConfidence(logits, seqLen, classCount, startPos);
-            (int endClass, double endConf) = ArgmaxWithConfidence(logits, seqLen, classCount, endPos);
-
-            double startSeconds = startClass * SecondsPerTimestampClass;
-            double endSeconds = endClass * SecondsPerTimestampClass;
-
-            // Guard against models predicting end ≤ start.
-            if (endSeconds <= startSeconds)
-            {
-                endSeconds = startSeconds + SecondsPerTimestampClass;
-            }
-
-            double wordConfidence = (startConf + endConf) / 2.0;
-
-            timings[wordIndex] = new WordTiming(
+            (timings[wordIndex], _) = ExtractSingleWordTiming(
+                logits,
+                seqLen,
+                classCount,
+                startPos,
+                endPos,
                 words[wordIndex],
-                TimeSpan.FromSeconds(startSeconds),
-                TimeSpan.FromSeconds(endSeconds),
-                wordConfidence);
+                SecondsPerTimestampClass);
         }
 
         return timings;
@@ -263,27 +251,51 @@ internal static class QwenTimestampProcessor
         for (int wordIndex = 0; wordIndex < words.Length; wordIndex++)
         {
             int startSlot = wordIndex * 2;
-            int endSlot = startSlot + 1;
-            (int startClass, double startConf) = ArgmaxWithConfidence(slotLogits, slotCount, classCount, startSlot);
-            (int endClass, double endConf) = ArgmaxWithConfidence(slotLogits, slotCount, classCount, endSlot);
-            confTotal += startConf + endConf;
-
-            double startSeconds = startClass * secondsPerClass;
-            double endSeconds = endClass * secondsPerClass;
-            if (endSeconds <= startSeconds)
-            {
-                endSeconds = startSeconds + secondsPerClass;
-            }
-
-            timings[wordIndex] = new WordTiming(
+            (WordTiming timing, double slotConfSum) = ExtractSingleWordTiming(
+                slotLogits,
+                slotCount,
+                classCount,
+                startSlot,
+                startSlot + 1,
                 words[wordIndex],
-                TimeSpan.FromSeconds(startSeconds),
-                TimeSpan.FromSeconds(endSeconds),
-                (startConf + endConf) / 2.0);
+                secondsPerClass);
+            timings[wordIndex] = timing;
+            confTotal += slotConfSum;
         }
 
         double meanConf = slotCount > 0 ? confTotal / slotCount : 0.0;
         return (timings, meanConf);
+    }
+
+    private static (WordTiming Timing, double ConfidenceSum) ExtractSingleWordTiming(
+        float[] logits,
+        int seqLen,
+        int classCount,
+        int startPos,
+        int endPos,
+        string word,
+        double secondsPerClass)
+    {
+        (int startClass, double startConf) = ArgmaxWithConfidence(logits, seqLen, classCount, startPos);
+        (int endClass, double endConf) = ArgmaxWithConfidence(logits, seqLen, classCount, endPos);
+
+        double startSeconds = startClass * secondsPerClass;
+        double endSeconds = endClass * secondsPerClass;
+
+        // Guard against models predicting end <= start.
+        if (endSeconds <= startSeconds)
+        {
+            endSeconds = startSeconds + secondsPerClass;
+        }
+
+        double confidenceSum = startConf + endConf;
+        return (
+            new WordTiming(
+                word,
+                TimeSpan.FromSeconds(startSeconds),
+                TimeSpan.FromSeconds(endSeconds),
+                confidenceSum / 2.0),
+            confidenceSum);
     }
 
     internal static Dictionary<(string, string), int> BuildMergePriority(

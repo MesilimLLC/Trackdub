@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
@@ -19,7 +20,7 @@ namespace Trackdub.Inference.Onnx.ForcedAlignment;
 public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
 {
     public const string DefaultProviderId = "onnx-qwen-din-forced-aligner";
-    public const string DefaultModelId = "qwen3-forced-aligner-0.6b-fp16-din-onnx";
+    public const string DefaultModelId = "tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx";
     public const string EngineFamilyName = "qwen3-din-forced-aligner";
 
     private const int TargetSampleRate = 16_000;
@@ -82,20 +83,21 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
     private readonly string modelRootPath;
     private readonly ILogger? logger;
     private readonly ExecutionProviderKind provider;
+    private readonly IReadOnlyDictionary<string, string>? expectedFileHashes;
     private readonly QwenAudioFeatureExtractor featureExtractor = new();
     private readonly SemaphoreSlim loadLock = new(1, 1);
 
-    private OnnxExecutionSessionFactory.SingleSessionLease? encoderLease;
-    private OnnxExecutionSessionFactory.SingleSessionLease? alignerLease;
     private DinAlignerMetadata? metadata;
     private IReadOnlyDictionary<string, long>? vocab;
     private IReadOnlyDictionary<(string, string), int>? mergePriority;
+    private bool hashesVerified;
     private int disposed;
 
     public QwenDinForcedAligner(
         string modelRootPath,
         ILogger? logger = null,
-        ExecutionProviderKind provider = ExecutionProviderKind.TensorRTRtx)
+        ExecutionProviderKind provider = ExecutionProviderKind.TensorRTRtx,
+        IReadOnlyDictionary<string, string>? expectedFileHashes = null)
     {
         ArgumentNullException.ThrowIfNull(modelRootPath);
         this.modelRootPath = string.IsNullOrWhiteSpace(modelRootPath)
@@ -103,6 +105,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             : Path.GetFullPath(modelRootPath);
         this.logger = logger;
         this.provider = provider;
+        this.expectedFileHashes = expectedFileHashes;
     }
 
     public string ProviderId => DefaultProviderId;
@@ -115,7 +118,9 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
 
     public bool IsAvailable =>
         modelRootPath.Length > 0 &&
-        RequiredFiles.All(rel => File.Exists(Path.Join(modelRootPath, rel)));
+        RequiredFiles.All(rel => File.Exists(Path.Join(modelRootPath, rel))) &&
+        (expectedFileHashes is null ||
+         RequiredFiles.All(rel => expectedFileHashes.TryGetValue(rel, out string? h) && !string.IsNullOrWhiteSpace(h)));
 
     public async Task<ForcedAlignmentResult> AlignAsync(
         ForcedAlignmentRequest request,
@@ -144,7 +149,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
 
         try
         {
-            await EnsureLoadedAsync(cancellationToken).ConfigureAwait(false);
+            await EnsureMetadataAndTokenizerLoadedAsync(cancellationToken).ConfigureAwait(false);
             DinAlignerMetadata meta = metadata!;
 
             using IAudioSamples rawAudio = await WaveAudioReader
@@ -152,6 +157,11 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                 .ConfigureAwait(false);
             using IAudioSamples audio = AudioResampler.CreateResampledStream(rawAudio, TargetSampleRate);
             float[] samples = new float[checked((int)audio.SampleFrameCount)];
+            if (samples.Length == 0)
+            {
+                return SkippedResult(request.SegmentId, "Audio contains no samples.");
+            }
+
             audio.ReadMonoSamples(0, samples);
 
             (float[] melData, int validMelFrames) = featureExtractor.ExtractValidFrames(samples);
@@ -160,7 +170,14 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                 return SkippedResult(request.SegmentId, "Audio contains no valid mel frames.");
             }
 
-            List<Float16> audioEmbeddings = RunEncoderWindows(encoderLease!.Session, melData, validMelFrames, validMelFrames, meta, cancellationToken);
+            List<Float16> audioEmbeddings;
+            using (OnnxExecutionSessionFactory.SingleSessionLease encoderLease =
+                await AcquireEncoderLeaseAsync(meta, cancellationToken).ConfigureAwait(false))
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+                audioEmbeddings = RunEncoderWindows(encoderLease.Session, melData, validMelFrames, validMelFrames, meta, cancellationToken);
+            }
+
             int audioTokenCount = audioEmbeddings.Count / meta.HiddenSize;
 
             string[] words = request.NormalizedTranscript
@@ -192,15 +209,24 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             };
 
             cancellationToken.ThrowIfCancellationRequested();
-            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =
-                alignerLease!.Session.RunWithRetry(inputs, maxAttempts: 1, cancellationToken: cancellationToken);
+            int slotCount;
+            int classCount;
+            Float16[] rawLogits;
+            using (OnnxExecutionSessionFactory.SingleSessionLease alignerLease =
+                await AcquireAlignerLeaseAsync(cancellationToken).ConfigureAwait(false))
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+                using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =
+                    alignerLease.Session.RunWithRetry(inputs, maxAttempts: 1, cancellationToken: cancellationToken);
 
-            Tensor<Float16> logitsTensor = outputs
-                .Single(static o => string.Equals(o.Name, "timestamp_logits", StringComparison.Ordinal))
-                .AsTensor<Float16>();
-            int slotCount = logitsTensor.Dimensions[1];
-            int classCount = logitsTensor.Dimensions[2];
-            Float16[] rawLogits = logitsTensor.ToArray();
+                Tensor<Float16> logitsTensor = outputs
+                    .Single(static o => string.Equals(o.Name, "timestamp_logits", StringComparison.Ordinal))
+                    .AsTensor<Float16>();
+                slotCount = logitsTensor.Dimensions[1];
+                classCount = logitsTensor.Dimensions[2];
+                rawLogits = logitsTensor.ToArray();
+            }
+
             if (!AreAllFinite(rawLogits))
             {
                 return FailedResult(request.SegmentId, "DIN Deploy aligner produced non-finite timestamp logits.");
@@ -244,6 +270,10 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
         {
             throw;
         }
+        catch (ObjectDisposedException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             logger?.LogError(ex, "QwenDinForcedAligner inference failed for segment {SegmentId}.", request.SegmentId);
@@ -258,26 +288,12 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             return;
         }
 
+        // Session leases are scoped per AlignAsync call, so only metadata/tokenizer loadLock needs cleanup.
         bool acquired = loadLock.Wait(TimeSpan.FromSeconds(5));
-        try
+        if (acquired)
         {
-            // On timeout a load is still in flight; disposing the leases or loadLock
-            // here would race the loader assigning/releasing them, so leave them to that path.
-            if (acquired)
-            {
-                encoderLease?.Dispose();
-                encoderLease = null;
-                alignerLease?.Dispose();
-                alignerLease = null;
-            }
-        }
-        finally
-        {
-            if (acquired)
-            {
-                loadLock.Release();
-                loadLock.Dispose();
-            }
+            loadLock.Release();
+            loadLock.Dispose();
         }
     }
 
@@ -512,9 +528,38 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
         return embeddings;
     }
 
-    private async Task EnsureLoadedAsync(CancellationToken cancellationToken)
+    internal async Task VerifyPinnedFilesAsync(CancellationToken cancellationToken)
     {
-        if (encoderLease is not null && alignerLease is not null && metadata is not null && vocab is not null && mergePriority is not null)
+        if (expectedFileHashes is null)
+        {
+            return;
+        }
+
+        foreach (string relativePath in RequiredFiles)
+        {
+            if (!expectedFileHashes.TryGetValue(relativePath, out string? expected) || string.IsNullOrWhiteSpace(expected))
+            {
+                throw new InvalidDataException($"No pinned SHA-256 for DIN forced-aligner file '{relativePath}'.");
+            }
+
+            await using var stream = new FileStream(
+                Path.Join(modelRootPath, relativePath),
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 128 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            string actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
+            if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"SHA-256 mismatch for DIN forced-aligner file '{relativePath}'.");
+            }
+        }
+    }
+
+    private async Task EnsureMetadataAndTokenizerLoadedAsync(CancellationToken cancellationToken)
+    {
+        if ((expectedFileHashes is null || hashesVerified) && metadata is not null && vocab is not null && mergePriority is not null)
         {
             return;
         }
@@ -523,6 +568,13 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
         try
         {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+            if (expectedFileHashes is not null && !hashesVerified)
+            {
+                await VerifyPinnedFilesAsync(cancellationToken).ConfigureAwait(false);
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+                hashesVerified = true;
+            }
+
             metadata ??= LoadMetadata(modelRootPath);
             if (vocab is null || mergePriority is null)
             {
@@ -534,73 +586,58 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                 vocab = loadedVocab;
                 mergePriority = QwenTimestampProcessor.BuildMergePriority(loadedMerges, loadedMerges.Count);
             }
-
-            if (encoderLease is null)
-            {
-                string profile = $"mel_chunks:{metadata.MaxChunksPerWindow}x{metadata.MelBins}x{metadata.ChunkSizeFrames}," +
-                                 $"valid_indices:{metadata.MaxTokensPerWindow}," +
-                                 $"attention_bias:1x1x{metadata.MaxTokensPerWindow}x{metadata.MaxTokensPerWindow}";
-                var request = new OnnxExecutionSessionFactory.PooledSessionRequest
-                {
-                    EngineFamily = EngineFamilyName,
-                    Provider = provider,
-                    CancellationToken = cancellationToken,
-                    AllowTrtInitFallback = provider != ExecutionProviderKind.TensorRTRtx,
-                    AdditionalTrtOptions = provider == ExecutionProviderKind.TensorRTRtx
-                        ? new Dictionary<string, string>
-                        {
-                            // Dynamic-shape aligner.onnx fails TRT-RTX init with bad allocation
-                            // under DefaultEnableCudaGraph = true; match benchmarked mode on both graphs.
-                            ["enable_cuda_graph"] = "0",
-                            ["nv_profile_min_shapes"] = profile,
-                            ["nv_profile_opt_shapes"] = profile,
-                            ["nv_profile_max_shapes"] = profile,
-                        }
-                        : null,
-                };
-                var createdEncoder = await OnnxExecutionSessionFactory
-                    .CreatePooledSingleAsync(request, Path.Join(modelRootPath, "encoder.onnx"))
-                    .ConfigureAwait(false);
-                if (Volatile.Read(ref disposed) != 0)
-                {
-                    createdEncoder.Dispose();
-                    throw new ObjectDisposedException(nameof(QwenDinForcedAligner));
-                }
-
-                encoderLease = createdEncoder;
-            }
-
-            if (alignerLease is null)
-            {
-                var request = new OnnxExecutionSessionFactory.PooledSessionRequest
-                {
-                    EngineFamily = EngineFamilyName,
-                    Provider = provider,
-                    CancellationToken = cancellationToken,
-                    AllowTrtInitFallback = provider != ExecutionProviderKind.TensorRTRtx,
-                    AdditionalTrtOptions = provider == ExecutionProviderKind.TensorRTRtx
-                        ? new Dictionary<string, string>
-                        {
-                            ["enable_cuda_graph"] = "0",
-                        }
-                        : null,
-                };
-                var createdAligner = await OnnxExecutionSessionFactory
-                    .CreatePooledSingleAsync(request, Path.Join(modelRootPath, "aligner.onnx"))
-                    .ConfigureAwait(false);
-                if (Volatile.Read(ref disposed) != 0)
-                {
-                    createdAligner.Dispose();
-                    throw new ObjectDisposedException(nameof(QwenDinForcedAligner));
-                }
-
-                alignerLease = createdAligner;
-            }
         }
         finally
         {
             loadLock.Release();
         }
+    }
+
+    private Task<OnnxExecutionSessionFactory.SingleSessionLease> AcquireEncoderLeaseAsync(
+        DinAlignerMetadata meta,
+        CancellationToken cancellationToken)
+    {
+        string profile = $"mel_chunks:{meta.MaxChunksPerWindow}x{meta.MelBins}x{meta.ChunkSizeFrames}," +
+                         $"valid_indices:{meta.MaxTokensPerWindow}," +
+                         $"attention_bias:1x1x{meta.MaxTokensPerWindow}x{meta.MaxTokensPerWindow}";
+        var request = new OnnxExecutionSessionFactory.PooledSessionRequest
+        {
+            EngineFamily = EngineFamilyName,
+            Provider = provider,
+            CancellationToken = cancellationToken,
+            AllowTrtInitFallback = provider != ExecutionProviderKind.TensorRTRtx,
+            AdditionalTrtOptions = provider == ExecutionProviderKind.TensorRTRtx
+                ? new Dictionary<string, string>
+                {
+                    // Dynamic-shape aligner.onnx fails TRT-RTX init with bad allocation
+                    // under DefaultEnableCudaGraph = true; match benchmarked mode on both graphs.
+                    ["enable_cuda_graph"] = "0",
+                    ["nv_profile_min_shapes"] = profile,
+                    ["nv_profile_opt_shapes"] = profile,
+                    ["nv_profile_max_shapes"] = profile,
+                }
+                : null,
+        };
+        return OnnxExecutionSessionFactory.CreatePooledSingleAsync(request, Path.Join(modelRootPath, "encoder.onnx"));
+    }
+
+    private Task<OnnxExecutionSessionFactory.SingleSessionLease> AcquireAlignerLeaseAsync(
+        CancellationToken cancellationToken)
+    {
+        var request = new OnnxExecutionSessionFactory.PooledSessionRequest
+        {
+            EngineFamily = EngineFamilyName,
+            Provider = provider,
+            CancellationToken = cancellationToken,
+            AllowTrtInitFallback = provider != ExecutionProviderKind.TensorRTRtx,
+            AdditionalTrtOptions = provider == ExecutionProviderKind.TensorRTRtx
+                ? new Dictionary<string, string>
+                {
+                    ["enable_cuda_graph"] = "0",
+                }
+                : null,
+        };
+        return OnnxExecutionSessionFactory.CreatePooledSingleAsync(request, Path.Join(modelRootPath, "aligner.onnx"));
     }
 
     private static ForcedAlignmentResult SkippedResult(string segmentId, string reason) =>

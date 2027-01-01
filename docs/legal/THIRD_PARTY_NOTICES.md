@@ -598,6 +598,14 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - attribution required? no
 - notes: Bundled `model_id`: `qwen3-forced-aligner-0.6b-q4-onnx`. Word-level forced alignment.
 - Full FP32 opt-in variant: `qwen3-forced-aligner-0.6b-fp32-onnx`, Apache-2.0 conversion of the same upstream model, <https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX> revision `261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c`. Its external weights and graph are individually pinned and verified.
+- DIN Deploy FP16 opt-in variant (`tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx`, `engine_family: qwen3-din-forced-aligner`):
+  - version / revision: `f33326e8122bf18d2a68afd0249eb18bc144ceb8`
+  - source URL: <https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx>
+  - license: Apache-2.0
+  - commercial use allowed? yes (per manifest `commercial_use_verified`)
+  - redistribution allowed? yes
+  - attribution required? yes
+  - notes: Upstream model <https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B> (Qwen / Alibaba Cloud), exported via NVIDIA DIN Deploy (FP16 ONNX opset 24 for TRT-RTX). Pinned `LICENSE.Apache-2.0` and `NOTICE.md` are downloaded alongside the verified model files.
 
 ### MADLAD-400 training dataset (model training data)
 
