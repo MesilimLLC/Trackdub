@@ -24,6 +24,7 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
     private const int FrameRate = 24;
     private const int ClipSeconds = 30;
     private const int KeyFrameIntervalSeconds = 10;
+    private const int LateStartSeconds = 2;
     private const int FrameIndexBits = 10;
     private const int FrameTolerance = 2;
     private const double SlowSeekSeconds = 19.9;
@@ -308,6 +309,9 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         foreach (double seconds in TargetSeconds)
         {
             await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds + 1), ct);
+            // Record the history boundary before the slow seek starts, so its picture
+            // cannot arrive ahead of the boundary and be excluded from the check below.
+            int framesBefore = session.Sink.ShownFrames().Count;
             using var superseded = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Task slowSeek = session.Backend.SeekAsync(TimeSpan.FromSeconds(SlowSeekSeconds), superseded.Token);
 
@@ -315,7 +319,6 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
             await Task.Delay(50, ct);
             await superseded.CancelAsync();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slowSeek);
-            int framesBefore = session.Sink.ShownFrames().Count;
             await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
 
             // A seek sent before that picture is out can lose its own, which only shows when timing is unlucky.
@@ -412,16 +415,37 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
     private static string Describe(List<string> failures, int attempts) =>
         $"{failures.Count} of {attempts} seeks failed:{Environment.NewLine}{string.Join(Environment.NewLine, failures)}";
 
-    private async Task<Session> OpenSessionAsync(CancellationToken ct, bool bFrames = true, bool small = false)
+    [Fact]
+    public async Task Paused_seek_reaches_past_the_duration_of_a_late_starting_video_track()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using Session session = await OpenSessionAsync(ct, lateStart: true);
+        await session.PlayUntilFramesAdvanceAsync(ct);
+        await session.Backend.PauseAsync(ct);
+
+        const double seconds = 31;
+        await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
+
+        int expected = (int)((seconds - LateStartSeconds) * FrameRate);
+        Assert.InRange(session.Sink.FrameIndex, expected - FrameTolerance, expected + FrameTolerance);
+    }
+
+    private async Task<Session> OpenSessionAsync(
+        CancellationToken ct,
+        bool bFrames = true,
+        bool small = false,
+        bool lateStart = false)
     {
         Assert.SkipWhen(clip.SkipReason is not null, clip.SkipReason ?? string.Empty);
 
         var session = new Session(clip.RuntimePath!);
         try
         {
-            MediaSourceDescriptor source = small
-                ? BuildSource(clip.SmallMediaPath!, SmallWidth, SmallHeight)
-                : BuildSource(bFrames ? clip.MediaPath! : clip.NoBFramesMediaPath!, Width, Height);
+            MediaSourceDescriptor source = lateStart
+                ? BuildSource(clip.LateStartMediaPath!, Width, Height, LateStartSeconds)
+                : small
+                    ? BuildSource(clip.SmallMediaPath!, SmallWidth, SmallHeight)
+                    : BuildSource(bFrames ? clip.MediaPath! : clip.NoBFramesMediaPath!, Width, Height);
             await session.Backend.OpenAsync(source, ct);
             PlaybackSnapshot snapshot = await session.Backend.GetSnapshotAsync(ct);
             Assert.True(snapshot.IsLoaded, snapshot.WarningMessage ?? "backend not loaded");
@@ -450,16 +474,22 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         return true;
     }
 
-    private static MediaSourceDescriptor BuildSource(string mediaPath, int width, int height) =>
+    // The track's duration leaves out the late start, as ffprobe's does; its end does not.
+    private static MediaSourceDescriptor BuildSource(string mediaPath, int width, int height, int lateStartSeconds = 0) =>
         new(
             mediaPath,
             new MediaProbeSnapshot(
                 "mov,mp4,m4a,3gp,3g2,mj2",
                 "QuickTime / MOV",
-                ClipSeconds,
+                ClipSeconds + lateStartSeconds,
                 new FileInfo(mediaPath).Length,
                 [new MediaAudioStream(0, "aac", 2, 44100, ClipSeconds)],
-                [new MediaVideoStream(1, "h264", width, height, FrameRate, ClipSeconds)]));
+                [
+                    new MediaVideoStream(1, "h264", width, height, FrameRate, ClipSeconds)
+                    {
+                        EndSeconds = ClipSeconds + lateStartSeconds,
+                    },
+                ]));
 
     private sealed class Session : IDisposable
     {
@@ -520,11 +550,31 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         private volatile int frameIndex = -1;
         private int frameCount;
 
-        public int FrameIndex => frameIndex;
+        public int FrameIndex
+        {
+            get
+            {
+                lock (shownFrames)
+                {
+                    return frameIndex;
+                }
+            }
+        }
 
         public int FrameCount => Volatile.Read(ref frameCount);
 
-        public TimeSpan? PresentationTime { get; private set; }
+        private TimeSpan? presentationTime;
+
+        public TimeSpan? PresentationTime
+        {
+            get
+            {
+                lock (shownFrames)
+                {
+                    return presentationTime;
+                }
+            }
+        }
 
         // Redisplays of a paused picture are left out.
         private readonly List<int> shownFrames = [];
@@ -554,10 +604,10 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
                 }
             }
 
-            PresentationTime = frame.PresentationTime;
-            frameIndex = index;
             lock (shownFrames)
             {
+                presentationTime = frame.PresentationTime;
+                frameIndex = index;
                 if (shownFrames.Count == 0 || shownFrames[^1] != index)
                 {
                     shownFrames.Add(index);
@@ -585,6 +635,8 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         public string? NoBFramesMediaPath { get; private set; }
 
         public string? SmallMediaPath { get; private set; }
+
+        public string? LateStartMediaPath { get; private set; }
 
         public async ValueTask InitializeAsync()
         {
@@ -614,19 +666,25 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
             {
                 await CreateClipAsync(NoBFramesMediaPath, Width, Height, ["-bf", "0"]);
                 await CreateClipAsync(SmallMediaPath, SmallWidth, SmallHeight, ["-bf", "0"]);
+                LateStartMediaPath = Path.Join(directory, "frame-index-late-video.mp4");
+                await RunFfmpegAsync(
+                [
+                    "-v", "error",
+                    "-itsoffset", $"{LateStartSeconds}", "-i", NoBFramesMediaPath,
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+                    "-map", "0:v", "-map", "1:a",
+                    "-c:v", "copy", "-c:a", "aac",
+                    "-t", $"{ClipSeconds + LateStartSeconds}",
+                    LateStartMediaPath,
+                ]);
             }
         }
 
-        private async Task CreateClipAsync(string path, int width, int height, string[] encoderArguments)
+        private Task CreateClipAsync(string path, int width, int height, string[] encoderArguments)
         {
-            var start = new ProcessStartInfo(
-                Environment.GetEnvironmentVariable("TRACKDUB_FFMPEG_PATH") ?? "ffmpeg")
-            {
-                RedirectStandardError = true,
-            };
             int blockWidth = PaintWidth / FrameIndexBits;
             int keyFrameInterval = KeyFrameIntervalSeconds * FrameRate;
-            foreach (string argument in (string[])
+            return RunFfmpegAsync(
             [
                 "-v", "error",
                 "-f", "lavfi", "-i", $"testsrc2=s={width}x{height}:r={FrameRate}:d={ClipSeconds},noise=alls=12:allf=t",
@@ -643,7 +701,17 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
                 "-shortest",
                 .. encoderArguments,
                 path,
-            ])
+            ]);
+        }
+
+        private async Task RunFfmpegAsync(string[] arguments)
+        {
+            var start = new ProcessStartInfo(
+                Environment.GetEnvironmentVariable("TRACKDUB_FFMPEG_PATH") ?? "ffmpeg")
+            {
+                RedirectStandardError = true,
+            };
+            foreach (string argument in arguments)
             {
                 start.ArgumentList.Add(argument);
             }

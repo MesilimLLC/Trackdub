@@ -46,7 +46,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
     private long framesAtPlay = -1;
     private byte[]? latestPicture;
     private PausedSeek? pausedSeek;
-    private TimeSpan videoDuration;
+    private TimeSpan videoEnd;
     private TimeSpan frameDuration;
     private bool isLoaded;
 
@@ -96,7 +96,8 @@ public sealed class LibVlcCompositedPlaybackBackend :
         MediaVideoStream? primaryVideo = source.Probe.VideoStreams.FirstOrDefault();
         frameWidth = primaryVideo?.Width ?? 0;
         frameHeight = primaryVideo?.Height ?? 0;
-        videoDuration = TimeSpan.FromSeconds(Math.Max(0, primaryVideo?.DurationSeconds ?? 0));
+        // A track that starts late, or has a variable rate, can end after its duration.
+        videoEnd = TimeSpan.FromSeconds(Math.Max(0, primaryVideo?.EndSeconds ?? primaryVideo?.DurationSeconds ?? 0));
         frameDuration = TimeSpan.FromSeconds(1 / (primaryVideo?.FrameRate is > 0 and var rate ? rate : 24));
 
         try
@@ -222,7 +223,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
     private TimeSpan ClampToLastPicture(MediaPlayer player, TimeSpan position)
     {
         // The video stream, because the container's length can include longer audio.
-        TimeSpan end = videoDuration > TimeSpan.Zero ? videoDuration : TimeSpan.FromMilliseconds(player.Length);
+        TimeSpan end = videoEnd > TimeSpan.Zero ? videoEnd : TimeSpan.FromMilliseconds(player.Length);
         TimeSpan last = end - (frameDuration * 1.5);
         return last > TimeSpan.Zero && position > last ? last : position;
     }
@@ -453,28 +454,34 @@ public sealed class LibVlcCompositedPlaybackBackend :
     private void DisplayVideo(IntPtr opaque, IntPtr picture)
     {
         Interlocked.Increment(ref displayedFrameCount);
-        if (frameBuffer == IntPtr.Zero || frameStride <= 0 || frameHeight <= 0)
-        {
-            return;
-        }
-
-        byte[] managedFrame = new byte[checked(frameStride * frameHeight)];
+        byte[] managedFrame;
         lock (frameGate)
         {
+            if (frameBuffer == IntPtr.Zero || frameStride <= 0 || frameHeight <= 0)
+            {
+                return;
+            }
+
+            managedFrame = new byte[checked(frameStride * frameHeight)];
             Marshal.Copy(frameBuffer, managedFrame, 0, managedFrame.Length);
         }
 
         Volatile.Write(ref latestPicture, managedFrame);
 
         PausedSeek? seek = Volatile.Read(ref pausedSeek);
-        seek?.Observe(managedFrame);
+        bool settles = seek?.Matches(managedFrame) ?? false;
 
         frameSink?.OnVideoFrameArrived(new VideoFrame(
             new VideoFrameDescriptor(frameWidth, frameHeight, frameStride, PixelFormat),
             managedFrame)
         {
-            PresentationTime = seek is null ? null : seek.IsSettled ? seek.Target : seek.PreviousTarget,
+            PresentationTime = seek is null ? null : settles || seek.IsSettled ? seek.Target : seek.PreviousTarget,
         });
+
+        if (settles)
+        {
+            seek!.Publish();
+        }
     }
 
     private void ReleaseMediaResources()
@@ -541,12 +548,10 @@ public sealed class LibVlcCompositedPlaybackBackend :
         public bool IsSettled => shown || Elapsed >= timeout;
 
         // LibVLC redisplays a paused picture with the same bytes, so a different one is this seek's.
-        public void Observe(byte[] picture)
-        {
-            if (!shown && (pictureBefore is null || !picture.AsSpan().SequenceEqual(pictureBefore)))
-            {
-                shown = true;
-            }
-        }
+        public bool Matches(byte[] picture) =>
+            !shown && (pictureBefore is null || !picture.AsSpan().SequenceEqual(pictureBefore));
+
+        // Called after the picture reaches the sink, so a returning seek finds it there.
+        public void Publish() => shown = true;
     }
 }
