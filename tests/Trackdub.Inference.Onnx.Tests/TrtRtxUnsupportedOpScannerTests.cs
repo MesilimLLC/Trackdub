@@ -307,4 +307,71 @@ public sealed class TrtRtxUnsupportedOpScannerTests
             Assert.Equal(["Attention"], ops);
         });
     }
+
+    [Fact]
+    public void FindUnsupportedOps_ContribMicrosoftMatMulNBits_IsReported()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("MatMulNBits", domain: "com.microsoft")]));
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["MatMulNBits"], ops);
+            Assert.True(TrtRtxUnsupportedOpScanner.ContainsUnsupportedOps(path));
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_StandardOnnxMatMulNBitsEmptyDomain_ReturnsEmpty()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("MatMulNBits", domain: "")]));
+        WithTempModel(model, path =>
+            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_StandardOnnxMatMulNBitsAiOnnxDomain_ReturnsEmpty()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("MatMulNBits", domain: "ai.onnx")]));
+        WithTempModel(model, path =>
+            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_ContribMicrosoftMatMulNBitsInsideSubgraphAttribute_IsReported()
+    {
+        byte[] subG = BuildGraphProto([BuildNodeProto("MatMulNBits", domain: "com.microsoft")]);
+        byte[] ifNode = BuildNodeProto("If", domain: "", BuildSubgraphAttribute(6, subG));
+        byte[] model = BuildModelProto(BuildGraphProto([ifNode]));
+        WithTempModel(model, path =>
+            Assert.Equal(["MatMulNBits"], TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_ContribMicrosoftMatMulNBitsInsideFunctionProto_IsReported()
+    {
+        byte[] fn = BuildFunctionProto(BuildNodeProto("MatMulNBits", domain: "com.microsoft"));
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("Add")]), fn);
+        WithTempModel(model, path =>
+            Assert.Equal(["MatMulNBits"], TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_RawFallbackMatMulNBitsWithMicrosoftDomain_IsReported()
+    {
+        byte[] raw = Concat(
+            [0xFF, 0xFF, 0xFF],
+            OpType("MatMulNBits"),
+            [0x3A, (byte)"com.microsoft".Length],
+            System.Text.Encoding.ASCII.GetBytes("com.microsoft"));
+        WithTempModel(raw, path =>
+            Assert.Equal(["MatMulNBits"], TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_RawFallbackMatMulNBitsWithoutMicrosoftDomain_ReturnsEmpty()
+    {
+        byte[] raw = Concat([0xFF, 0xFF, 0xFF], OpType("MatMulNBits"));
+        WithTempModel(raw, path =>
+            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
 }
