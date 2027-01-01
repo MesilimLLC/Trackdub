@@ -255,4 +255,36 @@ public sealed class TrtRtxUnsupportedOpScannerTests
             Assert.Equal(["FastGelu"], ops);
         });
     }
+
+    [Fact]
+    public void FindUnsupportedOps_ContribMicrosoftMatMulNBits_IsReported()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("MatMulNBits", domain: "com.microsoft")]));
+        WithTempModel(model, path =>
+        {
+            IReadOnlyList<string> ops = TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path);
+            Assert.Equal(["MatMulNBits"], ops);
+            Assert.True(TrtRtxUnsupportedOpScanner.ContainsUnsupportedOps(path));
+        });
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_StandardOnnxMatMulNBitsEmptyDomain_ReturnsEmpty()
+    {
+        byte[] model = BuildModelProto(BuildGraphProto([BuildNodeProto("MatMulNBits", domain: "")]));
+        WithTempModel(model, path =>
+            Assert.Empty(TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
+
+    [Fact]
+    public void FindUnsupportedOps_RawFallbackMatMulNBitsWithMicrosoftDomain_IsReported()
+    {
+        byte[] raw = Concat(
+            [0xFF, 0xFF, 0xFF],
+            OpType("MatMulNBits"),
+            [0x3A, (byte)"com.microsoft".Length],
+            System.Text.Encoding.ASCII.GetBytes("com.microsoft"));
+        WithTempModel(raw, path =>
+            Assert.Equal(["MatMulNBits"], TrtRtxUnsupportedOpScanner.FindUnsupportedOps(path)));
+    }
 }
