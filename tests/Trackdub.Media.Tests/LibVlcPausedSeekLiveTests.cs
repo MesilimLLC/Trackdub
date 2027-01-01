@@ -17,9 +17,10 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
 {
     private const int Width = 1920;
     private const int Height = 1080;
+    private const int SmallWidth = 640;
+    private const int SmallHeight = 360;
     private const int PaintWidth = 320;
     private const int PaintHeight = 36;
-    private const int IndexStripHeight = 216;
     private const int FrameRate = 24;
     private const int ClipSeconds = 30;
     private const int KeyFrameIntervalSeconds = 10;
@@ -105,6 +106,33 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         await session.CheckPausedOnAsync(12, failures, ct);
 
         Assert.True(failures.Count == 0, Describe(failures, 1));
+    }
+
+    [Fact]
+    public async Task Paused_seek_after_pausing_about_a_second_from_the_end_shows_target_frame()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        List<string> failures = [];
+        double[] secondsLeft = [1.0, 1.1];
+        const int attemptsEach = 8;
+
+        // Only some attempts catch LibVLC at the end of its input, and a small clip catches it more often.
+        foreach (double left in secondsLeft)
+        {
+            for (int attempt = 0; attempt < attemptsEach; attempt++)
+            {
+                using Session session = await OpenSessionAsync(ct, bFrames: false, small: true);
+                await session.PlayUntilFramesAdvanceAsync(ct);
+                await session.Backend.PauseAsync(ct);
+                await session.Backend.SeekAsync(TimeSpan.FromSeconds(ClipSeconds - left), ct);
+                await Task.Delay(800, ct);
+
+                await session.Backend.SeekAsync(TimeSpan.FromSeconds(12), ct);
+                await session.CheckPausedOnAsync(12, failures, ct);
+            }
+        }
+
+        Assert.True(failures.Count == 0, Describe(failures, secondsLeft.Length * attemptsEach));
     }
 
     [Fact]
@@ -333,17 +361,68 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         Assert.True(failures.Count == 0, Describe(failures, TargetSeconds.Length));
     }
 
+    // With B-frames the decoder holds the last frames until the end of the stream, which a paused seek never reaches.
+    [Theory]
+    [InlineData(true, 715)]
+    [InlineData(false, 718)]
+    public async Task Paused_seek_to_the_end_shows_a_picture_from_the_end(bool bFrames, int earliestFrame)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        const int lastFrame = (ClipSeconds * FrameRate) - 1;
+        List<string> failures = [];
+        int attempts = 0;
+
+        foreach (double seconds in new[] { ClipSeconds - (1d / FrameRate), ClipSeconds })
+        {
+            foreach (string from in new[] { "a fresh open", "mid-clip", "the end of playback" })
+            {
+                for (int repeat = 0; repeat < 2; repeat++)
+                {
+                    using Session session = await OpenSessionAsync(ct, bFrames);
+                    await session.Backend.PreparePreviewFrameAsync(ct);
+                    if (from == "mid-clip")
+                    {
+                        await session.Backend.SeekAsync(TimeSpan.FromSeconds(12), ct);
+                    }
+                    else if (from == "the end of playback")
+                    {
+                        await session.PlayToEndAsync(ct);
+                    }
+
+                    await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
+                    attempts++;
+
+                    int shown = session.Sink.FrameIndex;
+                    PlaybackSnapshot snapshot = await session.Backend.GetSnapshotAsync(ct);
+                    TimeSpan clamped = TimeSpan.FromSeconds(ClipSeconds - (1.5 / FrameRate));
+                    if (shown < earliestFrame || shown > lastFrame || snapshot.IsPlaying ||
+                        Math.Abs((snapshot.Position - clamped).TotalMilliseconds) > 1)
+                    {
+                        failures.Add(
+                            $"seek {seconds:F3} s from {from}: showing {shown}, position {snapshot.Position}, " +
+                            $"playing {snapshot.IsPlaying}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(failures.Count == 0, Describe(failures, attempts));
+    }
+
     private static string Describe(List<string> failures, int attempts) =>
         $"{failures.Count} of {attempts} seeks failed:{Environment.NewLine}{string.Join(Environment.NewLine, failures)}";
 
-    private async Task<Session> OpenSessionAsync(CancellationToken ct, bool bFrames = true)
+    private async Task<Session> OpenSessionAsync(CancellationToken ct, bool bFrames = true, bool small = false)
     {
         Assert.SkipWhen(clip.SkipReason is not null, clip.SkipReason ?? string.Empty);
 
         var session = new Session(clip.RuntimePath!);
         try
         {
-            await session.Backend.OpenAsync(BuildSource(bFrames ? clip.MediaPath! : clip.NoBFramesMediaPath!), ct);
+            MediaSourceDescriptor source = small
+                ? BuildSource(clip.SmallMediaPath!, SmallWidth, SmallHeight)
+                : BuildSource(bFrames ? clip.MediaPath! : clip.NoBFramesMediaPath!, Width, Height);
+            await session.Backend.OpenAsync(source, ct);
             PlaybackSnapshot snapshot = await session.Backend.GetSnapshotAsync(ct);
             Assert.True(snapshot.IsLoaded, snapshot.WarningMessage ?? "backend not loaded");
             return session;
@@ -371,7 +450,7 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         return true;
     }
 
-    private static MediaSourceDescriptor BuildSource(string mediaPath) =>
+    private static MediaSourceDescriptor BuildSource(string mediaPath, int width, int height) =>
         new(
             mediaPath,
             new MediaProbeSnapshot(
@@ -380,7 +459,7 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
                 ClipSeconds,
                 new FileInfo(mediaPath).Length,
                 [new MediaAudioStream(0, "aac", 2, 44100, ClipSeconds)],
-                [new MediaVideoStream(1, "h264", Width, Height, FrameRate, ClipSeconds)]));
+                [new MediaVideoStream(1, "h264", width, height, FrameRate, ClipSeconds)]));
 
     private sealed class Session : IDisposable
     {
@@ -505,6 +584,8 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
 
         public string? NoBFramesMediaPath { get; private set; }
 
+        public string? SmallMediaPath { get; private set; }
+
         public async ValueTask InitializeAsync()
         {
             if (Environment.GetEnvironmentVariable("TRACKDUB_PLAYBACK_INTEGRATION") != "1")
@@ -525,16 +606,18 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
             MediaPath = Path.Join(directory, "frame-index.mp4");
             NoBFramesMediaPath = Path.Join(directory, "frame-index-no-b-frames.mp4");
 
+            SmallMediaPath = Path.Join(directory, "frame-index-small.mp4");
 
             // Some paused-seek races only show with one of the two decode orders.
-            await CreateClipAsync(MediaPath, []);
+            await CreateClipAsync(MediaPath, Width, Height, []);
             if (SkipReason is null)
             {
-                await CreateClipAsync(NoBFramesMediaPath, ["-bf", "0"]);
+                await CreateClipAsync(NoBFramesMediaPath, Width, Height, ["-bf", "0"]);
+                await CreateClipAsync(SmallMediaPath, SmallWidth, SmallHeight, ["-bf", "0"]);
             }
         }
 
-        private async Task CreateClipAsync(string path, string[] encoderArguments)
+        private async Task CreateClipAsync(string path, int width, int height, string[] encoderArguments)
         {
             var start = new ProcessStartInfo(
                 Environment.GetEnvironmentVariable("TRACKDUB_FFMPEG_PATH") ?? "ffmpeg")
@@ -546,13 +629,13 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
             foreach (string argument in (string[])
             [
                 "-v", "error",
-                "-f", "lavfi", "-i", $"testsrc2=s={Width}x{Height}:r={FrameRate}:d={ClipSeconds},noise=alls=12:allf=t",
+                "-f", "lavfi", "-i", $"testsrc2=s={width}x{height}:r={FrameRate}:d={ClipSeconds},noise=alls=12:allf=t",
                 "-f", "lavfi", "-i", $"color=c=black:s={PaintWidth}x{PaintHeight}:r={FrameRate}:d={ClipSeconds}",
                 "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
                 "-filter_complex",
                 $"[1]format=gray,geq=lum='255*mod(floor(N/pow(2,floor(X/{blockWidth}))),2)'," +
-                $"scale={Width}:{IndexStripHeight}:flags=neighbor,format=yuv420p[index];" +
-                $"[0][index]overlay=0:{(Height - IndexStripHeight) / 2},format=yuv420p[video]",
+                $"scale={width}:{height / 5}:flags=neighbor,format=yuv420p[index];" +
+                $"[0][index]overlay=0:{(height - (height / 5)) / 2},format=yuv420p[video]",
                 "-map", "[video]", "-map", "2:a",
                 "-c:v", "libx264", "-preset", "veryfast", "-b:v", "15M",
                 "-g", $"{keyFrameInterval}", "-keyint_min", $"{keyFrameInterval}", "-sc_threshold", "0",
