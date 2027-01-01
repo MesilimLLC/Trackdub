@@ -5312,6 +5312,104 @@
       }
     },
     {
+      "model_id": "tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx",
+      "display_name": "Qwen3 Forced Aligner 0.6B DIN Deploy (FP16, word-level alignment, TRT-RTX)",
+      "task": "forced-alignment",
+      "engine_family": "qwen3-din-forced-aligner",
+      "provider_id": "onnx-qwen-din-forced-aligner",
+      "tier": "quality",
+      "explicit_selection_only": true,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "source_url": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx",
+      "revision": "f33326e8122bf18d2a68afd0249eb18bc144ceb8",
+      "sha256": "5527d6198b136e20c3896b8058d6cd5793a45b0543931d4c65027860f3b2792c",
+      "aliases": [
+        "qwen3-forced-aligner-0.6b-fp16-din-onnx",
+        "qwen3-din-forced-aligner"
+      ],
+      "root_path": "../../../../models/qwen3-forced-aligner-0.6b-fp16-din-onnx",
+      "benchmark_entry": "aligner.onnx",
+      "download_files": [
+        "README.md",
+        "NOTICE.md",
+        "LICENSE.Apache-2.0",
+        "encoder.onnx",
+        "encoder.onnx.data",
+        "aligner.onnx",
+        "aligner.onnx.data",
+        "metadata.json",
+        "native.json",
+        "processor/tokenizer.json",
+        "processor/tokenizer_config.json",
+        "processor/processor_config.json",
+        "processor/chat_template.jinja"
+      ],
+      "variants": [
+        {
+          "alias": "windows-rtx",
+          "entry_path": "aligner.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "trt-rtx"
+          ],
+          "download_files": [
+            "README.md",
+            "NOTICE.md",
+            "LICENSE.Apache-2.0",
+            "encoder.onnx",
+            "encoder.onnx.data",
+            "aligner.onnx",
+            "aligner.onnx.data",
+            "metadata.json",
+            "native.json",
+            "processor/tokenizer.json",
+            "processor/tokenizer_config.json",
+            "processor/processor_config.json",
+            "processor/chat_template.jinja"
+          ]
+        }
+      ],
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/README.md",
+        "NOTICE.md": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/NOTICE.md",
+        "LICENSE.Apache-2.0": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/LICENSE.Apache-2.0",
+        "encoder.onnx": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/encoder.onnx",
+        "encoder.onnx.data": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/encoder.onnx.data",
+        "aligner.onnx": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/aligner.onnx",
+        "aligner.onnx.data": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/aligner.onnx.data",
+        "metadata.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/metadata.json",
+        "native.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/native.json",
+        "processor/tokenizer.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/tokenizer.json",
+        "processor/tokenizer_config.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/tokenizer_config.json",
+        "processor/processor_config.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/processor_config.json",
+        "processor/chat_template.jinja": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/chat_template.jinja"
+      },
+      "download_file_hashes": {
+        "README.md": "0e29c9bf0622beab0f029c894aa6e07357341fbe02142546201f6ee7f5858af9",
+        "NOTICE.md": "b861dbe78863fe0f101a5ea0c7029a210ef14bd6a7403c912f57da9d32cece39",
+        "LICENSE.Apache-2.0": "12d4bdac2a02caba15784f5fd02df62d010e758756918120bccca66946dd8341",
+        "encoder.onnx": "9a64b6671f1b59288b0917c959ede5d0309b7ecfab6cf8e5269d9cb33ac46aa5",
+        "encoder.onnx.data": "9e9aad4b4f021a09198868541605162cd06ba163327b78823b1cfe119781a326",
+        "aligner.onnx": "5527d6198b136e20c3896b8058d6cd5793a45b0543931d4c65027860f3b2792c",
+        "aligner.onnx.data": "430cf382894b11e9c34394f888e22751e548778371a57b5e3e8ff6fbf3c08a02",
+        "metadata.json": "d66ddaac0c250f99f93fcf7238f74fa21de5bc1964e7f8c078237a36ffc1e221",
+        "native.json": "6fbc8c69f4aa68371300d847795c40e229461c87f76cb32e366bf5613650a2c8",
+        "processor/tokenizer.json": "cadfb9cbd9ff8f4e309075ec6a71b063295ff796afb4b5dbc0fd2873fbb301f2",
+        "processor/tokenizer_config.json": "f05ec74ee2b6e7cac6ad953b3efbbc3793783636de2937da315485113033c7c3",
+        "processor/processor_config.json": "bea158a2f8d0d3270f4e871eb70eb174df51f9c91905c4512f59532511deb900",
+        "processor/chat_template.jinja": "59b5ae119bda7c00089bba5f49af775791ea67c7aeb7d2b828cddda9463121bf"
+      },
+      "hash_verification": {
+        "mode": "required"
+      }
+    },
+    {
       "model_id": "mispeech/ced-small",
       "display_name": "CED Small (ONNX audio tagging)",
       "task": "audio-tagging",
