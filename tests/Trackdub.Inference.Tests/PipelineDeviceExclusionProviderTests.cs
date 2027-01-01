@@ -8,16 +8,23 @@ public sealed class PipelineDeviceExclusionProviderTests
     public async Task ConcurrentRuns_KeepExclusionsIsolated()
     {
         var provider = new PipelineDeviceExclusionProvider();
-        using var ready = new CountdownEvent(2);
-        using var release = new ManualResetEventSlim();
+        int startedCount = 0;
+        var bothRunsStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         Task first = Task.Run(() => ExerciseRunAsync(1));
         Task second = Task.Run(() => ExerciseRunAsync(2));
 
-        bool bothRunsStarted = ready.Wait(TimeSpan.FromSeconds(5));
-        release.Set();
-        Assert.True(bothRunsStarted);
-        await Task.WhenAll(first, second);
+        try
+        {
+            await bothRunsStarted.Task.AwaitWithHangGuard("both concurrent pipeline runs never started");
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        await Task.WhenAll(first, second).AwaitWithHangGuard("concurrent pipeline runs never completed");
 
         async Task ExerciseRunAsync(int deviceIndex)
         {
@@ -25,8 +32,10 @@ public sealed class PipelineDeviceExclusionProviderTests
             try
             {
                 exclusions.MarkFailed(deviceIndex, "test");
-                ready.Signal();
-                release.Wait();
+                if (Interlocked.Increment(ref startedCount) == 2)
+                    bothRunsStarted.TrySetResult();
+
+                await release.Task.ConfigureAwait(false);
                 Assert.True(provider.CurrentExclusions!.IsExcluded(deviceIndex));
                 Assert.False(provider.CurrentExclusions.IsExcluded(deviceIndex == 1 ? 2 : 1));
                 await Task.Yield();
