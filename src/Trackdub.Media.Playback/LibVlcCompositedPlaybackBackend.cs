@@ -21,7 +21,9 @@ public sealed class LibVlcCompositedPlaybackBackend :
     private const string PixelFormat = "RV32";
 
     private static readonly TimeSpan PauseSettleDelay = TimeSpan.FromMilliseconds(200);
-    private static readonly TimeSpan EndOfStreamMargin = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan PausedSeekPictureTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan RewindPictureTimeout = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan EndOfStreamMargin = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan StateChangeTimeout = TimeSpan.FromSeconds(5);
 
     private readonly string runtimePath;
@@ -42,6 +44,10 @@ public sealed class LibVlcCompositedPlaybackBackend :
     private long displayedFrameCount;
     private long pausedTimestamp;
     private long framesAtPlay = -1;
+    private byte[]? latestPicture;
+    private PausedSeek? pausedSeek;
+    private TimeSpan videoEnd;
+    private TimeSpan frameDuration;
     private bool isLoaded;
 
     public LibVlcCompositedPlaybackBackend(string runtimePath)
@@ -90,6 +96,9 @@ public sealed class LibVlcCompositedPlaybackBackend :
         MediaVideoStream? primaryVideo = source.Probe.VideoStreams.FirstOrDefault();
         frameWidth = primaryVideo?.Width ?? 0;
         frameHeight = primaryVideo?.Height ?? 0;
+        // A track that starts late, or has a variable rate, can end after its duration.
+        videoEnd = TimeSpan.FromSeconds(Math.Max(0, primaryVideo?.EndSeconds ?? primaryVideo?.DurationSeconds ?? 0));
+        frameDuration = TimeSpan.FromSeconds(1 / (primaryVideo?.FrameRate is > 0 and var rate ? rate : 24));
 
         try
         {
@@ -191,12 +200,65 @@ public sealed class LibVlcCompositedPlaybackBackend :
             }
         }
 
+        // A seek while paused lets the decoder output one picture. Seek again before that picture is out and it
+        // takes the new seek's turn, leaving the earlier target on screen or the start after a rewind. The
+        // previous seek can still be waiting for its picture, because its caller cancelled it.
+        if (!await WaitForPlayerAsync(player, () => Volatile.Read(ref pausedSeek) is not { IsSettled: false }, ct)
+                .ConfigureAwait(false))
+        {
+            return;
+        }
+
+        if (player.State != VLCState.Paused)
+        {
+            player.Time = (long)position.TotalMilliseconds;
+            return;
+        }
+
+        await SeekPausedAsync(player, ClampToLastPicture(player, position), ct).ConfigureAwait(false);
+    }
+
+    // A paused seek past the last frame shows nothing. With B-frames LibVLC cannot show the last few frames while
+    // paused, because only the end of the stream releases them from the decoder, so this lands just short of them.
+    private TimeSpan ClampToLastPicture(MediaPlayer player, TimeSpan position)
+    {
+        // The video stream, because the container's length can include longer audio.
+        TimeSpan end = videoEnd > TimeSpan.Zero ? videoEnd : TimeSpan.FromMilliseconds(player.Length);
+        TimeSpan last = end - (frameDuration * 1.5);
+        return last > TimeSpan.Zero && position > last ? last : position;
+    }
+
+    private async Task SeekPausedAsync(MediaPlayer player, TimeSpan position, CancellationToken ct)
+    {
+        PausedSeek? previous = Volatile.Read(ref pausedSeek);
+        var seek = new PausedSeek(
+            position,
+            previous?.Target,
+            TimeSpan.FromMilliseconds(Math.Max(0, player.Time)),
+            Volatile.Read(ref latestPicture),
+            // The first frame is a key frame and shows quickly, and a clip that opens on black often rewinds to
+            // an identical picture.
+            position == TimeSpan.Zero ? RewindPictureTimeout : PausedSeekPictureTimeout);
+        Volatile.Write(ref pausedSeek, seek);
         player.Time = (long)position.TotalMilliseconds;
+
+        bool Done() => seek.IsSettled || !ReferenceEquals(Volatile.Read(ref pausedSeek), seek);
+        if (!await WaitForPlayerAsync(player, () => Done() || seek.Elapsed >= seek.Timeout / 2, ct)
+                .ConfigureAwait(false) ||
+            Done())
+        {
+            return;
+        }
+
+        // LibVLC can drop a paused seek. Asking once more for the same position costs nothing if it did not.
+        player.Time = (long)position.TotalMilliseconds;
+        await WaitForPlayerAsync(player, Done, ct).ConfigureAwait(false);
     }
 
     private void Play(MediaPlayer player)
     {
         long framesBefore = Interlocked.Read(ref displayedFrameCount);
+        Volatile.Write(ref pausedSeek, null);
         if (player.Play())
         {
             framesAtPlay = framesBefore;
@@ -205,6 +267,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
 
     // Once LibVLC has read to the end, only a new input shows other frames: an ended player decodes nothing, and a
     // player paused within the last moments keeps its video decoder draining and ignores every later seek.
+    // LibVLC reads ahead, so it can reach the end while the player is still more than a second short of it.
     private static bool IsAtEndOfStream(MediaPlayer player) =>
         player.State == VLCState.Ended ||
         (player.State == VLCState.Paused &&
@@ -310,10 +373,15 @@ public sealed class LibVlcCompositedPlaybackBackend :
             return Task.FromResult(PlaybackSnapshot.Empty with { WarningMessage = warningMessage });
         }
 
+        // Time reports a paused seek's target at once, before its picture is on screen.
+        TimeSpan position = Volatile.Read(ref pausedSeek) is { } seek
+            ? seek.IsSettled ? seek.Target : seek.PreviousTarget ?? seek.PreviousPosition
+            : TimeSpan.FromMilliseconds(mediaPlayer.Time);
+
         return Task.FromResult(new PlaybackSnapshot(
             IsLoaded: true,
             IsPlaying: mediaPlayer.IsPlaying,
-            Position: TimeSpan.FromMilliseconds(mediaPlayer.Time),
+            Position: position,
             Duration: TimeSpan.FromMilliseconds(mediaPlayer.Length),
             PlaybackRate: mediaPlayer.Rate,
             WarningMessage: warningMessage));
@@ -386,20 +454,34 @@ public sealed class LibVlcCompositedPlaybackBackend :
     private void DisplayVideo(IntPtr opaque, IntPtr picture)
     {
         Interlocked.Increment(ref displayedFrameCount);
-        if (frameSink is null || frameBuffer == IntPtr.Zero || frameStride <= 0 || frameHeight <= 0)
-        {
-            return;
-        }
-
-        byte[] managedFrame = new byte[checked(frameStride * frameHeight)];
+        byte[] managedFrame;
         lock (frameGate)
         {
+            if (frameBuffer == IntPtr.Zero || frameStride <= 0 || frameHeight <= 0)
+            {
+                return;
+            }
+
+            managedFrame = new byte[checked(frameStride * frameHeight)];
             Marshal.Copy(frameBuffer, managedFrame, 0, managedFrame.Length);
         }
 
-        frameSink.OnVideoFrameArrived(new VideoFrame(
+        Volatile.Write(ref latestPicture, managedFrame);
+
+        PausedSeek? seek = Volatile.Read(ref pausedSeek);
+        bool settles = seek?.Matches(managedFrame) ?? false;
+
+        frameSink?.OnVideoFrameArrived(new VideoFrame(
             new VideoFrameDescriptor(frameWidth, frameHeight, frameStride, PixelFormat),
-            managedFrame));
+            managedFrame)
+        {
+            PresentationTime = seek is null ? null : settles || seek.IsSettled ? seek.Target : seek.PreviousTarget,
+        });
+
+        if (settles)
+        {
+            seek!.Publish();
+        }
     }
 
     private void ReleaseMediaResources()
@@ -418,6 +500,8 @@ public sealed class LibVlcCompositedPlaybackBackend :
         currentMedia?.Dispose();
         currentMedia = null;
         framesAtPlay = -1;
+        latestPicture = null;
+        pausedSeek = null;
         libVlc?.Dispose();
         libVlc = null;
 
@@ -435,5 +519,39 @@ public sealed class LibVlcCompositedPlaybackBackend :
         frameStride = 0;
         isLoaded = false;
         frameSink?.OnVideoSurfaceCleared();
+    }
+
+    /// <summary>
+    /// A seek issued while paused, and whether its picture has arrived.
+    /// </summary>
+    private sealed class PausedSeek(
+        TimeSpan target,
+        TimeSpan? previousTarget,
+        TimeSpan previousPosition,
+        byte[]? pictureBefore,
+        TimeSpan timeout)
+    {
+        private readonly long started = Stopwatch.GetTimestamp();
+        private volatile bool shown;
+
+        public TimeSpan Target => target;
+
+        public TimeSpan? PreviousTarget => previousTarget;
+
+        public TimeSpan PreviousPosition => previousPosition;
+
+        public TimeSpan Timeout => timeout;
+
+        public TimeSpan Elapsed => Stopwatch.GetElapsedTime(started);
+
+        // A seek that does not change the picture, as in a still passage, counts as shown after the timeout.
+        public bool IsSettled => shown || Elapsed >= timeout;
+
+        // LibVLC redisplays a paused picture with the same bytes, so a different one is this seek's.
+        public bool Matches(byte[] picture) =>
+            !shown && (pictureBefore is null || !picture.AsSpan().SequenceEqual(pictureBefore));
+
+        // Called after the picture reaches the sink, so a returning seek finds it there.
+        public void Publish() => shown = true;
     }
 }

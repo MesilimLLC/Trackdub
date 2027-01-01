@@ -1,5 +1,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.CosyVoice;
+using Trackdub.Inference.Onnx.NemotronDiarization;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.OverlapRescue;
 using Trackdub.Inference.Onnx.Qwen3Tts;
@@ -16,6 +17,7 @@ internal static class CudaSpeechWorkerRoutes
     [
         (RuntimeStage.Vad, SileroVadSpeechRegionDetector.EngineFamilyName),
         (RuntimeStage.Diarization, SortFormerDiarizationEngine.EngineFamilyName),
+        (RuntimeStage.Diarization, NemotronDiarizationEngine.EngineFamilyName),
         (RuntimeStage.Translation, OpusMtTranslationEngine.EngineFamilyName),
         (RuntimeStage.Tts, Qwen3TtsEngine.EngineFamilyName),
         (RuntimeStage.Tts, CosyVoiceTtsEngine.EngineFamilyName),

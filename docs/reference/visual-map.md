@@ -45,6 +45,16 @@ For an individual proposed link, use `session.ReviewVisualBindingAsync(revisionI
 - A dedicated SQLite write transaction checks the expected parent and active speaker ownership. A create-only file promotion precedes commit. An interruption can leave an unreferenced manifest. Only committed rows select readable revisions.
 - This layer stores sparse metadata and loads one manifest on demand. Automatic tracking, dense mask storage, overlap extraction, candidate scoring, approval and repair are separate capabilities. Treat map JSON as private project data.
 
+## Conditioning grids
+
+Visual conditioning uses an explicit grid anchor. `SourceOrigin` preserves the original source-global exact-cell contract. `ShotStart` phases the grid at the selected track's shot start, clips only the requested range edges and marks partial cells. `InferenceRange` rebases a separation grid to the effective audio range and records zero-based inference timestamps; it requires the caller's once-enumerated source timeline and rejects any source-frame gap. Staging never restamps a canonical mask onto a trimmed inference origin, and every artifact must exactly match its shot-local cell, track, recipe and byte count.
+
+## Shot-local track proposals
+
+`VisualFrameSamplingPlanner` builds the shot-local sampling plan. Fixed-rate mode selects one real source PTS nearest each `1/SampleFps` cell. Setting `FaceTrackSamplingPolicy.TargetFramesPerShot` instead divides the shot into that many equal rational source-clock cells, with at most one real frame per cell and never an invented PTS. Target count is bounded by `MaximumFramesPerShot` and participates in sampling-policy identity. Empty cells are explicit source gaps, never a real frame with no face.
+
+`TrackdubSession.ProposeVisualTracksAsync` enumerates the real source PTS once per source, decodes the union of requested shot frames in one verified session, and publishes deterministic proposal tracks through `VisualTrackProposalService`. Proposal identity includes the project/media source, shot, detector model/revision/graph/recipe and sampling policy. A same-evidence rerun is a no-op. Changed evidence replaces only unreferenced proposals; manual, confirmed, bound, active or conditioning-referenced tracks are preserved, and ambiguous ID/overlap conflicts publish nothing. Proposals never confirm a speaker.
+
 ## Explicit overlap and face review
 
 With a current reviewed project and locally installed, hash-pinned model package:

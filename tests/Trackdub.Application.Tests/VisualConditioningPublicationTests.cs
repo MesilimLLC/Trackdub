@@ -238,6 +238,47 @@ public sealed class VisualConditioningPublicationTests : IDisposable
         Assert.Equal(VisualConditioningGapReason.Missing, Assert.Single(updated.Map.ConditioningGaps).Reason);
     }
 
+    [Fact]
+    public async Task PublishesInferenceTimestampProvenanceAndEnforcesCompleteCoverage()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "verified-source",
+            [new(110, .1, .1, .2, .2, 1)]);
+        var map = new VisualMap(source, [shot], [track],
+            [new(Guid.NewGuid(), track.Id, shot.Range, BindingStatus.Proposed)], []);
+        var plan = VisualFrameGridPlan.BuildInference(source, shot, new(110, 210), 25, 20, [120, 160, 200]);
+        var maps = new Maps(map);
+        var store = new Artifacts();
+        var service = new VisualConditioningPublicationService(maps, store);
+        byte[] pixels = new byte[96 * 96];
+        string path = Path.Join(directory, "inference-mouth.u8");
+        File.WriteAllBytes(path, pixels);
+        string hash = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+
+        var withGap = await Assert.ThrowsAsync<ArgumentException>(() => service.PublishAsync(maps.Current.Id, track.Id, plan,
+            VisualConditioningKind.MouthFrames, "pinned-sam3", null,
+            [new(120, path, hash, null), new(160, path, hash, null),
+                new(200, null, null, VisualConditioningGapReason.Missing)],
+            CancellationToken.None, requireCompleteCoverage: true));
+        Assert.Contains("Complete conditioning coverage", withGap.Message, StringComparison.Ordinal);
+        Assert.Equal(0, store.Count);
+        Assert.Equal(0, maps.Publications);
+
+        var updated = await service.PublishAsync(maps.Current.Id, track.Id, plan,
+            VisualConditioningKind.MouthFrames, "pinned-sam3", null,
+            [new(120, path, hash, null), new(160, path, hash, null), new(200, path, hash, null)],
+            CancellationToken.None, requireCompleteCoverage: true);
+
+        Assert.Equal(3, updated.Map.ConditioningArtifacts.Length);
+        string provenance = updated.Map.ConditioningArtifacts[1].ProducerVersion;
+        Assert.Contains("frame-pts=160", provenance, StringComparison.Ordinal);
+        Assert.Contains("inference-timestamp=0.04", provenance, StringComparison.Ordinal);
+        string[] fields = provenance.Split(';');
+        Assert.Equal($"source-pts-sha256={plan.OriginalPtsSha256}", fields[^2]);
+        Assert.Equal("frame-pts=160", fields[^1]);
+        Assert.Equal(new VisualInterval(190, 210), updated.Map.ConditioningArtifacts[2].Range);
+    }
+
     private (VisualMap Map, VisualTrack Track, VisualFrameGridPlan Plan) Create()
     {
         var shot = new VisualShot(Guid.NewGuid(), new(0, 1000));

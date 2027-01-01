@@ -93,7 +93,7 @@ gh workflow run opencode.yml -f prompt="Summarize recent pipeline changes"
 - **Runs:** `ubuntu-latest`
 - **Tasks:** calls the `tonythethompson/opencode-review-threads` reusable `opencode-review.yml` (`/review-pr`); posts one structured GitHub review (summary body plus inline resolvable threads) as `opencode-agent[bot]`. After a submitted review, later pushes only diff commits since that review, so unchanged findings are not re-raised
 - **Gate (enforced inside the called reusable workflow, not in this repo):** same-repository PRs only, so fork PRs receive no secrets; author must be `OWNER`/`MEMBER`/`COLLABORATOR`/`CONTRIBUTOR`, non-draft, and not a bot; a `model` input is an explicit opt-in bypass
-- **Secrets:** `FIREWORKS_API_KEY` (Fireworks Nexus Auto) and `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` (cf: Workers AI probe chain)
+- **Secrets:** `SYNTHETIC_API_KEY` (Synthetic `syn:large:text` for reviews, `syn:small:vision` for fixes; sole provider)
 - **Requirement:** the OpenCode GitHub App must be installed on the repo for the `opencode-agent[bot]` token exchange; otherwise reviews fail or need `use-github-token: true` (posts as `github-actions[bot]`)
 
 ### OpenCode on demand (`opencode.yml`)
@@ -122,8 +122,7 @@ gh workflow run opencode.yml -f prompt="Summarize recent pipeline changes"
 | Secret | Purpose |
 |--------|---------|
 | `GRAPHITE_CI_OPTIMIZER_TOKEN` | Graphite CI optimizer in `model-audit.yml` |
-| `FIREWORKS_API_KEY` | OpenCode review/bot Fireworks Nexus Auto (`opencode-review.yml`, `opencode.yml`) |
-| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | OpenCode review/bot cf: Workers AI probe chain |
+| `SYNTHETIC_API_KEY` | OpenCode review/bot Synthetic models (`opencode-review.yml`, `opencode.yml`) |
 | `CONTEXT7_API_KEY` / `OPENROUTER_API_KEY` | OpenCode review/bot model providers (`opencode-review.yml`, `opencode.yml`) |
 
 ## Local parity

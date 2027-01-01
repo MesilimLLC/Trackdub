@@ -3,6 +3,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.CosyVoice;
+using Trackdub.Inference.Onnx.NemotronDiarization;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.OverlapRescue;
@@ -51,15 +52,19 @@ internal static class CudaSpeechAnalysisHost
             throw new NotSupportedException($"A {plan.Stage} plan cannot run speech analysis.");
         }
 
-        var diarizer = new SortFormerDiarizationEngine(planner, pathResolver);
+        ISpeakerDiarizationEngineAdapter diarizer =
+            string.Equals(plan.EngineFamily, NemotronDiarizationEngine.EngineFamilyName, StringComparison.OrdinalIgnoreCase)
+                ? new NemotronDiarizationEngine(planner, pathResolver)
+                : new SortFormerDiarizationEngine(planner, pathResolver);
+        var reporter = (IStageRuntimeExecutionReporter)diarizer;
         var diarization = InferenceWorkerProtocol.FromPayload<SpeakerDiarizationRequest>(request.Request);
         if (diarization.IncludeFrameActivity)
         {
             var evidence = await diarizer.DiarizeWithActivityAsync(diarization, plan, cancellationToken).ConfigureAwait(false);
-            return Respond(message.Id, evidence, diarizer.LastExecutionSummary);
+            return Respond(message.Id, evidence, reporter.LastExecutionSummary);
         }
         var turns = await diarizer.DiarizeAsync(diarization, plan, cancellationToken).ConfigureAwait(false);
-        return Respond(message.Id, turns, diarizer.LastExecutionSummary);
+        return Respond(message.Id, turns, reporter.LastExecutionSummary);
     }
 
     public static async Task<WorkerTranslationResult> TranslateAsync(

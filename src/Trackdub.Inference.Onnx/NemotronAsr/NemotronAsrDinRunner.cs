@@ -85,12 +85,9 @@ internal static partial class NemotronAsrDinRunner
         var promptDict = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         if (root.TryGetProperty("prompt_dictionary", out JsonElement pd) && pd.ValueKind == JsonValueKind.Object)
         {
-            foreach (JsonProperty prop in pd.EnumerateObject())
+            foreach (JsonProperty prop in pd.EnumerateObject().Where(static p => p.Value.TryGetInt64(out _)))
             {
-                if (prop.Value.TryGetInt64(out long val))
-                {
-                    promptDict[prop.Name] = val;
-                }
+                promptDict[prop.Name] = prop.Value.GetInt64();
             }
         }
 
@@ -293,7 +290,7 @@ internal static partial class NemotronAsrDinRunner
         using var state = new DinBoundRunner(encLease.Session, predLease.Session, meta, initHidden, initCell);
 
         long promptId = ResolvePromptId(meta, request.SourceLanguage);
-        string? forcedLanguage = promptId == meta.PromptDictionary.GetValueOrDefault("auto", -1)
+        string? forcedLanguage = meta.PromptDictionary.TryGetValue("auto", out long autoId) && promptId == autoId
             ? null
             : NormalizeBaseLanguage(request.SourceLanguage);
 
@@ -408,34 +405,98 @@ internal static partial class NemotronAsrDinRunner
             OrtAllocator predStateAlloc = predAlloc ?? OrtAllocator.DefaultInstance;
 
             long[] stateShape = [meta.NumDecoderLayers, 1, meta.DecoderHiddenSize];
-            (predInputIdHost, predInputIdBound, predInputIdManaged) = CreateStaged<long>([1, 1], TensorElementType.Int64, predAlloc, predPinned);
-            (predFrameHost, predFrameBound, predFrameManaged) = CreateStaged<float>([1, 1, meta.JointDim], TensorElementType.Float, predAlloc, predPinned);
-            predHidden =
-            [
-                OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
-                OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
-            ];
-            predCell =
-            [
-                OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
-                OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
-            ];
-            initHiddenHost = OrtValue.CreateTensorValueFromMemory((float[])initHidden.Clone(), stateShape);
-            initCellHost = OrtValue.CreateTensorValueFromMemory((float[])initCell.Clone(), stateShape);
-            predTokenHost = OrtValue.CreateTensorValueFromMemory(predTokenBacking, [1, 1]);
-
-            predBindings = [predSession.CreateIoBinding(), predSession.CreateIoBinding()];
-            for (int slot = 0; slot < 2; slot++)
+            OrtValue? allocatedInputIdHost = null;
+            OrtValue? allocatedInputIdBound = null;
+            OrtValue? allocatedFrameHost = null;
+            OrtValue? allocatedFrameBound = null;
+            OrtValue[]? allocatedHidden = null;
+            OrtValue[]? allocatedCell = null;
+            OrtValue? allocatedInitHiddenHost = null;
+            OrtValue? allocatedInitCellHost = null;
+            OrtValue? allocatedTokenHost = null;
+            OrtIoBinding[]? allocatedBindings = null;
+            try
             {
-                int outSlot = 1 - slot;
-                OrtIoBinding b = predBindings[slot];
-                b.BindInput("input_id", predInputIdBound);
-                b.BindInput("hidden", predHidden[slot]);
-                b.BindInput("cell", predCell[slot]);
-                b.BindInput("encoder_frame", predFrameBound);
-                b.BindOutput("token_id", predTokenHost);
-                b.BindOutput("next_hidden", predHidden[outSlot]);
-                b.BindOutput("next_cell", predCell[outSlot]);
+                (allocatedInputIdHost, allocatedInputIdBound, predInputIdManaged) =
+                    CreateStaged<long>([1, 1], TensorElementType.Int64, predAlloc, predPinned);
+                (allocatedFrameHost, allocatedFrameBound, predFrameManaged) =
+                    CreateStaged<float>([1, 1, meta.JointDim], TensorElementType.Float, predAlloc, predPinned);
+                allocatedHidden =
+                [
+                    OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
+                    OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
+                ];
+                allocatedCell =
+                [
+                    OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
+                    OrtValue.CreateAllocatedTensorValue(predStateAlloc, TensorElementType.Float, stateShape),
+                ];
+                allocatedInitHiddenHost = OrtValue.CreateTensorValueFromMemory((float[])initHidden.Clone(), stateShape);
+                allocatedInitCellHost = OrtValue.CreateTensorValueFromMemory((float[])initCell.Clone(), stateShape);
+                allocatedTokenHost = OrtValue.CreateTensorValueFromMemory(predTokenBacking, [1, 1]);
+
+                allocatedBindings = new OrtIoBinding[2];
+                allocatedBindings[0] = predSession.CreateIoBinding();
+                allocatedBindings[1] = predSession.CreateIoBinding();
+                for (int slot = 0; slot < 2; slot++)
+                {
+                    int outSlot = 1 - slot;
+                    OrtIoBinding b = allocatedBindings[slot];
+                    b.BindInput("input_id", allocatedInputIdBound);
+                    b.BindInput("hidden", allocatedHidden[slot]);
+                    b.BindInput("cell", allocatedCell[slot]);
+                    b.BindInput("encoder_frame", allocatedFrameBound);
+                    b.BindOutput("token_id", allocatedTokenHost);
+                    b.BindOutput("next_hidden", allocatedHidden[outSlot]);
+                    b.BindOutput("next_cell", allocatedCell[outSlot]);
+                }
+
+                predInputIdHost = allocatedInputIdHost;
+                predInputIdBound = allocatedInputIdBound;
+                predFrameHost = allocatedFrameHost;
+                predFrameBound = allocatedFrameBound;
+                predHidden = allocatedHidden;
+                predCell = allocatedCell;
+                initHiddenHost = allocatedInitHiddenHost;
+                initCellHost = allocatedInitCellHost;
+                predTokenHost = allocatedTokenHost;
+                predBindings = allocatedBindings;
+            }
+            catch
+            {
+                if (allocatedBindings is not null)
+                {
+                    foreach (OrtIoBinding b in allocatedBindings)
+                    {
+                        b?.Dispose();
+                    }
+                }
+
+                allocatedTokenHost?.Dispose();
+                allocatedInitCellHost?.Dispose();
+                allocatedInitHiddenHost?.Dispose();
+                if (allocatedCell is not null)
+                {
+                    DisposeArray(allocatedCell);
+                }
+
+                if (allocatedHidden is not null)
+                {
+                    DisposeArray(allocatedHidden);
+                }
+
+                if (allocatedFrameHost is not null && allocatedFrameBound is not null)
+                {
+                    DisposeStaged(allocatedFrameHost, allocatedFrameBound);
+                }
+
+                if (allocatedInputIdHost is not null && allocatedInputIdBound is not null)
+                {
+                    DisposeStaged(allocatedInputIdHost, allocatedInputIdBound);
+                }
+
+                predRunOptions.Dispose();
+                throw;
             }
         }
 

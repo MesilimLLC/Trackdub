@@ -1,5 +1,6 @@
 using Trackdub.Contracts.Pipeline;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Security.Cryptography;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain.VisualTracking;
@@ -30,44 +31,61 @@ public sealed class VisualConditioningFrameStager(
         }
 
         var profile = VisualConditioningFrameProfile.ForKind(request.Kind);
-        string extension = request.Kind == VisualConditioningKind.MouthFrames ? ".u8" : ".f32";
-        long divisor = (long)source.TimeBaseNumerator * profile.Rate;
-        if (divisor <= 0 || source.TimeBaseDenominator % divisor != 0)
-        {
-            throw new InvalidOperationException("Conditioning requires an exact source-aligned frame grid and region origin.");
-        }
-        long step = source.TimeBaseDenominator / divisor;
-        long duration = request.Range.End - request.Range.Start;
         if (request.RegionAudioOriginPts != request.Range.Start ||
-            step <= 0 ||
-            ((Int128)request.Range.Start - source.OriginPts) % step != 0 || duration % step != 0)
+            !Enum.IsDefined(request.GridAnchor) || request.Range.End <= request.Range.Start)
         {
-            throw new InvalidOperationException("Conditioning requires an exact source-aligned frame grid and region origin.");
+            throw new InvalidOperationException("Conditioning requires an exact region origin and supported frame grid.");
         }
 
-        long expectedFrames = duration / step;
-        if (expectedFrames != selection.Artifacts.Length ||
-            (Int128)expectedFrames * profile.Bytes > MaxStagedBytes)
+        var track = revision.Map.Tracks.Single(t => t.Id == selection.TrackId!.Value);
+        var shot = revision.Map.Shots.Single(s => s.Id == track.ShotId);
+        if (!shot.Range.Contains(request.Range))
+        {
+            throw new InvalidOperationException("Conditioning range must stay inside the selected track's shot.");
+        }
+
+        string extension = request.Kind == VisualConditioningKind.MouthFrames ? ".u8" : ".f32";
+        IReadOnlyList<ExpectedStagedCell> expected;
+        if (request.GridAnchor == VisualFrameGridAnchor.SourceOrigin)
+        {
+            expected = SourceOriginCells(source, request.Range, profile.Rate);
+        }
+        else if (request.GridAnchor == VisualFrameGridAnchor.ShotStart)
+        {
+            expected = ShotLocalCells(source, shot, request.Range, profile.Rate);
+        }
+        else
+        {
+            if (request.InferenceRange != request.Range)
+            {
+                throw new InvalidOperationException("Inference staging requires the effective inference range.");
+            }
+            expected = InferenceCells(source, shot, request.Range, profile.Rate, request.SourceFramePts);
+        }
+
+        if (expected.Count != selection.Artifacts.Length ||
+            (Int128)expected.Count * profile.Bytes > MaxStagedBytes)
         {
             throw new InvalidOperationException("Conditioning frame coverage or staging size is unsupported.");
         }
-        for (int index = 0; index < selection.Artifacts.Length; index++)
+        var sourcePts = new long[expected.Count];
+        for (int index = 0; index < expected.Count; index++)
         {
             var artifact = selection.Artifacts[index];
-            long pts = checked(request.Range.Start + (index * step));
-            if (artifact.Range != new VisualInterval(pts, checked(pts + step)) ||
+            if (artifact.TrackId != track.Id || artifact.Range != expected[index].Range ||
                 artifact.ByteCount != profile.Bytes || artifact.Recipe != profile.Recipe)
             {
-                throw new InvalidDataException("Conditioning frame time, recipe or byte count is incompatible.");
+                throw new InvalidDataException("Conditioning frame time, recipe, source provenance or byte count is incompatible.");
             }
+            sourcePts[index] = ResolveSourcePts(request.GridAnchor, request.Range, expected[index], artifact.ProducerVersion);
         }
 
         string directory = Directory.CreateTempSubdirectory("trackdub-conditioning-").FullName;
         try
         {
-            var staged = ImmutableArray.CreateBuilder<StagedVisualConditioningFrame>(selection.Artifacts.Length);
+            var staged = ImmutableArray.CreateBuilder<StagedVisualConditioningFrame>(expected.Count);
             byte[] buffer = new byte[profile.Bytes];
-            for (int index = 0; index < selection.Artifacts.Length; index++)
+            for (int index = 0; index < expected.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var artifact = selection.Artifacts[index];
@@ -81,7 +99,8 @@ public sealed class VisualConditioningFrameStager(
                 profile.ValidateBytes(buffer);
                 string path = Path.Join(directory, $"{index:D7}{extension}");
                 await File.WriteAllBytesAsync(path, buffer, cancellationToken).ConfigureAwait(false);
-                staged.Add(new(artifact.Range.Start, index / (double)profile.Rate, path, artifact.Sha256));
+                var cell = expected[index];
+                staged.Add(new(sourcePts[index], cell.TimestampSeconds, path, artifact.Sha256));
             }
 
             await EnsureCurrentAsync(request, cancellationToken).ConfigureAwait(false);
@@ -93,6 +112,148 @@ public sealed class VisualConditioningFrameStager(
             Cleanup(directory);
             throw;
         }
+    }
+
+    private static long ResolveSourcePts(VisualFrameGridAnchor anchor, VisualInterval range,
+        ExpectedStagedCell cell, string producerVersion)
+    {
+        if (anchor == VisualFrameGridAnchor.SourceOrigin)
+        {
+            return cell.SourcePts;
+        }
+        if (!TryReadFramePts(producerVersion, out long published))
+        {
+            throw new InvalidDataException("Conditioning frame source provenance is incompatible with the staged grid.");
+        }
+        bool valid = anchor == VisualFrameGridAnchor.InferenceRange
+            ? published == cell.SourcePts
+            : published >= range.Start && published < range.End;
+        if (!valid)
+        {
+            throw new InvalidDataException("Conditioning frame source provenance is incompatible with the staged grid.");
+        }
+        return published;
+    }
+
+    private static bool TryReadFramePts(string producerVersion, out long sourcePts)
+    {
+        const string marker = ";frame-pts=";
+        sourcePts = default;
+        int start = producerVersion.LastIndexOf(marker, StringComparison.Ordinal);
+        if (start < 0)
+        {
+            return false;
+        }
+        start += marker.Length;
+        int end = producerVersion.IndexOf(';', start);
+        ReadOnlySpan<char> value = end < 0
+            ? producerVersion.AsSpan(start)
+            : producerVersion.AsSpan(start, end - start);
+        return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out sourcePts);
+    }
+
+    private static IReadOnlyList<ExpectedStagedCell> SourceOriginCells(
+        VisualSourceKey source, VisualInterval range, int frameRate)
+    {
+        long divisor = (long)source.TimeBaseNumerator * frameRate;
+        if (divisor <= 0 || source.TimeBaseDenominator % divisor != 0)
+        {
+            throw new InvalidOperationException("Conditioning requires an exact source-aligned frame grid and region origin.");
+        }
+        long step = source.TimeBaseDenominator / divisor;
+        long duration = range.End - range.Start;
+        if (step <= 0 || ((Int128)range.Start - source.OriginPts) % step != 0 || duration % step != 0)
+        {
+            throw new InvalidOperationException("Conditioning requires an exact source-aligned frame grid and region origin.");
+        }
+
+        long count = duration / step;
+        if (count <= 0 || count > 10000)
+        {
+            throw new InvalidOperationException("Conditioning frame coverage is unsupported.");
+        }
+        var cells = ImmutableArray.CreateBuilder<ExpectedStagedCell>(checked((int)count));
+        for (long index = 0; index < count; index++)
+        {
+            long pts = checked(range.Start + (index * step));
+            cells.Add(new(new(pts, checked(pts + step)), pts, index / (double)frameRate, false));
+        }
+        return cells.MoveToImmutable();
+    }
+
+    private static IReadOnlyList<ExpectedStagedCell> ShotLocalCells(
+        VisualSourceKey source, VisualShot shot, VisualInterval range, int frameRate)
+    {
+        var geometry = VisualFrameGridPlan.CalculateShotLocalCells(source, shot, range, frameRate);
+        var cells = ImmutableArray.CreateBuilder<ExpectedStagedCell>(geometry.Count);
+        foreach (var cell in geometry)
+        {
+            double timestamp = (double)(cell.TargetRange.Start - range.Start) * source.TimeBaseNumerator /
+                source.TimeBaseDenominator;
+            cells.Add(new(cell.TargetRange, cell.TargetRange.Start, timestamp, cell.IsPartialEdge));
+        }
+        return cells.MoveToImmutable();
+    }
+
+    private static IReadOnlyList<ExpectedStagedCell> InferenceCells(
+        VisualSourceKey source, VisualShot shot, VisualInterval effectiveRange, int frameRate,
+        ImmutableArray<long> sourceFramePts)
+    {
+        if (sourceFramePts.IsDefaultOrEmpty)
+        {
+            throw new InvalidDataException("Inference conditioning requires the enumerated source timeline.");
+        }
+        long? previousPts = null;
+        foreach (long pts in sourceFramePts)
+        {
+            if ((previousPts.HasValue && pts <= previousPts.Value) || pts < source.OriginPts ||
+                (Int128)pts - source.OriginPts >= source.DurationPts)
+            {
+                throw new InvalidDataException("Source frame PTS must be strictly ordered and inside the source.");
+            }
+            previousPts = pts;
+        }
+
+        var geometry = VisualFrameGridPlan.CalculateInferenceCells(source, shot, effectiveRange, frameRate);
+        var cells = ImmutableArray.CreateBuilder<ExpectedStagedCell>(geometry.Count);
+        int cursor = 0;
+        long? lastSelected = null;
+        for (int index = 0; index < geometry.Count; index++)
+        {
+            var cell = geometry[index];
+            while (cursor < sourceFramePts.Length && sourceFramePts[cursor] < cell.TargetRange.Start)
+            {
+                cursor++;
+            }
+
+            long? best = null;
+            Int128 bestDistance = default;
+            int scan = cursor;
+            Int128 midpointTwice = (Int128)cell.TargetRange.Start + cell.TargetRange.End;
+            for (; scan < sourceFramePts.Length && sourceFramePts[scan] < cell.TargetRange.End; scan++)
+            {
+                long candidate = sourceFramePts[scan];
+                if (lastSelected.HasValue && candidate <= lastSelected.Value)
+                {
+                    continue;
+                }
+                Int128 distance = Int128.Abs(((Int128)candidate * 2) - midpointTwice);
+                if (best is null || distance < bestDistance ||
+                    (distance == bestDistance && candidate < best.Value))
+                {
+                    best = candidate;
+                    bestDistance = distance;
+                }
+            }
+            cursor = scan;
+            if (best is not long selected)
+            {
+                throw new InvalidDataException("Inference conditioning contains an explicit source-frame gap.");
+            }
+            lastSelected = selected;
+            cells.Add(new(cell.TargetRange, selected, index / (double)frameRate, cell.IsPartialEdge));
+        }
+        return cells.MoveToImmutable();
     }
 
     private async Task EnsureCurrentAsync(VisualConditioningStagingRequest request, CancellationToken cancellationToken)
@@ -120,6 +281,9 @@ public sealed class VisualConditioningFrameStager(
             System.Diagnostics.Trace.TraceWarning($"Access denied deleting staged visual conditioning directory '{directory}': {ex.Message}");
         }
     }
+
+    private sealed record ExpectedStagedCell(
+        VisualInterval Range, long SourcePts, double TimestampSeconds, bool IsPartialEdge);
 
     private sealed class Lease(string directory, Guid revisionId, Guid speakerId, Guid trackId, VisualConditioningKind kind,
         ImmutableArray<StagedVisualConditioningFrame> frames, Func<CancellationToken, Task> ensureCurrent) : IVisualConditioningFrameLease

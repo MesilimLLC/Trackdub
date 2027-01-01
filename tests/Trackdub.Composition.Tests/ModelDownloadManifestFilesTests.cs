@@ -297,6 +297,47 @@ public sealed class ModelDownloadManifestFilesTests
         Assert.DoesNotContain("decoder_joint.onnx", files, StringComparer.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void ResolveRequiredFiles_for_nemotron_diarization_default_excludes_windows_rtx_weights()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
+            candidate.ModelId.Equals("tonythethompson/nemotron-3-diarization-onnx", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry);
+
+        Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("NOTICE.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("LICENSE.OpenMDW-1.1", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("diarization.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("diarization.onnx.data", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("metadata.json", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain(files, f => f.StartsWith("windows-rtx/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ResolveRequiredFiles_for_nemotron_diarization_windows_rtx_excludes_fp32_weights()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
+            candidate.ModelId.Equals("tonythethompson/nemotron-3-diarization-onnx", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry, "windows-rtx");
+
+        Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("NOTICE.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("LICENSE.OpenMDW-1.1", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/diarization.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/diarization.onnx.data", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/metadata.json", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("diarization.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("diarization.onnx.data", files, StringComparer.OrdinalIgnoreCase);
+    }
+
     private static BundledModelManifestEntry CreateEntry(
         IReadOnlyList<string> downloadFiles,
         string benchmarkEntry,

@@ -471,6 +471,7 @@ public static partial class CompositionRoot
         services.TryAddScoped<Trackdub.Contracts.VisualTracking.IVisualConditioningArtifactStore, VisualConditioningArtifactStore>();
         services.TryAddScoped<Trackdub.Contracts.VisualTracking.IVisualConditioningFrameStager, VisualConditioningFrameStager>();
         services.TryAddScoped<Trackdub.Application.VisualTracking.VisualConditioningPublicationService>();
+        services.TryAddScoped<Trackdub.Application.VisualTracking.VisualTrackProposalService>();
         services.TryAddScoped<IVoiceAssignmentRepository, SqliteVoiceAssignmentRepository>();
         services.TryAddScoped<ITtsTakeRepository, SqliteTtsTakeRepository>();
         services.TryAddScoped<ITtsCandidateGroupRepository, TtsCandidateGroupRepository>();

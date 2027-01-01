@@ -15374,10 +15374,11 @@
       "engineFamily": "nemotron-asr",
       "modelTier": "quality",
       "variant": "default",
-      "executionProvider": "TensorRTRtx",
+      "executionProvider": "Cuda",
       "hasExplicitProviderPreference": false,
       "requirePreferredExecutionProvider": false,
       "modelIntegrityStatus": "Verified",
+      "fallbackCode": "ProviderUnavailable",
       "warningCodes": [
         "AttributionRequired",
         "ExpectedRuntimeMismatch"
@@ -15428,10 +15429,11 @@
       "engineFamily": "nemotron-asr",
       "modelTier": "quality",
       "variant": "default",
-      "executionProvider": "TensorRTRtx",
+      "executionProvider": "Cuda",
       "hasExplicitProviderPreference": false,
       "requirePreferredExecutionProvider": false,
       "modelIntegrityStatus": "Verified",
+      "fallbackCode": "ProviderUnavailable",
       "warningCodes": [
         "AttributionRequired",
         "ExpectedRuntimeMismatch"
@@ -21371,7 +21373,7 @@
       "engineFamily": "nemotron-asr",
       "modelTier": "quality",
       "variant": "default",
-      "executionProvider": "TensorRTRtx",
+      "executionProvider": "Cuda",
       "hasExplicitProviderPreference": false,
       "requirePreferredExecutionProvider": false,
       "modelIntegrityStatus": "Unknown",
@@ -21428,7 +21430,7 @@
       "engineFamily": "nemotron-asr",
       "modelTier": "quality",
       "variant": "default",
-      "executionProvider": "TensorRTRtx",
+      "executionProvider": "Cuda",
       "hasExplicitProviderPreference": false,
       "requirePreferredExecutionProvider": false,
       "modelIntegrityStatus": "Unknown",
