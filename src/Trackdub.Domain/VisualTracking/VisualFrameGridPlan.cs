@@ -345,24 +345,35 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         for (int i = 1; i < tokens.Length; i++)
         {
             string token = tokens[i];
-            if (token.StartsWith(digestPrefix, StringComparison.Ordinal) &&
-                token.Length == digestPrefix.Length + 64 &&
-                token[digestPrefix.Length..].All(char.IsAsciiHexDigitLower))
+            if (token.StartsWith(digestPrefix, StringComparison.Ordinal))
             {
+                if (hasDigest || token.Length != digestPrefix.Length + 64 ||
+                    !token[digestPrefix.Length..].All(char.IsAsciiHexDigitLower))
+                {
+                    return false;
+                }
                 sourcePtsSha256 = token[digestPrefix.Length..];
                 hasDigest = true;
             }
-            else if (token.StartsWith(ptsPrefix, StringComparison.Ordinal) &&
-                long.TryParse(token.AsSpan(ptsPrefix.Length), System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out framePts))
+            else if (token.StartsWith(ptsPrefix, StringComparison.Ordinal))
             {
+                if (hasPts || !long.TryParse(token.AsSpan(ptsPrefix.Length), System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out long parsedPts))
+                {
+                    return false;
+                }
+                framePts = parsedPts;
                 hasPts = true;
             }
-            else if (token.StartsWith(tsPrefix, StringComparison.Ordinal) &&
-                double.TryParse(token.AsSpan(tsPrefix.Length), System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out inferenceTimestamp) &&
-                double.IsFinite(inferenceTimestamp))
+            else if (token.StartsWith(tsPrefix, StringComparison.Ordinal))
             {
+                if (hasTs || !double.TryParse(token.AsSpan(tsPrefix.Length), System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out double parsedTs) ||
+                    !double.IsFinite(parsedTs))
+                {
+                    return false;
+                }
+                inferenceTimestamp = parsedTs;
                 hasTs = true;
             }
         }

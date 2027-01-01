@@ -91,13 +91,21 @@ public sealed partial class TrackdubSession
             .ToArray();
 
         string exportDir = Path.Join(ProjectRootPath, "artifacts", "mask-preparation", Guid.NewGuid().ToString("N"));
-        IReadOnlyDictionary<long, ExactSourceFrameFile> exportedByPts = new Dictionary<long, ExactSourceFrameFile>();
+        var exportedByPts = new Dictionary<long, ExactSourceFrameFile>(unionPts.Length);
         if (unionPts.Length > 0)
         {
             Directory.CreateDirectory(exportDir);
-            var exported = await frameSession.ExportFramesAsync(unionPts, exportDir, cancellationToken)
-                .ConfigureAwait(false);
-            exportedByPts = exported.ToDictionary(file => file.SourcePts);
+            int maxFramesPerBatch = ExactSourceFrameLimits.MaxFramesFor(source);
+            for (int offset = 0; offset < unionPts.Length; offset += maxFramesPerBatch)
+            {
+                long[] batch = unionPts[offset..Math.Min(offset + maxFramesPerBatch, unionPts.Length)];
+                var exported = await frameSession.ExportFramesAsync(batch, exportDir, cancellationToken)
+                    .ConfigureAwait(false);
+                foreach (var file in exported)
+                {
+                    exportedByPts[file.SourcePts] = file;
+                }
+            }
         }
 
         await frameSession.CompleteAsync(cancellationToken).ConfigureAwait(false);
@@ -320,10 +328,12 @@ public sealed partial class TrackdubSession
         string? recipeModel = root.TryGetProperty("modelSha256", out var m) ? m.GetString() : null;
         string? workerContract = root.TryGetProperty("workerContract", out var w) ? w.GetString() : null;
         string? maskRecipe = root.TryGetProperty("maskRecipe", out var mr) ? mr.GetString() : null;
-        if (!string.Equals(recipeProducer, producerVersion, StringComparison.Ordinal) ||
-            !string.Equals(recipeModel, modelSha256, StringComparison.OrdinalIgnoreCase) ||
+        if (modelSha256 is not { Length: 64 } expectedModelHash || !expectedModelHash.All(char.IsAsciiHexDigit) ||
+            recipeModel is not { Length: 64 } actualModelHash || !actualModelHash.All(char.IsAsciiHexDigit) ||
+            !string.Equals(recipeProducer, producerVersion, StringComparison.Ordinal) ||
+            !string.Equals(actualModelHash, expectedModelHash, StringComparison.OrdinalIgnoreCase) ||
             string.IsNullOrWhiteSpace(workerContract) ||
-            string.IsNullOrWhiteSpace(maskRecipe))
+            !string.Equals(maskRecipe, VisualConditioningFrameProfile.ForKind(VisualConditioningKind.SegmentationMasks).Recipe, StringComparison.Ordinal))
         {
             throw new InvalidDataException("Tracker recipe producer, model hash, worker contract, or mask recipe does not match publication arguments.");
         }

@@ -81,7 +81,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
         try
         {
             ProcessResult audio = await Run(tools.ResolveFfmpegPath(allowAutoDownload: false),
-                ["-nostdin", "-hide_banner", "-loglevel", "info", "-xerror", "-copyts", "-filter_threads", "1",
+                ["-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror", "-copyts", "-filter_threads", "1",
                  "-threads", "1", "-i", path, "-map", FormattableString.Invariant($"0:{probed.StreamIndex}"), "-vn", "-sn", "-dn",
                  "-af", filter, "-c:a", "pcm_f32le", "-f", "f32le", "-fs",
                  ((count * sizeof(float)) + 4096).ToString(CultureInfo.InvariantCulture), "-n", rawPath],
@@ -143,7 +143,7 @@ public sealed partial class FfmpegSemanticSourceDecoder
         try
         {
             ProcessResult audio = await Run(tools.ResolveFfmpegPath(allowAutoDownload: false),
-                ["-nostdin", "-hide_banner", "-loglevel", "info", "-xerror", "-copyts", "-filter_threads", "1",
+                ["-nostdin", "-hide_banner", "-loglevel", "info", "-nostats", "-xerror", "-copyts", "-filter_threads", "1",
                  "-threads", "1", "-i", path, "-map", FormattableString.Invariant($"0:{streamIndex}"), "-vn", "-sn", "-dn",
                  "-af", filter, "-c:a", "pcm_f32le", "-f", "f32le", "-fs",
                  ((count * sizeof(float)) + 4096).ToString(CultureInfo.InvariantCulture), "-n", rawPath],

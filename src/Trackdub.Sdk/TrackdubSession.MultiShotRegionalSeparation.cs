@@ -100,31 +100,33 @@ public sealed partial class TrackdubSession
         var executor = childExecutor ?? ((req, held, fmt, pts, prog, ct) =>
             SeparateReviewedRegionCoreAsync(req, held, fmt, pts, prog, ct));
 
-        for (int index = 0; index < validation.Targets.Length; index++)
+        Guid? activeShotId = null;
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var target = validation.Targets[index];
-            await RevalidateSourceAndRevisionAsync(request.RevisionId, source, cancellationToken)
-                .ConfigureAwait(false);
-
-            var effectiveRange = target.TrimPlan.EffectiveRange
-                ?? throw new InvalidOperationException($"Shot {target.ShotId:D} is missing an effective audio trim range.");
-            var childRequest = new RegionalSeparationRequest(
-                RevisionId: request.RevisionId,
-                SpeakerId: request.SpeakerId,
-                TrackId: target.TrackId,
-                Region: effectiveRange,
-                FramePts: target.FramePts,
-                Conditioning: request.Conditioning,
-                AnchorEvidence: null,
-                SemanticAudioRange: effectiveRange,
-                ConditioningGrid: VisualFrameGridAnchor.InferenceRange,
-                AudioTrim: request.AudioTrim,
-                MaximumAudioTrimMilliseconds: request.MaximumAudioTrimMilliseconds,
-                RequestedSourceRange: target.RequestedRange);
-
-            try
+            for (int index = 0; index < validation.Targets.Length; index++)
             {
+                var target = validation.Targets[index];
+                activeShotId = target.ShotId;
+                cancellationToken.ThrowIfCancellationRequested();
+                await RevalidateSourceAndRevisionAsync(request.RevisionId, source, cancellationToken)
+                    .ConfigureAwait(false);
+
+                var effectiveRange = target.TrimPlan.EffectiveRange
+                    ?? throw new InvalidOperationException($"Shot {target.ShotId:D} is missing an effective audio trim range.");
+                var childRequest = new RegionalSeparationRequest(
+                    RevisionId: request.RevisionId,
+                    SpeakerId: request.SpeakerId,
+                    TrackId: target.TrackId,
+                    Region: effectiveRange,
+                    FramePts: target.FramePts,
+                    Conditioning: request.Conditioning,
+                    AnchorEvidence: null,
+                    SemanticAudioRange: effectiveRange,
+                    ConditioningGrid: VisualFrameGridAnchor.InferenceRange,
+                    AudioTrim: request.AudioTrim,
+                    MaximumAudioTrimMilliseconds: request.MaximumAudioTrimMilliseconds,
+                    RequestedSourceRange: target.RequestedRange);
+
                 var childResult = await executor(childRequest, batchLock, audioFormat, timeline,
                     progress, cancellationToken).ConfigureAwait(false);
                 segments.Add(new(target.ShotId, target.TrackId, childResult));
@@ -137,25 +139,26 @@ public sealed partial class TrackdubSession
                         .ConfigureAwait(false);
                 }
             }
-            catch (OperationCanceledException)
-            {
-                await TryWriteFailureReceiptAfterRevalidationAsync(receiptPath, request, source,
-                    segments.ToArray(), status: "Canceled", failedShotId: target.ShotId,
-                    failureMessage: "Multi-shot separation was canceled.").ConfigureAwait(false);
-                throw;
-            }
-            catch (Exception ex)
-            {
-                await TryWriteFailureReceiptAfterRevalidationAsync(receiptPath, request, source,
-                    segments.ToArray(), status: "Failed", failedShotId: target.ShotId,
-                    failureMessage: ex.Message).ConfigureAwait(false);
-                throw;
-            }
-        }
 
-        string receiptHash = await WriteParentReceiptAtomicAsync(receiptPath, request, segments.ToArray(),
-            status: "Completed", failedShotId: null, failureMessage: null, cancellationToken).ConfigureAwait(false);
-        return new(runDir, request.RevisionId, request.SpeakerId, segments.MoveToImmutable(), receiptHash);
+            activeShotId = null;
+            string receiptHash = await WriteParentReceiptAtomicAsync(receiptPath, request, segments.ToArray(),
+                status: "Completed", failedShotId: null, failureMessage: null, cancellationToken).ConfigureAwait(false);
+            return new(runDir, request.RevisionId, request.SpeakerId, segments.MoveToImmutable(), receiptHash);
+        }
+        catch (OperationCanceledException)
+        {
+            await TryWriteFailureReceiptAfterRevalidationAsync(receiptPath, request, source,
+                segments.ToArray(), status: "Canceled", failedShotId: activeShotId,
+                failureMessage: "Multi-shot separation was canceled.").ConfigureAwait(false);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await TryWriteFailureReceiptAfterRevalidationAsync(receiptPath, request, source,
+                segments.ToArray(), status: "Failed", failedShotId: activeShotId,
+                failureMessage: ex.Message).ConfigureAwait(false);
+            throw;
+        }
     }
 
     private async Task TryWriteFailureReceiptAfterRevalidationAsync(
@@ -164,7 +167,7 @@ public sealed partial class TrackdubSession
         VisualSourceKey expectedSource,
         MultiShotSegmentResult[] completedSegments,
         string status,
-        Guid failedShotId,
+        Guid? failedShotId,
         string failureMessage)
     {
         try

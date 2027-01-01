@@ -200,13 +200,17 @@ public static class RegionalAudioTrim
             audioDurationSamples = (long)durSamples;
         }
 
-        Int128 maxDelta128 = ((Int128)maximumTrimPerEdgeMilliseconds * videoDen) / (1000 * videoNum);
-        if (maxDelta128 > MaxSearchDelta)
+        long maxDelta = 0;
+        if (mode != RegionalAudioTrimMode.Exact)
         {
-            throw new NotSupportedException(
-                "Video timebase requires an unsupported search window for the configured audio trim cap.");
+            Int128 maxDelta128 = ((Int128)maximumTrimPerEdgeMilliseconds * videoDen) / (1000 * videoNum);
+            if (maxDelta128 > MaxSearchDelta)
+            {
+                throw new NotSupportedException(
+                    "Video timebase requires an unsupported search window for the configured audio trim cap.");
+            }
+            maxDelta = (long)maxDelta128;
         }
-        long maxDelta = mode == RegionalAudioTrimMode.Exact ? 0 : (long)maxDelta128;
 
         bool foundStart = TryFindExactEdge(source, audioFormat, audioStartDecoded, requestedRange.Start,
             requestedRange.End, direction: +1, maxDelta, maximumTrimPerEdgeMilliseconds, out EdgeSample startSample);

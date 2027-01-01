@@ -143,9 +143,17 @@ public static class MultiShotTargetValidator
 
             if (blockReason is null &&
                 (target.FramePts < effectiveRange.Start || target.FramePts >= effectiveRange.End ||
-                 !track!.Observations.Any(obs => obs.Pts == target.FramePts)))
+                 !track!.Observations.Any(obs => obs.Pts == target.FramePts) ||
+                 !sourceTimeline.Contains(target.FramePts)))
             {
-                blockReason = $"Frame PTS {target.FramePts} is not an exact observation on track {target.TrackId:D} inside the effective range.";
+                blockReason = $"Frame PTS {target.FramePts} is not an exact observation on track {target.TrackId:D} inside the effective range and decoded source timeline.";
+            }
+
+            if (blockReason is null &&
+                ((((Int128)effectiveRange.Start * expectedSource.TimeBaseNumerator * 16000) % expectedSource.TimeBaseDenominator) != 0 ||
+                 (((Int128)effectiveRange.End * expectedSource.TimeBaseNumerator * 16000) % expectedSource.TimeBaseDenominator) != 0))
+            {
+                blockReason = "Effective range does not land on exact 16 kHz semantic decoder sample boundaries.";
             }
 
             VisualFrameGridPlan? inferencePlan = null;
@@ -158,6 +166,11 @@ public static class MultiShotTargetValidator
                     if (inferencePlan.Cells.Any(cell => !cell.SourcePts.HasValue))
                     {
                         blockReason = $"Inference grid for shot {target.ShotId:D} has a missing real source frame (NoSourceFrame).";
+                        inferencePlan = null;
+                    }
+                    else if ((Int128)inferencePlan.Cells.Length * profile.Bytes > VisualConditioningFrameProfile.MaxStagedBytes)
+                    {
+                        blockReason = $"Inference grid for shot {target.ShotId:D} exceeds the maximum staged conditioning size limit.";
                         inferencePlan = null;
                     }
                 }

@@ -160,6 +160,11 @@ public sealed partial class TrackdubSession
         var semanticRange = request.SemanticAudioRange ?? effectiveRange;
         if (!semanticRange.Contains(effectiveRange))
             throw new ArgumentException("Semantic audio context must contain the entire separation region.");
+        if ((((Int128)semanticRange.Start * source.TimeBaseNumerator * 16000) % source.TimeBaseDenominator) != 0 ||
+            (((Int128)semanticRange.End * source.TimeBaseNumerator * 16000) % source.TimeBaseDenominator) != 0)
+        {
+            throw new InvalidOperationException("Semantic audio range does not land on exact 16 kHz sample boundaries.");
+        }
 
         ImmutableArray<long> timeline = default;
         if (request.ConditioningGrid == VisualFrameGridAnchor.InferenceRange)
@@ -343,6 +348,19 @@ public sealed partial class TrackdubSession
                     Math.Abs(video.Frames[i].TimestampSeconds - frame.RegionTimestampSeconds) > 1e-9d)
                     throw new InvalidDataException("Expected verified inference-grid mask provenance for the selected track and exact frame.");
                 expectedTimelineHash ??= timelineHash;
+                previousPts = originalPts;
+            }
+            else if (gridAnchor == VisualFrameGridAnchor.ShotStart)
+            {
+                if (!provenance[0].Contains("sam3", StringComparison.OrdinalIgnoreCase) ||
+                    !TryReadMaskSourcePts(provenance, out long originalPts) || originalPts <= previousPts ||
+                    mask.Range.Start < region.Start || mask.Range.End > region.End ||
+                    originalPts < source.OriginPts || (Int128)originalPts - source.OriginPts >= source.DurationPts ||
+                    Int128.Abs((Int128)originalPts - mask.Range.Start) > (mask.Range.End - mask.Range.Start) / 2 ||
+                    originalPts != frame.SourcePts || !SameRegionalHash(mask.Sha256, frame.Sha256) ||
+                    video.Frames[i].PixelsPath != frame.Path ||
+                    Math.Abs(video.Frames[i].TimestampSeconds - frame.RegionTimestampSeconds) > 1e-9d)
+                    throw new InvalidDataException("Expected verified SAM3 ShotStart mask provenance for the selected track and exact frame.");
                 previousPts = originalPts;
             }
             else

@@ -58,10 +58,10 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
             }
             Int128 audioStartDecoded = startNum / audioFormat.TimeBaseDenominator;
             Int128 den = (Int128)audioFormat.TimeBaseDenominator * source.TimeBaseDenominator;
-            Int128 nativeStart128 = ((Int128)audioRange.Start * source.TimeBaseNumerator * audioFormat.TimeBaseDenominator -
-                (Int128)audioFormat.StartPts * audioFormat.TimeBaseNumerator * source.TimeBaseDenominator) * audioRate;
-            Int128 nativeEnd128 = ((Int128)audioRange.End * source.TimeBaseNumerator * audioFormat.TimeBaseDenominator -
-                (Int128)audioFormat.StartPts * audioFormat.TimeBaseNumerator * source.TimeBaseDenominator) * audioRate;
+            Int128 nativeStart128 = (((Int128)audioRange.Start * source.TimeBaseNumerator * audioFormat.TimeBaseDenominator) -
+                ((Int128)audioFormat.StartPts * audioFormat.TimeBaseNumerator * source.TimeBaseDenominator)) * audioRate;
+            Int128 nativeEnd128 = (((Int128)audioRange.End * source.TimeBaseNumerator * audioFormat.TimeBaseDenominator) -
+                ((Int128)audioFormat.StartPts * audioFormat.TimeBaseNumerator * source.TimeBaseDenominator)) * audioRate;
             if (nativeStart128 < 0 || nativeEnd128 <= nativeStart128 || nativeStart128 % den != 0 || nativeEnd128 % den != 0)
             {
                 throw new NotSupportedException("Preview range does not intersect exact native/derivative sample boundaries.");
@@ -262,7 +262,8 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
 
     internal static void ValidateFrameLog(string log, string marker, VisualSourceKey source, long pts, int written)
     {
-        string[] lines = log.Split('\n').Where(l => l.StartsWith($"[showinfo@{marker} @ ", StringComparison.Ordinal)).ToArray();
+        string[] lines = log.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(l => l.StartsWith($"[showinfo@{marker} @ ", StringComparison.Ordinal)).ToArray();
         var configs = lines.Select(l => Regex.Match(l, @"config in time_base:\s*(\d+/\d+)")).Where(m => m.Success).ToArray();
         if (configs.Length != 1 || !SameRational(configs[0].Groups[1].Value, source.TimeBaseNumerator, source.TimeBaseDenominator))
             throw new InvalidDataException("Exact frame timebase proof missing.");
@@ -276,7 +277,7 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
     internal static void ValidateAudioLog(string log, string marker, long start, long end, int rate,
         bool requireTimeBaseConfig = false)
     {
-        string[] lines = log.Split('\n')
+        string[] lines = log.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Where(l => l.StartsWith($"[ashowinfo@{marker} @ ", StringComparison.Ordinal))
             .ToArray();
         long next = start, expectedIndex = 0;
