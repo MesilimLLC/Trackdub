@@ -84,7 +84,10 @@ public sealed record VisualSourceKey(
 public sealed record VisualShot(Guid Id, VisualInterval Range);
 public sealed record VisualObservation(long Pts, double X, double Y, double Width, double Height, double Confidence);
 public sealed record VisualTrack(Guid Id, Guid ShotId, string Kind, string ProviderVersion,
-    ImmutableArray<VisualObservation> Observations);
+    ImmutableArray<VisualObservation> Observations)
+{
+    public VisualTrackProposalMetadata? Proposal { get; init; }
+}
 
 public enum BindingStatus { Proposed, Confirmed, Rejected, Stale }
 public enum ActivityStatus { Visible, OffScreen, Uncertain, Overlap }

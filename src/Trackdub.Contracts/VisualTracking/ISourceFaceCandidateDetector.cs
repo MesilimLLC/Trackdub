@@ -7,7 +7,9 @@ namespace Trackdub.Contracts.VisualTracking;
 public sealed record SourceRgbaFrame(long Pts, int Width, int Height, byte[] Pixels);
 
 public sealed record SourceFaceCandidates(VisualSourceKey Source, string ProviderVersion,
-    ImmutableArray<VisualFaceFrame> Frames);
+    ImmutableArray<VisualFaceFrame> Frames,
+    string? DetectorModelId = null, string? DetectorRevision = null,
+    string? DetectorGraphSha256 = null, string? DetectorRecipeVersion = null);
 
 /// <summary>Explicit source-frame analysis. The caller verifies the source media and decoder clock.
 /// No identities are inferred; missing models and failed inference must not be reported as no face.</summary>
