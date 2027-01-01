@@ -11,20 +11,22 @@ public sealed class NemotronAsrTrtRtxPolicyTests
     private const string PinnedFp32Sha256 = "d569fbe78b48fbb04e169d324f5d25463838ceed7b5fc3bfe209872441979bd9";
 
     [Theory]
-    [InlineData("windows", PinnedFp32Sha256, ExecutionProviderKind.TensorRTRtx, null, true)]
-    [InlineData("windows", PinnedFp32Sha256, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.TensorRTRtx, false)]
-    [InlineData("windows", PinnedFp32Sha256, ExecutionProviderKind.DirectMl, null, false)]
-    [InlineData("windows", PinnedFp32Sha256, ExecutionProviderKind.Cpu, null, false)]
-    [InlineData("linux", PinnedFp32Sha256, ExecutionProviderKind.TensorRTRtx, null, false)]
-    [InlineData("windows", "0000000000000000000000000000000000000000000000000000000000000000", ExecutionProviderKind.TensorRTRtx, null, false)]
+    [InlineData(NemotronAsrModelId, "windows", PinnedFp32Sha256, ExecutionProviderKind.TensorRTRtx, null, true)]
+    [InlineData(NemotronAsrModelId, "windows", PinnedFp32Sha256, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.TensorRTRtx, false)]
+    [InlineData(NemotronAsrModelId, "windows", PinnedFp32Sha256, ExecutionProviderKind.DirectMl, null, false)]
+    [InlineData(NemotronAsrModelId, "windows", PinnedFp32Sha256, ExecutionProviderKind.Cpu, null, false)]
+    [InlineData(NemotronAsrModelId, "linux", PinnedFp32Sha256, ExecutionProviderKind.TensorRTRtx, null, false)]
+    [InlineData(NemotronAsrModelId, "windows", "0000000000000000000000000000000000000000000000000000000000000000", ExecutionProviderKind.TensorRTRtx, null, false)]
+    [InlineData("other/asr-model-onnx", "windows", PinnedFp32Sha256, ExecutionProviderKind.TensorRTRtx, null, false)]
     public void ExcludeProviderForAutomaticSelection_GuardsOnlyPinnedFp32NemotronOnWindowsTrtRtx(
+        string modelId,
         string os,
         string sha256,
         ExecutionProviderKind candidateProvider,
         ExecutionProviderKind? preferredProvider,
         bool expectedExcluded)
     {
-        BundledModelManifestEntry entry = CreateNemotronEntry(sha256);
+        BundledModelManifestEntry entry = CreateEntry(modelId, sha256);
         var hardware = new HardwareProfile(os, "x64", HasGpu: true, GpuDescription: "NVIDIA RTX");
 
         bool excluded = OnnxRuntimeEngineFamilyPolicyContributor.Instance.ExcludeProviderForAutomaticSelection(
@@ -36,11 +38,11 @@ public sealed class NemotronAsrTrtRtxPolicyTests
         Assert.Equal(expectedExcluded, excluded);
     }
 
-    private static BundledModelManifestEntry CreateNemotronEntry(string sha256)
+    private static BundledModelManifestEntry CreateEntry(string modelId, string sha256)
     {
         string root = Path.Join(Path.GetTempPath(), "nemotron-policy-test", Guid.NewGuid().ToString("N"));
         return new BundledModelManifestEntry(
-            ModelId: NemotronAsrModelId,
+            ModelId: modelId,
             Task: "asr",
             EngineFamily: "nemotron-asr",
             Capabilities: ["asr"],
@@ -54,7 +56,7 @@ public sealed class NemotronAsrTrtRtxPolicyTests
             RequiresUserConsent: false,
             VoiceCloning: false,
             CommercialUseVerified: true,
-            SourceUrl: $"https://huggingface.co/{NemotronAsrModelId}",
+            SourceUrl: $"https://huggingface.co/{modelId}",
             Revision: "main",
             Sha256: sha256,
             DownloadFiles: ["encoder.onnx"],

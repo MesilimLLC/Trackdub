@@ -259,8 +259,8 @@ public static class TrtRtxUnsupportedOpScanner
     {
         if (depth > MaxSubgraphDepth)
         {
-            stream.Seek(endPos, SeekOrigin.Begin);
-            return true;
+            // Fail closed to raw marker scanning rather than silently skipping deep subgraphs.
+            return false;
         }
 
         while (stream.Position < endPos)
@@ -428,9 +428,9 @@ public static class TrtRtxUnsupportedOpScanner
 
         if (length > 64 * 1024)
         {
-            stream.Seek(length, SeekOrigin.Current);
+            // Fail closed so an oversized domain or op_type cannot be misclassified as empty/standard.
             value = string.Empty;
-            return true;
+            return false;
         }
 
         int count = (int)length;
@@ -493,6 +493,11 @@ public static class TrtRtxUnsupportedOpScanner
                 return false;
             }
 
+            if (i == MaxVarintBytes - 1 && (b & 0xFE) != 0)
+            {
+                return false;
+            }
+
             result |= (ulong)(b & 0x7F) << shift;
             if ((b & 0x80) == 0)
             {
@@ -543,6 +548,8 @@ public static class TrtRtxUnsupportedOpScanner
             Buffer.BlockCopy(buffer, window.Length - carry, buffer, 0, carry);
         }
 
+        // Conservative fail-closed fallback: any file-wide contrib-only op marker co-occurring with
+        // com.microsoft is reported because non-ModelProto input lacks node framing.
         if (sawMicrosoftDomain)
         {
             hits.UnionWith(contribHits);

@@ -79,6 +79,7 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                     "nemotron-3-diarization",
                     "nemotron-diarization",
                     "nemotron-diar-8spk",
+                    "nvidia-nemotron-3-diarization",
                 ],
                 defaultOnnxStageAllowedProviders,
                 ["default"],
@@ -197,7 +198,8 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
         ((entry.ModelId.Equals("cgus/diar_streaming_sortformer_4spk-v2.1-onnx", StringComparison.OrdinalIgnoreCase) &&
           string.Equals(entry.Sha256, "82b9c735e1cfc6b36b4ff8a994d9a0573e922d0e80a58a8553b2c58f7aff0c00", StringComparison.OrdinalIgnoreCase)) ||
          // FP32 Nemotron 3.5 ASR hits a TRT-RTX 1.8.1 Pad -> depthwise Conv bug at conv.5/Conv,
-         // causing empty Spanish transcripts; route automatic Windows planning to DirectML/CPU.
+         // causing empty Spanish transcripts; route automatic Windows planning away from TensorRTRtx
+         // (Cuda/DirectML/CPU fallback order).
          (entry.ModelId.Equals("tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx", StringComparison.OrdinalIgnoreCase) &&
           string.Equals(entry.Sha256, "d569fbe78b48fbb04e169d324f5d25463838ceed7b5fc3bfe209872441979bd9", StringComparison.OrdinalIgnoreCase)));
 
