@@ -198,6 +198,8 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             Tensor<Float16> logitsTensor = outputs
                 .Single(static o => string.Equals(o.Name, "timestamp_logits", StringComparison.Ordinal))
                 .AsTensor<Float16>();
+            int slotCount = logitsTensor.Dimensions[1];
+            int classCount = logitsTensor.Dimensions[2];
             Float16[] rawLogits = logitsTensor.ToArray();
             if (!AreAllFinite(rawLogits))
             {
@@ -210,8 +212,6 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                 floatLogits[i] = (float)rawLogits[i];
             }
 
-            int slotCount = logitsTensor.Dimensions[1];
-            int classCount = logitsTensor.Dimensions[2];
             (WordTiming[] wordTimings, double overallConf) = QwenTimestampProcessor.ExtractWordTimingsFromSlotLogits(
                 floatLogits,
                 slotCount,
@@ -258,17 +258,26 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             return;
         }
 
-        loadLock.Wait(TimeSpan.FromSeconds(5));
+        bool acquired = loadLock.Wait(TimeSpan.FromSeconds(5));
         try
         {
-            encoderLease?.Dispose();
-            encoderLease = null;
-            alignerLease?.Dispose();
-            alignerLease = null;
+            // On timeout a load is still in flight; disposing the leases or loadLock
+            // here would race the loader assigning/releasing them, so leave them to that path.
+            if (acquired)
+            {
+                encoderLease?.Dispose();
+                encoderLease = null;
+                alignerLease?.Dispose();
+                alignerLease = null;
+            }
         }
         finally
         {
-            loadLock.Dispose();
+            if (acquired)
+            {
+                loadLock.Release();
+                loadLock.Dispose();
+            }
         }
     }
 
@@ -513,6 +522,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
         await loadLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
             metadata ??= LoadMetadata(modelRootPath);
             if (vocab is null || mergePriority is null)
             {
@@ -520,6 +530,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                     await LoadTokenizerFromTokenizerJsonAsync(
                         Path.Join(modelRootPath, "processor", "tokenizer.json"),
                         cancellationToken).ConfigureAwait(false);
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
                 vocab = loadedVocab;
                 mergePriority = QwenTimestampProcessor.BuildMergePriority(loadedMerges, loadedMerges.Count);
             }
@@ -547,9 +558,16 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                         }
                         : null,
                 };
-                encoderLease = await OnnxExecutionSessionFactory
+                var createdEncoder = await OnnxExecutionSessionFactory
                     .CreatePooledSingleAsync(request, Path.Join(modelRootPath, "encoder.onnx"))
                     .ConfigureAwait(false);
+                if (Volatile.Read(ref disposed) != 0)
+                {
+                    createdEncoder.Dispose();
+                    throw new ObjectDisposedException(nameof(QwenDinForcedAligner));
+                }
+
+                encoderLease = createdEncoder;
             }
 
             if (alignerLease is null)
@@ -567,9 +585,16 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                         }
                         : null,
                 };
-                alignerLease = await OnnxExecutionSessionFactory
+                var createdAligner = await OnnxExecutionSessionFactory
                     .CreatePooledSingleAsync(request, Path.Join(modelRootPath, "aligner.onnx"))
                     .ConfigureAwait(false);
+                if (Volatile.Read(ref disposed) != 0)
+                {
+                    createdAligner.Dispose();
+                    throw new ObjectDisposedException(nameof(QwenDinForcedAligner));
+                }
+
+                alignerLease = createdAligner;
             }
         }
         finally

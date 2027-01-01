@@ -44,6 +44,31 @@ public sealed class QwenDinForcedAlignerTests
     }
 
     [Fact]
+    public async Task AlignAsync_EmptyTranscript_ReturnsSkipped()
+    {
+        using var aligner = new QwenDinForcedAligner(Path.GetTempPath());
+        ForcedAlignmentResult result = await aligner.AlignAsync(
+            new ForcedAlignmentRequest("unused.wav", "   ", "en", "seg-2", new ForcedAlignmentOptions()),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForcedAlignmentStatus.Skipped, result.Status);
+        Assert.False(string.IsNullOrWhiteSpace(result.SkipReason));
+    }
+
+    [Fact]
+    public async Task AlignAsync_MissingBundle_ReturnsSkipped()
+    {
+        string missingDir = Path.Join(Path.GetTempPath(), $"trackdub-missing-din-{Guid.NewGuid():N}");
+        using var aligner = new QwenDinForcedAligner(missingDir);
+        ForcedAlignmentResult result = await aligner.AlignAsync(
+            new ForcedAlignmentRequest("unused.wav", "hello world", "en", "seg-3", new ForcedAlignmentOptions()),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ForcedAlignmentStatus.Skipped, result.Status);
+        Assert.False(string.IsNullOrWhiteSpace(result.SkipReason));
+    }
+
+    [Fact]
     public void CountAudioTokens_MatchesDinDeployChunkRounding()
     {
         Assert.Equal(0, QwenDinForcedAligner.CountAudioTokens(0, 800, 100));
