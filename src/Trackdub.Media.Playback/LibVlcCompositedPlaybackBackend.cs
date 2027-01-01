@@ -373,10 +373,16 @@ public sealed class LibVlcCompositedPlaybackBackend :
             return Task.FromResult(PlaybackSnapshot.Empty with { WarningMessage = warningMessage });
         }
 
-        // Time reports a paused seek's target at once, before its picture is on screen.
-        TimeSpan position = Volatile.Read(ref pausedSeek) is { } seek
-            ? seek.IsSettled ? seek.Target : seek.PreviousTarget ?? seek.PreviousPosition
+        // Time reports a paused seek's target at once, before its picture is on screen. Only a
+        // seek whose picture arrived may claim its target; one that timed out unshown keeps
+        // reporting where the picture actually is, so callers can retry instead of accepting it.
+        PausedSeek? seek = Volatile.Read(ref pausedSeek);
+        TimeSpan position = seek is { } paused
+            ? paused.IsShown ? paused.Target : paused.PreviousTarget ?? paused.PreviousPosition
             : TimeSpan.FromMilliseconds(mediaPlayer.Time);
+        string? snapshotWarning = seek is { IsSettled: true, IsShown: false }
+            ? "A paused seek did not show its picture; the position may be stale."
+            : warningMessage;
 
         return Task.FromResult(new PlaybackSnapshot(
             IsLoaded: true,
@@ -384,7 +390,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
             Position: position,
             Duration: TimeSpan.FromMilliseconds(mediaPlayer.Length),
             PlaybackRate: mediaPlayer.Rate,
-            WarningMessage: warningMessage));
+            WarningMessage: snapshotWarning));
     }
 
     public Task SetPlaybackRateAsync(double playbackRate, CancellationToken ct)
@@ -475,7 +481,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
             new VideoFrameDescriptor(frameWidth, frameHeight, frameStride, PixelFormat),
             managedFrame)
         {
-            PresentationTime = seek is null ? null : settles || seek.IsSettled ? seek.Target : seek.PreviousTarget,
+            PresentationTime = seek is null ? null : settles || seek.IsShown ? seek.Target : seek.PreviousTarget,
         });
 
         if (settles)
@@ -524,7 +530,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
     /// <summary>
     /// A seek issued while paused, and whether its picture has arrived.
     /// </summary>
-    private sealed class PausedSeek(
+    internal sealed class PausedSeek(
         TimeSpan target,
         TimeSpan? previousTarget,
         TimeSpan previousPosition,
@@ -533,6 +539,7 @@ public sealed class LibVlcCompositedPlaybackBackend :
     {
         private readonly long started = Stopwatch.GetTimestamp();
         private volatile bool shown;
+        private int identicalPictures;
 
         public TimeSpan Target => target;
 
@@ -544,12 +551,33 @@ public sealed class LibVlcCompositedPlaybackBackend :
 
         public TimeSpan Elapsed => Stopwatch.GetElapsedTime(started);
 
-        // A seek that does not change the picture, as in a still passage, counts as shown after the timeout.
+        /// <summary>True once this seek's picture has reached the sink. Only this may claim the target position.</summary>
+        public bool IsShown => shown;
+
+        // Wait completion, also reached by timeout when no picture ever arrives. A seek that
+        // settled this way without being shown did not land, so snapshots must not report its
+        // target; callers waiting to issue the next seek still need this signal.
         public bool IsSettled => shown || Elapsed >= timeout;
 
-        // LibVLC redisplays a paused picture with the same bytes, so a different one is this seek's.
-        public bool Matches(byte[] picture) =>
-            !shown && (pictureBefore is null || !picture.AsSpan().SequenceEqual(pictureBefore));
+        // Callbacks arrive on the video thread. A different picture is this seek's. An identical
+        // one may only be LibVLC redisplaying the paused picture, so it takes a second identical
+        // callback: a seek onto still or black content produces those continuously once its
+        // picture is out, while a seek whose decode is still pending produces none (measured
+        // against LibVLC 3 callbacks around paused seeks).
+        public bool Matches(byte[] picture)
+        {
+            if (shown)
+            {
+                return false;
+            }
+
+            if (pictureBefore is null || !picture.AsSpan().SequenceEqual(pictureBefore))
+            {
+                return true;
+            }
+
+            return ++identicalPictures > 1;
+        }
 
         // Called after the picture reaches the sink, so a returning seek finds it there.
         public void Publish() => shown = true;

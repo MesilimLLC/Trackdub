@@ -412,6 +412,29 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         Assert.True(failures.Count == 0, Describe(failures, attempts));
     }
 
+    [Fact]
+    public async Task Paused_seek_to_the_current_position_returns_promptly()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using Session session = await OpenSessionAsync(ct);
+        await session.Backend.PreparePreviewFrameAsync(ct);
+        await session.Backend.SeekAsync(TimeSpan.FromSeconds(12), ct);
+
+        // The target picture is byte-identical to the one on screen. The seek must settle on
+        // the identical callbacks that follow its picture, not wait out the picture timeout.
+        var elapsed = Stopwatch.StartNew();
+        await session.Backend.SeekAsync(TimeSpan.FromSeconds(12), ct);
+        elapsed.Stop();
+
+        List<string> failures = [];
+        await session.CheckPausedOnAsync(12, failures, ct);
+        Assert.True(failures.Count == 0, Describe(failures, 1));
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(1),
+            $"Identical paused seek took {elapsed.Elapsed.TotalSeconds:F1} s.");
+        Assert.Equal(TimeSpan.FromSeconds(12), session.Sink.PresentationTime);
+        Assert.Equal(TimeSpan.FromSeconds(12), (await session.Backend.GetSnapshotAsync(ct)).Position);
+    }
+
     private static string Describe(List<string> failures, int attempts) =>
         $"{failures.Count} of {attempts} seeks failed:{Environment.NewLine}{string.Join(Environment.NewLine, failures)}";
 
