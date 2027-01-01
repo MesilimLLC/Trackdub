@@ -1526,13 +1526,6 @@
           "alias": "default",
           "entry_path": "encoder.onnx",
           "is_default": true,
-          "supported_providers": [
-            "cpu",
-            "dml",
-            "cuda",
-            "tensorrt",
-            "coreml"
-          ],
           "download_files": [
             "config.json",
             "encoder.onnx",

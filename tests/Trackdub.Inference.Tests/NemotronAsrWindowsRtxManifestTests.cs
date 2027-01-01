@@ -57,9 +57,11 @@ public sealed partial class RuntimePlannerTests
         BundledModelManifestVariant defaultVariant = Assert.Single(entry.Variants, v => v.Alias == "default");
         Assert.True(defaultVariant.IsDefault);
         Assert.Equal("encoder.onnx", Path.GetRelativePath(entry.RootDirectory, defaultVariant.EntryPath));
+        // Leave default.SupportedProviders unrestricted so non-listed EPs (e.g. CoreML on macOS)
+        // stay eligible; automatic Windows TRT-RTX exclusion for FP32 nemotron-asr is enforced by
+        // OnnxRuntimeEngineFamilyPolicyContributor (see NemotronAsrTrtRtxPolicyTests).
         Assert.NotNull(defaultVariant.SupportedProviders);
-        Assert.DoesNotContain("trt-rtx", defaultVariant.SupportedProviders);
-        Assert.Contains("dml", defaultVariant.SupportedProviders);
+        Assert.Empty(defaultVariant.SupportedProviders);
 
         BundledModelManifestVariant rtxVariant = Assert.Single(entry.Variants, v => v.Alias == "windows-rtx");
         Assert.Equal(
