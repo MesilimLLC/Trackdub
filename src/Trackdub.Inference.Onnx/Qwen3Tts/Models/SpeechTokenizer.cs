@@ -15,6 +15,7 @@ internal sealed class SpeechTokenizer : IDisposable
     private InferenceSession? _session;
     private readonly string _modelPath;
     private readonly Func<SessionOptions> _sessionOptionsFactory;
+    private readonly QwenPooledSession? _pooledSession;
 
     /// <summary>Expected sample rate for input audio.</summary>
     public const int SampleRate = 24000;
@@ -26,12 +27,18 @@ internal sealed class SpeechTokenizer : IDisposable
     public const int NumCodebooks = 16;
 
     public SpeechTokenizer(string modelPath, Func<SessionOptions>? sessionOptionsFactory = null)
+        : this(modelPath, sessionOptionsFactory, pooledSession: null)
+    {
+    }
+
+    internal SpeechTokenizer(string modelPath, Func<SessionOptions>? sessionOptionsFactory, QwenPooledSession? pooledSession)
     {
         if (!File.Exists(modelPath))
             throw new FileNotFoundException("Speech tokenizer model not found.", modelPath);
 
         _modelPath = modelPath;
         _sessionOptionsFactory = sessionOptionsFactory ?? CreateDefaultOptions;
+        _pooledSession = pooledSession;
     }
 
     private static SessionOptions CreateDefaultOptions() => new()
@@ -63,7 +70,9 @@ internal sealed class SpeechTokenizer : IDisposable
             NamedOnnxValue.CreateFromTensor("audio_waveform", inputTensor)
         };
 
-        using var results = GetSession().Run(inputs);
+        using var pooledLease = _pooledSession?.AcquireAsync(CancellationToken.None).GetAwaiter().GetResult();
+        InferenceSession session = pooledLease?.Session ?? GetSession();
+        using var results = session.Run(inputs);
         ColdStartCapture.MarkInferenceCompleted("qwen3-tts:speech-tokenizer");
         var outputTensor = results.First().AsTensor<long>();
 
@@ -104,5 +113,6 @@ internal sealed class SpeechTokenizer : IDisposable
     public void Dispose()
     {
         _session?.Dispose();
+        _pooledSession?.Dispose();
     }
 }
