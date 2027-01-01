@@ -21,8 +21,9 @@ namespace Trackdub.Inference.Onnx.TensorRtRtx;
 /// (<c>""</c> / <c>"ai.onnx"</c>), which TensorRT-RTX imports natively. This scanner parses
 /// <c>ModelProto</c> node headers (skipping initializer tensors via <c>Seek</c>) so it can
 /// inspect <c>NodeProto.domain</c> alongside <c>NodeProto.op_type</c>, and falls back to a
-/// marker scan only for non-ModelProto inputs. Results are cached per (path, size, mtime)
-/// for the process.
+/// marker scan only for non-ModelProto inputs. <c>com.microsoft::MatMulNBits</c> is also
+/// blocked because TRT-RTX fails import on FP32 activations (e.g. <c>qwen3-forced-aligner-0.6b-q4-onnx</c>).
+/// Results are cached per (path, size, mtime) for the process.
 /// </para>
 /// </remarks>
 public static class TrtRtxUnsupportedOpScanner
@@ -65,6 +66,7 @@ public static class TrtRtxUnsupportedOpScanner
     private static readonly HashSet<string> ContribOnlyOpTypes = new(StringComparer.Ordinal)
     {
         "Attention",
+        "MatMulNBits",
     };
 
     /// <summary>
@@ -74,7 +76,11 @@ public static class TrtRtxUnsupportedOpScanner
         NodeOpTypeTag,
         AlwaysUnsupportedOpTypes.Order(StringComparer.Ordinal).ToArray());
 
-    private static readonly byte[] AttentionOpMarker = BuildFieldMarker(NodeOpTypeTag, "Attention");
+    private static readonly (string Name, byte[] Marker)[] ContribOnlyOpMarkers = ContribOnlyOpTypes
+        .Order(StringComparer.Ordinal)
+        .Select(static name => (name, BuildFieldMarker(NodeOpTypeTag, name)))
+        .ToArray();
+
     private static readonly byte[] MicrosoftDomainMarker = BuildFieldMarker(NodeDomainTag, "com.microsoft");
 
     private static readonly ConcurrentDictionary<string, (long Size, long MTime, string[] Ops)> Cache =
@@ -253,8 +259,8 @@ public static class TrtRtxUnsupportedOpScanner
     {
         if (depth > MaxSubgraphDepth)
         {
-            stream.Seek(endPos, SeekOrigin.Begin);
-            return true;
+            // Fail closed to raw marker scanning rather than silently skipping deep subgraphs.
+            return false;
         }
 
         while (stream.Position < endPos)
@@ -422,9 +428,9 @@ public static class TrtRtxUnsupportedOpScanner
 
         if (length > 64 * 1024)
         {
-            stream.Seek(length, SeekOrigin.Current);
+            // Fail closed so an oversized domain or op_type cannot be misclassified as empty/standard.
             value = string.Empty;
-            return true;
+            return false;
         }
 
         int count = (int)length;
@@ -487,6 +493,11 @@ public static class TrtRtxUnsupportedOpScanner
                 return false;
             }
 
+            if (i == MaxVarintBytes - 1 && (b & 0xFE) != 0)
+            {
+                return false;
+            }
+
             result |= (ulong)(b & 0x7F) << shift;
             if ((b & 0x80) == 0)
             {
@@ -503,7 +514,7 @@ public static class TrtRtxUnsupportedOpScanner
     {
         // Stream the file in windows so multi-GB non-ModelProto inputs do not load into memory.
         var hits = new HashSet<string>(StringComparer.Ordinal);
-        bool sawAttentionOp = false;
+        var contribHits = new HashSet<string>(StringComparer.Ordinal);
         bool sawMicrosoftDomain = false;
         byte[] buffer = new byte[4 * 1024 * 1024];
         int carry = 0;
@@ -520,9 +531,12 @@ public static class TrtRtxUnsupportedOpScanner
                 }
             }
 
-            if (!sawAttentionOp && window.IndexOf(AttentionOpMarker) >= 0)
+            foreach ((string name, byte[] marker) in ContribOnlyOpMarkers)
             {
-                sawAttentionOp = true;
+                if (!contribHits.Contains(name) && window.IndexOf(marker) >= 0)
+                {
+                    contribHits.Add(name);
+                }
             }
 
             if (!sawMicrosoftDomain && window.IndexOf(MicrosoftDomainMarker) >= 0)
@@ -534,9 +548,11 @@ public static class TrtRtxUnsupportedOpScanner
             Buffer.BlockCopy(buffer, window.Length - carry, buffer, 0, carry);
         }
 
-        if (sawAttentionOp && sawMicrosoftDomain)
+        // Conservative fail-closed fallback: any file-wide contrib-only op marker co-occurring with
+        // com.microsoft is reported because non-ModelProto input lacks node framing.
+        if (sawMicrosoftDomain)
         {
-            hits.Add("Attention");
+            hits.UnionWith(contribHits);
         }
 
         return hits.Order(StringComparer.Ordinal).ToArray();

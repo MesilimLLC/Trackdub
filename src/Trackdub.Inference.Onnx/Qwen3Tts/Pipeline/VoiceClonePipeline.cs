@@ -23,7 +23,10 @@ public sealed class VoiceClonePipeline : IDisposable
     private readonly SpeakerEncoder _speakerEncoder;
     private readonly string _modelDir;
     private readonly Func<SessionOptions>? _sessionOptionsFactory;
-    private SpeechTokenizer? _speechTokenizer;
+    private readonly QwenPooledSession? _pooledSpeechTokenizer;
+    private readonly VoiceCloneReferenceCache _referenceCache = new();
+    private readonly Lazy<SpeechTokenizer> _speechTokenizer;
+    private SpeechTokenizer? _createdSpeechTokenizer;
 
     /// <summary>
     /// Creates a VoiceClonePipeline from a local model directory.
@@ -39,6 +42,8 @@ public sealed class VoiceClonePipeline : IDisposable
     {
         _modelDir = modelDir;
         _sessionOptionsFactory = sessionOptionsFactory;
+        _pooledSpeechTokenizer = pooledSessions?.SpeechTokenizer;
+        _speechTokenizer = new Lazy<SpeechTokenizer>(CreateSpeechTokenizer);
 
         var tokenizerDir = Path.Join(modelDir, "tokenizer");
         var embeddingsDir = Path.Join(modelDir, "embeddings");
@@ -103,31 +108,36 @@ public sealed class VoiceClonePipeline : IDisposable
     public async Task SynthesizeAsync(string text, string referenceAudioPath, string outputPath,
                                       string? refText, string language = "auto", IProgress<string>? progress = null)
     {
-        // Step 1: Extract speaker embedding from reference audio
-        progress?.Report("Extracting speaker embedding from reference audio...");
-        var speakerEmbedding = ExtractSpeakerEmbedding(referenceAudioPath);
-        progress?.Report($"Speaker embedding extracted ({speakerEmbedding.Length} dimensions)");
+        var reference = _referenceCache.GetOrAdd(
+            referenceAudioPath,
+            includeAudioCodes: refText is not null,
+            path =>
+            {
+                progress?.Report("Extracting speaker embedding from reference audio...");
+                var extracted = ExtractSpeakerEmbedding(path);
+                progress?.Report($"Speaker embedding extracted ({extracted.Length} dimensions)");
+                return extracted;
+            },
+            path =>
+            {
+                progress?.Report("Encoding reference audio for ICL mode...");
+                var encoded = GetSpeechTokenizer().EncodeFromWav(path);
+                progress?.Report($"Reference audio encoded ({encoded.GetLength(1)} frames)");
+                return encoded;
+            });
 
         if (refText != null)
         {
-            // ICL mode: also extract audio codes from reference audio
-            progress?.Report("Encoding reference audio for ICL mode...");
-            var speechTokenizer = GetSpeechTokenizer();
-            var refAudioCodes = speechTokenizer.EncodeFromWav(referenceAudioPath);
-            int tFrames = refAudioCodes.GetLength(1);
-            progress?.Report($"Reference audio encoded ({tFrames} frames)");
-
-            // Tokenize reference text
             var refTokenIds = _tokenizer.Encode(refText);
             progress?.Report($"Reference text tokenized ({refTokenIds.Length} tokens)");
 
-            await SynthesizeWithEmbeddingAsync(text, speakerEmbedding, outputPath,
-                refText: refText, refAudioCodes: refAudioCodes,
+            await SynthesizeWithEmbeddingAsync(text, reference.SpeakerEmbedding, outputPath,
+                refText: refText, refAudioCodes: reference.RefAudioCodes,
                 language: language, progress: progress);
         }
         else
         {
-            await SynthesizeWithEmbeddingAsync(text, speakerEmbedding, outputPath, language, progress);
+            await SynthesizeWithEmbeddingAsync(text, reference.SpeakerEmbedding, outputPath, language, progress);
         }
     }
 
@@ -163,28 +173,37 @@ public sealed class VoiceClonePipeline : IDisposable
     {
         cancellationToken.ThrowIfCancellationRequested();
         int frameCap = maxNewTokens ?? LanguageModel.DefaultMaxNewTokens;
-        progress?.Report("Extracting speaker embedding from reference audio...");
-        var speakerEmbedding = ExtractSpeakerEmbedding(referenceAudioPath);
-        progress?.Report($"Speaker embedding extracted ({speakerEmbedding.Length} dimensions)");
+        var reference = _referenceCache.GetOrAdd(
+            referenceAudioPath,
+            includeAudioCodes: refText is not null,
+            path =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report("Extracting speaker embedding from reference audio...");
+                var extracted = ExtractSpeakerEmbedding(path);
+                progress?.Report($"Speaker embedding extracted ({extracted.Length} dimensions)");
+                return extracted;
+            },
+            path =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                progress?.Report("Encoding reference audio for ICL mode...");
+                var encoded = GetSpeechTokenizer().EncodeFromWav(path, cancellationToken);
+                progress?.Report($"Reference audio encoded ({encoded.GetLength(1)} frames)");
+                return encoded;
+            });
 
         if (refText != null)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            progress?.Report("Encoding reference audio for ICL mode...");
-            var speechTokenizer = GetSpeechTokenizer();
-            var refAudioCodes = speechTokenizer.EncodeFromWav(referenceAudioPath);
-            int tFrames = refAudioCodes.GetLength(1);
-            progress?.Report($"Reference audio encoded ({tFrames} frames)");
-
             var refTokenIds = _tokenizer.Encode(refText);
             progress?.Report($"Reference text tokenized ({refTokenIds.Length} tokens)");
 
             return Task.FromResult(GenerateSamplesWithEmbedding(
-                text, speakerEmbedding, refTokenIds, refAudioCodes, language, progress, frameCap, cancellationToken));
+                text, reference.SpeakerEmbedding, refTokenIds, reference.RefAudioCodes, language, progress, frameCap, cancellationToken));
         }
 
         return Task.FromResult(GenerateSamplesWithEmbedding(
-            text, speakerEmbedding, refTokenIds: null, refAudioCodes: null, language, progress, frameCap, cancellationToken));
+            text, reference.SpeakerEmbedding, refTokenIds: null, refAudioCodes: null, language, progress, frameCap, cancellationToken));
     }
 
     /// <summary>
@@ -263,11 +282,10 @@ public sealed class VoiceClonePipeline : IDisposable
     /// Gets or lazily creates the speech tokenizer for ICL mode.
     /// The speech tokenizer ONNX model is optional — only needed when refText is provided.
     /// </summary>
-    private SpeechTokenizer GetSpeechTokenizer()
-    {
-        if (_speechTokenizer != null)
-            return _speechTokenizer;
+    private SpeechTokenizer GetSpeechTokenizer() => _speechTokenizer.Value;
 
+    private SpeechTokenizer CreateSpeechTokenizer()
+    {
         var modelPath = Path.Join(_modelDir, "tokenizer12hz_encode.onnx");
         if (!File.Exists(modelPath))
             throw new FileNotFoundException(
@@ -275,8 +293,9 @@ public sealed class VoiceClonePipeline : IDisposable
                 "Re-download the model or update VoiceCloningDownloader to include tokenizer12hz_encode.onnx.",
                 modelPath);
 
-        _speechTokenizer = new SpeechTokenizer(modelPath, _sessionOptionsFactory);
-        return _speechTokenizer;
+        var tokenizer = new SpeechTokenizer(modelPath, _sessionOptionsFactory, _pooledSpeechTokenizer);
+        _createdSpeechTokenizer = tokenizer;
+        return tokenizer;
     }
 
     public void Dispose()
@@ -286,6 +305,13 @@ public sealed class VoiceClonePipeline : IDisposable
         _languageModel.Dispose();
         _vocoder.Dispose();
         _speakerEncoder.Dispose();
-        _speechTokenizer?.Dispose();
+        if (_createdSpeechTokenizer is not null)
+        {
+            _createdSpeechTokenizer.Dispose();
+        }
+        else
+        {
+            _pooledSpeechTokenizer?.Dispose();
+        }
     }
 }

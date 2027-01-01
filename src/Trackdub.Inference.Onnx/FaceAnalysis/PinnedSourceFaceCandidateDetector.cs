@@ -45,9 +45,16 @@ public sealed class PinnedSourceFaceCandidateDetector(
             version += ":wide-squares-v1";
         }
         var detector = new BlazeFaceOnnxFaceDetector(extractor, () => path, null);
-        return await DetectFramesAsync(source, version, frames,
+        var result = await DetectFramesAsync(source, version, frames,
             (pixels, ct) => detector.DetectCandidatesCoreAsync(pixels, path, ct, strictOutput: true),
             cancellationToken).ConfigureAwait(false);
+        return result with
+        {
+            DetectorModelId = resolved.Entry.ModelId,
+            DetectorRevision = resolved.Entry.Revision,
+            DetectorGraphSha256 = detectorHash,
+            DetectorRecipeVersion = version,
+        };
     }
 
     public async Task<SourceFaceCandidates> DetectAsync(VisualSourceKey source,
@@ -103,7 +110,13 @@ public sealed class PinnedSourceFaceCandidateDetector(
                 : CandidateOnnxFaceDetector.DetectAsync(pixels, graphPath, family, ct),
             cancellationToken, wideScan).ConfigureAwait(false);
         await VerifyPackageAsync(root, package, cancellationToken).ConfigureAwait(false);
-        return result;
+        return result with
+        {
+            DetectorModelId = selection.Entry.ModelId,
+            DetectorRevision = selection.Entry.Revision,
+            DetectorGraphSha256 = hash,
+            DetectorRecipeVersion = version,
+        };
     }
 
     private static async Task VerifyPackageAsync(string root, IReadOnlyDictionary<string, string> package, CancellationToken cancellationToken)

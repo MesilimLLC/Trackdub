@@ -2,9 +2,10 @@ using System.Collections.Immutable;
 
 namespace Trackdub.Domain.VisualTracking;
 
-public sealed record VisualFaceFrame(long Pts, ImmutableArray<VisualObservation> Detections);
+public sealed record VisualFaceFrame(long Pts, ImmutableArray<VisualObservation> Detections,
+    bool IsSourceGap = false);
 
-public enum FaceTrackIssueKind { OutsideShot, FrameGap, NoDetection, AmbiguousAssociation, TrackLost }
+public enum FaceTrackIssueKind { OutsideShot, FrameGap, NoDetection, AmbiguousAssociation, TrackLost, NoSourceFrame }
 public sealed record FaceTrackIssue(long Pts, FaceTrackIssueKind Kind, Guid? ShotId, Guid? TrackId = null);
 
 public sealed record ShotFaceTrackResult(
@@ -37,24 +38,28 @@ public static class ShotFaceTrackBuilder
         var issues = ImmutableArray.CreateBuilder<FaceTrackIssue>();
         Guid? shotId = null;
         long? previousPts = null;
+        bool previousWasSourceGap = false;
         int shotIndex = 0;
 
         foreach (var frame in frames)
         {
             if (frame.Pts <= previousPts || frame.Pts < source.OriginPts ||
-                (Int128)frame.Pts - source.OriginPts >= source.DurationPts || frame.Detections.IsDefault ||
-                frame.Detections.Length > 64)
+                (Int128)frame.Pts - source.OriginPts >= source.DurationPts ||
+                (frame.IsSourceGap ? !frame.Detections.IsDefaultOrEmpty : frame.Detections.IsDefault || frame.Detections.Length > 64))
             {
                 throw new ArgumentException("Face frames must be ordered, unique and inside the source.");
             }
-            foreach (var point in frame.Detections)
+            if (!frame.IsSourceGap)
             {
-                if (point.Pts != frame.Pts ||
-                    !(point.X >= 0 && point.Y >= 0 && point.Width > 0 && point.Height > 0 &&
-                      point.X + point.Width <= 1 && point.Y + point.Height <= 1 && point.Width * point.Height > 0 &&
-                      point.Confidence >= 0 && point.Confidence <= 1))
+                foreach (var point in frame.Detections)
                 {
-                    throw new ArgumentException("Invalid source-aligned normalized face detection.");
+                    if (point.Pts != frame.Pts ||
+                        !(point.X >= 0 && point.Y >= 0 && point.Width > 0 && point.Height > 0 &&
+                          point.X + point.Width <= 1 && point.Y + point.Height <= 1 && point.Width * point.Height > 0 &&
+                          point.Confidence >= 0 && point.Confidence <= 1))
+                    {
+                        throw new ArgumentException("Invalid source-aligned normalized face detection.");
+                    }
                 }
             }
 
@@ -69,13 +74,23 @@ public static class ShotFaceTrackBuilder
                 active.Clear();
                 shotId = currentShot;
             }
-            else if (previousPts is long previous && (Int128)frame.Pts - previous > maximumFrameGapPts)
+            else if (!frame.IsSourceGap && !previousWasSourceGap && previousPts is long previous &&
+                (Int128)frame.Pts - previous > maximumFrameGapPts)
             {
                 issues.Add(new(frame.Pts, FaceTrackIssueKind.FrameGap, shotId));
                 active.Clear();
             }
             previousPts = frame.Pts;
+            previousWasSourceGap = frame.IsSourceGap;
 
+            if (frame.IsSourceGap)
+            {
+                issues.Add(shotId is Guid gapShot
+                    ? new(frame.Pts, FaceTrackIssueKind.NoSourceFrame, gapShot)
+                    : new(frame.Pts, FaceTrackIssueKind.OutsideShot, null));
+                active.Clear();
+                continue;
+            }
             if (shotId is not Guid insideShot)
             {
                 issues.Add(new(frame.Pts, FaceTrackIssueKind.OutsideShot, null));

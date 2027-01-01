@@ -19,13 +19,15 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         QwenPooledSession decode,
         QwenPooledSession codePredictor,
         QwenPooledSession vocoder,
-        QwenPooledSession? speakerEncoder)
+        QwenPooledSession? speakerEncoder,
+        QwenPooledSession? speechTokenizer)
     {
         Prefill = prefill;
         Decode = decode;
         CodePredictor = codePredictor;
         Vocoder = vocoder;
         SpeakerEncoder = speakerEncoder;
+        SpeechTokenizer = speechTokenizer;
     }
 
     public QwenPooledSession Prefill { get; }
@@ -38,6 +40,8 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
 
     public QwenPooledSession? SpeakerEncoder { get; }
 
+    public QwenPooledSession? SpeechTokenizer { get; }
+
     /// <summary>
     /// Fails before any residency pin when the graphs <see cref="CreateAsync"/> pins cannot all
     /// fit their buckets' budgets. Pins are held until the engine is disposed and are never
@@ -49,13 +53,16 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         Qwen3TtsModelFiles modelFiles,
         PooledProviderRequest providerRequest,
         ExecutionProviderKind selectedProvider,
-        ExecutionProviderKind vocoderProvider)
+        ExecutionProviderKind vocoderProvider,
+        ExecutionProviderKind speechTokenizerProvider = ExecutionProviderKind.Cpu)
     {
         string modelDir = modelFiles.RootDirectory;
         bool talkerMayFallBack = providerRequest.AllowTrtInitFallback
             && selectedProvider is ExecutionProviderKind.TensorRTRtx;
         bool vocoderMayFallBack = providerRequest.AllowTrtInitFallback
             && vocoderProvider is ExecutionProviderKind.TensorRTRtx;
+        bool speechTokenizerMayFallBack = providerRequest.AllowTrtInitFallback
+            && speechTokenizerProvider is ExecutionProviderKind.TensorRTRtx;
 
         var graphs = new List<(string FileName, ExecutionProviderKind Provider, bool MayFallBack)>
         {
@@ -67,6 +74,10 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         if (modelFiles.IsBaseModel)
         {
             graphs.Add(("speaker_encoder.onnx", selectedProvider, talkerMayFallBack));
+            if (File.Exists(modelFiles.SpeechTokenizerPath))
+            {
+                graphs.Add(("tokenizer12hz_encode.onnx", speechTokenizerProvider, speechTokenizerMayFallBack));
+            }
         }
 
         // Pinned keys take their OpenVINO residency from the factory (WithOpenVinoResidency), so
@@ -87,7 +98,8 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         Qwen3TtsModelFiles modelFiles,
         PooledProviderRequest providerRequest,
         ExecutionProviderKind vocoderProvider,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ExecutionProviderKind speechTokenizerProvider = ExecutionProviderKind.Cpu)
     {
         string modelDir = modelFiles.RootDirectory;
 
@@ -104,10 +116,20 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         if (modelFiles.IsBaseModel)
         {
             acquirers.Add(() => PinAsync(modelDir, "speaker_encoder.onnx", providerRequest, cancellationToken));
+            if (File.Exists(modelFiles.SpeechTokenizerPath))
+            {
+                acquirers.Add(() => PinAsync(modelDir, "tokenizer12hz_encode.onnx", providerRequest with { Provider = speechTokenizerProvider }, cancellationToken));
+            }
         }
 
         QwenPooledSession[] pins = await AcquireAllAsync(acquirers, static pin => pin.Dispose()).ConfigureAwait(false);
-        return new Qwen3TtsPooledSessions(pins[0], pins[1], pins[2], pins[3], pins.Length > 4 ? pins[4] : null);
+        return new Qwen3TtsPooledSessions(
+            pins[0],
+            pins[1],
+            pins[2],
+            pins[3],
+            pins.Length > 4 ? pins[4] : null,
+            pins.Length > 5 ? pins[5] : null);
     }
 
     /// <summary>
@@ -181,5 +203,6 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         CodePredictor.Dispose();
         Vocoder.Dispose();
         SpeakerEncoder?.Dispose();
+        SpeechTokenizer?.Dispose();
     }
 }

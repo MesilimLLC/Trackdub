@@ -175,6 +175,96 @@
       }
     },
     {
+      "model_id": "tonythethompson/nemotron-3-diarization-onnx",
+      "display_name": "Nemotron 3 Diarization 8-Speaker (Quality)",
+      "task": "diarization",
+      "engine_family": "nemotron-diarization",
+      "capabilities": [
+        "speaker-diarization"
+      ],
+      "tier": "quality",
+      "explicit_selection_only": true,
+      "license": "OpenMDW-1.1",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx",
+      "revision": "5307809a3cb8762bc6c2379c21fce4a732dba144",
+      "sha256": "c44f0584bc5bb8114292b3573c512eb21dc61b45ccc86ee5526bc830d705bb64",
+      "aliases": [
+        "nemotron-3-diarization",
+        "nemotron-diarization",
+        "nemotron-diar-8spk",
+        "nvidia-nemotron-3-diarization"
+      ],
+      "root_path": "../../../../models/nemotron-3-diarization-onnx",
+      "benchmark_entry": "diarization.onnx",
+      "download_files": [
+        "README.md",
+        "NOTICE.md",
+        "LICENSE.OpenMDW-1.1"
+      ],
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "diarization.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ],
+          "download_files": [
+            "diarization.onnx",
+            "diarization.onnx.data",
+            "metadata.json"
+          ]
+        },
+        {
+          "alias": "windows-rtx",
+          "entry_path": "windows-rtx/diarization.onnx",
+          "supported_providers": [
+            "trt-rtx"
+          ],
+          "download_files": [
+            "windows-rtx/diarization.onnx",
+            "windows-rtx/diarization.onnx.data",
+            "windows-rtx/metadata.json"
+          ]
+        }
+      ],
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/README.md",
+        "NOTICE.md": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/NOTICE.md",
+        "LICENSE.OpenMDW-1.1": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/LICENSE.OpenMDW-1.1",
+        "diarization.onnx": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/diarization.onnx",
+        "diarization.onnx.data": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/diarization.onnx.data",
+        "metadata.json": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/metadata.json",
+        "windows-rtx/diarization.onnx": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/windows-rtx/diarization.onnx",
+        "windows-rtx/diarization.onnx.data": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/windows-rtx/diarization.onnx.data",
+        "windows-rtx/metadata.json": "https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx/resolve/5307809a3cb8762bc6c2379c21fce4a732dba144/windows-rtx/metadata.json"
+      },
+      "download_file_hashes": {
+        "README.md": "f518e1a085f18c991aab2e897604c40fe313de3a8ebebb57ebe2d68a2f5e2f3e",
+        "NOTICE.md": "5c17f8c7c9b0ce934b898531d25153cbe4fca6e5a0c80b34dd2cca6805623cf9",
+        "LICENSE.OpenMDW-1.1": "2ab44b68365473c112f5092211a38f231cb23e50de68b75a13369adbd76a74df",
+        "diarization.onnx": "c44f0584bc5bb8114292b3573c512eb21dc61b45ccc86ee5526bc830d705bb64",
+        "diarization.onnx.data": "8c22675b998f8ed25fcc316e47b96637dce366cab20368c9bf88880d1273652c",
+        "metadata.json": "9fdcd57875d2766627e2faa8d11482bc3a7b1131ffd6fd008077e0a2885e2a20",
+        "windows-rtx/diarization.onnx": "00a6a77c1ce8bd4b7331d6c74cbc871a29849587d4833115304a1e0d3215ee6d",
+        "windows-rtx/diarization.onnx.data": "32d707d0f0f7e0e2dbaf8e70871fc5517feb95ab496a59731f608df8ccbe5cfb",
+        "windows-rtx/metadata.json": "2bbf4d6dd9ef75fe7da620a6a9d8ea8cbb4b55389ec0e3426b920efd6249b6ee"
+      },
+      "hash_verification": {
+        "mode": "required"
+      }
+    },
+    {
       "model_id": "csukuangfj/sherpa-onnx-spleeter-2stems",
       "task": "separation",
       "engine_family": "spleeter",

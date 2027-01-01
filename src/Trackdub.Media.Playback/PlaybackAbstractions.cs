@@ -202,7 +202,15 @@ public sealed record VideoFrameDescriptor(
 
 public sealed record VideoFrame(
     VideoFrameDescriptor Format,
-    byte[] Data);
+    byte[] Data)
+{
+    /// <summary>
+    /// The media position this picture shows, or null when the backend cannot tell. LibVLC reports it for the
+    /// picture of a paused seek, so that it can be told from the picture still on screen before it. It is the
+    /// position sought, not a decoder timestamp. It is null during playback and from libmpv.
+    /// </summary>
+    public TimeSpan? PresentationTime { get; init; }
+}
 
 public interface IPlaybackFrameSink
 {
