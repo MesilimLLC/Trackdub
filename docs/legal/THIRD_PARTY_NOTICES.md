@@ -361,6 +361,17 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - attribution required? yes
 - notes: Multilingual ASR (`engine_family`: `nemotron-asr`). The bundle includes `encoder.onnx`, `encoder.onnx.data`, `decoder_joint.onnx`, `tokenizer.model`, `config.json`, `LICENSE.OpenMDW-1.1`, and `NOTICE.md`. NVIDIA lists the training-data stack as NVIDIA Riva multilingual ASR training data, NVIDIA Granary, Multilingual LibriSpeech, Mozilla Common Voice, FLEURS, VoxPopuli, and Europarl-ASR. Relevant upstream dataset license notices include Granary under CC-BY-3.0 with some listed source components under CC-BY-4.0, Multilingual LibriSpeech under CC-BY-4.0, Common Voice under CC0, FLEURS under CC-BY-4.0, VoxPopuli under CC0 with European Parliament raw-data notice, and Europarl-ASR under CC-BY-4.0. The ONNX runtime wrapper/export reference used during implementation is from `parakeet-rs`, licensed MIT OR Apache-2.0.
 
+### tonythethompson/nemotron-3-diarization-onnx (Nemotron 3 Diarization)
+
+- name: NVIDIA Nemotron 3 Diarization 8-Speaker ONNX bundle (`tonythethompson/nemotron-3-diarization-onnx`)
+- version / revision: `5307809a3cb8762bc6c2379c21fce4a732dba144` (Trackdub download pin)
+- source URL: <https://huggingface.co/tonythethompson/nemotron-3-diarization-onnx>
+- license: OpenMDW-1.1
+- commercial use allowed? yes (per manifest `commercial_allowed` and `commercial_use_verified`)
+- redistribution allowed? yes (per manifest)
+- attribution required? yes
+- notes: Speaker diarization (`engine_family`: `nemotron-diarization`, explicit selection only). The bundle includes `diarization.onnx`, `diarization.onnx.data`, `metadata.json`, `windows-rtx/diarization.onnx`, `windows-rtx/diarization.onnx.data`, `windows-rtx/metadata.json`, `README.md`, `NOTICE.md`, and `LICENSE.OpenMDW-1.1`.
+
 ### tonythethompson/parakeet-tdt-0.6b-v3-onnx (Parakeet TDT 0.6B v3)
 
 - name: NVIDIA Parakeet TDT 0.6B v3 ONNX bundle (`tonythethompson/parakeet-tdt-0.6b-v3-onnx`)

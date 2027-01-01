@@ -1,13 +1,18 @@
+using System.Collections.Immutable;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain.VisualTracking;
 
 namespace Trackdub.Contracts.VisualTracking;
 
 /// <summary>Explicit request anchored to the source PTS corresponding to region-audio zero.
-/// The caller must independently verify this audio-to-source alignment.</summary>
+/// The caller must independently verify this audio-to-source alignment. SourceFramePts is the
+/// once-enumerated source timeline required by rebased inference staging.</summary>
 public sealed record VisualConditioningStagingRequest(
     VisualSourceKey Source, Guid RevisionId, Guid SpeakerId, VisualInterval Range,
-    long RegionAudioOriginPts, VisualConditioningKind Kind);
+    long RegionAudioOriginPts, VisualConditioningKind Kind,
+    VisualFrameGridAnchor GridAnchor = VisualFrameGridAnchor.SourceOrigin,
+    VisualInterval? InferenceRange = null,
+    ImmutableArray<long> SourceFramePts = default);
 
 public sealed record StagedVisualConditioningFrame(long SourcePts, double RegionTimestampSeconds, string Path, string Sha256);
 

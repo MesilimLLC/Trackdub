@@ -26,6 +26,8 @@ internal sealed class Qwen3TtsModelFiles
 
     public string SpeakerEncoderPath => Path.Join(RootDirectory, "speaker_encoder.onnx");
 
+    public string SpeechTokenizerPath => Path.Join(RootDirectory, "tokenizer12hz_encode.onnx");
+
     public string VocoderPath => Path.Join(RootDirectory, "vocoder.onnx");
 
     public static Qwen3TtsModelFiles Resolve(

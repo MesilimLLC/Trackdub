@@ -8,6 +8,7 @@ using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Diarization;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Runtime.Routing;
 
@@ -19,7 +20,8 @@ namespace Trackdub.Inference.Onnx.NemotronDiarization;
 public sealed class NemotronDiarizationEngine(
     IRuntimePlanner runtimePlanner,
     BenchmarkModelPathResolver modelPathResolver,
-    IRuntimePlanningPreferences? runtimePlanningPreferences = null)
+    IRuntimePlanningPreferences? runtimePlanningPreferences = null,
+    IInferenceWorkerClient? workerClient = null)
     : ISpeakerDiarizationEngineAdapter, IStageRuntimeExecutionReporter
 {
     public const string EngineFamilyName = "nemotron-diarization";
@@ -178,6 +180,27 @@ public sealed class NemotronDiarizationEngine(
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(request.SpeechRegions);
         EnsurePlanReady(plan, RuntimeStage.Diarization);
+
+        if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
+        {
+            var workerRequest = request with
+            {
+                NormalizedAudioPath = Path.GetFullPath(request.NormalizedAudioPath),
+                IncludeFrameActivity = includeActivity
+            };
+            if (includeActivity)
+            {
+                var evidence = await workerClient!.RunSpeechAnalysisAsync<SpeakerDiarizationRequest, DiarizationWithActivity>(
+                    workerRequest, plan, cancellationToken).ConfigureAwait(false);
+                LastExecutionSummary = evidence.ExecutionSummary;
+                return evidence.Result;
+            }
+
+            var result = await workerClient!.RunSpeechAnalysisAsync<SpeakerDiarizationRequest, IReadOnlyList<DiarizedSpeakerTurn>>(
+                workerRequest, plan, cancellationToken).ConfigureAwait(false);
+            LastExecutionSummary = result.ExecutionSummary;
+            return new(result.Result, null);
+        }
 
         string modelPath = ResolvePlannedModelPath(plan);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory

@@ -40,12 +40,17 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 .ConfigureAwait(false);
             EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, nemotronLease.SelectedProvider, request.AllowPolicyProviderSelection);
 
+            ExecutionProviderKind? effectiveProvider = ExecutionProviderTokens.TryParse(
+                nemotronLease.SelectedProvider,
+                out ExecutionProviderKind parsedProvider)
+                ? parsedProvider
+                : null;
             using var nemotronInputs = new InputSet(NemotronDiarizationEngine.CreateSmokeProbeInputs());
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> nemotronOutputs = nemotronLease.Session.RunWithRetry(
                 nemotronInputs.Values,
                 maxAttempts: 1,
                 cancellationToken: cancellationToken,
-                provider: request.ExecutionProvider);
+                provider: effectiveProvider);
             return;
         }
 

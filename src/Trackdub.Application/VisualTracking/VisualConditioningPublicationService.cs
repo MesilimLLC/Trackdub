@@ -17,7 +17,8 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
 {
     public async Task<VisualMapRevision> PublishAsync(Guid expectedRevisionId, Guid trackId,
         VisualFrameGridPlan plan, VisualConditioningKind kind, string producerVersion, string? modelSha256,
-        IReadOnlyList<VisualConditioningFramePublication> cells, CancellationToken cancellationToken)
+        IReadOnlyList<VisualConditioningFramePublication> cells, CancellationToken cancellationToken,
+        bool requireCompleteCoverage = false)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(plan.Source, nameof(plan));
@@ -49,6 +50,10 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
         {
             throw new ArgumentException("Conditioning frame rate, coverage or working set is unsupported.");
         }
+        if (requireCompleteCoverage && plan.Cells.Any(cell => !cell.SourcePts.HasValue))
+        {
+            throw new ArgumentException("Complete conditioning coverage requires a real source frame in every cell.", nameof(cells));
+        }
 
         var artifacts = ImmutableArray.CreateBuilder<VisualConditioningArtifact>();
         var gaps = ImmutableArray.CreateBuilder<VisualConditioningGap>();
@@ -62,6 +67,10 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
             if (cell.SourcePts != mapped.SourcePts)
             {
                 throw new ArgumentException("Conditioning frame does not match its original source PTS.", nameof(cells));
+            }
+            if (requireCompleteCoverage && cell.GapReason is not null)
+            {
+                throw new ArgumentException("Complete conditioning coverage cannot contain an explicit gap.", nameof(cells));
             }
 
             if (cell.GapReason is { } reason)
@@ -81,8 +90,20 @@ public sealed class VisualConditioningPublicationService(IVisualMapRepository ma
                 throw new ArgumentException("A conditioning frame requires its original source PTS and verified hash.", nameof(cells));
             }
 
-            // Preserve the existing map schema while recording versioned producer and exact source PTS provenance.
-            string provenance = string.Concat(producerVersion, ";source-pts-sha256=", plan.OriginalPtsSha256,
+            // Preserve the existing map schema while recording versioned producer, exact source PTS
+            // and the rebased inference clock when the plan carries one. Keep source-pts-sha256
+            // and frame-pts as the final two fields: the regional mask parser uses that suffix.
+            string provenance = producerVersion;
+            if (mapped.TimestampSeconds is double timestamp)
+            {
+                if (!double.IsFinite(timestamp) || timestamp < 0)
+                {
+                    throw new ArgumentException("Inference timestamp is invalid.", nameof(plan));
+                }
+                provenance = string.Concat(provenance, ";inference-timestamp=",
+                    timestamp.ToString("R", CultureInfo.InvariantCulture));
+            }
+            provenance = string.Concat(provenance, ";source-pts-sha256=", plan.OriginalPtsSha256,
                 ";frame-pts=", originalPts.ToString(CultureInfo.InvariantCulture));
             var artifact = new VisualConditioningArtifact(kind, trackId, null, mapped.TargetRange,
                 cell.Sha256, profile.Bytes, provenance, profile.Recipe, modelSha256);
