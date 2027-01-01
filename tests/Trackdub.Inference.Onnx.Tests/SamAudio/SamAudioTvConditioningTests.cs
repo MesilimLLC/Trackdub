@@ -143,6 +143,74 @@ public sealed class SamAudioTvConditioningTests
         }
     }
 
+    [Theory]
+    [InlineData(100, 1)]
+    [InlineData(500, 2)]
+    [InlineData(1100, 5)]
+    public void BuildInferencePartialEdgeTimestampsSatisfyRealCoverageAndAlignment(int durationMs, int expectedCells)
+    {
+        var source = new Trackdub.Domain.VisualTracking.VisualSourceKey(
+            Guid.NewGuid(), Guid.NewGuid(), new string('a', 64),
+            0, 1, 1000, 0, 5000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new Trackdub.Domain.VisualTracking.VisualShot(Guid.NewGuid(), new(200, 2000));
+        long[] timeline = Enumerable.Range(0, 50).Select(i => i * 40L).ToArray();
+        var effectiveRange = new Trackdub.Domain.VisualTracking.VisualInterval(200, 200 + durationMs);
+
+        var plan = Trackdub.Domain.VisualTracking.VisualFrameGridPlan.BuildInference(
+            source, shot, effectiveRange, 4, 125, timeline);
+
+        Assert.Equal(expectedCells, plan.Cells.Length);
+        double[] timestamps = plan.Cells.Select(cell => cell.TimestampSeconds!.Value).ToArray();
+        Assert.Equal(0d, timestamps[0]);
+        int audioSamples = checked((int)((long)durationMs * 48));
+
+        SamAudioTvConditioning.ValidateCoverage(timestamps, audioSamples);
+
+        var embeddings = Enumerable.Range(1, timestamps.Length)
+            .Select(value => Enumerable.Repeat((float)value, SamAudioTvConditioning.VideoChannels).ToArray())
+            .ToArray();
+        var conditioning = new SamAudioTvConditioning(new SamAudioPrompt([0], 1, 1), [1], timestamps, embeddings);
+        int lastSample = Math.Max(0, audioSamples - SamAudioModelConstants.HopLength);
+        float[] aligned = conditioning.AlignVideo(lastSample, 1);
+        Assert.All(aligned, value => Assert.Equal((float)timestamps.Length, value));
+    }
+
+    [Fact]
+    public void BuildInferenceWithRegionalAudioTrimSharesEffectiveOriginAndRejectsUnrebasedTimestamps()
+    {
+        var source = new Trackdub.Domain.VisualTracking.VisualSourceKey(
+            Guid.NewGuid(), Guid.NewGuid(), new string('a', 64),
+            0, 1, 1000, 0, 5000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new Trackdub.Domain.VisualTracking.VisualShot(Guid.NewGuid(), new(100, 2000));
+        var audio = new Trackdub.Domain.VisualTracking.RegionalSourceAudioFormat(1, 44100, 2, 0, 1, 44100, 220_500);
+
+        var trim = Trackdub.Domain.VisualTracking.RegionalAudioTrim.Plan(
+            source, new(103, 1207), audio, Trackdub.Domain.VisualTracking.RegionalAudioTrimMode.InwardContained, 20);
+        Assert.False(trim.IsBlocked);
+        var effective = trim.EffectiveRange!.Value;
+        Assert.Equal(new Trackdub.Domain.VisualTracking.VisualInterval(110, 1200), effective);
+
+        long[] timeline = Enumerable.Range(0, 60).Select(i => 10 + (i * 40L)).ToArray();
+        var plan = Trackdub.Domain.VisualTracking.VisualFrameGridPlan.BuildInference(
+            source, shot, effective, 4, 125, timeline);
+        double[] timestamps = plan.Cells.Select(cell => cell.TimestampSeconds!.Value).ToArray();
+        int audioSamples = checked((int)trim.SampleCount48Khz);
+
+        SamAudioTvConditioning.ValidateCoverage(timestamps, audioSamples);
+
+        // Un-rebased timestamps starting at the trimmed PTS offset (0.110 s) must be rejected.
+        double[] unrebased = timestamps.Select(t => t + 0.110d).ToArray();
+        Assert.Throws<InvalidOperationException>(() => SamAudioTvConditioning.ValidateCoverage(unrebased, audioSamples));
+
+        // Gap > 0.25 s and final timestamp >= duration must be rejected.
+        Assert.Throws<InvalidOperationException>(() =>
+            SamAudioTvConditioning.ValidateCoverage([0d, 0.30d, 0.55d, 0.80d, 1.05d], audioSamples));
+        Assert.Throws<InvalidOperationException>(() =>
+            SamAudioTvConditioning.ValidateCoverage([0d, 0.25d, 0.50d, 0.75d, 1.09d], audioSamples));
+        Assert.Throws<InvalidOperationException>(() =>
+            SamAudioTvConditioning.ValidateCoverage([0d, 0.25d, 0.50d], audioSamples));
+    }
+
     [Fact]
     public void Exported_graphs_accept_track_and_optional_text_through_the_csharp_runner()
     {

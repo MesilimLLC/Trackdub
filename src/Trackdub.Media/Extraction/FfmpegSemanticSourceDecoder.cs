@@ -12,7 +12,7 @@ namespace Trackdub.Media.Extraction;
 
 /// <summary>Only direct, unrotated, zero-origin source clocks with reviewed square-pixel geometry. Raw pixel decode permits unspecified SAR only (no resize/transform). No seek or fps conversion.
 /// The source is decoded from the beginning to avoid rounded timestamps, with a finite time budget.</summary>
-public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder, IRegionalSourceAudioDecoder, IExactSourceFrameDecoder
+public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder, IRegionalSourceAudioDecoder, IRegionalSourceAudioProbe, IExactSourceFrameDecoder
 {
     private const int Rate = 16000;
     private const int MaxAudioSamples = 60 * Rate;
@@ -132,6 +132,70 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
         return (audio.Stream, audio.Rate);
     }
 
+    internal static RegionalSourceAudioFormat ReadAudioFormat(string json, VisualSourceKey source)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var streams = doc.RootElement.GetProperty("streams").EnumerateArray().ToArray();
+        var video = streams.Single(v => Number(v, "index") == source.StreamIndex);
+        ValidateVideoStream(video, source);
+        var audios = streams.Where(v => Value(v, "codec_type") == "audio").ToArray();
+        if (audios.Length != 1)
+        {
+            throw new NotSupportedException("Regional audio requires one unambiguous original audio stream.");
+        }
+        var audio = audios[0];
+        if (!TryGetRequiredNumber(audio, "index", out long streamIndex) ||
+            !TryGetRequiredNumber(audio, "sample_rate", out long rateLong) ||
+            !TryGetRequiredNumber(audio, "channels", out long channelsLong) ||
+            !TryGetRequiredNumber(audio, "start_pts", out long startPts) ||
+            !audio.TryGetProperty("time_base", out var timeBaseElement) ||
+            !TryParseRational(timeBaseElement.ToString(), out int tbNum, out int tbDen))
+        {
+            throw new NotSupportedException("Original audio stream metadata (sample_rate, channels, start_pts, time_base) is missing or invalid.");
+        }
+        int rate = checked((int)rateLong);
+        int channels = checked((int)channelsLong);
+        if (rate is < 8000 or > 192000 || channels is < 1 or > 64)
+        {
+            throw new NotSupportedException("Unsupported original audio sample rate or channel count.");
+        }
+        long? durationPts = null;
+        if (audio.TryGetProperty("duration_ts", out var durationElement) &&
+            durationElement.ValueKind != JsonValueKind.Null &&
+            !string.IsNullOrWhiteSpace(durationElement.ToString()))
+        {
+            long parsedDuration = long.Parse(durationElement.ToString(), CultureInfo.InvariantCulture);
+            if (parsedDuration <= 0)
+            {
+                throw new NotSupportedException("Original audio duration metadata is invalid.");
+            }
+            durationPts = parsedDuration;
+        }
+        var format = new RegionalSourceAudioFormat(
+            checked((int)streamIndex), rate, channels, startPts, tbNum, tbDen, durationPts);
+        format.Validate();
+        return format;
+    }
+
+    private static bool TryGetRequiredNumber(JsonElement element, string name, out long value)
+    {
+        value = 0;
+        return element.TryGetProperty(name, out var prop) &&
+            prop.ValueKind != JsonValueKind.Null &&
+            long.TryParse(prop.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value);
+    }
+
+    private static bool TryParseRational(string value, out int numerator, out int denominator)
+    {
+        numerator = 0;
+        denominator = 0;
+        var parts = value.Split('/');
+        return parts.Length == 2 &&
+            int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out numerator) &&
+            int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out denominator) &&
+            numerator > 0 && denominator > 0;
+    }
+
     private static (int Stream, int Rate, JsonElement Audio) ReadSourceStreams(string json, VisualSourceKey source)
     {
         using var doc = JsonDocument.Parse(json);
@@ -159,8 +223,12 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
 
     private static void ValidateVideoStream(JsonElement video, VisualSourceKey source)
     {
+        bool durationMismatch = video.TryGetProperty("duration_ts", out var durationProp) &&
+            durationProp.ValueKind != JsonValueKind.Null &&
+            !string.IsNullOrWhiteSpace(durationProp.ToString()) &&
+            long.Parse(durationProp.ToString(), CultureInfo.InvariantCulture) != source.DurationPts;
         if (Value(video, "codec_type") != "video" || Number(video, "start_pts") != 0 ||
-            Number(video, "duration_ts") != source.DurationPts || Number(video, "width") != source.Width || Number(video, "height") != source.Height ||
+            durationMismatch || Number(video, "width") != source.Width || Number(video, "height") != source.Height ||
             !SameRational(Value(video, "time_base"), source.TimeBaseNumerator, source.TimeBaseDenominator) ||
             (video.TryGetProperty("sample_aspect_ratio", out var sar) && sar.ToString() is not ("1:1" or "1/1" or "0:1" or "0/1")) ||
             (video.TryGetProperty("side_data_list", out var sides) && sides.EnumerateArray().Any(s =>
@@ -184,15 +252,49 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
             throw new InvalidDataException("Exact requested frame absent, ambiguous or geometry changed.");
     }
 
-    internal static void ValidateAudioLog(string log, string marker, long start, long end, int rate)
+    internal static void ValidateAudioLog(string log, string marker, long start, long end, int rate,
+        bool requireTimeBaseConfig = false)
     {
+        string[] lines = log.Split('\n')
+            .Where(l => l.StartsWith($"[ashowinfo@{marker} @ ", StringComparison.Ordinal))
+            .ToArray();
         long next = start, expectedIndex = 0;
-        foreach (string line in log.Split('\n').Where(l => l.StartsWith($"[ashowinfo@{marker} @ ", StringComparison.Ordinal)))
+        foreach (string line in lines)
         {
-            Match m = Regex.Match(line, @"\bn:\s*(\d+)\s+pts:\s*(-?\d+).*?\brate:(\d+)\s+nb_samples:(\d+)");
-            if (!m.Success || N(m, 1) != expectedIndex++ || N(m, 2) != next || N(m, 3) != rate || N(m, 4) <= 0)
+            if (line.Contains("config in ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            Match m = Regex.Match(line,
+                @"\bn:\s*(\d+)\s+pts:\s*(-?\d+)\s+pts_time:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?).*?\brate:(\d+)\s+nb_samples:(\d+)");
+            if (!m.Success)
+            {
+                // Support legacy unit-test synthetic log lines that omit pts_time when timebase proof is not requested.
+                if (requireTimeBaseConfig)
+                {
+                    throw new InvalidDataException("Decoded audio timebase proof (pts_time at 1/sample_rate) is missing.");
+                }
+                m = Regex.Match(line, @"\bn:\s*(\d+)\s+pts:\s*(-?\d+).*?\brate:(\d+)\s+nb_samples:(\d+)");
+                if (!m.Success || N(m, 1) != expectedIndex++ || N(m, 2) != next || N(m, 3) != rate || N(m, 4) <= 0)
+                    throw new InvalidDataException("Audio timestamp or native sample continuity cannot be established.");
+                next = checked(next + N(m, 4));
+                continue;
+            }
+
+            long pts = N(m, 2);
+            if (N(m, 1) != expectedIndex++ || pts != next || N(m, 4) != rate || N(m, 5) <= 0)
                 throw new InvalidDataException("Audio timestamp or native sample continuity cannot be established.");
-            next = checked(next + N(m, 4));
+            if (requireTimeBaseConfig)
+            {
+                double ptsTime = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+                double expectedSeconds = pts / (double)rate;
+                double tolerance = Math.Max(1e-5, Math.Abs(expectedSeconds) * 1e-4);
+                if (!double.IsFinite(ptsTime) || Math.Abs(ptsTime - expectedSeconds) > tolerance)
+                {
+                    throw new InvalidDataException("Decoded audio timebase does not match 1/sample_rate.");
+                }
+            }
+            next = checked(next + N(m, 5));
         }
         if (expectedIndex == 0 || next != end) throw new InvalidDataException("Audio proof does not cover exact requested range.");
     }

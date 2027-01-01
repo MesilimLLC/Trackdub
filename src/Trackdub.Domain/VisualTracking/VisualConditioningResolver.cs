@@ -22,11 +22,10 @@ public sealed record VisualConditioningSelection(
 
 public static class VisualConditioningResolver
 {
-    /// <summary>Select one confirmed track for an exact source-time span. Never infer identity
-    /// from proximity, output order, other tracks or merely the presence of a face.</summary>
-    public static VisualConditioningSelection SelectVisual(
-        VisualMapRevision revision, VisualSourceKey expectedSource, Guid speakerId,
-        VisualInterval range, VisualConditioningKind kind)
+    /// <summary>Selects one confirmed track and compatible activity for an exact source-time span
+    /// without requiring conditioning artifacts. Used by mask preparation and upfront validation.</summary>
+    public static VisualConditioningSelection SelectReviewedTarget(
+        VisualMapRevision revision, VisualSourceKey expectedSource, Guid speakerId, VisualInterval range)
     {
         ArgumentNullException.ThrowIfNull(revision);
         ArgumentNullException.ThrowIfNull(expectedSource);
@@ -44,10 +43,6 @@ public static class VisualConditioningResolver
         if (map.Source != expectedSource)
         {
             return Reject(VisualConditioningSelectionStatus.SourceMismatch);
-        }
-        if (kind is not (VisualConditioningKind.MouthFrames or VisualConditioningKind.SegmentationMasks))
-        {
-            return Reject(VisualConditioningSelectionStatus.UnsupportedKind);
         }
 
         var bindings = map.Bindings.Where(b => b.SpeakerId == speakerId &&
@@ -77,16 +72,38 @@ public static class VisualConditioningResolver
         {
             return Reject(VisualConditioningSelectionStatus.MissingActivity, selectedTrack);
         }
+
+        return new(revision.Id, speakerId, selectedTrack, range, VisualConditioningSelectionStatus.EvidenceSelected, []);
+    }
+
+    /// <summary>Select one confirmed track for an exact source-time span. Never infer identity
+    /// from proximity, output order, other tracks or merely the presence of a face.</summary>
+    public static VisualConditioningSelection SelectVisual(
+        VisualMapRevision revision, VisualSourceKey expectedSource, Guid speakerId,
+        VisualInterval range, VisualConditioningKind kind)
+    {
+        var target = SelectReviewedTarget(revision, expectedSource, speakerId, range);
+        if (target.Status != VisualConditioningSelectionStatus.EvidenceSelected)
+        {
+            return target;
+        }
+        if (kind is not (VisualConditioningKind.MouthFrames or VisualConditioningKind.SegmentationMasks))
+        {
+            return new(revision.Id, speakerId, null, range, VisualConditioningSelectionStatus.UnsupportedKind, []);
+        }
+
+        var map = revision.Map;
+        Guid selectedTrack = target.TrackId!.Value;
         if (map.ConditioningGaps.Any(g => g.Kind == kind && g.TrackId == selectedTrack && g.Range.Intersects(range)))
         {
-            return Reject(VisualConditioningSelectionStatus.ExplicitGap, selectedTrack);
+            return new(revision.Id, speakerId, selectedTrack, range, VisualConditioningSelectionStatus.ExplicitGap, []);
         }
 
         var artifacts = map.ConditioningArtifacts.Where(a => a.Kind == kind && a.TrackId == selectedTrack &&
             a.Range.Intersects(range)).OrderBy(a => a.Range.Start).ToImmutableArray();
         if (!Covers(artifacts.Select(a => a.Range), range))
         {
-            return Reject(VisualConditioningSelectionStatus.IncompleteCoverage, selectedTrack);
+            return new(revision.Id, speakerId, selectedTrack, range, VisualConditioningSelectionStatus.IncompleteCoverage, []);
         }
 
         return new(revision.Id, speakerId, selectedTrack, range, VisualConditioningSelectionStatus.EvidenceSelected, artifacts);
