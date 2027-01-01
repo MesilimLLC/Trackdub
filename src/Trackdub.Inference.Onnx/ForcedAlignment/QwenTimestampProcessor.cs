@@ -171,13 +171,34 @@ internal static class QwenTimestampProcessor
         IReadOnlyDictionary<string, long> vocab,
         IReadOnlyList<(string First, string Second)> merges)
     {
+        ArgumentNullException.ThrowIfNull(merges);
+        return PrepareDinTokens(
+            transcript,
+            audioStartTokenId,
+            audioTokenId,
+            audioEndTokenId,
+            audioTokenCount,
+            timestampTokenId,
+            vocab,
+            BuildMergePriority(merges, merges.Count));
+    }
+
+    internal static (long[] InputIds, int[] TimestampPositions, bool[] AudioMask) PrepareDinTokens(
+        string transcript,
+        long audioStartTokenId,
+        long audioTokenId,
+        long audioEndTokenId,
+        int audioTokenCount,
+        long timestampTokenId,
+        IReadOnlyDictionary<string, long> vocab,
+        IReadOnlyDictionary<(string, string), int> mergePriority)
+    {
         ArgumentNullException.ThrowIfNull(transcript);
         ArgumentOutOfRangeException.ThrowIfNegative(audioTokenCount);
         ArgumentNullException.ThrowIfNull(vocab);
-        ArgumentNullException.ThrowIfNull(merges);
+        ArgumentNullException.ThrowIfNull(mergePriority);
 
         string[] words = transcript.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var mergePriority = BuildMergePriority(merges, words.Length * 4);
 
         var ids = new List<long>(audioTokenCount + 2 + (words.Length * 6));
         var audioMask = new List<bool>(audioTokenCount + 2 + (words.Length * 6));
@@ -265,7 +286,7 @@ internal static class QwenTimestampProcessor
         return (timings, meanConf);
     }
 
-    private static Dictionary<(string, string), int> BuildMergePriority(
+    internal static Dictionary<(string, string), int> BuildMergePriority(
         IReadOnlyList<(string First, string Second)> merges,
         int capacityHint)
     {
@@ -301,7 +322,7 @@ internal static class QwenTimestampProcessor
     private static long[] ApplyBpe(
         string unicodeWord,
         IReadOnlyDictionary<string, long> vocab,
-        Dictionary<(string, string), int> mergePriority)
+        IReadOnlyDictionary<(string, string), int> mergePriority)
     {
         if (string.IsNullOrEmpty(unicodeWord))
         {

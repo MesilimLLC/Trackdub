@@ -177,4 +177,47 @@ public sealed class QwenDinForcedAlignerTests
             }
         }
     }
+
+    [Fact]
+    public void ExtractValidFrames_MatchesExtractWithMaskOnValidColumns()
+    {
+        var extractor = new QwenAudioFeatureExtractor();
+        var samples = new float[16_000];
+        for (int i = 0; i < samples.Length; i++)
+        {
+            samples[i] = 0.5f * MathF.Sin((2f * MathF.PI * 440f * i) / 16_000f);
+        }
+
+        (DenseTensor<float> full, _, int fullValidFrames) = extractor.ExtractWithMask(samples);
+        (float[] fast, int fastValidFrames) = extractor.ExtractValidFrames(samples);
+
+        Assert.Equal(fullValidFrames, fastValidFrames);
+        float maxDiff = 0f;
+        for (int m = 0; m < 128; m++)
+        {
+            for (int f = 0; f < fastValidFrames; f++)
+            {
+                maxDiff = Math.Max(maxDiff, Math.Abs(full[0, m, f] - fast[(m * fastValidFrames) + f]));
+            }
+        }
+
+        Assert.True(maxDiff < 1e-4f, $"Max mel diff {maxDiff} exceeded 1e-4.");
+    }
+
+    [Fact]
+    public void ExtractValidFrames_SilenceMatchesExtractWithMask()
+    {
+        var extractor = new QwenAudioFeatureExtractor();
+        (DenseTensor<float> full, _, int fullValidFrames) = extractor.ExtractWithMask(new float[16_000]);
+        (float[] fast, int fastValidFrames) = extractor.ExtractValidFrames(new float[16_000]);
+
+        Assert.Equal(fullValidFrames, fastValidFrames);
+        for (int m = 0; m < 128; m++)
+        {
+            for (int f = 0; f < fastValidFrames; f++)
+            {
+                Assert.Equal(full[0, m, f], fast[(m * fastValidFrames) + f], 1e-5f);
+            }
+        }
+    }
 }

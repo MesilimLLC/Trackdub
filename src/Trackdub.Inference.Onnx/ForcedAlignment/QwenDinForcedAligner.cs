@@ -89,7 +89,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
     private OnnxExecutionSessionFactory.SingleSessionLease? alignerLease;
     private DinAlignerMetadata? metadata;
     private IReadOnlyDictionary<string, long>? vocab;
-    private IReadOnlyList<(string First, string Second)>? merges;
+    private IReadOnlyDictionary<(string, string), int>? mergePriority;
     private int disposed;
 
     public QwenDinForcedAligner(
@@ -154,13 +154,13 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             float[] samples = new float[checked((int)audio.SampleFrameCount)];
             audio.ReadMonoSamples(0, samples);
 
-            (DenseTensor<float> melFeatures, _, int validMelFrames) = featureExtractor.ExtractWithMask(samples);
+            (float[] melData, int validMelFrames) = featureExtractor.ExtractValidFrames(samples);
             if (validMelFrames <= 0)
             {
                 return SkippedResult(request.SegmentId, "Audio contains no valid mel frames.");
             }
 
-            List<Float16> audioEmbeddings = RunEncoderWindows(encoderLease!.Session, melFeatures, validMelFrames, meta, cancellationToken);
+            List<Float16> audioEmbeddings = RunEncoderWindows(encoderLease!.Session, melData, validMelFrames, validMelFrames, meta, cancellationToken);
             int audioTokenCount = audioEmbeddings.Count / meta.HiddenSize;
 
             string[] words = request.NormalizedTranscript
@@ -173,7 +173,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                 audioTokenCount,
                 meta.TimestampTokenId,
                 vocab!,
-                merges!);
+                mergePriority!);
 
             int seqLen = inputIds.Length;
             Float16[] paddedEmbeddings = PackAudioEmbeddings(audioEmbeddings, audioMask, seqLen, meta.HiddenSize);
@@ -299,9 +299,16 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
         DenseTensor<float> melFeatures,
         int validMelFrames,
         int startFrame,
+        DinAlignerMetadata meta) =>
+        BuildEncoderWindow(melFeatures.Buffer.Span, melFeatures.Dimensions[2], validMelFrames, startFrame, meta);
+
+    internal static EncoderWindowBatch BuildEncoderWindow(
+        ReadOnlySpan<float> melData,
+        int melStride,
+        int validMelFrames,
+        int startFrame,
         DinAlignerMetadata meta)
     {
-        int totalFeatFrames = melFeatures.Dimensions[2];
         int end = Math.Min(validMelFrames, startFrame + meta.NWindowInfer);
         int span = end - startFrame;
         int nChunks = (span + meta.ChunkSizeFrames - 1) / meta.ChunkSizeFrames;
@@ -315,10 +322,11 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             validTokens += (chunkLen + 7) / 8;
             for (int m = 0; m < meta.MelBins; m++)
             {
+                int srcBase = m * melStride;
                 int dstBase = ((ch * meta.MelBins) + m) * meta.ChunkSizeFrames;
-                for (int t = 0; t < chunkLen && cs + t < totalFeatFrames; t++)
+                for (int t = 0; t < chunkLen && cs + t < melStride; t++)
                 {
-                    packed[dstBase + t] = (Float16)melFeatures[0, m, cs + t];
+                    packed[dstBase + t] = (Float16)melData[srcBase + cs + t];
                 }
             }
         }
@@ -464,7 +472,8 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
 
     private static List<Float16> RunEncoderWindows(
         InferenceSession encoderSession,
-        DenseTensor<float> melFeatures,
+        ReadOnlySpan<float> melData,
+        int melStride,
         int validMelFrames,
         DinAlignerMetadata meta,
         CancellationToken cancellationToken)
@@ -473,7 +482,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
         for (int start = 0; start < validMelFrames; start += meta.NWindowInfer)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            EncoderWindowBatch batch = BuildEncoderWindow(melFeatures, validMelFrames, start, meta);
+            EncoderWindowBatch batch = BuildEncoderWindow(melData, melStride, validMelFrames, start, meta);
             var inputs = new List<NamedOnnxValue>(3)
             {
                 NamedOnnxValue.CreateFromTensor("mel_chunks", new DenseTensor<Float16>(batch.MelChunks, [meta.MaxChunksPerWindow, meta.MelBins, meta.ChunkSizeFrames])),
@@ -496,7 +505,7 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
 
     private async Task EnsureLoadedAsync(CancellationToken cancellationToken)
     {
-        if (encoderLease is not null && alignerLease is not null && metadata is not null && vocab is not null && merges is not null)
+        if (encoderLease is not null && alignerLease is not null && metadata is not null && vocab is not null && mergePriority is not null)
         {
             return;
         }
@@ -505,11 +514,14 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
         try
         {
             metadata ??= LoadMetadata(modelRootPath);
-            if (vocab is null || merges is null)
+            if (vocab is null || mergePriority is null)
             {
-                (vocab, merges) = await LoadTokenizerFromTokenizerJsonAsync(
-                    Path.Join(modelRootPath, "processor", "tokenizer.json"),
-                    cancellationToken).ConfigureAwait(false);
+                (IReadOnlyDictionary<string, long> loadedVocab, IReadOnlyList<(string First, string Second)> loadedMerges) =
+                    await LoadTokenizerFromTokenizerJsonAsync(
+                        Path.Join(modelRootPath, "processor", "tokenizer.json"),
+                        cancellationToken).ConfigureAwait(false);
+                vocab = loadedVocab;
+                mergePriority = QwenTimestampProcessor.BuildMergePriority(loadedMerges, loadedMerges.Count);
             }
 
             if (encoderLease is null)
@@ -526,6 +538,9 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                     AdditionalTrtOptions = provider == ExecutionProviderKind.TensorRTRtx
                         ? new Dictionary<string, string>
                         {
+                            // Dynamic-shape aligner.onnx fails TRT-RTX init with bad allocation
+                            // under DefaultEnableCudaGraph = true; match benchmarked mode on both graphs.
+                            ["enable_cuda_graph"] = "0",
                             ["nv_profile_min_shapes"] = profile,
                             ["nv_profile_opt_shapes"] = profile,
                             ["nv_profile_max_shapes"] = profile,
@@ -545,6 +560,12 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                     Provider = provider,
                     CancellationToken = cancellationToken,
                     AllowTrtInitFallback = provider != ExecutionProviderKind.TensorRTRtx,
+                    AdditionalTrtOptions = provider == ExecutionProviderKind.TensorRTRtx
+                        ? new Dictionary<string, string>
+                        {
+                            ["enable_cuda_graph"] = "0",
+                        }
+                        : null,
                 };
                 alignerLease = await OnnxExecutionSessionFactory
                     .CreatePooledSingleAsync(request, Path.Join(modelRootPath, "aligner.onnx"))
