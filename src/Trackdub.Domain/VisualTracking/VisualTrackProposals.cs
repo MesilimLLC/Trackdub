@@ -69,14 +69,15 @@ public static class VisualTrackProposalHashing
         ArgumentNullException.ThrowIfNull(policy);
         policy.Validate();
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendInt32(hash, policy.SampleFps);
+        // SampleFps is unused in target-count mode; hash a sentinel so placeholder fps changes
+        // do not split proposal families. Preserve the exact legacy payload for fixed-rate mode.
+        AppendInt32(hash, policy.TargetFramesPerShot.HasValue ? 0 : policy.SampleFps);
         AppendInt64(hash, policy.MaximumFrameGapPts);
         AppendDouble(hash, policy.MinimumConfidence);
         AppendDouble(hash, policy.MinimumIntersectionOverUnion);
         AppendInt32(hash, policy.MaximumFramesPerShot);
         if (policy.TargetFramesPerShot is int target)
         {
-            // Preserve the legacy fixed-rate hash and distinguish target-count sampling.
             AppendInt32(hash, 1);
             AppendInt32(hash, target);
         }

@@ -97,6 +97,39 @@ public sealed class VisualTrackProposalSdkTests
     }
 
     [Fact]
+    public void TargetFrameCountSeparatesFromFixedRateAndIgnoresSampleFps()
+    {
+        var fixedRate = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10);
+        var targetAt4 = fixedRate with { TargetFramesPerShot = 4 };
+        var targetAt25 = targetAt4 with { SampleFps = 25 };
+
+        Assert.NotEqual(
+            VisualTrackProposalHashing.SamplingPolicySha256(fixedRate),
+            VisualTrackProposalHashing.SamplingPolicySha256(targetAt4));
+        Assert.Equal(
+            VisualTrackProposalHashing.SamplingPolicySha256(targetAt4),
+            VisualTrackProposalHashing.SamplingPolicySha256(targetAt25));
+    }
+
+    [Fact]
+    public void TwoShotTargetCountSamplingNeverBorrowsAcrossTheCut()
+    {
+        var first = new VisualShot(Guid.NewGuid(), new(0, 400));
+        var second = new VisualShot(Guid.NewGuid(), new(400, 800));
+        long[] timeline = [50, 150, 250, 350, 450, 550, 650, 750];
+        var policy = new FaceTrackSamplingPolicy(4, 40, .5, .3, 10, TargetFramesPerShot: 2);
+
+        var a = TrackdubSession.BuildSamplingPlan(source, first, timeline, policy);
+        var b = TrackdubSession.BuildSamplingPlan(source, second, timeline, policy);
+
+        Assert.Equal([50, 250], a.RealPts);
+        Assert.Equal([450, 650], b.RealPts);
+        Assert.DoesNotContain(a.RealPts, pts => pts >= first.Range.End);
+        Assert.DoesNotContain(b.RealPts, pts => pts < second.Range.Start);
+        Assert.Empty(a.RealPts.Intersect(b.RealPts));
+    }
+
+    [Fact]
     public void TwoShotSamplingNeverBorrowsAcrossTheCut()
     {
         var first = new VisualShot(Guid.NewGuid(), new(0, 100));

@@ -318,6 +318,18 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
     public static string HashOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
         => HashAndValidateOriginalPts(source, originalPts);
 
+    internal static void ValidateOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(originalPts);
+        long? previous = null;
+        foreach (long pts in originalPts)
+        {
+            ValidateOriginalPtsPoint(source, pts, previous, nameof(originalPts));
+            previous = pts;
+        }
+    }
+
     private static string HashAndValidateOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
     {
         ArgumentNullException.ThrowIfNull(originalPts);
@@ -326,16 +338,22 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
         Span<byte> encoded = stackalloc byte[sizeof(long)];
         foreach (long pts in originalPts)
         {
-            if ((previous.HasValue && pts <= previous.Value) || pts < source.OriginPts ||
-                (Int128)pts - source.OriginPts >= source.DurationPts)
-            {
-                throw new ArgumentException("Decoded source PTS must be strictly ordered and inside the source.", nameof(originalPts));
-            }
+            ValidateOriginalPtsPoint(source, pts, previous, nameof(originalPts));
             previous = pts;
             BinaryPrimitives.WriteInt64LittleEndian(encoded, pts);
             hash.AppendData(encoded);
         }
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private static void ValidateOriginalPtsPoint(VisualSourceKey source, long pts, long? previous,
+        string paramName)
+    {
+        if ((previous.HasValue && pts <= previous.Value) || pts < source.OriginPts ||
+            (Int128)pts - source.OriginPts >= source.DurationPts)
+        {
+            throw new ArgumentException("Decoded source PTS must be strictly ordered and inside the source.", paramName);
+        }
     }
 
     private static void ValidateSourceShotRange(VisualSourceKey source, VisualShot shot, VisualInterval range)

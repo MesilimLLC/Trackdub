@@ -231,6 +231,35 @@ public sealed class VisualTrackProposalServiceTests
         Assert.NotEqual(Assert.Single(first.Families).FamilyKey, Assert.Single(second.Families).FamilyKey);
     }
 
+    [Fact]
+    public async Task TargetFrameCountRerunIgnoresUnusedSampleFpsAndChangePublishesNewFamily()
+    {
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 100));
+        var maps = new Maps(Map(shot));
+        var service = new VisualTrackProposalService(maps);
+        var frames = Frames(Box(0, .1), Box(4, .11));
+        var fourAt4Fps = new FaceTrackSamplingPolicy(4, 4, .5, .3, 100, TargetFramesPerShot: 4);
+
+        var first = await service.ProposeAsync(
+            Batch(source, shot, maps.Current.Id, frames, publish: true, policy: fourAt4Fps), Token);
+        Assert.True(first.Changed);
+        Assert.NotNull(first.PublishedRevision);
+
+        var rerunDifferentFps = await service.ProposeAsync(
+            Batch(source, shot, first.PublishedRevision!.Id, frames, publish: true,
+                policy: fourAt4Fps with { SampleFps = 25 }), Token);
+        Assert.False(rerunDifferentFps.Changed);
+        Assert.Null(rerunDifferentFps.PublishedRevision);
+        Assert.Equal(1, maps.Publications);
+
+        var changedTarget = await service.ProposeAsync(
+            Batch(source, shot, first.PublishedRevision.Id, frames, publish: true,
+                policy: fourAt4Fps with { TargetFramesPerShot = 8 }), Token);
+        Assert.True(changedTarget.Changed);
+        Assert.NotEqual(Assert.Single(first.Families).FamilyKey,
+            Assert.Single(changedTarget.Families).FamilyKey);
+    }
+
     private VisualMap Map(VisualShot shot) => new(source, [shot], [], [], []);
 
     private static VisualObservation Box(long pts, double x) => new(pts, x, .2, .2, .2, .9);
@@ -239,11 +268,12 @@ public sealed class VisualTrackProposalServiceTests
         observations.Select(observation => new VisualFaceFrame(observation.Pts, [observation])).ToArray();
 
     private static VisualTrackProposalBatch Batch(VisualSourceKey source, VisualShot shot,
-        Guid revisionId, IReadOnlyList<VisualFaceFrame> frames, bool publish, string recipe = "recipe-v1")
+        Guid revisionId, IReadOnlyList<VisualFaceFrame> frames, bool publish, string recipe = "recipe-v1",
+        FaceTrackSamplingPolicy? policy = null)
     {
         var candidates = new SourceFaceCandidates(source, "provider-v1", [.. frames],
             "detector-model", "detector-revision", new string('b', 64), recipe);
-        return new(source, revisionId, new FaceTrackSamplingPolicy(4, 4, .5, .3, 100),
+        return new(source, revisionId, policy ?? new FaceTrackSamplingPolicy(4, 4, .5, .3, 100),
             [new VisualTrackProposalShot(shot, new string('c', 64), candidates)], publish);
     }
 

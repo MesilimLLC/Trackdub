@@ -22,7 +22,7 @@ public static class VisualFrameSamplingPlanner
         ArgumentNullException.ThrowIfNull(timeline);
         ArgumentNullException.ThrowIfNull(policy);
         policy.Validate();
-        ValidateTimeline(source, timeline);
+        VisualFrameGridPlan.ValidateOriginalPts(source, timeline);
 
         IReadOnlyList<VisualFrameGridCell> cells = policy.TargetFramesPerShot is int target
             ? VisualFrameGridPlan.CalculateTargetCountCells(source, shot, shot.Range, target)
@@ -32,7 +32,7 @@ public static class VisualFrameSamplingPlanner
             throw new InvalidDataException("Shot sampling exceeds the configured per-shot frame bound.");
         }
 
-        var selected = new long?[cells.Count];
+        var selected = ImmutableArray.CreateBuilder<long?>(cells.Count);
         var realPts = ImmutableArray.CreateBuilder<long>();
         int cursor = 0;
         long? lastSelected = null;
@@ -63,28 +63,13 @@ public static class VisualFrameSamplingPlanner
                 }
             }
             cursor = scan;
-            selected[index] = best;
+            selected.Add(best);
             if (best is long pts)
             {
                 realPts.Add(pts);
                 lastSelected = pts;
             }
         }
-        return new(shot, cells, selected, realPts.ToImmutable());
-    }
-
-    private static void ValidateTimeline(VisualSourceKey source, IReadOnlyList<long> timeline)
-    {
-        long? previous = null;
-        foreach (long pts in timeline)
-        {
-            if ((previous.HasValue && pts <= previous.Value) || pts < source.OriginPts ||
-                (Int128)pts - source.OriginPts >= source.DurationPts)
-            {
-                throw new ArgumentException(
-                    "Source frame PTS must be strictly ordered and inside the source.", nameof(timeline));
-            }
-            previous = pts;
-        }
+        return new(shot, cells, selected.MoveToImmutable(), realPts.ToImmutable());
     }
 }
