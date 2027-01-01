@@ -1530,7 +1530,8 @@
             "cpu",
             "dml",
             "cuda",
-            "tensorrt"
+            "tensorrt",
+            "coreml"
           ],
           "download_files": [
             "config.json",

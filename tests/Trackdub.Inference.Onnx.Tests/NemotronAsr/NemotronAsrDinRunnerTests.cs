@@ -8,7 +8,7 @@ public sealed class NemotronAsrDinRunnerTests
     [Fact]
     public void IsDinExportEntry_MatchesEncoderStepOnly()
     {
-        Assert.True(NemotronAsrDinRunner.IsDinExportEntry(@"C:\models\windows-rtx\encoder_step.onnx"));
+        Assert.True(NemotronAsrDinRunner.IsDinExportEntry(Path.Join("models", "windows-rtx", "encoder_step.onnx")));
         Assert.True(NemotronAsrDinRunner.IsDinExportEntry("windows-rtx/encoder_step.onnx"));
         Assert.False(NemotronAsrDinRunner.IsDinExportEntry("encoder.onnx"));
         Assert.False(NemotronAsrDinRunner.IsDinExportEntry(string.Empty));
