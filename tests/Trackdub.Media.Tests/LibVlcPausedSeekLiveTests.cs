@@ -277,7 +277,7 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
     }
 
     [Fact]
-    public async Task Seek_right_after_the_preview_frame_rewind_starts_shows_target_frame()
+    public async Task Seek_after_preview_frame_rewind_on_reused_session_shows_target_frame()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         using Session session = await OpenSessionAsync(ct, bFrames: false);
@@ -286,10 +286,10 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         foreach (double seconds in TargetSeconds)
         {
             await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
+            // PreparePreviewFrameAsync awaits its rewind seek to completion (frame 0 or RewindPictureTimeout),
+            // so this verifies repeated rewind-and-seek on a reused session without B-frames. Overlapping an
+            // unsettled previous seek is covered by Seek_after_a_cancelled_paused_seek_lets_that_picture_arrive_first.
             await session.Backend.PreparePreviewFrameAsync(ct);
-
-            // Long enough for LibVLC to take up the rewind, too short for it to show its picture.
-            await Task.Delay(30, ct);
             await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
             await session.CheckPausedOnAsync(seconds, failures, ct);
         }
