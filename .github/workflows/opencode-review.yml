@@ -20,13 +20,13 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@c93a002376e06076fa6370c37d63d84eb7420fee # registers fireworks-ai/auto via direct Fireworks AI SDK
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@c51f4080007b6f1f93be2db5084838f7ef8a291d # v1.8.0: registers synthetic:* probe-chain models via the Synthetic API
     with:
-      models-review: fireworks-ai/auto
+      models-review: synthetic:syn:large:text
       # opencode 2.4.5 (what `latest` resolved to) rejects the `run` invocation the action uses ("Unexpected positional argument: run"),
       # which failed every review. 1.19.6 is the last version that worked; raise it once the action supports 2.x.
       opencode-version: 1.19.6
-      models-fix: fireworks-ai/auto
+      models-fix: synthetic:syn:small:vision
     secrets:
-      FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
+      SYNTHETIC_API_KEY: ${{ secrets.SYNTHETIC_API_KEY }}
       CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}

@@ -109,7 +109,10 @@ public sealed class Qwen3TtsEngine(
             PinnedPipeline pipeline = await GetOrCreatePinnedPipelineAsync(modelFiles, plan, cancellationToken).ConfigureAwait(false);
             // DirectML runs the language model on the GPU but the vocoder session is
             // explicitly CPU-backed, so account the full operation against CPU admission.
+            // TensorRT-RTX Base synthesis likewise runs its speech tokenizer on CPU (see
+            // CreatePinnedPipelineAsync), so it also takes CPU admission; CustomVoice is unchanged.
             ExecutionProviderKind admissionProvider = pipeline.SelectedProvider is ExecutionProviderKind.DirectMl
+                || (pipeline.IsBaseModel && pipeline.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
                 ? ExecutionProviderKind.Cpu
                 : pipeline.SelectedProvider;
             using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared
@@ -302,16 +305,24 @@ public sealed class Qwen3TtsEngine(
         ExecutionProviderKind vocoderProvider = sessionOptions.SelectedProvider is ExecutionProviderKind.DirectMl
             ? ExecutionProviderKind.Cpu
             : sessionOptions.SelectedProvider;
+        // tokenizer12hz_encode.onnx hits Reshape failures on both DirectML and TRT-RTX,
+        // so keep its pooled residency pin in the CPU bucket on those providers.
+        ExecutionProviderKind speechTokenizerProvider =
+            sessionOptions.SelectedProvider is ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx
+                ? ExecutionProviderKind.Cpu
+                : sessionOptions.SelectedProvider;
         Qwen3TtsPooledSessions.ValidateAdmission(
             modelFiles,
             providerRequest,
             sessionOptions.SelectedProvider,
-            vocoderProvider);
+            vocoderProvider,
+            speechTokenizerProvider);
         Qwen3TtsPooledSessions pooledSessions = await Qwen3TtsPooledSessions.CreateAsync(
             modelFiles,
             providerRequest,
             vocoderProvider,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            speechTokenizerProvider).ConfigureAwait(false);
         try
         {
             if (modelFiles.IsBaseModel)

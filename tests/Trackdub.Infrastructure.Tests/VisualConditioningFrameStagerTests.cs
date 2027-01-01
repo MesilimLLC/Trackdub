@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Trackdub.Application.VisualTracking;
 using Trackdub.Contracts.VisualTracking;
@@ -22,8 +23,12 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
         var shot = Guid.NewGuid();
         var range = new VisualInterval(100, 100 + (2 * step));
         var a = new VisualConditioningArtifact(kind, track, null, new(100, 100 + step),
-            Convert.ToHexString(SHA256.HashData(pixels)), pixels.Length, "test", recipe, null);
-        var b = a with { Range = new(100 + step, range.End) };
+            Convert.ToHexString(SHA256.HashData(pixels)), pixels.Length, "test;frame-pts=100", recipe, null);
+        var b = a with
+        {
+            Range = new(100 + step, range.End),
+            ProducerVersion = FormattableString.Invariant($"test;frame-pts={100 + step}"),
+        };
         var map = new VisualMap(source, [new VisualShot(shot, range)],
             [new VisualTrack(track, shot, "face", "test", [new VisualObservation(100, 0, 0, .1, .1, 1)])],
             [new SpeakerVisualBinding(speaker, track, range, BindingStatus.Confirmed)],
@@ -197,6 +202,241 @@ public sealed class VisualConditioningFrameStagerTests : IDisposable
         }
         await using var old = await store.OpenVerifiedAsync(initial.Map.ConditioningArtifacts[0], Token);
         Assert.Equal(0, old.ReadByte());
+    }
+
+    [Fact]
+    public async Task StagesShotLocalClippedCellsWithSourceClockTimestamps()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('b', 64),
+            0, 1, 1000, 0, 1000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(110, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(110, 210);
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(110, 140), new(140, 180), new(180, 210)], pixels);
+        var request = new VisualConditioningStagingRequest(source, test.Revision.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.ShotStart);
+
+        await using var lease = await test.Stager.StageAsync(request, Token);
+
+        Assert.Equal(new long[] { 110, 140, 180 }, lease.Frames.Select(f => f.SourcePts));
+        Assert.Equal(new double[] { 0, .03, .07 }, lease.Frames.Select(f => f.RegionTimestampSeconds));
+    }
+
+    [Fact]
+    public async Task StagesShotStartFramesFromPublishedSourcePtsNotCellBoundaries()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('9', 64),
+            0, 1, 1000, 0, 1000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(110, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(110, 210);
+        long[] sourcePts = [120, 160, 200];
+        var plan = VisualFrameGridPlan.BuildShotLocal(source, shot, range, 25, 20, sourcePts);
+        Assert.Equal(new long?[] { 120, 160, 200 }, plan.Cells.Select(c => c.SourcePts));
+
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(110, 140), new(140, 180), new(180, 210)], pixels);
+        var path = Path.Join(root, "shot-start-mask.u8");
+        await File.WriteAllBytesAsync(path, pixels, Token);
+        string hash = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+        var store = new VisualConditioningArtifactStore(new FileSystemArtifactStore(root));
+        var publisher = new VisualConditioningPublicationService(test.Maps, store);
+        var published = await publisher.PublishAsync(test.Revision.Id, track.Id, plan,
+            VisualConditioningKind.MouthFrames, "pinned-sam3", null,
+            [new(120, path, hash, null), new(160, path, hash, null), new(200, path, hash, null)],
+            Token, requireCompleteCoverage: true);
+
+        var request = new VisualConditioningStagingRequest(source, published.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.ShotStart);
+        await using var lease = await test.Stager.StageAsync(request, Token);
+
+        Assert.Equal(sourcePts, lease.Frames.Select(f => f.SourcePts));
+        Assert.Equal(new double[] { 0, .03, .07 }, lease.Frames.Select(f => f.RegionTimestampSeconds));
+    }
+
+    [Fact]
+    public async Task StagesShotStartFramesFromAppendedFramePtsWhenProducerVersionHasMarker()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('9', 64),
+            0, 1, 1000, 0, 1000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(110, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(110, 210);
+        long[] sourcePts = [120, 160, 200];
+        var plan = VisualFrameGridPlan.BuildShotLocal(source, shot, range, 25, 20, sourcePts);
+
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(110, 140), new(140, 180), new(180, 210)], pixels);
+        var path = Path.Join(root, "shot-start-duplicate-marker-mask.u8");
+        await File.WriteAllBytesAsync(path, pixels, Token);
+        string hash = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+        var store = new VisualConditioningArtifactStore(new FileSystemArtifactStore(root));
+        var publisher = new VisualConditioningPublicationService(test.Maps, store);
+        var published = await publisher.PublishAsync(test.Revision.Id, track.Id, plan,
+            VisualConditioningKind.MouthFrames, "detector;frame-pts=110", null,
+            [new(120, path, hash, null), new(160, path, hash, null), new(200, path, hash, null)],
+            Token, requireCompleteCoverage: true);
+
+        var request = new VisualConditioningStagingRequest(source, published.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.ShotStart);
+        await using var lease = await test.Stager.StageAsync(request, Token);
+
+        Assert.Equal(sourcePts, lease.Frames.Select(f => f.SourcePts));
+    }
+
+    [Fact]
+    public async Task StagesInferenceGridWithRealSourcePtsAndZeroBasedTimestamps()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('c', 64),
+            0, 1, 1000, 0, 1000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(110, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(110, 210);
+        long[] sourcePts = [120, 160, 200];
+        var plan = VisualFrameGridPlan.BuildInference(source, shot, range, 25, 20, sourcePts);
+        Assert.Equal(new long?[] { 120, 160, 200 }, plan.Cells.Select(c => c.SourcePts));
+        Assert.Equal(new double?[] { 0, .04, .08 }, plan.Cells.Select(c => c.TimestampSeconds));
+
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(110, 150), new(150, 190), new(190, 210)], pixels);
+        var path = Path.Join(root, "inference-mask.u8");
+        await File.WriteAllBytesAsync(path, pixels, Token);
+        string hash = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+        var store = new VisualConditioningArtifactStore(new FileSystemArtifactStore(root));
+        var publisher = new VisualConditioningPublicationService(test.Maps, store);
+        var published = await publisher.PublishAsync(test.Revision.Id, track.Id, plan,
+            VisualConditioningKind.MouthFrames, "pinned-sam3", null,
+            [new(120, path, hash, null), new(160, path, hash, null), new(200, path, hash, null)],
+            Token, requireCompleteCoverage: true);
+        Assert.Contains("inference-timestamp=0.04", published.Map.ConditioningArtifacts[1].ProducerVersion);
+
+        var request = new VisualConditioningStagingRequest(source, published.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.InferenceRange,
+            InferenceRange: range,
+            SourceFramePts: ImmutableArray.Create(sourcePts));
+        await using var lease = await test.Stager.StageAsync(request, Token);
+
+        Assert.Equal(sourcePts, lease.Frames.Select(f => f.SourcePts));
+        Assert.Equal(new double[] { 0, .04, .08 }, lease.Frames.Select(f => f.RegionTimestampSeconds));
+    }
+
+    [Fact]
+    public async Task RejectsInferenceArtifactsWhosePublishedFramePtsDoNotMatchTheRebasedGrid()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('f', 64),
+            0, 1, 1000, 0, 80, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(0, 80));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(0, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(0, 80);
+        long[] sourcePts = [0, 20, 40, 60];
+        var canonical = VisualFrameGridPlan.Build(source, shot, range, 25, 20, sourcePts);
+        Assert.Equal(new long?[] { 0, 40 }, canonical.Cells.Select(cell => cell.SourcePts));
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(0, 40), new(40, 80)], pixels);
+        var path = Path.Join(root, "canonical-mask.u8");
+        await File.WriteAllBytesAsync(path, pixels, Token);
+        string hash = Convert.ToHexString(SHA256.HashData(pixels)).ToLowerInvariant();
+        var store = new VisualConditioningArtifactStore(new FileSystemArtifactStore(root));
+        var publisher = new VisualConditioningPublicationService(test.Maps, store);
+        var published = await publisher.PublishAsync(test.Revision.Id, track.Id, canonical,
+            VisualConditioningKind.MouthFrames, "pinned-sam3", null,
+            [new(0, path, hash, null), new(40, path, hash, null)], Token,
+            requireCompleteCoverage: true);
+
+        var request = new VisualConditioningStagingRequest(source, published.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.InferenceRange,
+            InferenceRange: range,
+            SourceFramePts: ImmutableArray.Create(sourcePts));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => test.Stager.StageAsync(request, Token));
+    }
+
+    [Fact]
+    public async Task RejectsCanonicalMasksAgainstTrimmedInferenceOrigin()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('d', 64),
+            0, 1, 1000, 0, 1000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(110, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(110, 210);
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(110, 140), new(140, 180), new(180, 210)], pixels);
+        var request = new VisualConditioningStagingRequest(source, test.Revision.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.InferenceRange,
+            InferenceRange: range,
+            SourceFramePts: ImmutableArray.Create<long>(120, 160, 200));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => test.Stager.StageAsync(request, Token));
+    }
+
+    [Fact]
+    public async Task RejectsInferenceSourceGapEvenWhenArtifactCoverageExists()
+    {
+        byte[] pixels = new byte[96 * 96];
+        var source = new VisualSourceKey(Guid.NewGuid(), Guid.NewGuid(), new string('e', 64),
+            0, 1, 1000, 0, 1000, 1920, 1080, 0, 1, 1, "test");
+        var shot = new VisualShot(Guid.NewGuid(), new(100, 220));
+        var track = new VisualTrack(Guid.NewGuid(), shot.Id, "face", "test",
+            [new VisualObservation(110, 0, 0, .1, .1, 1)]);
+        var range = new VisualInterval(110, 210);
+        var test = await MakeAnchoredAsync(VisualConditioningKind.MouthFrames, source, shot, track,
+            range, [new(110, 150), new(150, 190), new(190, 210)], pixels);
+        var request = new VisualConditioningStagingRequest(source, test.Revision.Id, test.SpeakerId,
+            range, range.Start, VisualConditioningKind.MouthFrames,
+            GridAnchor: VisualFrameGridAnchor.InferenceRange,
+            InferenceRange: range,
+            SourceFramePts: ImmutableArray.Create<long>(120, 160));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => test.Stager.StageAsync(request, Token));
+    }
+
+    private async Task<(VisualMapRevision Revision, StubMapRepository Maps, VisualConditioningFrameStager Stager, Guid SpeakerId)>
+        MakeAnchoredAsync(VisualConditioningKind kind, VisualSourceKey source, VisualShot shot,
+            VisualTrack track, VisualInterval range, IReadOnlyList<VisualInterval> artifactRanges, byte[] pixels)
+    {
+        var speaker = Guid.NewGuid();
+        string recipe = kind == VisualConditioningKind.MouthFrames
+            ? VisualConditioningFrameStager.MouthRecipe
+            : VisualConditioningFrameStager.SamTvRecipe;
+        string hash = Convert.ToHexString(SHA256.HashData(pixels));
+        var artifacts = artifactRanges.Select(r => new VisualConditioningArtifact(
+            kind, track.Id, null, r, hash, pixels.Length,
+            FormattableString.Invariant($"test;frame-pts={r.Start}"), recipe, null)).ToImmutableArray();
+        var map = new VisualMap(source, [shot], [track],
+            [new SpeakerVisualBinding(speaker, track.Id, shot.Range, BindingStatus.Confirmed)],
+            [new ActiveSpeakerSpan(speaker, track.Id, shot.Range, ActivityStatus.Visible)])
+        {
+            ConditioningArtifacts = artifacts
+        };
+        var files = new FileSystemArtifactStore(root);
+        var store = new VisualConditioningArtifactStore(files);
+        foreach (var artifact in artifacts)
+        {
+            await using var input = new MemoryStream(pixels);
+            await store.PublishAsync(artifact, input, Token);
+        }
+        var revision = new VisualMapRevision(Guid.NewGuid(), null, DateTimeOffset.UtcNow, map);
+        var maps = new StubMapRepository(revision);
+        return (revision, maps, new(maps, store), speaker);
     }
 
     public void Dispose()
