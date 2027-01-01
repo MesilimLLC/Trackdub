@@ -9,6 +9,7 @@ using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.SemanticPrompts;
+using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain;
 using Trackdub.Domain.SemanticPrompts;
 using Trackdub.Domain.VisualTracking;
@@ -21,13 +22,18 @@ public enum RegionalSeparationConditioning
     GenericText,
     SemanticText,
     VisualOnly,
-    CombinedWithAnchors
+    CombinedWithAnchors,
+    CombinedWithGenericFallback
 }
 
 public sealed record RegionalSeparationRequest(
     Guid RevisionId, Guid SpeakerId, Guid TrackId, VisualInterval Region, long FramePts,
     RegionalSeparationConditioning Conditioning = RegionalSeparationConditioning.Combined,
-    SemanticAnchorAudioClockEvidence? AnchorEvidence = null, VisualInterval? SemanticAudioRange = null);
+    SemanticAnchorAudioClockEvidence? AnchorEvidence = null, VisualInterval? SemanticAudioRange = null,
+    VisualFrameGridAnchor ConditioningGrid = VisualFrameGridAnchor.SourceOrigin,
+    RegionalAudioTrimMode AudioTrim = RegionalAudioTrimMode.Exact,
+    int MaximumAudioTrimMilliseconds = 20,
+    VisualInterval? RequestedSourceRange = null);
 
 public sealed record RegionalSeparationWave(string FileName, string Sha256);
 
@@ -38,7 +44,7 @@ public sealed record RegionalSeparationResult(
     SemanticTargetDescription? SemanticTarget, ImmutableArray<string> SemanticFallbackReasons,
     string ModelSha256, StageRuntimeExecutionSummary Runtime, IReadOnlyDictionary<string, string> RuntimeMetadata,
     RegionalSeparationWave Input, RegionalSeparationWave Target, RegionalSeparationWave NativeResidual,
-    TimeSpan SeparationElapsed);
+    TimeSpan SeparationElapsed, RegionalAudioTrimReceipt AudioTrim);
 
 public sealed partial class TrackdubSession
 {
@@ -51,25 +57,108 @@ public sealed partial class TrackdubSession
         IProgress<StemSeparationProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!Enum.IsDefined(request.Conditioning) ||
+        cancellationToken.ThrowIfCancellationRequested();
+        using var projectLock = ProjectLock.Acquire(ProjectRootPath);
+        return await SeparateReviewedRegionCoreAsync(request, projectLock, probedAudioFormat: null,
+            sourceFramePts: null, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<RegionalSeparationResult> SeparateReviewedRegionCoreAsync(
+        RegionalSeparationRequest request,
+        ProjectLock heldLock,
+        RegionalSourceAudioFormat? probedAudioFormat,
+        IReadOnlyList<long>? sourceFramePts,
+        IProgress<StemSeparationProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(heldLock);
+        if (!Enum.IsDefined(request.Conditioning) || !Enum.IsDefined(request.ConditioningGrid) ||
+            !Enum.IsDefined(request.AudioTrim) ||
             (request.Conditioning == RegionalSeparationConditioning.CombinedWithAnchors) != (request.AnchorEvidence is not null))
             throw new ArgumentException("Choose a supported conditioning mode and supply independent evidence only for the anchor run.");
+        if (request.MaximumAudioTrimMilliseconds is < 0 or > RegionalAudioTrim.MaxTrimMillisecondsLimit)
+            throw new ArgumentOutOfRangeException(nameof(request.MaximumAudioTrimMilliseconds));
         if (request.AnchorEvidence is { } anchorEvidence &&
             (anchorEvidence.Turns is null || anchorEvidence.SpeechRegions is null ||
              anchorEvidence.Turns.Any(static turn => turn is null) ||
              anchorEvidence.SpeechRegions.Any(static region => region is null)))
             throw new ArgumentException("Anchor evidence contains a null diarization turn or speech region.");
 
-        var semanticRange = request.SemanticAudioRange ?? request.Region;
-        if (!semanticRange.Contains(request.Region))
+        var requestedRange = request.RequestedSourceRange ?? request.Region;
+        var providerPreference = await ResolveRegionalExecutionProviderAsync(cancellationToken).ConfigureAwait(false);
+
+        var (_, media, revision) = await ReadReviewedSourceAsync(request.RevisionId, cancellationToken).ConfigureAwait(false);
+        var source = revision.Map.Source;
+
+        var probe = Services.GetService<IRegionalSourceAudioProbe>();
+        RegionalAudioTrimPlan? trimPlan = null;
+        VisualInterval effectiveRange = request.Region;
+        bool needsTrimPlanner = probedAudioFormat is not null ||
+            request.AudioTrim != RegionalAudioTrimMode.Exact ||
+            request.ConditioningGrid == VisualFrameGridAnchor.InferenceRange ||
+            request.RequestedSourceRange is not null;
+        if (needsTrimPlanner)
+        {
+            var format = probedAudioFormat ?? await (probe
+                ?? throw new InvalidOperationException("IRegionalSourceAudioProbe is required for trim-aware regional separation."))
+                .ProbeAsync(media.SourceFilePath, source, cancellationToken).ConfigureAwait(false);
+            trimPlan = RegionalAudioTrim.Plan(source, requestedRange, format, request.AudioTrim,
+                request.MaximumAudioTrimMilliseconds);
+            if (trimPlan.IsBlocked || trimPlan.EffectiveRange is not { } plannedEffective)
+            {
+                throw new InvalidOperationException(trimPlan.BlockedReason ?? "Regional audio trim is blocked.");
+            }
+            if (request.RequestedSourceRange is not null && plannedEffective != request.Region)
+            {
+                throw new InvalidOperationException("Effective separation region disagrees with the computed audio trim range.");
+            }
+            effectiveRange = plannedEffective;
+        }
+
+        if (request.Conditioning == RegionalSeparationConditioning.CombinedWithAnchors &&
+            trimPlan is not null && !trimPlan.IsExact)
+        {
+            throw new InvalidOperationException("CombinedWithAnchors requires an exact audio range without inward trimming.");
+        }
+
+        var semanticRange = request.SemanticAudioRange ?? effectiveRange;
+        if (!semanticRange.Contains(effectiveRange))
             throw new ArgumentException("Semantic audio context must contain the entire separation region.");
 
-        var providerPreference = await ResolveRegionalExecutionProviderAsync(cancellationToken).ConfigureAwait(false);
-        await using var staged = await StageCurrentNativeSemanticPromptAsync(request.RevisionId, request.SpeakerId,
-            request.TrackId, request.Region, request.FramePts, semanticRange, cancellationToken).ConfigureAwait(false);
-        var source = staged.Revision.Map.Source;
-        var track = staged.Revision.Map.Tracks.Single(x => x.Id == request.TrackId);
-        ValidateRegionalMasks(staged, request.Region);
+        ImmutableArray<long> timeline = default;
+        if (request.ConditioningGrid == VisualFrameGridAnchor.InferenceRange)
+        {
+            if (sourceFramePts is not null)
+            {
+                timeline = [.. sourceFramePts];
+            }
+            else
+            {
+                var frameDecoder = Services.GetRequiredService<IExactSourceFrameDecoder>();
+                await using var frameSession = await frameDecoder.OpenSessionAsync(
+                    media.SourceFilePath, source, cancellationToken).ConfigureAwait(false);
+                var enumerated = await frameSession.EnumerateFramePtsAsync(cancellationToken).ConfigureAwait(false);
+                await frameSession.CompleteAsync(cancellationToken).ConfigureAwait(false);
+                timeline = [.. enumerated];
+            }
+            if (timeline.IsDefaultOrEmpty)
+            {
+                throw new InvalidDataException("Inference conditioning requires a non-empty enumerated source PTS timeline.");
+            }
+        }
+
+        var effectiveRequest = request with { Region = effectiveRange, RequestedSourceRange = requestedRange };
+        await using var staged = await StageNativePromptLockedAsync(heldLock, ownsProjectLock: false,
+            effectiveRequest.RevisionId, effectiveRequest.SpeakerId, effectiveRequest.TrackId, effectiveRange,
+            effectiveRequest.ConditioningGrid,
+            effectiveRequest.ConditioningGrid == VisualFrameGridAnchor.InferenceRange ? effectiveRange : null,
+            timeline,
+            (path, src, ct) => Services.GetRequiredService<ISemanticSourceDecoder>()
+                .DecodeAsync(path, src, effectiveRequest.FramePts, semanticRange, ct),
+            cancellationToken).ConfigureAwait(false);
+        var track = staged.Revision.Map.Tracks.Single(x => x.Id == effectiveRequest.TrackId);
+        ValidateRegionalMasks(staged, effectiveRange, effectiveRequest.ConditioningGrid);
 
         string root = Path.Join(ProjectRootPath, "artifacts", "regional-separation");
         string id = Guid.NewGuid().ToString("N");
@@ -83,9 +172,21 @@ public sealed partial class TrackdubSession
             string targetPath = Path.Join(pending, targetName);
             string residualPath = Path.Join(pending, residualName);
             var decoder = Services.GetRequiredService<IRegionalSourceAudioDecoder>();
-            var audio = await decoder.DecodeRegionAsync(staged.SourcePath, source, request.Region, inputPath,
-                cancellationToken).ConfigureAwait(false);
-            var prompt = CreateRegionalPrompt(request, staged, audio);
+            var audio = trimPlan is not null
+                ? await decoder.DecodeRegionAsync(staged.SourcePath, source, trimPlan.AudioFormat, trimPlan,
+                    inputPath, cancellationToken).ConfigureAwait(false)
+                : await decoder.DecodeRegionAsync(staged.SourcePath, source, effectiveRange, inputPath,
+                    cancellationToken).ConfigureAwait(false);
+            var trimReceipt = trimPlan is not null
+                ? RegionalAudioTrimReceipt.FromPlan(trimPlan, audio)
+                : new RegionalAudioTrimReceipt(
+                    requestedRange, effectiveRange, RegionalAudioTrim.EdgeExact, RegionalAudioTrim.EdgeExact,
+                    0, 0, audio.NativeStartSample, audio.NativeEndSample,
+                    effectiveRequest.MaximumAudioTrimMilliseconds, new(0, 1),
+                    new(audio.StreamIndex, audio.NativeSampleRate, audio.NativeChannels, 0, 1, audio.NativeSampleRate, null),
+                    null, audio);
+
+            var prompt = CreateRegionalPrompt(effectiveRequest, staged, audio);
             await VerifyRegionalEvidenceAsync(staged, inputPath, audio, decoder, cancellationToken).ConfigureAwait(false);
 
             var engine = Services.GetRequiredService<IStemSeparationEngine>();
@@ -114,11 +215,12 @@ public sealed partial class TrackdubSession
             string residualHash = await decoder.VerifyRegionWaveAsync(residualPath, audio.SampleCount48Khz, cancellationToken).ConfigureAwait(false);
             await VerifyRegionalEvidenceAsync(staged, inputPath, audio, decoder, cancellationToken).ConfigureAwait(false);
 
-            string? resultPromptText = request.Conditioning is RegionalSeparationConditioning.VisualOnly ? null : prompt.Text;
-            var receipt = new RegionalSeparationResult(output, request, source, RecordHash(staged.Revision),
+            string? resultPromptText = effectiveRequest.Conditioning is RegionalSeparationConditioning.VisualOnly ? null : prompt.Text;
+            var receipt = new RegionalSeparationResult(output, effectiveRequest, source, RecordHash(staged.Revision),
                 RecordHash(track), staged.Masks, staged.Inputs, audio, resultPromptText, prompt.Temporal, staged.Target,
                 staged.FallbackReasons, modelHash, runtime,
-                metadata, new(inputName, audio.Sha256), new(targetName, targetHash), new(residualName, residualHash), elapsed);
+                metadata, new(inputName, audio.Sha256), new(targetName, targetHash), new(residualName, residualHash),
+                elapsed, trimReceipt);
             await File.WriteAllBytesAsync(Path.Join(pending, "receipt.json"),
                 JsonSerializer.SerializeToUtf8Bytes(receipt), cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
@@ -151,7 +253,12 @@ public sealed partial class TrackdubSession
         if (request.Conditioning is RegionalSeparationConditioning.GenericText) return new("speech");
         if (request.Conditioning is RegionalSeparationConditioning.VisualOnly) return new(Text: string.Empty, Video: prompt.Video);
 
-        if (staged.Target is null || string.IsNullOrWhiteSpace(prompt.Text) || prompt.Text == "speech")
+        bool semanticMissing = staged.Target is null || string.IsNullOrWhiteSpace(prompt.Text) || prompt.Text == "speech";
+        if (request.Conditioning is RegionalSeparationConditioning.CombinedWithGenericFallback)
+        {
+            return semanticMissing ? new("speech", Video: prompt.Video) : prompt;
+        }
+        if (semanticMissing)
             throw new InvalidOperationException("Aligned Florence/CED text is unavailable: " + string.Join(", ", staged.FallbackReasons));
         if (request.Conditioning is RegionalSeparationConditioning.SemanticText) return new(prompt.Text);
         if (request.AnchorEvidence is not { } evidence) return prompt;
@@ -165,7 +272,8 @@ public sealed partial class TrackdubSession
         return prompt with { Temporal = temporal };
     }
 
-    private static void ValidateRegionalMasks(CurrentNativeSemanticPromptLease staged, VisualInterval region)
+    private static void ValidateRegionalMasks(CurrentNativeSemanticPromptLease staged, VisualInterval region,
+        VisualFrameGridAnchor gridAnchor)
     {
         if (staged.Prompt.Video is not { } video || video.Frames.Count == 0 || staged.Masks.Length != staged.Frames.Count ||
             staged.Frames.Count != video.Frames.Count)
@@ -178,16 +286,68 @@ public sealed partial class TrackdubSession
             var frame = staged.Frames[i];
             string[] provenance = mask.ProducerVersion.Split(';');
             if (mask.ModelSha256 is not { Length: 64 } hash || !hash.All(char.IsAsciiHexDigit) ||
-                !provenance[0].Contains("sam3", StringComparison.OrdinalIgnoreCase) ||
-                !TryReadMaskSourcePts(provenance, out long originalPts) || originalPts <= previousPts ||
-                mask.Range.Start < region.Start || mask.Range.End > region.End ||
-                originalPts < source.OriginPts || (Int128)originalPts - source.OriginPts >= source.DurationPts ||
-                Int128.Abs((Int128)originalPts - mask.Range.Start) > (mask.Range.End - mask.Range.Start) / 2 ||
-                mask.Range.Start != frame.SourcePts || !SameRegionalHash(mask.Sha256, frame.Sha256) ||
-                video.Frames[i].PixelsPath != frame.Path || video.Frames[i].TimestampSeconds != frame.RegionTimestampSeconds)
-                throw new InvalidDataException("Expected verified SAM3 mask provenance for the selected track and exact frame.");
-            previousPts = originalPts;
+                string.IsNullOrWhiteSpace(provenance[0]))
+                throw new InvalidDataException("Expected verified mask producer and model digest.");
+
+            if (gridAnchor == VisualFrameGridAnchor.InferenceRange)
+            {
+                if (!TryReadInferenceMaskProvenance(provenance, out long originalPts, out double inferenceTimestamp) ||
+                    originalPts <= previousPts ||
+                    mask.Range.Start < region.Start || mask.Range.End > region.End ||
+                    originalPts < mask.Range.Start || originalPts >= mask.Range.End ||
+                    originalPts < source.OriginPts || (Int128)originalPts - source.OriginPts >= source.DurationPts ||
+                    originalPts != frame.SourcePts ||
+                    Math.Abs(inferenceTimestamp - frame.RegionTimestampSeconds) > 1e-9d ||
+                    !SameRegionalHash(mask.Sha256, frame.Sha256) ||
+                    video.Frames[i].PixelsPath != frame.Path ||
+                    video.Frames[i].TimestampSeconds != frame.RegionTimestampSeconds)
+                    throw new InvalidDataException("Expected verified inference-grid mask provenance for the selected track and exact frame.");
+                previousPts = originalPts;
+            }
+            else
+            {
+                if (!provenance[0].Contains("sam3", StringComparison.OrdinalIgnoreCase) ||
+                    !TryReadMaskSourcePts(provenance, out long originalPts) || originalPts <= previousPts ||
+                    mask.Range.Start < region.Start || mask.Range.End > region.End ||
+                    originalPts < source.OriginPts || (Int128)originalPts - source.OriginPts >= source.DurationPts ||
+                    Int128.Abs((Int128)originalPts - mask.Range.Start) > (mask.Range.End - mask.Range.Start) / 2 ||
+                    mask.Range.Start != frame.SourcePts || !SameRegionalHash(mask.Sha256, frame.Sha256) ||
+                    video.Frames[i].PixelsPath != frame.Path || video.Frames[i].TimestampSeconds != frame.RegionTimestampSeconds)
+                    throw new InvalidDataException("Expected verified SAM3 mask provenance for the selected track and exact frame.");
+                previousPts = originalPts;
+            }
         }
+    }
+
+    private static bool TryReadInferenceMaskProvenance(string[] provenance, out long pts, out double timestamp)
+    {
+        const string ptsPrefix = "frame-pts=";
+        const string digestPrefix = "source-pts-sha256=";
+        const string tsPrefix = "inference-timestamp=";
+        pts = -1;
+        timestamp = double.NaN;
+        bool hasDigest = false, hasPts = false, hasTs = false;
+        foreach (string token in provenance)
+        {
+            if (token.StartsWith(digestPrefix, StringComparison.Ordinal) &&
+                token.Length == digestPrefix.Length + 64 &&
+                token[digestPrefix.Length..].All(char.IsAsciiHexDigitLower))
+            {
+                hasDigest = true;
+            }
+            else if (token.StartsWith(ptsPrefix, StringComparison.Ordinal) &&
+                long.TryParse(token.AsSpan(ptsPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out pts))
+            {
+                hasPts = true;
+            }
+            else if (token.StartsWith(tsPrefix, StringComparison.Ordinal) &&
+                double.TryParse(token.AsSpan(tsPrefix.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out timestamp) &&
+                double.IsFinite(timestamp))
+            {
+                hasTs = true;
+            }
+        }
+        return hasDigest && hasPts && hasTs;
     }
 
     private static bool TryReadMaskSourcePts(string[] provenance, out long pts)
