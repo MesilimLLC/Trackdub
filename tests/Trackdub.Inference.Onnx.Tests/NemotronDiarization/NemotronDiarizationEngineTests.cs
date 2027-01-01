@@ -60,8 +60,8 @@ public sealed class NemotronDiarizationEngineTests
         float[] data = new float[frames * speakers];
         for (int s = 0; s < speakers; s++)
         {
-            data[(s * 2) * speakers + s] = 0.9f;
-            data[((s * 2) + 1) * speakers + s] = 0.8f;
+            data[((s * 2) * speakers) + s] = 0.9f;
+            data[(((s * 2) + 1) * speakers) + s] = 0.8f;
         }
 
         data[7] = 0.6f;
@@ -87,12 +87,12 @@ public sealed class NemotronDiarizationEngineTests
         float[] data = new float[frames * speakers];
         for (int f = 0; f < 400; f++)
         {
-            data[f * speakers + 0] = 0.9f;
+            data[(f * speakers) + 0] = 0.9f;
         }
 
         for (int f = 400; f < 500; f++)
         {
-            data[f * speakers + 1] = 0.9f;
+            data[(f * speakers) + 1] = 0.9f;
         }
 
         var tensor = new DenseTensor<float>(data, [frames, speakers]);
@@ -112,10 +112,10 @@ public sealed class NemotronDiarizationEngineTests
         const int frames = 4;
         const int speakers = 8;
         float[] data = new float[frames * speakers];
-        data[0 * speakers + 2] = 0.9f;
-        data[1 * speakers + 2] = 0.9f;
-        data[1 * speakers + 6] = 0.7f;
-        data[3 * speakers + 0] = 0.8f;
+        data[(0 * speakers) + 2] = 0.9f;
+        data[(1 * speakers) + 2] = 0.9f;
+        data[(1 * speakers) + 6] = 0.7f;
+        data[(3 * speakers) + 0] = 0.8f;
 
         var tensor = new DenseTensor<float>(data, [frames, speakers]);
         DiarizationFrameActivity? activity = DiarizationTurnDecoder.DecodeFrameActivity(
