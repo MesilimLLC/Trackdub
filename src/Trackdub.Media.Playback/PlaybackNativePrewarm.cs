@@ -22,7 +22,7 @@ public static class PlaybackNativePrewarm
             {
                 LibMpvNativeLibrary.EnsureLoaded(runtimeLibraryPath);
             }
-            catch (DllNotFoundException)
+            catch (Exception)
             {
                 // Best-effort warm-up only; the real open path will retry and
                 // report playback as unavailable if this fails.
