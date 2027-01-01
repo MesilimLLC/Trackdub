@@ -321,6 +321,7 @@ internal sealed class WhisperDinKvDecoder : IDisposable
     public (int[] Tokens, bool HasNonFinite) DecodeGreedy(
         IReadOnlyList<int> promptTokens,
         int eosToken,
+        int timestampBeginToken,
         int maxNewTokens,
         Func<bool, IReadOnlySet<int>>? suppressedTokens,
         CancellationToken cancellationToken)
@@ -337,11 +338,14 @@ internal sealed class WhisperDinKvDecoder : IDisposable
             throw new InvalidOperationException("RunEncoder must be called before DecodeGreedy.");
         }
 
+        IReadOnlySet<int> firstStepSuppressed = BuildDecodeSuppression(suppressedTokens, true, timestampBeginToken, eosToken);
+        IReadOnlySet<int> stepSuppressed = BuildDecodeSuppression(suppressedTokens, false, timestampBeginToken, eosToken);
+
         RunPrefill(promptTokens, cancellationToken);
         int nextToken = ArgMaxFloat16(
             logitsBacking,
             allowedIds: null,
-            suppressedIds: suppressedTokens?.Invoke(true),
+            suppressedIds: firstStepSuppressed,
             out bool anyNonFinite);
 
         int maxPosition = Math.Min(layout.MaxSelfKvLength - 1, promptTokens.Count + maxNewTokens - 1);
@@ -356,13 +360,36 @@ internal sealed class WhisperDinKvDecoder : IDisposable
             nextToken = ArgMaxFloat16(
                 logitsBacking,
                 allowedIds: null,
-                suppressedIds: suppressedTokens?.Invoke(false),
+                suppressedIds: stepSuppressed,
                 out bool stepNonFinite);
             anyNonFinite |= stepNonFinite;
             pos++;
         }
 
         return (output.ToArray(), anyNonFinite);
+    }
+
+    private IReadOnlySet<int> BuildDecodeSuppression(
+        Func<bool, IReadOnlySet<int>>? suppressedTokens,
+        bool isFirstOutputToken,
+        int timestampBeginToken,
+        int eosToken)
+    {
+        var suppressed = new HashSet<int>();
+        if (suppressedTokens is not null)
+        {
+            suppressed.UnionWith(suppressedTokens(isFirstOutputToken));
+        }
+
+        for (int id = timestampBeginToken; id < logitsBacking.Length; id++)
+        {
+            if (id != eosToken)
+            {
+                suppressed.Add(id);
+            }
+        }
+
+        return suppressed;
     }
 
     private void RunPrefill(IReadOnlyList<int> promptTokens, CancellationToken cancellationToken)
@@ -472,6 +499,12 @@ internal sealed class WhisperDinKvDecoder : IDisposable
             throw new InvalidOperationException("DIN Deploy Whisper encoder is missing input 'audio_features'.");
         }
 
+        if (audioMeta.Dimensions.Length < 3)
+        {
+            throw new InvalidOperationException(
+                $"DIN Deploy Whisper encoder 'audio_features' input must have 3 dimensions [batch, melBins, melFrames], got {audioMeta.Dimensions.Length}.");
+        }
+
         int melBins = audioMeta.Dimensions[1];
         int melFrames = audioMeta.Dimensions[2];
 
@@ -504,6 +537,18 @@ internal sealed class WhisperDinKvDecoder : IDisposable
 
         int[] selfDims = decoderSession.InputMetadata["past_key_self_0"].Dimensions;
         int[] crossDims = decoderSession.InputMetadata["past_key_cross_0"].Dimensions;
+        if (selfDims.Length < 4)
+        {
+            throw new InvalidOperationException(
+                $"DIN Deploy Whisper 'past_key_self_0' must have 4 dimensions [batch, heads, seqLen, headDim], got {selfDims.Length}.");
+        }
+
+        if (crossDims.Length < 3)
+        {
+            throw new InvalidOperationException(
+                $"DIN Deploy Whisper 'past_key_cross_0' must have at least 3 dimensions [batch, heads, crossKv, ...], got {crossDims.Length}.");
+        }
+
         int heads = selfDims[1];
         int maxSelfKv = selfDims[2];
         int headDim = selfDims[3];

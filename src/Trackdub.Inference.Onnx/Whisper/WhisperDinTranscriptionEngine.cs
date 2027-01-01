@@ -260,6 +260,13 @@ public sealed class WhisperDinTranscriptionEngine : IAudioTranscriptionEngineAda
 
     internal static Float16[] RunMel(InferenceSession melSession, float[] windowSamples)
     {
+        if (windowSamples.Length != WindowSamples)
+        {
+            throw new ArgumentException(
+                $"Expected exactly {WindowSamples} samples for mel inference, got {windowSamples.Length}.",
+                nameof(windowSamples));
+        }
+
         var input = new DenseTensor<float>(windowSamples, [1, WindowSamples]);
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = melSession.Run(
             [NamedOnnxValue.CreateFromTensor("samples", input)]);
@@ -328,6 +335,7 @@ public sealed class WhisperDinTranscriptionEngine : IAudioTranscriptionEngineAda
             (int[] tokens, bool hasNonFinite) = kvDecoder.DecodeGreedy(
                 prompt,
                 tokenizer.EndOfTranscriptToken,
+                tokenizer.TimestampBeginToken,
                 MaxNewTokensPerWindow,
                 tokenizer.GetSuppressedTokens,
                 cancellationToken);
