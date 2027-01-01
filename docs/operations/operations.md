@@ -114,7 +114,6 @@ gh workflow run opencode.yml -f prompt="Summarize recent pipeline changes"
 |--------|---------|
 | `GRAPHITE_CI_OPTIMIZER_TOKEN` | Graphite CI optimizer in `model-audit.yml` |
 | `SYNTHETIC_API_KEY` | OpenCode review/bot Synthetic models (`opencode-review.yml`, `opencode.yml`) |
-| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` | OpenCode review/bot cf: Workers AI probe chain |
 | `CONTEXT7_API_KEY` / `OPENROUTER_API_KEY` | OpenCode review/bot model providers (`opencode-review.yml`, `opencode.yml`) |
 
 ## Local parity
