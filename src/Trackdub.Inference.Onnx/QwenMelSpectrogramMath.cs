@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 
 namespace Trackdub.Inference.Onnx;
 
@@ -10,6 +11,10 @@ internal static class QwenMelSpectrogramMath
     private readonly record struct SparseMelFilter(int StartBin, float[] Weights);
 
     private static readonly ConcurrentDictionary<int, DftBasis> DftBasisCache = new();
+
+    // Callers reuse one filter-bank array across chunks; a weak cache keyed on that
+    // reference avoids rebuilding the sparse form per call without leaking banks.
+    private static readonly ConditionalWeakTable<float[,], SparseMelFilter[]> SparseFilterCache = new();
     public static float[] BuildPeriodicHannWindow(int length)
     {
         var window = new float[length];
@@ -108,7 +113,7 @@ internal static class QwenMelSpectrogramMath
         int frequencyBins = melFilters.GetLength(1);
         int frameCount = powerSpectrum.GetLength(1);
         var melSpectrum = new float[melBins, frameCount];
-        SparseMelFilter[] sparseFilters = BuildSparseMelFilters(melFilters);
+        SparseMelFilter[] sparseFilters = SparseFilterCache.GetValue(melFilters, BuildSparseMelFilters);
         var framePower = new float[frequencyBins];
 
         for (int frameIndex = 0; frameIndex < frameCount; frameIndex++)
