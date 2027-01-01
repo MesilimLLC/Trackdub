@@ -34,8 +34,9 @@ public sealed class MaskPreparationTests : IDisposable
             {
                 Directory.Delete(tempDir, recursive: true);
             }
-            catch (IOException)
+            catch (IOException ex)
             {
+                System.Diagnostics.Trace.TraceWarning($"Failed to delete test temp directory '{tempDir}': {ex.Message}");
             }
         }
     }

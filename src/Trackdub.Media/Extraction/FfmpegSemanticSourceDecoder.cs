@@ -45,11 +45,32 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
 
         ProcessResult probe = await Run(ffprobe, ["-v", "error", "-show_streams", "-of", "json", path], cancellationToken).ConfigureAwait(false);
         int audioStream, audioRate;
-        try { (audioStream, audioRate) = ValidateProbe(probe.StandardOutput, source); }
+        long audioStart, audioEnd;
+        try
+        {
+            var audioFormat = ReadAudioFormat(probe.StandardOutput, source);
+            audioStream = audioFormat.StreamIndex;
+            audioRate = audioFormat.SampleRate;
+            Int128 startNum = (Int128)audioFormat.StartPts * audioRate * audioFormat.TimeBaseNumerator;
+            if (startNum % audioFormat.TimeBaseDenominator != 0)
+            {
+                throw new NotSupportedException("Container audio start PTS does not convert to an exact decoded audio sample.");
+            }
+            Int128 audioStartDecoded = startNum / audioFormat.TimeBaseDenominator;
+            Int128 den = (Int128)audioFormat.TimeBaseDenominator * source.TimeBaseDenominator;
+            Int128 nativeStart128 = ((Int128)audioRange.Start * source.TimeBaseNumerator * audioFormat.TimeBaseDenominator -
+                (Int128)audioFormat.StartPts * audioFormat.TimeBaseNumerator * source.TimeBaseDenominator) * audioRate;
+            Int128 nativeEnd128 = ((Int128)audioRange.End * source.TimeBaseNumerator * audioFormat.TimeBaseDenominator -
+                (Int128)audioFormat.StartPts * audioFormat.TimeBaseNumerator * source.TimeBaseDenominator) * audioRate;
+            if (nativeStart128 < 0 || nativeEnd128 <= nativeStart128 || nativeStart128 % den != 0 || nativeEnd128 % den != 0)
+            {
+                throw new NotSupportedException("Preview range does not intersect exact native/derivative sample boundaries.");
+            }
+            audioStart = checked((long)(audioStartDecoded + (nativeStart128 / den)));
+            audioEnd = checked((long)(audioStartDecoded + (nativeEnd128 / den)));
+        }
         catch (Exception ex) when (ex is KeyNotFoundException or FormatException or OverflowException or JsonException)
         { throw new InvalidDataException("Source stream clock metadata is missing or invalid.", ex); }
-        long audioStart = ExactSample(source, audioRange.Start, audioRate);
-        long audioEnd = ExactSample(source, audioRange.End, audioRate);
         int frameBytes = checked(source.Width * source.Height * 4);
         string temp = Path.Join(Path.GetTempPath(), "trackdub-semantic-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
@@ -282,8 +303,12 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
             }
 
             long pts = N(m, 2);
-            if (N(m, 1) != expectedIndex++ || pts != next || N(m, 4) != rate || N(m, 5) <= 0)
-                throw new InvalidDataException("Audio timestamp or native sample continuity cannot be established.");
+            long frameIndex = N(m, 1);
+            long frameRate = N(m, 4);
+            long sampleCount = N(m, 5);
+            if (frameIndex != expectedIndex++ || pts != next || frameRate != rate || sampleCount <= 0)
+                throw new InvalidDataException(
+                    $"Audio timestamp or native sample continuity cannot be established (expected n:{expectedIndex - 1} pts:{next} rate:{rate}, got: {line.Trim()}).");
             if (requireTimeBaseConfig)
             {
                 double ptsTime = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
@@ -294,7 +319,7 @@ public sealed partial class FfmpegSemanticSourceDecoder : ISemanticSourceDecoder
                     throw new InvalidDataException("Decoded audio timebase does not match 1/sample_rate.");
                 }
             }
-            next = checked(next + N(m, 5));
+            next = checked(next + sampleCount);
         }
         if (expectedIndex == 0 || next != end) throw new InvalidDataException("Audio proof does not cover exact requested range.");
     }

@@ -53,8 +53,8 @@ public sealed partial class TrackdubSession
     private const int MaxRevisionParentWalk = 256;
 
     /// <summary>Prepares exact real-PTS frames for shots whose inference-grid masks are missing or stale.
-    /// Exports all missing/stale shots in one verified frame-export pass and releases the project lock
-    /// before returning so interactive tracking and review never run under the lock.</summary>
+    /// Holds the project lock across read, probe, validation, and the single verified export pass,
+    /// and releases it before returning so interactive tracking and review never run under the lock.</summary>
     public async Task<MultiShotMaskPreparationResult> PrepareMultiShotMasksAsync(
         MultiShotRegionalSeparationRequest request, CancellationToken cancellationToken = default)
     {
@@ -333,8 +333,17 @@ public sealed partial class TrackdubSession
         {
             throw new InvalidDataException("Tracker recipe must record ordered sourcePts and timestamps.");
         }
-        long[] recipePts = ptsProp.EnumerateArray().Select(e => e.GetInt64()).ToArray();
-        double[] recipeTs = tsProp.EnumerateArray().Select(e => e.GetDouble()).ToArray();
+        long[] recipePts;
+        double[] recipeTs;
+        try
+        {
+            recipePts = ptsProp.EnumerateArray().Select(e => e.GetInt64()).ToArray();
+            recipeTs = tsProp.EnumerateArray().Select(e => e.GetDouble()).ToArray();
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidDataException("Tracker recipe sourcePts or timestamps contain an invalid JSON value type.", ex);
+        }
         if (recipePts.Length != plan.Cells.Length || recipeTs.Length != plan.Cells.Length)
         {
             throw new InvalidDataException("Tracker recipe frame count does not match the recomputed inference plan.");

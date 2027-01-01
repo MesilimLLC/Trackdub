@@ -107,15 +107,17 @@ public sealed partial class TrackdubSession
             await RevalidateSourceAndRevisionAsync(request.RevisionId, source, cancellationToken)
                 .ConfigureAwait(false);
 
+            var effectiveRange = target.TrimPlan.EffectiveRange
+                ?? throw new InvalidOperationException($"Shot {target.ShotId:D} is missing an effective audio trim range.");
             var childRequest = new RegionalSeparationRequest(
                 RevisionId: request.RevisionId,
                 SpeakerId: request.SpeakerId,
                 TrackId: target.TrackId,
-                Region: target.TrimPlan.EffectiveRange!.Value,
+                Region: effectiveRange,
                 FramePts: target.FramePts,
                 Conditioning: request.Conditioning,
                 AnchorEvidence: null,
-                SemanticAudioRange: target.TrimPlan.EffectiveRange.Value,
+                SemanticAudioRange: effectiveRange,
                 ConditioningGrid: VisualFrameGridAnchor.InferenceRange,
                 AudioTrim: request.AudioTrim,
                 MaximumAudioTrimMilliseconds: request.MaximumAudioTrimMilliseconds,
@@ -172,9 +174,11 @@ public sealed partial class TrackdubSession
             await WriteParentReceiptAtomicAsync(receiptPath, request, completedSegments,
                 status, failedShotId, failureMessage, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (InvalidOperationException ex)
         {
             // Do not publish a parent receipt if source/map revalidation fails.
+            System.Diagnostics.Trace.TraceWarning(
+                $"Skipping multi-shot failure receipt after revalidation failed: {ex.Message}");
         }
     }
 
@@ -236,7 +240,23 @@ public sealed partial class TrackdubSession
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(payload);
         string tempPath = receiptPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         await File.WriteAllBytesAsync(tempPath, bytes, ct).ConfigureAwait(false);
-        File.Move(tempPath, receiptPath, overwrite: true);
+        try
+        {
+            File.Move(tempPath, receiptPath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                File.Delete(tempPath);
+            }
+            catch (IOException ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Failed to remove temporary parent receipt '{tempPath}': {ex.Message}");
+            }
+            throw;
+        }
         return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     }
 
