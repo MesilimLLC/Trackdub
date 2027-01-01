@@ -2,6 +2,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Audio;
 using Trackdub.Inference.Onnx.Audio;
+using Trackdub.Inference.Onnx.Diarization;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Onnx.Worker;
@@ -732,221 +733,26 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         return null;
     }
 
-    internal static DiarizationFrameActivity? DecodeFrameActivity(Tensor<float> probabilities, double durationSeconds)
-    {
-        var (frames, slots, accessor) = CreateTensorAccessor(probabilities);
-        if (frames == 0 || !double.IsFinite(durationSeconds) || durationSeconds <= 0)
-        {
-            return null;
-        }
-        if (slots is <= 0 or > MaxSupportedSpeakers)
-        {
-            throw new InvalidOperationException("Unexpected SortFormer speaker slot count.");
-        }
+    private static readonly DiarizationDecodeOptions SortFormerDecodeOptions = new(
+        MaxSupportedSpeakers,
+        SpeakerActiveThreshold,
+        OverlapThreshold,
+        FixedSecondsPerFrame: null,
+        MergeFragmentSpeakers: true,
+        FragmentSpeakerMaxSeconds,
+        ModelLabel: "SortFormer");
 
-        // Same approximate duration-based grid as the legacy turn decoder, not original media PTS.
-        double step = durationSeconds / frames;
-        if (!double.IsFinite(step) || step <= 0)
-        {
-            return null;
-        }
-        var spans = new List<DiarizationSlotSpan>();
-        int currentMask = -1;
-        int start = 0;
-        void AddSpan(int end)
-        {
-            if (currentMask < 0 || end <= start)
-            {
-                return;
-            }
-            var active = Enumerable.Range(0, slots).Where(slot => (currentMask & (1 << slot)) != 0).ToArray();
-            spans.Add(new(start * step, end == frames ? durationSeconds : end * step, active));
-        }
+    internal static DiarizationFrameActivity? DecodeFrameActivity(Tensor<float> probabilities, double durationSeconds) =>
+        DiarizationTurnDecoder.DecodeFrameActivity(probabilities, durationSeconds, SortFormerDecodeOptions);
 
-        for (int frame = 0; frame < frames; frame++)
-        {
-            int mask = 0;
-            for (int slot = 0; slot < slots; slot++)
-            {
-                float probability = accessor(frame, slot);
-                if (!float.IsFinite(probability) || probability is < 0 or > 1)
-                {
-                    throw new InvalidOperationException("Expected finite SortFormer probabilities.");
-                }
-                if (probability >= OverlapThreshold)
-                {
-                    mask |= 1 << slot;
-                }
-            }
-
-            if (mask != currentMask)
-            {
-                AddSpan(frame);
-                start = frame;
-                currentMask = mask;
-            }
-        }
-        AddSpan(frames);
-        return new(frames, slots, step, OverlapThreshold, spans);
-    }
-
-    private static IReadOnlyList<DiarizedSpeakerTurn> DecodeTurns(Tensor<float> probabilities, double durationSeconds, string? modelAlias)
-    {
-        if (durationSeconds <= 0d)
-        {
-            return [];
-        }
-
-        (int frameCount, int speakerCount, Func<int, int, float> accessor) = CreateTensorAccessor(probabilities);
-        if (frameCount <= 0 || speakerCount <= 0)
-        {
-            return [];
-        }
-
-        if (speakerCount > MaxSupportedSpeakers)
-        {
-            throw new InvalidOperationException(
-                $"SortFormer model '{modelAlias ?? "unknown"}' produced {speakerCount} speakers, " +
-                $"exceeding the maximum supported count of {MaxSupportedSpeakers} (frameCount={frameCount}).");
-        }
-
-        double secondsPerFrame = durationSeconds / frameCount;
-        if (!double.IsFinite(secondsPerFrame) || secondsPerFrame <= 0d)
-        {
-            return [];
-        }
-
-        var turns = new List<DiarizedSpeakerTurn>();
-        ActiveTurn? activeTurn = null;
-
-        for (int frameIndex = 0; frameIndex < frameCount; frameIndex++)
-        {
-            int primarySpeakerIndex = -1;
-            float primarySpeakerProbability = float.NegativeInfinity;
-            int activeSpeakerCount = 0;
-
-            for (int speakerIndex = 0; speakerIndex < speakerCount; speakerIndex++)
-            {
-                float probability = accessor(frameIndex, speakerIndex);
-                if (probability >= OverlapThreshold)
-                {
-                    activeSpeakerCount++;
-                }
-
-                if (probability > primarySpeakerProbability)
-                {
-                    primarySpeakerProbability = probability;
-                    primarySpeakerIndex = speakerIndex;
-                }
-            }
-
-            double frameStart = frameIndex * secondsPerFrame;
-            double frameEnd = Math.Min(durationSeconds, (frameIndex + 1) * secondsPerFrame);
-            bool isSilentFrame = primarySpeakerProbability < SpeakerActiveThreshold || primarySpeakerIndex < 0;
-            if (isSilentFrame)
-            {
-                FlushActiveTurn(turns, ref activeTurn, durationSeconds);
-                continue;
-            }
-
-            bool hasOverlap = activeSpeakerCount > 1;
-            if (activeTurn is not null &&
-                activeTurn.SpeakerIndex == primarySpeakerIndex &&
-                Math.Abs(activeTurn.EndSeconds - frameStart) <= secondsPerFrame * 1.5d)
-            {
-                activeTurn = activeTurn with
-                {
-                    EndSeconds = frameEnd,
-                    ConfidenceSum = activeTurn.ConfidenceSum + primarySpeakerProbability,
-                    FrameCount = activeTurn.FrameCount + 1,
-                    HasOverlap = activeTurn.HasOverlap || hasOverlap
-                };
-                continue;
-            }
-
-            FlushActiveTurn(turns, ref activeTurn, durationSeconds);
-            activeTurn = new ActiveTurn(
-                primarySpeakerIndex,
-                frameStart,
-                frameEnd,
-                primarySpeakerProbability,
-                FrameCount: 1,
-                hasOverlap);
-        }
-
-        FlushActiveTurn(turns, ref activeTurn, durationSeconds);
-        return MergeFragmentSpeakers(turns);
-    }
+    private static IReadOnlyList<DiarizedSpeakerTurn> DecodeTurns(Tensor<float> probabilities, double durationSeconds, string? modelAlias) =>
+        DiarizationTurnDecoder.DecodeTurns(probabilities, durationSeconds, modelAlias, SortFormerDecodeOptions);
 
     // A speaker slot with only a few seconds in the whole file is almost always a transient label at a
     // speaker change: streaming SortFormer briefly opens a new slot before the incoming speaker settles.
     // Relabel those turns to the next real speaker (the one taking over), else the previous one.
-    internal static List<DiarizedSpeakerTurn> MergeFragmentSpeakers(List<DiarizedSpeakerTurn> turns)
-    {
-        Dictionary<string, double> totals = turns
-            .GroupBy(static t => t.NormalizedSpeakerKey)
-            .ToDictionary(static g => g.Key, static g => g.Sum(static t => t.EndSeconds - t.StartSeconds));
-        if (totals.Count < 2 || totals.All(static kv => kv.Value < FragmentSpeakerMaxSeconds))
-        {
-            return turns;
-        }
-
-        bool IsFragment(DiarizedSpeakerTurn turn) => totals[turn.NormalizedSpeakerKey] < FragmentSpeakerMaxSeconds;
-
-        var merged = new List<DiarizedSpeakerTurn>(turns.Count);
-        for (int i = 0; i < turns.Count; i++)
-        {
-            DiarizedSpeakerTurn turn = turns[i];
-            if (!IsFragment(turn))
-            {
-                merged.Add(turn);
-                continue;
-            }
-
-            DiarizedSpeakerTurn? target = turns.Skip(i + 1).FirstOrDefault(t => !IsFragment(t))
-                ?? turns.Take(i).LastOrDefault(t => !IsFragment(t));
-            merged.Add(target is null ? turn : turn with { SpeakerKey = target.SpeakerKey });
-        }
-
-        return merged;
-    }
-
-    private static (int FrameCount, int SpeakerCount, Func<int, int, float> Accessor) CreateTensorAccessor(Tensor<float> tensor)
-    {
-        int[] dimensions = tensor.Dimensions.ToArray();
-        return dimensions.Length switch
-        {
-            2 => (dimensions[0], dimensions[1], (frameIndex, speakerIndex) => tensor[frameIndex, speakerIndex]),
-            3 when dimensions[0] == 1 => (dimensions[1], dimensions[2], (frameIndex, speakerIndex) => tensor[0, frameIndex, speakerIndex]),
-            3 when dimensions[2] == 1 => (dimensions[0], dimensions[1], (frameIndex, speakerIndex) => tensor[frameIndex, speakerIndex, 0]),
-            _ => throw new InvalidOperationException("SortFormer ONNX export probability tensor must be rank 2 or batch-first rank 3.")
-        };
-    }
-
-    private static void FlushActiveTurn(
-        ICollection<DiarizedSpeakerTurn> turns,
-        ref ActiveTurn? activeTurn,
-        double durationSeconds)
-    {
-        if (activeTurn is null)
-        {
-            return;
-        }
-
-        double clippedStart = Math.Clamp(activeTurn.StartSeconds, 0d, durationSeconds);
-        double clippedEnd = Math.Clamp(activeTurn.EndSeconds, clippedStart, durationSeconds);
-        if (clippedEnd > clippedStart)
-        {
-            turns.Add(new DiarizedSpeakerTurn(
-                $"spk_{activeTurn.SpeakerIndex}",
-                clippedStart,
-                clippedEnd,
-                activeTurn.ConfidenceSum / activeTurn.FrameCount,
-                activeTurn.HasOverlap));
-        }
-
-        activeTurn = null;
-    }
+    internal static List<DiarizedSpeakerTurn> MergeFragmentSpeakers(List<DiarizedSpeakerTurn> turns) =>
+        DiarizationTurnDecoder.MergeFragmentSpeakers(turns, FragmentSpeakerMaxSeconds);
 
     private static void EnsurePlanReady(StageRuntimePlan plan, RuntimeStage stage)
     {
@@ -1284,12 +1090,4 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             speakerCachePredictions = cachePredictions;
         }
     }
-
-    private sealed record ActiveTurn(
-        int SpeakerIndex,
-        double StartSeconds,
-        double EndSeconds,
-        double ConfidenceSum,
-        int FrameCount,
-        bool HasOverlap);
 }

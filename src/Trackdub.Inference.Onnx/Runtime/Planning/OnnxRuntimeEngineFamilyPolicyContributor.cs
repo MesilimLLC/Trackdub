@@ -71,11 +71,20 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
             [RuntimeStage.Diarization] = new(
                 RuntimeStage.Diarization,
                 ModelTask.Diarization,
-                ["diar-streaming-sortformer-4spk-v2.1", "sortformer-diarizer-4spk-v2.1", "sortformer-4spk", "nvidia-streaming-sortformer-4spk-v2.1"],
+                [
+                    "diar-streaming-sortformer-4spk-v2.1",
+                    "sortformer-diarizer-4spk-v2.1",
+                    "sortformer-4spk",
+                    "nvidia-streaming-sortformer-4spk-v2.1",
+                    "nemotron-3-diarization",
+                    "nemotron-diarization",
+                    "nemotron-diar-8spk",
+                    "nvidia-nemotron-3-diarization",
+                ],
                 defaultOnnxStageAllowedProviders,
                 ["default"],
                 ["default"],
-                AllowedEngineFamilies: ["sortformer"]),
+                AllowedEngineFamilies: ["sortformer", "nemotron-diarization"]),
             [RuntimeStage.Separation] = new(
                 RuntimeStage.Separation,
                 ModelTask.Separation,

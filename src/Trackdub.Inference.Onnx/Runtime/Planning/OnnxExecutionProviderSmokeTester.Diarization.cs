@@ -8,6 +8,7 @@ using Trackdub.Inference.Onnx.NemotronAsr;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.ParakeetTdt;
 using Trackdub.Inference.Onnx.CosyVoice;
+using Trackdub.Inference.Onnx.NemotronDiarization;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.SortFormer;
 using Trackdub.Inference.Onnx.Spleeter;
@@ -27,6 +28,32 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         ExecutionProviderSmokeTestRequest request,
         CancellationToken cancellationToken)
     {
+        if (string.Equals(request.EngineFamily, NemotronDiarizationEngine.EngineFamilyName, StringComparison.OrdinalIgnoreCase))
+        {
+            using OnnxExecutionSessionFactory.SingleSessionLease nemotronLease = await OnnxExecutionSessionFactory
+                .CreatePooledSingleAsync(
+                    PooledProviderRequest.ForPlan(request).ToSessionRequest(NemotronDiarizationEngine.EngineFamilyName, cancellationToken) with
+                    {
+                        AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
+                    },
+                    request.EntryPath)
+                .ConfigureAwait(false);
+            EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, nemotronLease.SelectedProvider, request.AllowPolicyProviderSelection);
+
+            ExecutionProviderKind? effectiveProvider = ExecutionProviderTokens.TryParse(
+                nemotronLease.SelectedProvider,
+                out ExecutionProviderKind parsedProvider)
+                ? parsedProvider
+                : null;
+            using var nemotronInputs = new InputSet(NemotronDiarizationEngine.CreateSmokeProbeInputs());
+            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> nemotronOutputs = nemotronLease.Session.RunWithRetry(
+                nemotronInputs.Values,
+                maxAttempts: 1,
+                cancellationToken: cancellationToken,
+                provider: effectiveProvider);
+            return;
+        }
+
         SortFormerRtxSplit? split = SortFormerRtxSplit.Resolve(request.EntryPath, request.ExecutionProvider);
         using OnnxExecutionSessionFactory.SingleSessionLease? preEncoder = split is null
             ? null
@@ -57,6 +84,11 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     private static InputSet CreateDiarizationInputs(InferenceSession session)
     {
         IReadOnlyDictionary<string, NodeMetadata> inputs = session.InputMetadata;
+        if (NemotronDiarizationEngine.IsNemotronDiarizationInputSet(inputs.Keys))
+        {
+            return new InputSet(NemotronDiarizationEngine.CreateSmokeProbeInputs());
+        }
+
         if (IsSortFormerStreamingInputSet(inputs.Keys))
         {
             return CreateSortFormerStreamingInputs(inputs);
