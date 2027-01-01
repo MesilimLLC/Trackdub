@@ -31,13 +31,21 @@ public sealed class NemotronDiarizationEngine(
     internal const int ChunkOutputFrames = 2720;
     internal const int ChunkInputFrames = 3040;
     internal const int WindowLeftPadSamples = 257;
-    internal const int ChunkSampleWindow = (3039 * HopSamples) + 512 + 1;
+    internal const int ChunkSampleWindow = ((ChunkInputFrames - 1) * HopSamples) + 512 + 1;
     internal const int HistoryFrames = 304;
     internal const int HistoryEmbeddingDim = 512;
     internal const int HistoryPredictionFrames = 264;
 
     private const float SpeakerActiveThreshold = 0.5f;
     private const float OverlapThreshold = 0.5f;
+
+    internal static readonly DiarizationDecodeOptions DecodeOptions = new(
+        MaxSupportedSpeakers,
+        SpeakerActiveThreshold,
+        OverlapThreshold,
+        FixedSecondsPerFrame: SecondsPerFrame,
+        MergeFragmentSpeakers: false,
+        ModelLabel: "Nemotron-3-Diarization");
 
     private readonly IRuntimePlanner runtimePlanner = runtimePlanner ?? throw new ArgumentNullException(nameof(runtimePlanner));
     private readonly BenchmarkModelPathResolver modelPathResolver = modelPathResolver ?? throw new ArgumentNullException(nameof(modelPathResolver));
@@ -66,6 +74,16 @@ public sealed class NemotronDiarizationEngine(
                names.Contains("history_preds") &&
                names.Contains("history_length");
     }
+
+    internal static IReadOnlyList<NamedOnnxValue> CreateSmokeProbeInputs() =>
+    [
+        NamedOnnxValue.CreateFromTensor("samples", new DenseTensor<float>(new float[ChunkSampleWindow], [1, ChunkSampleWindow])),
+        NamedOnnxValue.CreateFromTensor("sample_bounds", new DenseTensor<long>(new long[] { WindowLeftPadSamples, ChunkSampleWindow }, [2])),
+        NamedOnnxValue.CreateFromTensor("feature_length", new DenseTensor<long>(new long[] { ChunkInputFrames }, [1])),
+        NamedOnnxValue.CreateFromTensor("history", new DenseTensor<float>(new float[HistoryFrames * HistoryEmbeddingDim], [1, HistoryFrames, HistoryEmbeddingDim])),
+        NamedOnnxValue.CreateFromTensor("history_preds", new DenseTensor<float>(new float[HistoryPredictionFrames * MaxSupportedSpeakers], [1, HistoryPredictionFrames, MaxSupportedSpeakers])),
+        NamedOnnxValue.CreateFromTensor("history_length", new DenseTensor<long>(new long[] { 0 }, [1])),
+    ];
 
     internal static ChunkWindowSpec ComputeChunkWindow(int frameOffset, int totalFrames, long totalSampleCount)
     {
@@ -188,28 +206,20 @@ public sealed class NemotronDiarizationEngine(
             sessionLease.Session,
             targetAudio,
             totalFrames,
-            plan.ExecutionProvider!.Value,
             cancellationToken);
 
         double effectiveDuration = Math.Min(request.DurationSeconds, totalFrames * SecondsPerFrame);
         IReadOnlyList<DiarizedSpeakerTurn> turns = DiarizationTurnDecoder.DecodeTurns(
             allProbabilities,
             effectiveDuration,
-            MaxSupportedSpeakers,
             plan.ModelAlias,
-            SpeakerActiveThreshold,
-            OverlapThreshold,
-            fixedSecondsPerFrame: SecondsPerFrame,
-            modelLabel: "Nemotron-3-Diarization");
+            DecodeOptions);
 
         DiarizationFrameActivity? activity = includeActivity
             ? DiarizationTurnDecoder.DecodeFrameActivity(
                 allProbabilities,
                 effectiveDuration,
-                MaxSupportedSpeakers,
-                OverlapThreshold,
-                fixedSecondsPerFrame: SecondsPerFrame,
-                modelLabel: "Nemotron-3-Diarization")
+                DecodeOptions)
             : null;
 
         LastExecutionSummary = CreateExecutionSummary(plan, sessionLease);
@@ -220,7 +230,6 @@ public sealed class NemotronDiarizationEngine(
         InferenceSession session,
         IAudioSamples targetAudio,
         int totalFrames,
-        ExecutionProviderKind provider,
         CancellationToken cancellationToken)
     {
         float[] allProbsData = new float[checked(totalFrames * MaxSupportedSpeakers)];
@@ -258,65 +267,101 @@ public sealed class NemotronDiarizationEngine(
                 NamedOnnxValue.CreateFromTensor("history_length", new DenseTensor<long>(historyLength, [1])),
             };
 
+            // Omit provider so CpuExecutionAdmission checks the session's effective provider after fallback.
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = session.RunWithRetry(
                 inputs,
                 maxAttempts: 1,
-                cancellationToken: cancellationToken,
-                provider: provider);
+                cancellationToken: cancellationToken);
 
             Tensor<float> probs = outputs.Single(static o => o.Name == "probabilities").AsTensor<float>();
             Tensor<float> nextHistory = outputs.Single(static o => o.Name == "next_history").AsTensor<float>();
             Tensor<float> nextHistoryPreds = outputs.Single(static o => o.Name == "next_history_preds").AsTensor<float>();
 
-            CopyTensorToBuffer(nextHistory, history);
-            CopyTensorToBuffer(nextHistoryPreds, historyPreds);
+            CopyTensorToBuffer(nextHistory, history, "next_history", requireExactLength: true);
+            CopyTensorToBuffer(nextHistoryPreds, historyPreds, "next_history_preds", requireExactLength: true);
 
             int destOffset = frameOffset * MaxSupportedSpeakers;
             int copyCount = spec.OutputFrameCount * MaxSupportedSpeakers;
-            if (probs is DenseTensor<float> denseProbs)
-            {
-                denseProbs.Buffer.Span[..copyCount].CopyTo(allProbsData.AsSpan(destOffset, copyCount));
-            }
-            else
-            {
-                float[] probsArray = probs.ToArray();
-                probsArray.AsSpan(0, copyCount).CopyTo(allProbsData.AsSpan(destOffset, copyCount));
-            }
+            CopyTensorToBuffer(probs, allProbsData.AsSpan(destOffset, copyCount), "probabilities", requireExactLength: false);
         }
 
         return new DenseTensor<float>(allProbsData, [totalFrames, MaxSupportedSpeakers]);
     }
 
-    private static void CopyTensorToBuffer(Tensor<float> source, float[] destination)
+    private static void CopyTensorToBuffer(
+        Tensor<float> source,
+        Span<float> destination,
+        string tensorName,
+        bool requireExactLength)
     {
-        if (source is DenseTensor<float> dense)
+        ReadOnlySpan<float> sourceSpan = source is DenseTensor<float> dense
+            ? dense.Buffer.Span
+            : source.ToArray();
+
+        if (requireExactLength ? sourceSpan.Length != destination.Length : sourceSpan.Length < destination.Length)
         {
-            dense.Buffer.Span.CopyTo(destination);
-            return;
+            throw new InvalidOperationException(
+                $"Nemotron-3-Diarization output '{tensorName}' returned {sourceSpan.Length} elements; " +
+                (requireExactLength
+                    ? $"expected exactly {destination.Length}."
+                    : $"expected at least {destination.Length}."));
         }
 
-        source.ToArray().CopyTo(destination, 0);
+        sourceSpan[..destination.Length].CopyTo(destination);
     }
 
     private static void ValidateModelContract(InferenceSession session, string? modelAlias)
     {
-        if (!IsNemotronDiarizationInputSet(session.InputMetadata.Keys))
+        string label = modelAlias ?? "unknown";
+        IReadOnlyDictionary<string, NodeMetadata> inputs = session.InputMetadata;
+        IReadOnlyDictionary<string, NodeMetadata> outputs = session.OutputMetadata;
+
+        ValidateTensorMetadata(inputs, "input", "samples", TensorElementType.Float, [1, ChunkSampleWindow], label);
+        ValidateTensorMetadata(inputs, "input", "sample_bounds", TensorElementType.Int64, [2], label);
+        ValidateTensorMetadata(inputs, "input", "feature_length", TensorElementType.Int64, [1], label);
+        ValidateTensorMetadata(inputs, "input", "history", TensorElementType.Float, [1, HistoryFrames, HistoryEmbeddingDim], label);
+        ValidateTensorMetadata(inputs, "input", "history_preds", TensorElementType.Float, [1, HistoryPredictionFrames, MaxSupportedSpeakers], label);
+        ValidateTensorMetadata(inputs, "input", "history_length", TensorElementType.Int64, [1], label);
+
+        ValidateTensorMetadata(outputs, "output", "probabilities", TensorElementType.Float, [1, ChunkOutputFrames, MaxSupportedSpeakers], label);
+        ValidateTensorMetadata(outputs, "output", "next_history", TensorElementType.Float, [1, HistoryFrames, HistoryEmbeddingDim], label);
+        ValidateTensorMetadata(outputs, "output", "next_history_preds", TensorElementType.Float, [1, HistoryPredictionFrames, MaxSupportedSpeakers], label);
+    }
+
+    private static void ValidateTensorMetadata(
+        IReadOnlyDictionary<string, NodeMetadata> metadataMap,
+        string direction,
+        string name,
+        TensorElementType expectedType,
+        int[] expectedShape,
+        string modelAlias)
+    {
+        if (!metadataMap.TryGetValue(name, out NodeMetadata? metadata))
         {
             throw new InvalidOperationException(
-                $"Nemotron-3-Diarization model '{modelAlias ?? "unknown"}' does not expose the required v3 streaming inputs.");
+                $"Nemotron-3-Diarization model '{modelAlias}' is missing required {direction} '{name}'.");
         }
 
-        if (!session.OutputMetadata.TryGetValue("probabilities", out NodeMetadata? probsMeta))
+        if (!metadata.IsTensor || metadata.ElementDataType != expectedType)
         {
             throw new InvalidOperationException(
-                $"Nemotron-3-Diarization model '{modelAlias ?? "unknown"}' is missing the 'probabilities' output.");
+                $"Nemotron-3-Diarization model '{modelAlias}' {direction} '{name}' must be a {expectedType} tensor.");
         }
 
-        int[] dims = probsMeta.Dimensions.ToArray();
-        if (dims.Length == 3 && dims[2] > 0 && dims[2] != MaxSupportedSpeakers)
+        int[] actualDims = metadata.Dimensions.ToArray();
+        if (actualDims.Length != expectedShape.Length)
         {
             throw new InvalidOperationException(
-                $"Nemotron-3-Diarization model '{modelAlias ?? "unknown"}' reports {dims[2]} speaker slots; expected {MaxSupportedSpeakers}.");
+                $"Nemotron-3-Diarization model '{modelAlias}' {direction} '{name}' has rank {actualDims.Length}; expected {expectedShape.Length}.");
+        }
+
+        for (int axis = 0; axis < expectedShape.Length; axis++)
+        {
+            if (actualDims[axis] > 0 && actualDims[axis] != expectedShape[axis])
+            {
+                throw new InvalidOperationException(
+                    $"Nemotron-3-Diarization model '{modelAlias}' {direction} '{name}' has dimension {actualDims[axis]} at axis {axis}; expected {expectedShape[axis]}.");
+            }
         }
     }
 

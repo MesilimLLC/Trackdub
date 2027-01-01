@@ -30,6 +30,24 @@ public static class TrtRtxUnsupportedOpScanner
     private const int MaxSubgraphDepth = 16;
     private const int MaxVarintBytes = 10;
 
+    private const int WireTypeVarint = 0;
+    private const int WireType64Bit = 1;
+    private const int WireTypeLengthDelimited = 2;
+    private const int WireType32Bit = 5;
+
+    private const int ModelProtoGraphField = 7;
+    private const int ModelProtoFunctionsField = 25;
+    private const int GraphProtoNodeField = 1;
+    private const int FunctionProtoNodeField = 7;
+    private const int NodeProtoOpTypeField = 4;
+    private const int NodeProtoAttributeField = 5;
+    private const int NodeProtoDomainField = 7;
+    private const int AttributeProtoGraphField = 6;
+    private const int AttributeProtoGraphsField = 11;
+
+    private const byte NodeOpTypeTag = (NodeProtoOpTypeField << 3) | WireTypeLengthDelimited;
+    private const byte NodeDomainTag = (NodeProtoDomainField << 3) | WireTypeLengthDelimited;
+
     private static readonly HashSet<string> AlwaysUnsupportedOpTypes = new(StringComparer.Ordinal)
     {
         "SkipLayerNormalization",
@@ -53,11 +71,11 @@ public static class TrtRtxUnsupportedOpScanner
     /// Raw protobuf field-4 markers (<c>0x22, len, name</c>) for the non-ModelProto fallback scan.
     /// </summary>
     private static readonly byte[][] AlwaysUnsupportedOpMarkers = BuildFieldMarkers(
-        0x22,
+        NodeOpTypeTag,
         AlwaysUnsupportedOpTypes.Order(StringComparer.Ordinal).ToArray());
 
-    private static readonly byte[] AttentionOpMarker = BuildFieldMarker(0x22, "Attention");
-    private static readonly byte[] MicrosoftDomainMarker = BuildFieldMarker(0x3A, "com.microsoft");
+    private static readonly byte[] AttentionOpMarker = BuildFieldMarker(NodeOpTypeTag, "Attention");
+    private static readonly byte[] MicrosoftDomainMarker = BuildFieldMarker(NodeDomainTag, "com.microsoft");
 
     private static readonly ConcurrentDictionary<string, (long Size, long MTime, string[] Ops)> Cache =
         new(StringComparer.OrdinalIgnoreCase);
@@ -178,8 +196,7 @@ public static class TrtRtxUnsupportedOpScanner
                 return false;
             }
 
-            // ModelProto.graph = 7, ModelProto.functions = 25
-            if (fieldNumber == 7 && wireType == 2)
+            if (fieldNumber == ModelProtoGraphField && wireType == WireTypeLengthDelimited)
             {
                 if (!TryReadLength(stream, endPos, out long length))
                 {
@@ -189,13 +206,13 @@ public static class TrtRtxUnsupportedOpScanner
 
                 sawGraph = true;
                 long subEnd = stream.Position + length;
-                if (!TryScanGraphProto(stream, subEnd, depth: 0, hits))
+                if (!TryScanNodeContainer(stream, subEnd, GraphProtoNodeField, depth: 0, hits))
                 {
                     ops = [];
                     return false;
                 }
             }
-            else if (fieldNumber == 25 && wireType == 2)
+            else if (fieldNumber == ModelProtoFunctionsField && wireType == WireTypeLengthDelimited)
             {
                 if (!TryReadLength(stream, endPos, out long length))
                 {
@@ -204,7 +221,7 @@ public static class TrtRtxUnsupportedOpScanner
                 }
 
                 long subEnd = stream.Position + length;
-                if (!TryScanFunctionProto(stream, subEnd, depth: 0, hits))
+                if (!TryScanNodeContainer(stream, subEnd, FunctionProtoNodeField, depth: 0, hits))
                 {
                     ops = [];
                     return false;
@@ -227,7 +244,12 @@ public static class TrtRtxUnsupportedOpScanner
         return true;
     }
 
-    private static bool TryScanGraphProto(FileStream stream, long endPos, int depth, HashSet<string> hits)
+    private static bool TryScanNodeContainer(
+        FileStream stream,
+        long endPos,
+        int nodeFieldNumber,
+        int depth,
+        HashSet<string> hits)
     {
         if (depth > MaxSubgraphDepth)
         {
@@ -242,46 +264,7 @@ public static class TrtRtxUnsupportedOpScanner
                 return false;
             }
 
-            // GraphProto.node = 1 (all other fields including initializer=5 are skipped via Seek)
-            if (fieldNumber == 1 && wireType == 2)
-            {
-                if (!TryReadLength(stream, endPos, out long length))
-                {
-                    return false;
-                }
-
-                long subEnd = stream.Position + length;
-                if (!TryScanNodeProto(stream, subEnd, depth, hits))
-                {
-                    return false;
-                }
-            }
-            else if (!TrySkipField(stream, endPos, wireType))
-            {
-                return false;
-            }
-        }
-
-        return stream.Position == endPos;
-    }
-
-    private static bool TryScanFunctionProto(FileStream stream, long endPos, int depth, HashSet<string> hits)
-    {
-        if (depth > MaxSubgraphDepth)
-        {
-            stream.Seek(endPos, SeekOrigin.Begin);
-            return true;
-        }
-
-        while (stream.Position < endPos)
-        {
-            if (!TryReadTag(stream, endPos, out int fieldNumber, out int wireType))
-            {
-                return false;
-            }
-
-            // FunctionProto.node = 7
-            if (fieldNumber == 7 && wireType == 2)
+            if (fieldNumber == nodeFieldNumber && wireType == WireTypeLengthDelimited)
             {
                 if (!TryReadLength(stream, endPos, out long length))
                 {
@@ -315,21 +298,21 @@ public static class TrtRtxUnsupportedOpScanner
                 return false;
             }
 
-            if (fieldNumber == 4 && wireType == 2) // NodeProto.op_type
+            if (fieldNumber == NodeProtoOpTypeField && wireType == WireTypeLengthDelimited)
             {
                 if (!TryReadString(stream, endPos, out opType))
                 {
                     return false;
                 }
             }
-            else if (fieldNumber == 7 && wireType == 2) // NodeProto.domain
+            else if (fieldNumber == NodeProtoDomainField && wireType == WireTypeLengthDelimited)
             {
                 if (!TryReadString(stream, endPos, out domain))
                 {
                     return false;
                 }
             }
-            else if (fieldNumber == 5 && wireType == 2) // NodeProto.attribute
+            else if (fieldNumber == NodeProtoAttributeField && wireType == WireTypeLengthDelimited)
             {
                 if (!TryReadLength(stream, endPos, out long length))
                 {
@@ -366,8 +349,8 @@ public static class TrtRtxUnsupportedOpScanner
                 return false;
             }
 
-            // AttributeProto.g = 6, AttributeProto.graphs = 11
-            if ((fieldNumber == 6 || fieldNumber == 11) && wireType == 2)
+            if ((fieldNumber == AttributeProtoGraphField || fieldNumber == AttributeProtoGraphsField) &&
+                wireType == WireTypeLengthDelimited)
             {
                 if (!TryReadLength(stream, endPos, out long length))
                 {
@@ -375,7 +358,7 @@ public static class TrtRtxUnsupportedOpScanner
                 }
 
                 long subEnd = stream.Position + length;
-                if (!TryScanGraphProto(stream, subEnd, depth + 1, hits))
+                if (!TryScanNodeContainer(stream, subEnd, GraphProtoNodeField, depth + 1, hits))
                 {
                     return false;
                 }
@@ -456,9 +439,9 @@ public static class TrtRtxUnsupportedOpScanner
     {
         switch (wireType)
         {
-            case 0: // Varint
+            case WireTypeVarint:
                 return TryReadVarint(stream, endPos, out _);
-            case 1: // 64-bit
+            case WireType64Bit:
                 if (endPos - stream.Position < 8)
                 {
                     return false;
@@ -466,7 +449,7 @@ public static class TrtRtxUnsupportedOpScanner
 
                 stream.Seek(8, SeekOrigin.Current);
                 return true;
-            case 2: // Length-delimited
+            case WireTypeLengthDelimited:
                 if (!TryReadLength(stream, endPos, out long length))
                 {
                     return false;
@@ -474,7 +457,7 @@ public static class TrtRtxUnsupportedOpScanner
 
                 stream.Seek(length, SeekOrigin.Current);
                 return true;
-            case 5: // 32-bit
+            case WireType32Bit:
                 if (endPos - stream.Position < 4)
                 {
                     return false;

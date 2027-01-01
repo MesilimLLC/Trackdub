@@ -4,6 +4,15 @@ using Trackdub.Domain;
 
 namespace Trackdub.Inference.Onnx.Diarization;
 
+internal sealed record DiarizationDecodeOptions(
+    int MaxSupportedSpeakers,
+    float SpeakerActiveThreshold = 0.5f,
+    float OverlapThreshold = 0.5f,
+    double? FixedSecondsPerFrame = null,
+    bool MergeFragmentSpeakers = true,
+    double FragmentSpeakerMaxSeconds = 3.0,
+    string ModelLabel = "Diarization");
+
 /// <summary>
 /// Pure probability-to-turn and frame-activity decoding shared across streaming diarization adapters.
 /// </summary>
@@ -12,24 +21,23 @@ internal static class DiarizationTurnDecoder
     public static DiarizationFrameActivity? DecodeFrameActivity(
         Tensor<float> probabilities,
         double durationSeconds,
-        int maxSupportedSpeakers,
-        float overlapThreshold = 0.5f,
-        double? fixedSecondsPerFrame = null,
-        string modelLabel = "Diarization")
+        DiarizationDecodeOptions options)
     {
         ArgumentNullException.ThrowIfNull(probabilities);
-        (int frames, int slots, Func<int, int, float> accessor) = CreateTensorAccessor(probabilities, modelLabel);
+        ArgumentNullException.ThrowIfNull(options);
+
+        (int frames, int slots, Func<int, int, float> accessor) = CreateTensorAccessor(probabilities, options.ModelLabel);
         if (frames == 0 || !double.IsFinite(durationSeconds) || durationSeconds <= 0)
         {
             return null;
         }
 
-        if (slots <= 0 || slots > maxSupportedSpeakers)
+        if (slots <= 0 || slots > options.MaxSupportedSpeakers)
         {
-            throw new InvalidOperationException($"Unexpected {modelLabel} speaker slot count.");
+            throw new InvalidOperationException($"Unexpected {options.ModelLabel} speaker slot count.");
         }
 
-        double step = fixedSecondsPerFrame ?? (durationSeconds / frames);
+        double step = options.FixedSecondsPerFrame ?? (durationSeconds / frames);
         if (!double.IsFinite(step) || step <= 0)
         {
             return null;
@@ -67,10 +75,10 @@ internal static class DiarizationTurnDecoder
                 float probability = accessor(frame, slot);
                 if (!float.IsFinite(probability) || probability is < 0 or > 1)
                 {
-                    throw new InvalidOperationException($"Expected finite {modelLabel} probabilities.");
+                    throw new InvalidOperationException($"Expected finite {options.ModelLabel} probabilities.");
                 }
 
-                if (probability >= overlapThreshold)
+                if (probability >= options.OverlapThreshold)
                 {
                     mask |= 1 << slot;
                 }
@@ -85,41 +93,36 @@ internal static class DiarizationTurnDecoder
         }
 
         AddSpan(frames);
-        return new(frames, slots, step, overlapThreshold, spans);
+        return new(frames, slots, step, options.OverlapThreshold, spans);
     }
 
     public static IReadOnlyList<DiarizedSpeakerTurn> DecodeTurns(
         Tensor<float> probabilities,
         double durationSeconds,
-        int maxSupportedSpeakers,
         string? modelAlias,
-        float speakerActiveThreshold = 0.5f,
-        float overlapThreshold = 0.5f,
-        double? fixedSecondsPerFrame = null,
-        bool mergeFragmentSpeakers = true,
-        double fragmentSpeakerMaxSeconds = 3.0,
-        string modelLabel = "Diarization")
+        DiarizationDecodeOptions options)
     {
         ArgumentNullException.ThrowIfNull(probabilities);
+        ArgumentNullException.ThrowIfNull(options);
         if (durationSeconds <= 0d)
         {
             return [];
         }
 
-        (int frameCount, int speakerCount, Func<int, int, float> accessor) = CreateTensorAccessor(probabilities, modelLabel);
+        (int frameCount, int speakerCount, Func<int, int, float> accessor) = CreateTensorAccessor(probabilities, options.ModelLabel);
         if (frameCount <= 0 || speakerCount <= 0)
         {
             return [];
         }
 
-        if (speakerCount > maxSupportedSpeakers)
+        if (speakerCount > options.MaxSupportedSpeakers)
         {
             throw new InvalidOperationException(
-                $"{modelLabel} model '{modelAlias ?? "unknown"}' produced {speakerCount} speakers, " +
-                $"exceeding the maximum supported count of {maxSupportedSpeakers} (frameCount={frameCount}).");
+                $"{options.ModelLabel} model '{modelAlias ?? "unknown"}' produced {speakerCount} speakers, " +
+                $"exceeding the maximum supported count of {options.MaxSupportedSpeakers} (frameCount={frameCount}).");
         }
 
-        double secondsPerFrame = fixedSecondsPerFrame ?? (durationSeconds / frameCount);
+        double secondsPerFrame = options.FixedSecondsPerFrame ?? (durationSeconds / frameCount);
         if (!double.IsFinite(secondsPerFrame) || secondsPerFrame <= 0d)
         {
             return [];
@@ -139,10 +142,10 @@ internal static class DiarizationTurnDecoder
                 float probability = accessor(frameIndex, speakerIndex);
                 if (!float.IsFinite(probability))
                 {
-                    throw new InvalidOperationException($"Expected finite {modelLabel} probabilities.");
+                    throw new InvalidOperationException($"Expected finite {options.ModelLabel} probabilities.");
                 }
 
-                if (probability >= overlapThreshold)
+                if (probability >= options.OverlapThreshold)
                 {
                     activeSpeakerCount++;
                 }
@@ -156,7 +159,7 @@ internal static class DiarizationTurnDecoder
 
             double frameStart = frameIndex * secondsPerFrame;
             double frameEnd = Math.Min(durationSeconds, (frameIndex + 1) * secondsPerFrame);
-            bool isSilentFrame = primarySpeakerProbability < speakerActiveThreshold || primarySpeakerIndex < 0;
+            bool isSilentFrame = primarySpeakerProbability < options.SpeakerActiveThreshold || primarySpeakerIndex < 0;
             if (isSilentFrame)
             {
                 FlushActiveTurn(turns, ref activeTurn, durationSeconds);
@@ -189,8 +192,8 @@ internal static class DiarizationTurnDecoder
         }
 
         FlushActiveTurn(turns, ref activeTurn, durationSeconds);
-        return mergeFragmentSpeakers
-            ? MergeFragmentSpeakers(turns, fragmentSpeakerMaxSeconds)
+        return options.MergeFragmentSpeakers
+            ? MergeFragmentSpeakers(turns, options.FragmentSpeakerMaxSeconds)
             : turns;
     }
 

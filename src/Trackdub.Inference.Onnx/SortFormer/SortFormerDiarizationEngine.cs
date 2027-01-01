@@ -733,27 +733,20 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         return null;
     }
 
+    private static readonly DiarizationDecodeOptions SortFormerDecodeOptions = new(
+        MaxSupportedSpeakers,
+        SpeakerActiveThreshold,
+        OverlapThreshold,
+        FixedSecondsPerFrame: null,
+        MergeFragmentSpeakers: true,
+        FragmentSpeakerMaxSeconds,
+        ModelLabel: "SortFormer");
+
     internal static DiarizationFrameActivity? DecodeFrameActivity(Tensor<float> probabilities, double durationSeconds) =>
-        DiarizationTurnDecoder.DecodeFrameActivity(
-            probabilities,
-            durationSeconds,
-            MaxSupportedSpeakers,
-            OverlapThreshold,
-            fixedSecondsPerFrame: null,
-            modelLabel: "SortFormer");
+        DiarizationTurnDecoder.DecodeFrameActivity(probabilities, durationSeconds, SortFormerDecodeOptions);
 
     private static IReadOnlyList<DiarizedSpeakerTurn> DecodeTurns(Tensor<float> probabilities, double durationSeconds, string? modelAlias) =>
-        DiarizationTurnDecoder.DecodeTurns(
-            probabilities,
-            durationSeconds,
-            MaxSupportedSpeakers,
-            modelAlias,
-            SpeakerActiveThreshold,
-            OverlapThreshold,
-            fixedSecondsPerFrame: null,
-            mergeFragmentSpeakers: true,
-            fragmentSpeakerMaxSeconds: FragmentSpeakerMaxSeconds,
-            modelLabel: "SortFormer");
+        DiarizationTurnDecoder.DecodeTurns(probabilities, durationSeconds, modelAlias, SortFormerDecodeOptions);
 
     // A speaker slot with only a few seconds in the whole file is almost always a transient label at a
     // speaker change: streaming SortFormer briefly opens a new slot before the incoming speaker settles.

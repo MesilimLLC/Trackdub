@@ -1,9 +1,9 @@
+using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Diarization;
 using Trackdub.Inference.Onnx.NemotronDiarization;
-using Trackdub.Inference.Onnx.Runtime.Planning;
 using Xunit;
 
 namespace Trackdub.Inference.Onnx.Tests.NemotronDiarization;
@@ -13,8 +13,8 @@ public sealed class NemotronDiarizationEngineTests
     [Fact]
     public void ComputeChunkWindow_FirstChunkMiddleChunkAndTail_MatchesDinDeployContract()
     {
-        const long totalSamples = 5_000 * NemotronDiarizationEngine.HopSamples; // 50s -> 5000 frames
-        const int totalFrames = 5_000;
+        const int totalFrames = 8_000;
+        const long totalSamples = totalFrames * (long)NemotronDiarizationEngine.HopSamples;
 
         NemotronDiarizationEngine.ChunkWindowSpec first =
             NemotronDiarizationEngine.ComputeChunkWindow(0, totalFrames, totalSamples);
@@ -27,17 +27,29 @@ public sealed class NemotronDiarizationEngineTests
         Assert.Equal(0L, first.HistoryLength);
         Assert.Equal(2720, first.OutputFrameCount);
 
-        NemotronDiarizationEngine.ChunkWindowSpec second =
+        NemotronDiarizationEngine.ChunkWindowSpec middle =
             NemotronDiarizationEngine.ComputeChunkWindow(2720, totalFrames, totalSamples);
-        long expectedBegin = (2720L * 160L) - 257L;
-        Assert.Equal(expectedBegin, second.AudioReadStart);
-        Assert.Equal(0, second.BufferWriteOffset);
-        Assert.Equal(0L, second.BoundStart);
-        Assert.Equal(totalSamples - expectedBegin, second.BoundEnd);
-        Assert.Equal(totalSamples - expectedBegin, second.AudioReadLength);
-        Assert.Equal(2280L, second.FeatureLength);
-        Assert.Equal(304L, second.HistoryLength);
-        Assert.Equal(2280, second.OutputFrameCount);
+        long middleBegin = (2720L * 160L) - 257L;
+        Assert.Equal(middleBegin, middle.AudioReadStart);
+        Assert.Equal(NemotronDiarizationEngine.ChunkSampleWindow, middle.AudioReadLength);
+        Assert.Equal(0, middle.BufferWriteOffset);
+        Assert.Equal(0L, middle.BoundStart);
+        Assert.Equal(NemotronDiarizationEngine.ChunkSampleWindow, middle.BoundEnd);
+        Assert.Equal(3040L, middle.FeatureLength);
+        Assert.Equal(304L, middle.HistoryLength);
+        Assert.Equal(2720, middle.OutputFrameCount);
+
+        NemotronDiarizationEngine.ChunkWindowSpec tail =
+            NemotronDiarizationEngine.ComputeChunkWindow(5440, totalFrames, totalSamples);
+        long tailBegin = (5440L * 160L) - 257L;
+        Assert.Equal(tailBegin, tail.AudioReadStart);
+        Assert.Equal(0, tail.BufferWriteOffset);
+        Assert.Equal(0L, tail.BoundStart);
+        Assert.Equal(totalSamples - tailBegin, tail.BoundEnd);
+        Assert.Equal(totalSamples - tailBegin, tail.AudioReadLength);
+        Assert.Equal(2560L, tail.FeatureLength);
+        Assert.Equal(304L, tail.HistoryLength);
+        Assert.Equal(2560, tail.OutputFrameCount);
     }
 
     [Fact]
@@ -48,28 +60,50 @@ public sealed class NemotronDiarizationEngineTests
         float[] data = new float[frames * speakers];
         for (int s = 0; s < speakers; s++)
         {
-            // Activate each speaker slot in its own 2-frame window.
             data[(s * 2) * speakers + s] = 0.9f;
             data[((s * 2) + 1) * speakers + s] = 0.8f;
         }
 
-        // Overlap speaker 7 onto speaker 0's first frame.
         data[7] = 0.6f;
 
         var tensor = new DenseTensor<float>(data, [frames, speakers]);
         IReadOnlyList<DiarizedSpeakerTurn> turns = DiarizationTurnDecoder.DecodeTurns(
             tensor,
             durationSeconds: frames * NemotronDiarizationEngine.SecondsPerFrame,
-            maxSupportedSpeakers: NemotronDiarizationEngine.MaxSupportedSpeakers,
             modelAlias: "nemotron-diar-test",
-            fixedSecondsPerFrame: NemotronDiarizationEngine.SecondsPerFrame,
-            mergeFragmentSpeakers: false,
-            modelLabel: "Nemotron-3-Diarization");
+            NemotronDiarizationEngine.DecodeOptions);
 
         Assert.Equal(8, turns.Count);
         Assert.Equal(Enumerable.Range(0, 8).Select(i => $"spk_{i}"), turns.Select(t => t.SpeakerKey));
         Assert.True(turns[0].HasOverlap);
         Assert.All(turns.Skip(1), t => Assert.False(t.HasOverlap));
+    }
+
+    [Fact]
+    public void DecodeTurns_WithNemotronOptions_DoesNotMergeShortSpeakerIntoAdjacentSpeaker()
+    {
+        const int frames = 500;
+        const int speakers = 8;
+        float[] data = new float[frames * speakers];
+        for (int f = 0; f < 400; f++)
+        {
+            data[f * speakers + 0] = 0.9f;
+        }
+
+        for (int f = 400; f < 500; f++)
+        {
+            data[f * speakers + 1] = 0.9f;
+        }
+
+        var tensor = new DenseTensor<float>(data, [frames, speakers]);
+        IReadOnlyList<DiarizedSpeakerTurn> turns = DiarizationTurnDecoder.DecodeTurns(
+            tensor,
+            durationSeconds: frames * NemotronDiarizationEngine.SecondsPerFrame,
+            modelAlias: "nemotron-diar-test",
+            NemotronDiarizationEngine.DecodeOptions);
+
+        Assert.Equal(2, turns.Count);
+        Assert.Equal(["spk_0", "spk_1"], turns.Select(t => t.SpeakerKey));
     }
 
     [Fact]
@@ -87,9 +121,7 @@ public sealed class NemotronDiarizationEngineTests
         DiarizationFrameActivity? activity = DiarizationTurnDecoder.DecodeFrameActivity(
             tensor,
             durationSeconds: 0.04,
-            maxSupportedSpeakers: NemotronDiarizationEngine.MaxSupportedSpeakers,
-            fixedSecondsPerFrame: NemotronDiarizationEngine.SecondsPerFrame,
-            modelLabel: "Nemotron-3-Diarization");
+            NemotronDiarizationEngine.DecodeOptions);
 
         Assert.NotNull(activity);
         Assert.Equal(frames, activity.FrameCount);
@@ -114,10 +146,8 @@ public sealed class NemotronDiarizationEngineTests
             DiarizationTurnDecoder.DecodeTurns(
                 tensor,
                 durationSeconds: 0.01,
-                maxSupportedSpeakers: NemotronDiarizationEngine.MaxSupportedSpeakers,
                 modelAlias: "nemotron-diar-test",
-                fixedSecondsPerFrame: NemotronDiarizationEngine.SecondsPerFrame,
-                modelLabel: "Nemotron-3-Diarization"));
+                NemotronDiarizationEngine.DecodeOptions));
     }
 
     [Fact]
@@ -131,15 +161,41 @@ public sealed class NemotronDiarizationEngineTests
     }
 
     [Fact]
-    public void CreateNemotronDiarizationInputs_ProducesExpectedFixedShapesAndTypes()
+    public void CreateSmokeProbeInputs_ProducesExpectedFixedShapesTypesAndValues()
     {
-        IReadOnlyDictionary<string, int[]> shapes = OnnxExecutionProviderSmokeTester.GetNemotronDiarizationProbeShapesForTesting();
+        IReadOnlyList<NamedOnnxValue> inputs = NemotronDiarizationEngine.CreateSmokeProbeInputs();
+        try
+        {
+            Assert.Equal(6, inputs.Count);
+            Dictionary<string, NamedOnnxValue> byName = inputs.ToDictionary(v => v.Name, StringComparer.Ordinal);
 
-        Assert.Equal([1, 486_753], shapes["samples"]);
-        Assert.Equal([2], shapes["sample_bounds"]);
-        Assert.Equal([1], shapes["feature_length"]);
-        Assert.Equal([1, 304, 512], shapes["history"]);
-        Assert.Equal([1, 264, 8], shapes["history_preds"]);
-        Assert.Equal([1], shapes["history_length"]);
+            Tensor<float> samples = byName["samples"].AsTensor<float>();
+            Assert.Equal([1, 486_753], samples.Dimensions.ToArray());
+
+            Tensor<long> sampleBounds = byName["sample_bounds"].AsTensor<long>();
+            Assert.Equal([2], sampleBounds.Dimensions.ToArray());
+            Assert.Equal([257L, 486_753L], sampleBounds.ToArray());
+
+            Tensor<long> featureLength = byName["feature_length"].AsTensor<long>();
+            Assert.Equal([1], featureLength.Dimensions.ToArray());
+            Assert.Equal([3040L], featureLength.ToArray());
+
+            Tensor<float> history = byName["history"].AsTensor<float>();
+            Assert.Equal([1, 304, 512], history.Dimensions.ToArray());
+
+            Tensor<float> historyPreds = byName["history_preds"].AsTensor<float>();
+            Assert.Equal([1, 264, 8], historyPreds.Dimensions.ToArray());
+
+            Tensor<long> historyLength = byName["history_length"].AsTensor<long>();
+            Assert.Equal([1], historyLength.Dimensions.ToArray());
+            Assert.Equal([0L], historyLength.ToArray());
+        }
+        finally
+        {
+            foreach (IDisposable value in inputs.OfType<IDisposable>())
+            {
+                value.Dispose();
+            }
+        }
     }
 }
