@@ -42,6 +42,7 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                     "whisper-tiny",
                     "whisper-tiny-local",
                     "whisper-tiny-genai",
+                    "whisper-large-v3-turbo-fp16-din-onnx",
                 ],
                 defaultOnnxStageAllowedProviders,
                 ["default", "fp16"],
@@ -51,8 +52,9 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                     ["qwen3-asr"] = PreferDirectMl(WithoutClassicTensorRt(defaultOnnxStageAllowedProviders)),
                     ["whisper-onnx"] = defaultOnnxStageAllowedProviders,
                     ["whisper-genai"] = GenAiProviders(defaultOnnxStageAllowedProviders),
+                    ["whisper-din-onnx"] = [ExecutionProviderKind.TensorRTRtx],
                 },
-                AllowedEngineFamilies: ["parakeet-tdt", "qwen3-asr", "whisper-onnx", "whisper-genai"]),
+                AllowedEngineFamilies: ["parakeet-tdt", "qwen3-asr", "whisper-onnx", "whisper-genai", "whisper-din-onnx"]),
             [RuntimeStage.Translation] = new(
                 RuntimeStage.Translation,
                 ModelTask.Translation,
