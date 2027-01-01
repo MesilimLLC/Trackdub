@@ -98,6 +98,47 @@ public sealed class MultiShotTargetValidatorTests
         Assert.Equal(MultiShotMaskStatus.Blocked, Assert.Single(gapped.Targets).MaskStatus);
     }
 
+    [Fact]
+    public void OutOfOrderTargetDoesNotMaskSubsequentOverlapAndMissingModelHashNeedsGeneration()
+    {
+        var speaker = Guid.NewGuid();
+        var shotA = new VisualShot(Guid.NewGuid(), new(0, 1000));
+        var shotB = new VisualShot(Guid.NewGuid(), new(1000, 2000));
+        var shotC = new VisualShot(Guid.NewGuid(), new(2000, 3000));
+        var trackA = Track(shotA.Id, [120]);
+        var trackB = Track(shotB.Id, [1120]);
+        var trackC = Track(shotC.Id, [2120]);
+        var revision = BuildRevision(speaker, [shotA, shotB, shotC], [trackA, trackB, trackC],
+            withInferenceMasks: false, []);
+
+        // Target 1: [1000, 1500), Target 2: [0, 500) (out-of-order), Target 3: [1200, 1500) (overlaps Target 1).
+        var overlap = MultiShotTargetValidator.Validate(revision, source, speaker,
+            [new(shotB.Id, trackB.Id, new(1000, 1500), 1120),
+             new(shotA.Id, trackA.Id, new(0, 500), 120),
+             new(shotC.Id, trackC.Id, new(1200, 1500), 2120)],
+            timeline, audio48, RegionalAudioTrimMode.Exact, 20, requirePublishedMasks: false);
+        Assert.False(overlap.IsValid);
+        Assert.Equal(MultiShotMaskStatus.Blocked, overlap.Targets[1].MaskStatus);
+        Assert.Equal(MultiShotMaskStatus.Blocked, overlap.Targets[2].MaskStatus);
+
+        // Mask with missing ModelSha256 must return NeedsGeneration (matching ValidateRegionalMasks).
+        var withBadMask = BuildRevision(speaker, [shotA], [trackA], withInferenceMasks: true, [new(0, 500)]);
+        var stripped = withBadMask with
+        {
+            Map = withBadMask.Map with
+            {
+                ConditioningArtifacts = withBadMask.Map.ConditioningArtifacts
+                    .Select(a => a with { ModelSha256 = null })
+                    .ToImmutableArray(),
+            },
+        };
+        var res = MultiShotTargetValidator.Validate(stripped, source, speaker,
+            [new(shotA.Id, trackA.Id, new(0, 500), 120)],
+            timeline, audio48, RegionalAudioTrimMode.Exact, 20, requirePublishedMasks: true);
+        Assert.False(res.IsValid);
+        Assert.Equal(MultiShotMaskStatus.NeedsGeneration, Assert.Single(res.Targets).MaskStatus);
+    }
+
     private static VisualTrack Track(Guid shotId, long[] obsPts) =>
         new(Guid.NewGuid(), shotId, "face", "provider-v1",
             obsPts.Select(p => new VisualObservation(p, 0.1, 0.1, 0.2, 0.2, 0.9)).ToImmutableArray());

@@ -204,7 +204,7 @@ public sealed partial class TrackdubSession
             throw new InvalidOperationException($"StalePreparation: {validated.BlockedReason ?? "target is blocked."}");
         }
 
-        VerifyPreparedMatchesRecomputed(preparedShot, validated.InferencePlan);
+        VerifyPreparedMatchesRecomputed(preparedShot, validated.TrimPlan, validated.InferencePlan);
         await VerifyExportedFrameHashesAsync(preparedShot, cancellationToken).ConfigureAwait(false);
         ValidateTrackerRecipe(review, producerVersion, modelSha256, validated.InferencePlan);
         await ValidateReviewedMaskDigestsAsync(cells, review, validated.InferencePlan, cancellationToken)
@@ -252,8 +252,17 @@ public sealed partial class TrackdubSession
         return validation.Targets[0];
     }
 
-    private static void VerifyPreparedMatchesRecomputed(PreparedShotMasks prepared, VisualFrameGridPlan recomputed)
+    private static void VerifyPreparedMatchesRecomputed(
+        PreparedShotMasks prepared, RegionalAudioTrimPlan recomputedTrim, VisualFrameGridPlan recomputed)
     {
+        if (prepared.Trim.EffectiveRange != recomputedTrim.EffectiveRange ||
+            prepared.Trim.AudioStreamStartPts != recomputedTrim.AudioStreamStartPts ||
+            prepared.Trim.AudioStreamEndPts != recomputedTrim.AudioStreamEndPts ||
+            prepared.Trim.AudioStartOffsetFromVideoOrigin != recomputedTrim.AudioStartOffsetFromVideoOrigin ||
+            prepared.Trim.AudioFormat != recomputedTrim.AudioFormat)
+        {
+            throw new InvalidOperationException("StalePreparation: recomputed audio trim plan no longer matches preparation.");
+        }
         if (prepared.InferencePlan is null ||
             prepared.InferencePlan.Range != recomputed.Range ||
             prepared.InferencePlan.Cells.Length != recomputed.Cells.Length ||

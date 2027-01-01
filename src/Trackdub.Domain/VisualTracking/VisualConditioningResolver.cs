@@ -82,14 +82,28 @@ public static class VisualConditioningResolver
         VisualMapRevision revision, VisualSourceKey expectedSource, Guid speakerId,
         VisualInterval range, VisualConditioningKind kind)
     {
-        var target = SelectReviewedTarget(revision, expectedSource, speakerId, range);
-        if (target.Status != VisualConditioningSelectionStatus.EvidenceSelected)
+        ArgumentNullException.ThrowIfNull(revision);
+        ArgumentNullException.ThrowIfNull(expectedSource);
+        revision.Map.Validate();
+        expectedSource.Validate();
+        if (speakerId == Guid.Empty || !new VisualInterval(expectedSource.OriginPts,
+                expectedSource.OriginPts + expectedSource.DurationPts).Contains(range))
         {
-            return target;
+            throw new ArgumentException("Target speaker and source interval must be valid.");
+        }
+        if (revision.Map.Source != expectedSource)
+        {
+            return new(revision.Id, speakerId, null, range, VisualConditioningSelectionStatus.SourceMismatch, []);
         }
         if (kind is not (VisualConditioningKind.MouthFrames or VisualConditioningKind.SegmentationMasks))
         {
             return new(revision.Id, speakerId, null, range, VisualConditioningSelectionStatus.UnsupportedKind, []);
+        }
+
+        var target = SelectReviewedTarget(revision, expectedSource, speakerId, range);
+        if (target.Status != VisualConditioningSelectionStatus.EvidenceSelected)
+        {
+            return target;
         }
 
         var map = revision.Map;

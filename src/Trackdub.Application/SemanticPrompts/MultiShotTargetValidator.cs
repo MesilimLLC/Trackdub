@@ -104,7 +104,9 @@ public static class MultiShotTargetValidator
             {
                 blockReason = "Multi-shot target ranges must be non-overlapping and ordered by start PTS.";
             }
-            previousEnd = target.RequestedRange.End;
+            previousEnd = previousEnd.HasValue
+                ? Math.Max(previousEnd.Value, target.RequestedRange.End)
+                : target.RequestedRange.End;
 
             VisualShot? shot = map.Shots.SingleOrDefault(s => s.Id == target.ShotId);
             if (blockReason is null && shot is null)
@@ -224,41 +226,17 @@ public static class MultiShotTargetValidator
                 artifact.Range != cell.TargetRange ||
                 artifact.ByteCount != profile.Bytes ||
                 artifact.Recipe != profile.Recipe ||
-                !HasExactInferenceProvenance(artifact.ProducerVersion, cell.SourcePts.Value, cell.TimestampSeconds.Value))
+                artifact.ModelSha256 is not { Length: 64 } modelHash ||
+                !modelHash.All(char.IsAsciiHexDigit) ||
+                !VisualFrameGridPlan.TryParseInferenceProvenance(
+                    artifact.ProducerVersion, out string ptsSha256, out long pts, out double ts) ||
+                !string.Equals(ptsSha256, inferencePlan.OriginalPtsSha256, StringComparison.OrdinalIgnoreCase) ||
+                pts != cell.SourcePts.Value ||
+                Math.Abs(ts - cell.TimestampSeconds.Value) > 1e-9d)
             {
                 return false;
             }
         }
         return true;
-    }
-
-    private static bool HasExactInferenceProvenance(string producerVersion, long expectedSourcePts, double expectedTimestamp)
-    {
-        if (string.IsNullOrWhiteSpace(producerVersion))
-        {
-            return false;
-        }
-        bool foundPts = false;
-        bool foundTimestamp = false;
-        foreach (string token in producerVersion.Split(';'))
-        {
-            if (token.StartsWith("frame-pts=", StringComparison.Ordinal))
-            {
-                if (long.TryParse(token.AsSpan("frame-pts=".Length), NumberStyles.Integer,
-                        CultureInfo.InvariantCulture, out long pts) && pts == expectedSourcePts)
-                {
-                    foundPts = true;
-                }
-            }
-            else if (token.StartsWith("inference-timestamp=", StringComparison.Ordinal))
-            {
-                if (double.TryParse(token.AsSpan("inference-timestamp=".Length), NumberStyles.Float,
-                        CultureInfo.InvariantCulture, out double ts) && Math.Abs(ts - expectedTimestamp) <= 1e-9)
-                {
-                    foundTimestamp = true;
-                }
-            }
-        }
-        return foundPts && foundTimestamp;
     }
 }

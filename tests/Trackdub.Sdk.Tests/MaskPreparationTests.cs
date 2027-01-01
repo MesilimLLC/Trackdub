@@ -165,6 +165,17 @@ public sealed class MaskPreparationTests : IDisposable
         var (freshCells, freshReview) = CreateReviewedMasks(prep.Shots[0], producer, modelHash);
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             session.PublishPreparedMasksAsync(prep, shot.Id, rev0.Id, freshCells, producer, new string('f', 64), freshReview, token));
+
+        // Unaccepted review must fail before acquiring lock or publishing.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            session.PublishPreparedMasksAsync(prep, shot.Id, rev0.Id, freshCells, producer, modelHash,
+                freshReview with { Accepted = false }, token));
+
+        // Stale preparation (different/unrelated preparation revision ID) must fail with StalePreparation.
+        var stalePrep = prep with { RevisionId = Guid.NewGuid() };
+        var staleEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            session.PublishPreparedMasksAsync(stalePrep, shot.Id, rev0.Id, freshCells, producer, modelHash, freshReview, token));
+        Assert.Contains("StalePreparation", staleEx.Message, StringComparison.Ordinal);
     }
 
     private (VisualConditioningFramePublication[] Cells, MaskReviewEvidence Review) CreateReviewedMasks(

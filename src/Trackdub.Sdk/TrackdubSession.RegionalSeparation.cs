@@ -280,6 +280,7 @@ public sealed partial class TrackdubSession
             throw new InvalidDataException("The reviewed region requires a complete mask prompt.");
         var source = staged.Revision.Map.Source;
         long previousPts = -1;
+        string? expectedTimelineHash = null;
         for (int i = 0; i < staged.Masks.Length; i++)
         {
             var mask = staged.Masks[i];
@@ -291,7 +292,9 @@ public sealed partial class TrackdubSession
 
             if (gridAnchor == VisualFrameGridAnchor.InferenceRange)
             {
-                if (!TryReadInferenceMaskProvenance(provenance, out long originalPts, out double inferenceTimestamp) ||
+                if (!VisualFrameGridPlan.TryParseInferenceProvenance(
+                        mask.ProducerVersion, out string timelineHash, out long originalPts, out double inferenceTimestamp) ||
+                    (expectedTimelineHash is not null && !string.Equals(timelineHash, expectedTimelineHash, StringComparison.Ordinal)) ||
                     originalPts <= previousPts ||
                     mask.Range.Start < region.Start || mask.Range.End > region.End ||
                     originalPts < mask.Range.Start || originalPts >= mask.Range.End ||
@@ -302,6 +305,7 @@ public sealed partial class TrackdubSession
                     video.Frames[i].PixelsPath != frame.Path ||
                     video.Frames[i].TimestampSeconds != frame.RegionTimestampSeconds)
                     throw new InvalidDataException("Expected verified inference-grid mask provenance for the selected track and exact frame.");
+                expectedTimelineHash ??= timelineHash;
                 previousPts = originalPts;
             }
             else
@@ -317,37 +321,6 @@ public sealed partial class TrackdubSession
                 previousPts = originalPts;
             }
         }
-    }
-
-    private static bool TryReadInferenceMaskProvenance(string[] provenance, out long pts, out double timestamp)
-    {
-        const string ptsPrefix = "frame-pts=";
-        const string digestPrefix = "source-pts-sha256=";
-        const string tsPrefix = "inference-timestamp=";
-        pts = -1;
-        timestamp = double.NaN;
-        bool hasDigest = false, hasPts = false, hasTs = false;
-        foreach (string token in provenance)
-        {
-            if (token.StartsWith(digestPrefix, StringComparison.Ordinal) &&
-                token.Length == digestPrefix.Length + 64 &&
-                token[digestPrefix.Length..].All(char.IsAsciiHexDigitLower))
-            {
-                hasDigest = true;
-            }
-            else if (token.StartsWith(ptsPrefix, StringComparison.Ordinal) &&
-                long.TryParse(token.AsSpan(ptsPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out pts))
-            {
-                hasPts = true;
-            }
-            else if (token.StartsWith(tsPrefix, StringComparison.Ordinal) &&
-                double.TryParse(token.AsSpan(tsPrefix.Length), NumberStyles.Float, CultureInfo.InvariantCulture, out timestamp) &&
-                double.IsFinite(timestamp))
-            {
-                hasTs = true;
-            }
-        }
-        return hasDigest && hasPts && hasTs;
     }
 
     private static bool TryReadMaskSourcePts(string[] provenance, out long pts)

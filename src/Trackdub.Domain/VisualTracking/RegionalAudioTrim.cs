@@ -236,24 +236,6 @@ public static class RegionalAudioTrim
 
         long trimStart = checked(startSample.Pts - requestedRange.Start);
         long trimEnd = checked(requestedRange.End - endSample.Pts);
-        if (!WithinRationalCap(trimStart, videoNum, videoDen, maximumTrimPerEdgeMilliseconds) ||
-            !WithinRationalCap(trimEnd, videoNum, videoDen, maximumTrimPerEdgeMilliseconds))
-        {
-            return new(requestedRange, new(startSample.Pts, endSample.Pts),
-                WithinRationalCap(trimStart, videoNum, videoDen, maximumTrimPerEdgeMilliseconds)
-                    ? (trimStart == 0 ? EdgeExact : EdgeInwardContained)
-                    : EdgeBlocked,
-                WithinRationalCap(trimEnd, videoNum, videoDen, maximumTrimPerEdgeMilliseconds)
-                    ? (trimEnd == 0 ? EdgeExact : EdgeInwardContained)
-                    : EdgeBlocked,
-                trimStart, trimEnd,
-                startSample.NativeSample, endSample.NativeSample,
-                startSample.DecodedPts, endSample.DecodedPts,
-                startSample.Sample48Khz, endSample.Sample48Khz,
-                maximumTrimPerEdgeMilliseconds, audioOffset, audioFormat,
-                "Required inward audio trim exceeds the configured per-edge cap.");
-        }
-
         if (audioDurationSamples.HasValue && endSample.NativeSample > audioDurationSamples.Value)
         {
             return Blocked(requestedRange, maximumTrimPerEdgeMilliseconds, audioOffset, audioFormat,
@@ -341,7 +323,7 @@ public static class RegionalAudioTrim
         Int128 audioNum = audioFormat.TimeBaseNumerator;
         Int128 audioDen = audioFormat.TimeBaseDenominator;
 
-        Int128 sample48Num = (Int128)(pts - source.OriginPts) * videoNum * TargetSampleRate;
+        Int128 sample48Num = ((Int128)pts - source.OriginPts) * videoNum * TargetSampleRate;
         if (sample48Num < 0 || sample48Num % videoDen != 0)
         {
             return false;

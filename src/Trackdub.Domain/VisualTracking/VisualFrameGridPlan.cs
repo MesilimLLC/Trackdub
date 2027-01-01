@@ -318,6 +318,57 @@ public sealed record VisualFrameGridPlan(VisualSourceKey Source, Guid ShotId, Vi
     public static string HashOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
         => HashAndValidateOriginalPts(source, originalPts);
 
+    /// <summary>Parses inference-grid artifact provenance shared by upfront validation and
+    /// runtime separation checks. Requires a non-empty producer, 64-char lowercase hex
+    /// source-pts-sha256, non-negative frame-pts, and finite inference-timestamp.</summary>
+    public static bool TryParseInferenceProvenance(
+        string? producerVersion, out string sourcePtsSha256, out long framePts, out double inferenceTimestamp)
+    {
+        const string digestPrefix = "source-pts-sha256=";
+        const string ptsPrefix = "frame-pts=";
+        const string tsPrefix = "inference-timestamp=";
+        sourcePtsSha256 = string.Empty;
+        framePts = -1;
+        inferenceTimestamp = double.NaN;
+        if (string.IsNullOrWhiteSpace(producerVersion))
+        {
+            return false;
+        }
+
+        string[] tokens = producerVersion.Split(';');
+        if (tokens.Length < 4 || string.IsNullOrWhiteSpace(tokens[0]))
+        {
+            return false;
+        }
+
+        bool hasDigest = false, hasPts = false, hasTs = false;
+        for (int i = 1; i < tokens.Length; i++)
+        {
+            string token = tokens[i];
+            if (token.StartsWith(digestPrefix, StringComparison.Ordinal) &&
+                token.Length == digestPrefix.Length + 64 &&
+                token[digestPrefix.Length..].All(char.IsAsciiHexDigitLower))
+            {
+                sourcePtsSha256 = token[digestPrefix.Length..];
+                hasDigest = true;
+            }
+            else if (token.StartsWith(ptsPrefix, StringComparison.Ordinal) &&
+                long.TryParse(token.AsSpan(ptsPrefix.Length), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out framePts))
+            {
+                hasPts = true;
+            }
+            else if (token.StartsWith(tsPrefix, StringComparison.Ordinal) &&
+                double.TryParse(token.AsSpan(tsPrefix.Length), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out inferenceTimestamp) &&
+                double.IsFinite(inferenceTimestamp))
+            {
+                hasTs = true;
+            }
+        }
+        return hasDigest && hasPts && hasTs;
+    }
+
     internal static void ValidateOriginalPts(VisualSourceKey source, IReadOnlyList<long> originalPts)
     {
         ArgumentNullException.ThrowIfNull(source);

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Trackdub.Application.SemanticPrompts;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
@@ -11,6 +12,7 @@ using Trackdub.Contracts.SemanticPrompts;
 using Trackdub.Contracts.Transcripts;
 using Trackdub.Contracts.VisualTracking;
 using Trackdub.Domain;
+using Trackdub.Domain.SemanticPrompts;
 using Trackdub.Domain.VisualTracking;
 using Trackdub.Sdk.Composition;
 using Trackdub.TestDoubles;
@@ -73,7 +75,7 @@ public sealed class MultiShotRegionalSeparationTests : IDisposable
         using var factory = CreateFactory();
         var (session, rev, speakerId, shotA, trackA, shotB, trackB) =
             await CreateTwoShotProjectAsync(factory, includeMasksForShotB: true, token);
-        await using var _ = session;
+        await using var sessionLease = session;
 
         int inFlight = 0, maxInFlight = 0;
         var observedTracks = new List<Guid>();
@@ -116,7 +118,7 @@ public sealed class MultiShotRegionalSeparationTests : IDisposable
         using var factory = CreateFactory();
         var (session, rev, speakerId, shotA, trackA, shotB, trackB) =
             await CreateTwoShotProjectAsync(factory, includeMasksForShotB: true, token);
-        await using var _ = session;
+        await using var sessionLease = session;
 
         var request = new MultiShotRegionalSeparationRequest(
             rev.Id, speakerId,
@@ -146,6 +148,87 @@ public sealed class MultiShotRegionalSeparationTests : IDisposable
 
         using var postLock = ProjectLock.Acquire(session.ProjectRootPath);
         Assert.NotNull(postLock);
+    }
+
+    [Fact]
+    public async Task EndToEndSeparateReviewedShotsExercisesRealCoreNonOwningLeaseAndGenericFallback()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var engine = new FakeSeparationEngine();
+        using var factory = CreateFactory(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IStemSeparationEngine>(engine));
+            services.Replace(ServiceDescriptor.Singleton<IRegionalSourceAudioDecoder>(new FakeRegionalAudioDecoder()));
+            services.Replace(ServiceDescriptor.Singleton<ISemanticSourceDecoder>(new FakeSemanticDecoder()));
+            services.Replace(ServiceDescriptor.Singleton<IAudioEventTagger>(new EmptyAudioTagger()));
+            services.Replace(ServiceDescriptor.Singleton<IVisualSemanticAnalyzer>(new EmptyVisualAnalyzer()));
+        });
+
+        var (session, rev, speakerId, shotA, trackA, shotB, trackB) =
+            await CreateTwoShotProjectAsync(factory, includeMasksForShotB: true, token);
+        await using var sessionLease = session;
+
+        var request = new MultiShotRegionalSeparationRequest(
+            rev.Id, speakerId,
+            [new(shotA.Id, trackA.Id, new(0, 500), 120),
+             new(shotB.Id, trackB.Id, new(1000, 1500), 1120)],
+            Conditioning: RegionalSeparationConditioning.CombinedWithGenericFallback,
+            AudioTrim: RegionalAudioTrimMode.Exact);
+
+        var result = await session.SeparateReviewedShotsAsync(request, progress: null, token);
+
+        Assert.Equal(2, result.Segments.Length);
+        Assert.Equal(2, engine.Calls);
+        Assert.All(result.Segments, seg =>
+        {
+            Assert.Equal("speech", seg.Separation.PromptText);
+            Assert.NotEmpty(seg.Separation.SemanticFallbackReasons);
+            Assert.Equal(VisualFrameGridAnchor.InferenceRange, seg.Separation.Request.ConditioningGrid);
+            Assert.NotNull(seg.Separation.AudioTrim);
+        });
+
+        using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Join(result.OutputDirectory, "receipt.json"), token));
+        Assert.Equal("Completed", doc.RootElement.GetProperty("Status").GetString());
+        Assert.Equal(2, doc.RootElement.GetProperty("Segments").GetArrayLength());
+        Assert.True(doc.RootElement.GetProperty("Segments")[0].TryGetProperty("InferenceGrid", out _));
+        Assert.True(doc.RootElement.GetProperty("Segments")[0].TryGetProperty("RuntimeMetadata", out _));
+
+        // Pre-lock validation rejects duplicate shot IDs before touching the lock.
+        using var held = ProjectLock.Acquire(session.ProjectRootPath);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            session.SeparateReviewedShotsAsync(request with
+            {
+                Targets = [new(shotA.Id, trackA.Id, new(0, 250), 120), new(shotA.Id, trackA.Id, new(250, 500), 120)]
+            }, progress: null, token));
+    }
+
+    [Fact]
+    public async Task CombinedWithAnchorsRejectsNonExactInwardTrim()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var audio441 = new RegionalSourceAudioFormat(1, 44100, 2, 0, 1, 44100, 176_400);
+        using var factory = CreateFactory(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IRegionalSourceAudioProbe>(new FakeAudioProbe(audio441)));
+        });
+        var (session, rev, speakerId, shotA, trackA, _, _) =
+            await CreateTwoShotProjectAsync(factory, includeMasksForShotB: false, token);
+        await using var _ = session;
+
+        var anchors = new SemanticAnchorAudioClockEvidence(
+            rev.Id, rev.Map.Source, speakerId, new(110, 500), new string('a', 64), 18720,
+            new string('b', 64), new string('c', 64), [], []);
+        var req = new RegionalSeparationRequest(
+            rev.Id, speakerId, trackA.Id, new(103, 507), 120,
+            Conditioning: RegionalSeparationConditioning.CombinedWithAnchors,
+            AnchorEvidence: anchors,
+            ConditioningGrid: VisualFrameGridAnchor.InferenceRange,
+            AudioTrim: RegionalAudioTrimMode.InwardContained,
+            MaximumAudioTrimMilliseconds: 20);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            session.SeparateReviewedRegionAsync(req, progress: null, token));
+        Assert.Contains("CombinedWithAnchors", ex.Message, StringComparison.Ordinal);
     }
 
     private async Task<(TrackdubSession Session, VisualMapRevision Revision, Guid SpeakerId,
@@ -230,7 +313,7 @@ public sealed class MultiShotRegionalSeparationTests : IDisposable
             TimeSpan.FromMilliseconds(5), trim);
     }
 
-    private TrackdubSessionFactory CreateFactory()
+    private TrackdubSessionFactory CreateFactory(Action<IServiceCollection>? configure = null)
     {
         var options = new TrackdubOptions
         {
@@ -239,11 +322,96 @@ public sealed class MultiShotRegionalSeparationTests : IDisposable
                 services.Replace(ServiceDescriptor.Singleton<IMediaProbe, FakeMediaProbe>());
                 services.Replace(ServiceDescriptor.Singleton<IRegionalSourceAudioProbe>(new FakeAudioProbe(audio48)));
                 services.Replace(ServiceDescriptor.Singleton<IExactSourceFrameDecoder>(new FakeExactFrameDecoder(timeline)));
+                configure?.Invoke(services);
             },
         };
         var services = new ServiceCollection();
         services.AddHeadlessTrackdub(options);
         return new TrackdubSessionFactory(services.BuildServiceProvider());
+    }
+
+    private sealed class FakeSeparationEngine : IStemSeparationEngine, IStageRuntimeExecutionReporter
+    {
+        public int Calls { get; private set; }
+        public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
+
+        public Task<StemSeparationResult> SeparateAsync(StemSeparationRequest request,
+            IProgress<StemSeparationProgress>? progress, CancellationToken cancellationToken)
+        {
+            Calls++;
+            File.Copy(request.SourceAudioPath, request.VocalsOutputPath, overwrite: true);
+            File.Copy(request.SourceAudioPath, request.AmbianceOutputPath, overwrite: true);
+            LastExecutionSummary = new StageRuntimeExecutionSummary(
+                "cpu", "cpu", "tonythethompson/sam-audio-small-tv-onnx", "sam-audio-small-tv-onnx");
+            return Task.FromResult(new StemSeparationResult(
+                0.5d,
+                48000,
+                1,
+                new Dictionary<string, string>
+                {
+                    ["model_sha256"] = new string('a', 64),
+                    ["residual_semantics"] = "native-residual",
+                }));
+        }
+    }
+
+    private sealed class FakeRegionalAudioDecoder : IRegionalSourceAudioDecoder
+    {
+        public Task<RegionalSourceAudioReceipt> DecodeRegionAsync(string sourcePath, VisualSourceKey source,
+            VisualInterval range, string inputWavePath, CancellationToken cancellationToken) =>
+            WriteFakeWaveAsync(inputWavePath, 24000);
+
+        public Task<RegionalSourceAudioReceipt> DecodeRegionAsync(string sourcePath, VisualSourceKey source,
+            RegionalSourceAudioFormat audioFormat, RegionalAudioTrimPlan trimPlan, string inputWavePath,
+            CancellationToken cancellationToken) =>
+            WriteFakeWaveAsync(inputWavePath, trimPlan.SampleCount48Khz);
+
+        public Task<string> VerifyRegionWaveAsync(string wavePath, long sampleCount48Khz, CancellationToken cancellationToken)
+        {
+            byte[] bytes = File.ReadAllBytes(wavePath);
+            return Task.FromResult(Convert.ToHexString(SHA256.HashData(bytes)));
+        }
+
+        private static Task<RegionalSourceAudioReceipt> WriteFakeWaveAsync(string path, long samples)
+        {
+            byte[] data = [1, 2, 3, 4];
+            File.WriteAllBytes(path, data);
+            string hash = Convert.ToHexString(SHA256.HashData(data));
+            return Task.FromResult(new RegionalSourceAudioReceipt(1, 48000, 2, 0, samples, 0, samples, 1.0, hash));
+        }
+    }
+
+    private sealed class FakeSemanticDecoder : ISemanticSourceDecoder
+    {
+        public Task<SemanticSourceInputs> DecodeAsync(string sourcePath, VisualSourceKey source, long framePts,
+            VisualInterval audioRange, CancellationToken cancellationToken)
+        {
+            byte[] rgba = new byte[source.Width * source.Height * 4];
+            float[] audio = new float[8000];
+            string audioHash = Convert.ToHexString(SHA256.HashData(new byte[audio.Length * sizeof(float)])).ToLowerInvariant();
+            return Task.FromResult(new SemanticSourceInputs(
+                new SourceRgbaFrame(framePts, source.Width, source.Height, rgba),
+                Convert.ToHexString(SHA256.HashData(rgba)).ToLowerInvariant(),
+                audioRange,
+                audio,
+                audioHash,
+                1.0));
+        }
+    }
+
+    private sealed class EmptyAudioTagger : IAudioEventTagger
+    {
+        public Task<AudioEventTaggingEvidence> TagAsync(string sourceSha256, ReadOnlyMemory<float> pcm,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("Missing test model.");
+    }
+
+    private sealed class EmptyVisualAnalyzer : IVisualSemanticAnalyzer
+    {
+        public Task<VisualSemanticEvidence> DetectObjectsAsync(VisualSourceKey source, SourceRgbaFrame frame,
+            string frameSha256, CancellationToken cancellationToken) => throw new InvalidOperationException("Missing test model.");
+
+        public Task<SemanticTargetCaption> CaptionTargetAsync(SemanticPersonSeed seed, SourceRgbaFrame frame,
+            CancellationToken cancellationToken) => throw new InvalidOperationException("Missing test model.");
     }
 
     private sealed class FakeAudioProbe(RegionalSourceAudioFormat format) : IRegionalSourceAudioProbe

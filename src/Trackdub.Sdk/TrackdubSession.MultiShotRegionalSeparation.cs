@@ -128,21 +128,54 @@ public sealed partial class TrackdubSession
                 segments.Add(new(target.ShotId, target.TrackId, childResult));
                 await RevalidateSourceAndRevisionAsync(request.RevisionId, source, cancellationToken)
                     .ConfigureAwait(false);
-                await WriteParentReceiptAtomicAsync(receiptPath, request, segments.ToArray(),
-                    failedShotId: null, failureMessage: null, cancellationToken).ConfigureAwait(false);
+                if (index + 1 < validation.Targets.Length)
+                {
+                    await WriteParentReceiptAtomicAsync(receiptPath, request, segments.ToArray(),
+                        status: "InProgress", failedShotId: null, failureMessage: null, cancellationToken)
+                        .ConfigureAwait(false);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException)
             {
-                await WriteParentReceiptAtomicAsync(receiptPath, request, segments.ToArray(),
-                    failedShotId: target.ShotId, failureMessage: ex.Message, CancellationToken.None)
-                    .ConfigureAwait(false);
+                await TryWriteFailureReceiptAfterRevalidationAsync(receiptPath, request, source,
+                    segments.ToArray(), status: "Canceled", failedShotId: target.ShotId,
+                    failureMessage: "Multi-shot separation was canceled.").ConfigureAwait(false);
+                throw;
+            }
+            catch (Exception ex)
+            {
+                await TryWriteFailureReceiptAfterRevalidationAsync(receiptPath, request, source,
+                    segments.ToArray(), status: "Failed", failedShotId: target.ShotId,
+                    failureMessage: ex.Message).ConfigureAwait(false);
                 throw;
             }
         }
 
         string receiptHash = await WriteParentReceiptAtomicAsync(receiptPath, request, segments.ToArray(),
-            failedShotId: null, failureMessage: null, cancellationToken).ConfigureAwait(false);
+            status: "Completed", failedShotId: null, failureMessage: null, cancellationToken).ConfigureAwait(false);
         return new(runDir, request.RevisionId, request.SpeakerId, segments.MoveToImmutable(), receiptHash);
+    }
+
+    private async Task TryWriteFailureReceiptAfterRevalidationAsync(
+        string receiptPath,
+        MultiShotRegionalSeparationRequest request,
+        VisualSourceKey expectedSource,
+        MultiShotSegmentResult[] completedSegments,
+        string status,
+        Guid failedShotId,
+        string failureMessage)
+    {
+        try
+        {
+            await RevalidateSourceAndRevisionAsync(request.RevisionId, expectedSource, CancellationToken.None)
+                .ConfigureAwait(false);
+            await WriteParentReceiptAtomicAsync(receiptPath, request, completedSegments,
+                status, failedShotId, failureMessage, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Do not publish a parent receipt if source/map revalidation fails.
+        }
     }
 
     private async Task RevalidateSourceAndRevisionAsync(
@@ -159,6 +192,7 @@ public sealed partial class TrackdubSession
         string receiptPath,
         MultiShotRegionalSeparationRequest request,
         MultiShotSegmentResult[] completedSegments,
+        string status,
         Guid? failedShotId,
         string? failureMessage,
         CancellationToken ct)
@@ -170,7 +204,7 @@ public sealed partial class TrackdubSession
             request.Conditioning,
             request.AudioTrim,
             request.MaximumAudioTrimMilliseconds,
-            Status = failedShotId.HasValue ? "Failed" : "Completed",
+            Status = status,
             FailedShotId = failedShotId,
             FailureMessage = failureMessage,
             Segments = completedSegments.Select(seg => new
@@ -179,11 +213,20 @@ public sealed partial class TrackdubSession
                 seg.TrackId,
                 seg.Separation.OutputDirectory,
                 seg.Separation.AudioTrim,
+                InferenceGrid = new
+                {
+                    GridAnchor = seg.Separation.Request.ConditioningGrid.ToString(),
+                    OriginPts = seg.Separation.Request.Region.Start,
+                    MaskCount = seg.Separation.Masks.Length,
+                    MaskRanges = seg.Separation.Masks.Select(m => m.Range).ToArray(),
+                    MaskProvenance = seg.Separation.Masks.Select(m => m.ProducerVersion).ToArray(),
+                },
                 seg.Separation.PromptText,
                 seg.Separation.SemanticTarget,
                 seg.Separation.SemanticFallbackReasons,
                 seg.Separation.ModelSha256,
                 seg.Separation.Runtime,
+                seg.Separation.RuntimeMetadata,
                 seg.Separation.Input,
                 seg.Separation.Target,
                 seg.Separation.NativeResidual,
@@ -219,6 +262,26 @@ public sealed partial class TrackdubSession
         if (request.MaximumAudioTrimMilliseconds is < 0 or > RegionalAudioTrim.MaxTrimMillisecondsLimit)
         {
             throw new ArgumentOutOfRangeException(nameof(request.MaximumAudioTrimMilliseconds));
+        }
+
+        var seenShots = new HashSet<Guid>();
+        long? previousEnd = null;
+        foreach (var target in request.Targets)
+        {
+            if (target is null || target.ShotId == Guid.Empty || target.TrackId == Guid.Empty ||
+                target.RequestedRange.End <= target.RequestedRange.Start)
+            {
+                throw new ArgumentException("Each multi-shot target requires valid non-empty IDs and positive range.");
+            }
+            if (!seenShots.Add(target.ShotId))
+            {
+                throw new ArgumentException($"Duplicate shot ID {target.ShotId:D} in multi-shot request.");
+            }
+            if (previousEnd.HasValue && target.RequestedRange.Start < previousEnd.Value)
+            {
+                throw new ArgumentException("Multi-shot target ranges must be non-overlapping and ordered.");
+            }
+            previousEnd = target.RequestedRange.End;
         }
     }
 
