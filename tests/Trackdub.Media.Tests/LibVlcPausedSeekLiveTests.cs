@@ -25,6 +25,7 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
     private const int KeyFrameIntervalSeconds = 10;
     private const int FrameIndexBits = 10;
     private const int FrameTolerance = 2;
+    private const double SlowSeekSeconds = 19.9;
 
     private static readonly TimeSpan FrameTimeout = TimeSpan.FromSeconds(5);
 
@@ -246,17 +247,103 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         Assert.True(failures.Count == 0, Describe(failures, TargetSeconds.Length));
     }
 
+    [Fact]
+    public async Task Seek_right_after_the_preview_frame_rewind_starts_shows_target_frame()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using Session session = await OpenSessionAsync(ct, bFrames: false);
+        List<string> failures = [];
+
+        foreach (double seconds in TargetSeconds)
+        {
+            await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
+            await session.Backend.PreparePreviewFrameAsync(ct);
+
+            // Long enough for LibVLC to take up the rewind, too short for it to show its picture.
+            await Task.Delay(30, ct);
+            await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
+            await session.CheckPausedOnAsync(seconds, failures, ct);
+        }
+
+        Assert.True(failures.Count == 0, Describe(failures, TargetSeconds.Length));
+    }
+
+    [Fact]
+    public async Task Seek_after_a_cancelled_paused_seek_lets_that_picture_arrive_first()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using Session session = await OpenSessionAsync(ct, bFrames: false);
+        await session.Backend.PreparePreviewFrameAsync(ct);
+        int slowFrame = (int)(SlowSeekSeconds * FrameRate);
+        List<string> failures = [];
+
+        foreach (double seconds in TargetSeconds)
+        {
+            await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds + 1), ct);
+            using var superseded = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            Task slowSeek = session.Backend.SeekAsync(TimeSpan.FromSeconds(SlowSeekSeconds), superseded.Token);
+
+            // Far sooner than the slow seek, which decodes from a key frame well before it, can show its picture.
+            await Task.Delay(50, ct);
+            await superseded.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slowSeek);
+            int framesBefore = session.Sink.ShownFrames().Count;
+            await session.Backend.SeekAsync(TimeSpan.FromSeconds(seconds), ct);
+
+            // A seek sent before that picture is out can lose its own, which only shows when timing is unlucky.
+            // The picture arriving is what rules it out.
+            if (!session.Sink.ShownFrames().Skip(framesBefore).Any(f => Math.Abs(f - slowFrame) <= FrameTolerance))
+            {
+                failures.Add($"seek {seconds} s: the cancelled seek's picture never arrived");
+            }
+
+            await session.CheckPausedOnAsync(seconds, failures, ct);
+        }
+
+        Assert.True(failures.Count == 0, Describe(failures, TargetSeconds.Length));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Paused_seek_returns_with_its_picture_and_position(bool bFrames)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using Session session = await OpenSessionAsync(ct, bFrames);
+        await session.Backend.PreparePreviewFrameAsync(ct);
+        List<string> failures = [];
+
+        foreach (double seconds in TargetSeconds)
+        {
+            TimeSpan target = TimeSpan.FromSeconds(seconds);
+            await session.Backend.SeekAsync(target, ct);
+
+            int shownFrame = session.Sink.FrameIndex;
+            TimeSpan? presented = session.Sink.PresentationTime;
+            PlaybackSnapshot snapshot = await session.Backend.GetSnapshotAsync(ct);
+            if (Math.Abs(shownFrame - (int)(seconds * FrameRate)) > FrameTolerance ||
+                presented != target ||
+                snapshot.Position != target)
+            {
+                failures.Add(
+                    $"seek {seconds} s: showing {shownFrame}, presentation time {presented}, position {snapshot.Position}");
+            }
+        }
+
+        Assert.True(failures.Count == 0, Describe(failures, TargetSeconds.Length));
+    }
+
     private static string Describe(List<string> failures, int attempts) =>
         $"{failures.Count} of {attempts} seeks failed:{Environment.NewLine}{string.Join(Environment.NewLine, failures)}";
 
-    private async Task<Session> OpenSessionAsync(CancellationToken ct)
+    private async Task<Session> OpenSessionAsync(CancellationToken ct, bool bFrames = true)
     {
         Assert.SkipWhen(clip.SkipReason is not null, clip.SkipReason ?? string.Empty);
 
         var session = new Session(clip.RuntimePath!);
         try
         {
-            await session.Backend.OpenAsync(BuildSource(clip.MediaPath!), ct);
+            await session.Backend.OpenAsync(BuildSource(bFrames ? clip.MediaPath! : clip.NoBFramesMediaPath!), ct);
             PlaybackSnapshot snapshot = await session.Backend.GetSnapshotAsync(ct);
             Assert.True(snapshot.IsLoaded, snapshot.WarningMessage ?? "backend not loaded");
             return session;
@@ -358,6 +445,19 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
 
         public int FrameCount => Volatile.Read(ref frameCount);
 
+        public TimeSpan? PresentationTime { get; private set; }
+
+        // Redisplays of a paused picture are left out.
+        private readonly List<int> shownFrames = [];
+
+        public IReadOnlyList<int> ShownFrames()
+        {
+            lock (shownFrames)
+            {
+                return [.. shownFrames];
+            }
+        }
+
         public void OnVideoFormatChanged(VideoFrameDescriptor format)
         {
         }
@@ -375,7 +475,16 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
                 }
             }
 
+            PresentationTime = frame.PresentationTime;
             frameIndex = index;
+            lock (shownFrames)
+            {
+                if (shownFrames.Count == 0 || shownFrames[^1] != index)
+                {
+                    shownFrames.Add(index);
+                }
+            }
+
             Interlocked.Increment(ref frameCount);
         }
 
@@ -393,6 +502,8 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
         public string? RuntimePath { get; private set; }
 
         public string? MediaPath { get; private set; }
+
+        public string? NoBFramesMediaPath { get; private set; }
 
         public async ValueTask InitializeAsync()
         {
@@ -412,7 +523,19 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
 
             directory = Directory.CreateTempSubdirectory("trackdub-libvlc-seek-").FullName;
             MediaPath = Path.Join(directory, "frame-index.mp4");
+            NoBFramesMediaPath = Path.Join(directory, "frame-index-no-b-frames.mp4");
 
+
+            // Some paused-seek races only show with one of the two decode orders.
+            await CreateClipAsync(MediaPath, []);
+            if (SkipReason is null)
+            {
+                await CreateClipAsync(NoBFramesMediaPath, ["-bf", "0"]);
+            }
+        }
+
+        private async Task CreateClipAsync(string path, string[] encoderArguments)
+        {
             var start = new ProcessStartInfo(
                 Environment.GetEnvironmentVariable("TRACKDUB_FFMPEG_PATH") ?? "ffmpeg")
             {
@@ -435,7 +558,8 @@ public sealed class LibVlcPausedSeekLiveTests(LibVlcPausedSeekLiveTests.ClipFixt
                 "-g", $"{keyFrameInterval}", "-keyint_min", $"{keyFrameInterval}", "-sc_threshold", "0",
                 "-c:a", "aac",
                 "-shortest",
-                MediaPath,
+                .. encoderArguments,
+                path,
             ])
             {
                 start.ArgumentList.Add(argument);
