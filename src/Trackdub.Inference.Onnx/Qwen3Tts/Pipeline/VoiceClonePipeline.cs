@@ -25,7 +25,8 @@ public sealed class VoiceClonePipeline : IDisposable
     private readonly Func<SessionOptions>? _sessionOptionsFactory;
     private readonly QwenPooledSession? _pooledSpeechTokenizer;
     private readonly VoiceCloneReferenceCache _referenceCache = new();
-    private SpeechTokenizer? _speechTokenizer;
+    private readonly Lazy<SpeechTokenizer> _speechTokenizer;
+    private SpeechTokenizer? _createdSpeechTokenizer;
 
     /// <summary>
     /// Creates a VoiceClonePipeline from a local model directory.
@@ -42,6 +43,7 @@ public sealed class VoiceClonePipeline : IDisposable
         _modelDir = modelDir;
         _sessionOptionsFactory = sessionOptionsFactory;
         _pooledSpeechTokenizer = pooledSessions?.SpeechTokenizer;
+        _speechTokenizer = new Lazy<SpeechTokenizer>(CreateSpeechTokenizer);
 
         var tokenizerDir = Path.Join(modelDir, "tokenizer");
         var embeddingsDir = Path.Join(modelDir, "embeddings");
@@ -186,7 +188,7 @@ public sealed class VoiceClonePipeline : IDisposable
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 progress?.Report("Encoding reference audio for ICL mode...");
-                var encoded = GetSpeechTokenizer().EncodeFromWav(path);
+                var encoded = GetSpeechTokenizer().EncodeFromWav(path, cancellationToken);
                 progress?.Report($"Reference audio encoded ({encoded.GetLength(1)} frames)");
                 return encoded;
             });
@@ -280,11 +282,10 @@ public sealed class VoiceClonePipeline : IDisposable
     /// Gets or lazily creates the speech tokenizer for ICL mode.
     /// The speech tokenizer ONNX model is optional — only needed when refText is provided.
     /// </summary>
-    private SpeechTokenizer GetSpeechTokenizer()
-    {
-        if (_speechTokenizer != null)
-            return _speechTokenizer;
+    private SpeechTokenizer GetSpeechTokenizer() => _speechTokenizer.Value;
 
+    private SpeechTokenizer CreateSpeechTokenizer()
+    {
         var modelPath = Path.Join(_modelDir, "tokenizer12hz_encode.onnx");
         if (!File.Exists(modelPath))
             throw new FileNotFoundException(
@@ -292,8 +293,9 @@ public sealed class VoiceClonePipeline : IDisposable
                 "Re-download the model or update VoiceCloningDownloader to include tokenizer12hz_encode.onnx.",
                 modelPath);
 
-        _speechTokenizer = new SpeechTokenizer(modelPath, _sessionOptionsFactory, _pooledSpeechTokenizer);
-        return _speechTokenizer;
+        var tokenizer = new SpeechTokenizer(modelPath, _sessionOptionsFactory, _pooledSpeechTokenizer);
+        _createdSpeechTokenizer = tokenizer;
+        return tokenizer;
     }
 
     public void Dispose()
@@ -303,9 +305,9 @@ public sealed class VoiceClonePipeline : IDisposable
         _languageModel.Dispose();
         _vocoder.Dispose();
         _speakerEncoder.Dispose();
-        if (_speechTokenizer is not null)
+        if (_createdSpeechTokenizer is not null)
         {
-            _speechTokenizer.Dispose();
+            _createdSpeechTokenizer.Dispose();
         }
         else
         {

@@ -109,7 +109,10 @@ public sealed class Qwen3TtsEngine(
             PinnedPipeline pipeline = await GetOrCreatePinnedPipelineAsync(modelFiles, plan, cancellationToken).ConfigureAwait(false);
             // DirectML runs the language model on the GPU but the vocoder session is
             // explicitly CPU-backed, so account the full operation against CPU admission.
+            // TensorRT-RTX Base synthesis likewise runs its speech tokenizer on CPU (see
+            // CreatePinnedPipelineAsync), so it also takes CPU admission; CustomVoice is unchanged.
             ExecutionProviderKind admissionProvider = pipeline.SelectedProvider is ExecutionProviderKind.DirectMl
+                || (pipeline.IsBaseModel && pipeline.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
                 ? ExecutionProviderKind.Cpu
                 : pipeline.SelectedProvider;
             using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared

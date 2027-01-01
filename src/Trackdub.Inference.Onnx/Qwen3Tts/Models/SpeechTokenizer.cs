@@ -56,7 +56,7 @@ internal sealed class SpeechTokenizer : IDisposable
     /// </summary>
     /// <param name="samples">PCM float32 samples at 24 kHz, mono.</param>
     /// <returns>Codec codes of shape [1, T_frames, 16] where T_frames = ceil(num_samples / 1920).</returns>
-    public long[,,] Encode(float[] samples)
+    public long[,,] Encode(float[] samples, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(samples);
         if (samples.Length == 0)
@@ -70,7 +70,7 @@ internal sealed class SpeechTokenizer : IDisposable
             NamedOnnxValue.CreateFromTensor("audio_waveform", inputTensor)
         };
 
-        using var pooledLease = _pooledSession?.AcquireAsync(CancellationToken.None).GetAwaiter().GetResult();
+        using var pooledLease = _pooledSession?.AcquireAsync(cancellationToken).GetAwaiter().GetResult();
         InferenceSession session = pooledLease?.Session ?? GetSession();
         using var results = session.Run(inputs);
         ColdStartCapture.MarkInferenceCompleted("qwen3-tts:speech-tokenizer");
@@ -102,12 +102,12 @@ internal sealed class SpeechTokenizer : IDisposable
     /// </summary>
     /// <param name="wavPath">Path to a WAV file.</param>
     /// <returns>Codec codes of shape [1, T_frames, 16].</returns>
-    public long[,,] EncodeFromWav(string wavPath)
+    public long[,,] EncodeFromWav(string wavPath, CancellationToken cancellationToken = default)
     {
         var (samples, sampleRate) = Audio.MelSpectrogram.ReadWav(wavPath);
         if (sampleRate != SampleRate)
             samples = Audio.MelSpectrogram.Resample(samples, sampleRate, SampleRate);
-        return Encode(samples);
+        return Encode(samples, cancellationToken);
     }
 
     public void Dispose()
