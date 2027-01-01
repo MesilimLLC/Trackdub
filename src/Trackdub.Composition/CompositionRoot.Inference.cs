@@ -467,6 +467,10 @@ public static partial class CompositionRoot
                 fullPrecision: true,
                 fullPrecisionHashes: sp.GetRequiredService<BundledModelManifestRegistry>().Entries
                     .FirstOrDefault(entry => entry.ModelId == QwenForcedAligner.FullPrecisionModelId)?.DownloadFileHashes));
+        services.AddSingleton<IForcedAlignerAdapter>(sp =>
+            new QwenDinForcedAligner(
+                ResolveForcedAlignerModelRoot(sp, QwenDinForcedAligner.DefaultModelId),
+                sp.GetService<ILogger<QwenDinForcedAligner>>()));
         services.TryAddSingleton<IForcedAligner>(sp =>
             new RoutedForcedAligner(
                 sp.GetServices<IForcedAlignerAdapter>(),

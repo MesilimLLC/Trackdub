@@ -43,12 +43,7 @@ internal static class QwenTimestampProcessor
         string[] words = transcript.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
         // Build merge-priority lookup: pair → index in merges list.
-        var mergePriority = new Dictionary<(string, string), int>(words.Length * 4);
-        for (int i = 0; i < merges.Count; i++)
-        {
-            (string first, string second) = merges[i];
-            mergePriority.TryAdd((first, second), i);
-        }
+        Dictionary<(string, string), int> mergePriority = BuildMergePriority(merges, words.Length * 4);
 
         var ids = new List<long>(words.Length * 6);
         var timestampPositions = new List<int>(words.Length * 2);
@@ -160,6 +155,128 @@ internal static class QwenTimestampProcessor
         }
 
         return total / timestampPositions.Length;
+    }
+
+    /// <summary>
+    /// Builds the DIN Deploy Qwen3-ForcedAligner token sequence:
+    /// <c>[audioStart, audioToken × audioTokenCount, audioEnd, word1, ts, ts, word2, ts, ts, ...]</c>.
+    /// </summary>
+    internal static (long[] InputIds, int[] TimestampPositions, bool[] AudioMask) PrepareDinTokens(
+        string transcript,
+        long audioStartTokenId,
+        long audioTokenId,
+        long audioEndTokenId,
+        int audioTokenCount,
+        long timestampTokenId,
+        IReadOnlyDictionary<string, long> vocab,
+        IReadOnlyList<(string First, string Second)> merges)
+    {
+        ArgumentNullException.ThrowIfNull(transcript);
+        ArgumentOutOfRangeException.ThrowIfNegative(audioTokenCount);
+        ArgumentNullException.ThrowIfNull(vocab);
+        ArgumentNullException.ThrowIfNull(merges);
+
+        string[] words = transcript.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var mergePriority = BuildMergePriority(merges, words.Length * 4);
+
+        var ids = new List<long>(audioTokenCount + 2 + (words.Length * 6));
+        var audioMask = new List<bool>(audioTokenCount + 2 + (words.Length * 6));
+        var timestampPositions = new List<int>(words.Length * 2);
+
+        ids.Add(audioStartTokenId);
+        audioMask.Add(false);
+        for (int i = 0; i < audioTokenCount; i++)
+        {
+            ids.Add(audioTokenId);
+            audioMask.Add(true);
+        }
+
+        ids.Add(audioEndTokenId);
+        audioMask.Add(false);
+
+        for (int w = 0; w < words.Length; w++)
+        {
+            string unicodeWord = EncodeWordToUnicode(words[w]);
+            long[] wordTokenIds = ApplyBpe(unicodeWord, vocab, mergePriority);
+            foreach (long id in wordTokenIds)
+            {
+                ids.Add(id);
+                audioMask.Add(false);
+            }
+
+            timestampPositions.Add(ids.Count);
+            ids.Add(timestampTokenId);
+            audioMask.Add(false);
+
+            timestampPositions.Add(ids.Count);
+            ids.Add(timestampTokenId);
+            audioMask.Add(false);
+        }
+
+        return (ids.ToArray(), timestampPositions.ToArray(), audioMask.ToArray());
+    }
+
+    /// <summary>
+    /// Extracts word-level timings and mean confidence from DIN Deploy <c>aligner.onnx</c>
+    /// packed slot logits of shape <c>[1, 2 * words.Length, classCount]</c>.
+    /// </summary>
+    internal static (WordTiming[] Timings, double MeanConfidence) ExtractWordTimingsFromSlotLogits(
+        float[] slotLogits,
+        int slotCount,
+        int classCount,
+        string[] words,
+        double secondsPerClass = SecondsPerTimestampClass)
+    {
+        ArgumentNullException.ThrowIfNull(slotLogits);
+        ArgumentNullException.ThrowIfNull(words);
+
+        if (slotCount != words.Length * 2)
+        {
+            throw new ArgumentException(
+                $"slotCount {slotCount} must be 2 × words length {words.Length}.",
+                nameof(slotCount));
+        }
+
+        var timings = new WordTiming[words.Length];
+        double confTotal = 0.0;
+        for (int wordIndex = 0; wordIndex < words.Length; wordIndex++)
+        {
+            int startSlot = wordIndex * 2;
+            int endSlot = startSlot + 1;
+            (int startClass, double startConf) = ArgmaxWithConfidence(slotLogits, slotCount, classCount, startSlot);
+            (int endClass, double endConf) = ArgmaxWithConfidence(slotLogits, slotCount, classCount, endSlot);
+            confTotal += startConf + endConf;
+
+            double startSeconds = startClass * secondsPerClass;
+            double endSeconds = endClass * secondsPerClass;
+            if (endSeconds <= startSeconds)
+            {
+                endSeconds = startSeconds + secondsPerClass;
+            }
+
+            timings[wordIndex] = new WordTiming(
+                words[wordIndex],
+                TimeSpan.FromSeconds(startSeconds),
+                TimeSpan.FromSeconds(endSeconds),
+                (startConf + endConf) / 2.0);
+        }
+
+        double meanConf = slotCount > 0 ? confTotal / slotCount : 0.0;
+        return (timings, meanConf);
+    }
+
+    private static Dictionary<(string, string), int> BuildMergePriority(
+        IReadOnlyList<(string First, string Second)> merges,
+        int capacityHint)
+    {
+        var mergePriority = new Dictionary<(string, string), int>(capacityHint);
+        for (int i = 0; i < merges.Count; i++)
+        {
+            (string first, string second) = merges[i];
+            mergePriority.TryAdd((first, second), i);
+        }
+
+        return mergePriority;
     }
 
     // ── BPE helpers ────────────────────────────────────────────────────────────
