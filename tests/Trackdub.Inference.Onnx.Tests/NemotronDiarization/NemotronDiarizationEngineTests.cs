@@ -4,6 +4,9 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Diarization;
 using Trackdub.Inference.Onnx.NemotronDiarization;
+using Trackdub.Inference.Onnx.Worker;
+using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.Runtime.Routing;
 using Xunit;
 
 namespace Trackdub.Inference.Onnx.Tests.NemotronDiarization;
@@ -196,6 +199,129 @@ public sealed class NemotronDiarizationEngineTests
             {
                 value.Dispose();
             }
+        }
+    }
+
+    [Fact]
+    public void CudaSpeechWorkerRoutes_SupportsNemotronDiarization()
+    {
+        Assert.True(CudaSpeechWorkerRoutes.Supports(RuntimeStage.Diarization, NemotronDiarizationEngine.EngineFamilyName));
+        Assert.Contains(NemotronDiarizationEngine.EngineFamilyName, CudaSpeechWorkerRoutes.EngineFamilies);
+    }
+
+    [Fact]
+    public async Task DiarizeAndDiarizeWithActivity_DispatchToCudaWorkerWhenPlannedOnCuda()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        StageRuntimePlan plan = new()
+        {
+            Stage = RuntimeStage.Diarization,
+            Status = StageRuntimePlanStatus.Ready,
+            ModelId = "tonythethompson/nemotron-3-diarization-onnx",
+            ModelAlias = "nemotron-3-diarization",
+            EngineFamily = NemotronDiarizationEngine.EngineFamilyName,
+            Variant = "default",
+            ExecutionProvider = ExecutionProviderKind.Cuda,
+            RequirePreferredExecutionProvider = true,
+        };
+
+        var expectedSummary = new StageRuntimeExecutionSummary(
+            "cuda", "cuda", plan.ModelId, plan.ModelAlias, plan.Variant, "worker");
+        var worker = new RecordingSpeechWorkerClient(expectedSummary);
+        var engine = new NemotronDiarizationEngine(
+            new UnusedRuntimePlanner(),
+            BenchmarkModelPathResolver.CreateDefault(),
+            workerClient: worker);
+
+        var request = new SpeakerDiarizationRequest(
+            "relative/audio.wav",
+            DurationSeconds: 1.0,
+            SpeechRegions: [],
+            InferenceRequestOptions.Default);
+
+        IReadOnlyList<DiarizedSpeakerTurn> turns = await engine.DiarizeAsync(request, plan, TestContext.Current.CancellationToken);
+        Assert.Single(turns);
+        Assert.Equal("spk_0", turns[0].SpeakerKey);
+        Assert.Equal(expectedSummary, engine.LastExecutionSummary);
+        Assert.NotNull(worker.LastTurnsRequest);
+        Assert.False(worker.LastTurnsRequest.IncludeFrameActivity);
+        Assert.Equal(Path.GetFullPath("relative/audio.wav"), worker.LastTurnsRequest.NormalizedAudioPath);
+
+        DiarizationWithActivity withActivity = await engine.DiarizeWithActivityAsync(request, plan, TestContext.Current.CancellationToken);
+        Assert.Single(withActivity.Turns);
+        Assert.NotNull(withActivity.Activity);
+        Assert.Equal(expectedSummary, engine.LastExecutionSummary);
+        Assert.NotNull(worker.LastActivityRequest);
+        Assert.True(worker.LastActivityRequest.IncludeFrameActivity);
+        Assert.Equal(Path.GetFullPath("relative/audio.wav"), worker.LastActivityRequest.NormalizedAudioPath);
+    }
+
+    private sealed class UnusedRuntimePlanner : IRuntimePlanner
+    {
+        public Task<StageRuntimePlan> PlanAsync(StageRuntimePlanningRequest request, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Plan was supplied explicitly.");
+    }
+
+    private sealed class RecordingSpeechWorkerClient(StageRuntimeExecutionSummary summary) : IInferenceWorkerClient
+    {
+        private static readonly DiarizedSpeakerTurn SampleTurn =
+            new("spk_0", 0.0, 1.0, 0.9, false);
+
+        private static readonly DiarizationFrameActivity SampleActivity =
+            new(1, 8, 0.01, 0.5f, [new DiarizationSlotSpan(0.0, 1.0, [0])]);
+
+        public bool IsInstalled => true;
+
+        public SpeakerDiarizationRequest? LastTurnsRequest { get; private set; }
+
+        public SpeakerDiarizationRequest? LastActivityRequest { get; private set; }
+
+        public Task<WorkerHelloResult?> TryGetHelloAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<WorkerHelloResult?>(null);
+
+        public Task<WorkerTranslationResult> TranslateAsync(
+            TranslationRequest request, StageRuntimePlan plan, CancellationToken cancellationToken, bool nonEvictingWarmup = false) =>
+            throw new NotSupportedException();
+
+        public Task<TtsSynthesisResult> SynthesizeTtsAsync(
+            TtsSynthesisRequest request, StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<WorkerWarmResult> WarmTtsAsync(StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<WorkerSeparationResult> SeparateAsync(
+            StemSeparationRequest request, StageRuntimePlan plan, IProgress<StemSeparationProgress>? progress, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<WorkerSeparationSmokeResult> SmokeTestSeparationAsync(StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<WorkerSpeechAnalysisResult<TResult>> RunSpeechAnalysisAsync<TRequest, TResult>(
+            TRequest request, StageRuntimePlan plan, CancellationToken cancellationToken)
+        {
+            if (request is SpeakerDiarizationRequest diarization)
+            {
+                if (typeof(TResult) == typeof(DiarizationWithActivity))
+                {
+                    LastActivityRequest = diarization;
+                    var result = (TResult)(object)new DiarizationWithActivity([SampleTurn], SampleActivity);
+                    return Task.FromResult(new WorkerSpeechAnalysisResult<TResult>(result, summary));
+                }
+
+                if (typeof(TResult) == typeof(IReadOnlyList<DiarizedSpeakerTurn>))
+                {
+                    LastTurnsRequest = diarization;
+                    var result = (TResult)(object)(IReadOnlyList<DiarizedSpeakerTurn>)[SampleTurn];
+                    return Task.FromResult(new WorkerSpeechAnalysisResult<TResult>(result, summary));
+                }
+            }
+
+            throw new NotSupportedException($"Unexpected request {typeof(TRequest).Name}/{typeof(TResult).Name}.");
         }
     }
 }
