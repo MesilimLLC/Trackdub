@@ -198,6 +198,8 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             Tensor<Float16> logitsTensor = outputs
                 .Single(static o => string.Equals(o.Name, "timestamp_logits", StringComparison.Ordinal))
                 .AsTensor<Float16>();
+            int slotCount = logitsTensor.Dimensions[1];
+            int classCount = logitsTensor.Dimensions[2];
             Float16[] rawLogits = logitsTensor.ToArray();
             if (!AreAllFinite(rawLogits))
             {
@@ -210,8 +212,6 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
                 floatLogits[i] = (float)rawLogits[i];
             }
 
-            int slotCount = logitsTensor.Dimensions[1];
-            int classCount = logitsTensor.Dimensions[2];
             (WordTiming[] wordTimings, double overallConf) = QwenTimestampProcessor.ExtractWordTimingsFromSlotLogits(
                 floatLogits,
                 slotCount,
@@ -258,16 +258,26 @@ public sealed class QwenDinForcedAligner : IForcedAlignerAdapter, IDisposable
             return;
         }
 
-        loadLock.Wait(TimeSpan.FromSeconds(5));
+        bool acquired = loadLock.Wait(TimeSpan.FromSeconds(5));
         try
         {
-            encoderLease?.Dispose();
-            encoderLease = null;
-            alignerLease?.Dispose();
-            alignerLease = null;
+            // On timeout a load is still in flight; disposing the leases here would
+            // race the loader assigning them, so leave them to that path.
+            if (acquired)
+            {
+                encoderLease?.Dispose();
+                encoderLease = null;
+                alignerLease?.Dispose();
+                alignerLease = null;
+            }
         }
         finally
         {
+            if (acquired)
+            {
+                loadLock.Release();
+            }
+
             loadLock.Dispose();
         }
     }
