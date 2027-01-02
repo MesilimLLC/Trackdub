@@ -384,11 +384,16 @@ Observations-per-second alone hides clustering (e.g., 10 observations in the fir
 
 ### 5.4 Exact 5-Stage Curve Derivation Pipeline
 
-Input: ordered `MixVisualSpan`s for the clip (from pre-reflow `TranscriptSegment`), rendered playback range `[clipStart, clipEnd]` where `clipEnd = max(clip.EndSeconds, clip.StartSeconds + (clip.TakeDurationSeconds ?? 0))`, and previous audible clip's `(ShotId, FinalBalance, EndSeconds)` for inter-clip cut-ramp linking.
+Use the [shared preparation workflow](../specs/acoustic-matching-phases-0-2a.md#shared-preparation-workflow)
+in preview and export. Query ordered visual spans at original transcript
+times. Finalize ramps in the pure builder after fitting. Use the half-open
+audible range from placement to measured take end clipped to output extent.
+Use the previous audible clip's actual end, shot and final balance for cut
+links. Compression changes the audible end. Keep pan on the absolute picture
+clock while acoustic correspondence follows the fitted speech transform.
 
-Note on `TailOverhangFitter`: because `TailOverhangFitter` only shortens `TakeDurationSeconds` (never moving `StartSeconds`), curves are stamped in absolute audio timeline seconds; if a take is compressed post-build, the renderer naturally stops reading the curve at the shorter take end with zero re-derivation required.
+**Stage 1 — Sampling**
 
-**Stage 1 — Grid sampling, occlusion gaps, and bounded boundary extrapolation:**
 - Sample on a uniform grid anchored at `clipStart` with step `dt = 1.0 / GridRateHz`, always including `clipEnd` and exact internal shot/span boundary times.
 - For each grid timestamp `t`:
   - Define normalized face center `x(obs) = Clamp(2.0 * (obs.X + 0.5 * obs.Width) - 1.0, -1.0, 1.0)` and target balance map `MapBalance(x)` from Stage 2. Short interior observation gaps interpolate `x` before applying `MapBalance`; gap-expiry and extrapolation eases interpolate **balance `b`** linearly between the held mapped balance `b_hold = MapBalance(x_hold)` and `0.0`.
@@ -419,7 +424,7 @@ Note on `TailOverhangFitter`: because `TailOverhangFitter` only shortens `TakeDu
 **Stage 4 — Cut-entry ramps (baked into the curve):**
 - **Inter-clip cut:** If the previous audible clip ended in a different `ShotId` (both non-null, or previous clip was face-panned and current starts on a new shot) and `0 <= clipStart - prevClipEnd <= MaxCutLinkGapSeconds` and `|prevFinalBalance - y_0| > 1e-4`, linearly blend from `prevFinalBalance` toward the smoothed curve over `[clipStart, min(clipStart + CutRampSeconds, clipEnd)]`. Pin both ramp start and ramp end knots.
 - **Mid-clip cut:** At each internal shot boundary `t_cut` where adjacent slices differ in `ShotId` (or transition between face-tracked and unresolved/`OffScreen`/`Uncertain`), linearly blend from the pre-cut final balance `y_pre` toward the post-cut smoothed curve over `[t_cut, min(t_cut + CutRampSeconds, nextBoundary)]`. Pin both ramp start and ramp end knots.
-- Ramps are baked into `MixPanCurve` during `MixPlanBuilder.Build`, so previewing any sub-range `[start, end]` yields **identical pan automation / gain curves** (identical stereo L/R balance ratios, and identical samples up to per-render peak-normalization scaling from `PreviewRangeRenderer.cs:180`) to full export.
+- Ramps are baked into `MixPanCurve` during post-fit plan finalization, so previewing any sub-range `[start, end]` yields **identical pan automation / gain curves** (identical stereo L/R balance ratios, and identical samples up to per-render peak-normalization scaling from `PreviewRangeRenderer.cs:180`) to full export.
 
 **Stage 5 — Colinear pruning (strictly last):**
 - After smoothing and cut ramps are complete, drop interior knot `i` if:
@@ -561,7 +566,7 @@ public sealed record MixClipReceipt(
 public sealed record MixRenderReceipt(
     int SchemaVersion,
     int FingerprintFormatVersion,
-    int PanPipelineVersion,
+    int? PanPipelineVersion,
     string InputFingerprint,
     MixVisualEvidenceState VisualEvidenceState,
     Guid? VisualMapRevisionId,
@@ -575,9 +580,9 @@ public sealed record MixRenderReceipt(
     public const int CurrentPanPipelineVersion = 1;
 
     public static string ComputeInputFingerprint(
-        int panPipelineVersion,
+        int? panPipelineVersion,
         Guid? visualMapRevisionId,
-        string panMappingOptionsSha256,
+        string? panMappingOptionsSha256,
         bool restoreOriginalPan,
         bool applyAcousticMatch,
         RationalValue audioStartOffsetFromVideoOrigin) => /* canonical little-endian SHA-256 */;
@@ -590,11 +595,8 @@ upgrades receipts to schema 2 and fingerprint format 2, replacing the V1
 method with the canonical `MixReceiptFingerprintInputV2` method. Schema 2
 adds the nullable canonical input record and `ReuseDisposition`; Phase 2B.1
 schema 3 adds `MixAcousticVisualEvidence`. A schema 1 receipt remains
-historical and must rerender before reuse. Incomplete V2 input writes a null
-digest and `ReuseDisposition = IncompleteInputs`; retryable stage failure
-writes `RetryRequired`. Neither outcome resumes as reusable.
-
-`ReuseDisposition` has these exact schema 2+ values:
+historical and must rerender before reuse. Incomplete V2 input writes null inputs and digest. A retryable outcome
+takes precedence over incomplete inputs. Both prevent reuse.
 
 ```csharp
 public enum MixReceiptReuseDisposition
@@ -607,7 +609,7 @@ public enum MixReceiptReuseDisposition
 
 Naming and compatibility rules:
 
-- **Pan Phase 2 receipt version:** New receipts use `SchemaVersion = 1`. `VisualEvidenceState` is render-wide. `VisualAssociationStatus` and `VisualPoolingEligibility` are nullable on each clip. `NotRequested` and `AuxiliaryUnavailable` require null clip fields. `NoRevision` may carry `NoVisualMap` and `NotEligible`, because the resolver was requested and absence is known. `Loaded` carries the actual resolver result. `RequiredFailure` produces a structured failure and no reusable `MixRenderReceipt`.
+- **Pan Phase 2 receipt version:** New receipts use `SchemaVersion = 1`. `VisualEvidenceState` is render-wide. `VisualAssociationStatus` and `VisualPoolingEligibility` are nullable on each clip. `NotRequested` and `AuxiliaryUnavailable` require null clip fields. `NoRevision` requires `NoVisualMap` and `NotEligible`, because the resolver was requested and absence is known. `Loaded` carries the actual resolver result. `RequiredFailure` produces a structured failure and no reusable `MixRenderReceipt`.
 - **Evidence state ownership:** `VisualEvidenceState` records the pan visual loader. With pan disabled it is `NotRequested`. Phase 2B.1's optional acoustic lookup is recorded independently in `MixAcousticVisualEvidence`; a failed optional lookup may therefore have pan `VisualEvidenceState = NotRequested` and acoustic state `AuxiliaryUnavailable` in the same receipt.
 - **Pan fingerprint compatibility:** Pan Phase 2 fingerprint format 1 contains `PanPipelineVersion`, `VisualMapRevisionId`, `PanMappingOptionsSha256`, `RestoreOriginalPan`, `ApplyAcousticMatch`, and `AudioStartOffsetFromVideoOrigin`. Acoustic Phase 1 replaces it with the single `MixReceiptFingerprintInputV2` format 2 record. The receipt stores the format version. Format 1 is historical and cannot be resumed after format 2 is introduced.
 - **Canonical name from day 1:** The receipt and all new JSON use **`ApplyAcousticMatch`**. A custom converter accepts `ApplyTimbrePolish` as a legacy alias and writes only the canonical name. Acoustic Phase 1 preserves `MixPlan`'s explicit public constructor signature, legacy parameter name and public property; the new canonical property forwards to the same stored value. `MixPlan` has no deconstruction API to preserve. Saved plans snapshot resolved enablement and mode and cannot override current effective options. See the [Phase 1 contract](../specs/acoustic-matching-phases-0-2a.md) for the shared backing value and canonical JSON rules.
@@ -650,6 +652,11 @@ Add `SpeechTakePanMixing` benchmarks in `src/Trackdub.Benchmarks.Micro/MediaMixi
 
 ### 7.3 Canonical Receipt Fingerprint and Export Resume
 
+Pan Phase 2 routes preview and export through shared preparation. In V1
+normalize inactive pan fields as below, use `INCOMPLETE:1` until the six
+inputs are resolved, and retain existing export gates. Never reuse a failed
+fit or incomplete snapshot. The following V2 rules apply from acoustic Phase 1.
+
 Acoustic Phase 1 supersedes the six-input pan fingerprint with the single
 `MixReceiptFingerprintInputV2` defined in the [acoustic Phase 0–2A
 specification](../specs/acoustic-matching-phases-0-2a.md). The same immutable
@@ -665,8 +672,14 @@ pan pipeline version, options hash and map revision to null and the offset to
 `RationalValue(0, 1)`. Changing inactive pan options, map revisions or offsets
 does not invalidate export reuse. `ApplyAcousticMatch` remains a separate
 control. Inactive acoustic mode and DSP parameters are null in the active
-input record. Phase 2B.1 may include its own optional visual revision and
-load state when pooled mode explicitly requested that evidence.
+input record. Phase 2B.1 records optional visual inputs separately when requested.
+Keep auxiliary associations on acoustic spans. Pan automation remains
+independent of pooled, local and dry decisions, including `MixedPerSpan`
+spectral rollups. The latter are separate from visual pooling summaries.
+
+The full-plan digest uses original take hashes and deterministic fit recipes.
+Store measured fit results separately. Preview adds range and normalization
+scope to its cache key. Render mono speech through EQ and room before pan.
 
 The V2 record covers every mix-affecting artifact and parameter. This
 includes normalized source, original mix, vocal and ambiance stems, speech
@@ -683,8 +696,8 @@ a reserved string in the current dictionary, never a hash. The async
 before resume assessment. `PreviewMixWorkflow` uses the same builder. Every
 `ExportStageHandler` invocation also calls the builder, including direct
 calls outside `DubbingPipelineEngine`. If active content cannot be hashed,
-render may proceed with `ReuseDisposition = IncompleteInputs`; the resulting
-manifest is not reusable. `ExportManifest.MixReceipt` stores the complete
+render may proceed with a non-reusable disposition; the resulting
+manifest is not reusable. On complete builds `ExportManifest.MixReceipt` stores the complete
 canonical input record and the digest built from that record.
 
 Format 1 is preserved for historical reads. `StageArtifactResumeEvaluator`
@@ -693,7 +706,7 @@ complete V2 digest, the digests match ordinally, the receipt schema is
 supported, and `ReuseDisposition == Reusable`. A schema 1 or fingerprint
 format 1 manifest is rerendered once to establish V2 inputs.
 
-Each acoustic stage reason has `Deterministic` or `Retryable` failure class.
+Each skip or fallback cause has `Deterministic` or `Retryable` failure class.
 Missing stem, unavailable pool, measured insufficiency and known conflicts
 are deterministic when all corresponding inputs are complete. Transient
 artifact reads, store outages and environment-dependent DSP errors are
@@ -708,6 +721,7 @@ and assert they normalize away. A selected pooled-acoustic mode has separate
 active evidence tests in the acoustic specification.
 
 ---
+
 ## 8. Phase 0–2 Roadmap, Golden Vectors, Fake Harness, and Verification Matrix
 
 ### 8.1 Phase 0: Fixtures, Sweep Harness, and Golden Vectors (`scripts/pan-sweep/`)
@@ -763,8 +777,8 @@ Runs immediately with Python 3 stdlib (zero .NET 11 dependency):
 | Clock offset & caching | Delayed (`+0.100 s`) and negative-start (`-0.040 s`) worked examples verified end-to-end; floor-start/ceil-end rounding; 5 ms shot-boundary sliver guard; `AudioOriginOffsetCache` hits once per `(fingerprint, video stream, audio stream selector)` across repeated preview calls and separates distinct audio streams; probe failures not cached. |
 | Quality gate | Regular `1.0 fps` track passes provisional `(r = 0.35, f_min = 1.0, c_min = 0.65)` across multiple phases (`0.0`, `0.25`, `0.5`, `0.99`) on both short (`2 s`) and long (`10 s`) spans under edge-aware unclipped coverage; clustered-sparse (10 obs in 1 s of 10 s, `cov = 0.160`) and short clustered pair (2 obs in 0.1 s of 2 s, `cov = 0.400`) rejected; extreme edge pair (`[0.0, 1.99]` in `2 s`) rejected by `MaxObservationGapSeconds`; independent `CoverageRadiusSeconds` unaffected by changing `GapHoldSeconds`; single-obs middle passes as `StaticSingleObservation`, edge/too-long rejected. |
 | Curve builder | Soft/clamped `tanh`, hard bound clamp, smoothing reset at shot cuts, gap hold + ease-to-center, boundary extrapolation cap + ease + `ExtrapolatedLeadSeconds`/`ExtrapolatedTailSeconds` + pinned `IsExtrapolated` knots, inter-clip and mid-clip cut ramps, colinear pruning runs strictly after ramps, `FacePannedFraction` exactness, Python golden vectors within `1e-6`. |
-| Renderer | Constant-power subdivision (`|Δbalance| <= 0.025`) asserts `max gain err < 1e-4` and `max power err < 1e-4` on `[-0.5, +0.5]` and `[-1, +1]`; curve interpolation exactness; mono ignores pan; fallback hierarchy split (no-map → `MixRmsFallback`, map-present unresolved → `CenterFallback`, never mix-RMS); `DubbedSpeechDriverRenderer` stays centered; `TailOverhangFitter` shortened take stops reading curve cleanly. |
-| Loud error policy | With `RestoreOriginalPan == true` and non-null `VisualMapRevisionId`, missing repo, `null` return, corrupt JSON/SHA throw, load-time source mismatch, or failed audio probe fails mix build loudly and message contains recovery instruction (*"Re-run visual tracking for this source, clear the visual map revision, or disable Restore Original Pan to mix without face tracking."*). Through acoustic Phase 2A, when `RestoreOriginalPan == false`, workflows do not load or probe visual evidence. In pooled mode, acoustic Phase 2B.1 may request it as an auxiliary input. Failure records a degraded acoustic outcome and continues through eligible explicit-environment or local-EQ paths. |
+| Renderer | Constant-power subdivision (`|Δbalance| <= 0.025`) asserts `max gain err < 1e-4` and `max power err < 1e-4` on `[-0.5, +0.5]` and `[-1, +1]`; curve interpolation exactness; mono ignores pan; fallback hierarchy split (no-map → `MixRmsFallback`, map-present unresolved → `CenterFallback`, never mix-RMS); `DubbedSpeechDriverRenderer` stays centered; `TailOverhangFitter` compression updates audible bounds and following cut links. |
+| Loud error policy | With `RestoreOriginalPan == true` and non-null `VisualMapRevisionId`, missing repo, `null` return, corrupt JSON/SHA throw, load-time source mismatch, or failed audio probe fails mix build loudly and message contains recovery instruction (*"Re-run visual tracking for this source, clear the visual map revision, or disable Restore Original Pan to mix without face tracking."*). Through acoustic Phase 2A, when `RestoreOriginalPan == false`, workflows do not load or probe visual evidence. In pooled mode, acoustic Phase 2B.1 may request it as an auxiliary input. Failure records a degraded acoustic outcome and continues through guarded local EQ or dry. |
 | Independence & parity | Through acoustic Phase 2A, all 4 combinations of `RestoreOriginalPan` × `ApplyAcousticMatch` are checked in plan building and workflows. Pan-off skips loading and probing. Changing map revision, pan options or offset invalidates only with pan enabled. With pan off, mutate all three and verify reuse. Preview windows retain identical pan automation and gain curves, including cut ramps, and range-scoped receipt statistics may differ. |
 | Receipts & persistence | Pan Phase 2 writes receipt schema 1 with explicit visual evidence state and nullable association/visual-pooling fields. Acoustic Phase 1 migrates to schema 2 and canonical fingerprint format 2, preserving legacy data without invented measurements. Phase 2B.1 adds schema 3 span evidence and render-level optional acoustic visual evidence with explicit states. `MixReceiptFingerprintInputV2` is built identically for snapshot, preview, export and manifest. The snapshot incomplete sentinel cannot match. Direct `ExportStageHandler` calls build the same record. Retryable acoustic failures are never reusable. `StageArtifactResumeEvaluator` stays pure. |
 | E2E SDK & benchmarks | `ProposeVisualTracksAsync` → `ReviewVisualBindingAsync` → `MixPlanBuilder` → `PreviewRangeRenderer` via fake decoder/detector harness; `MediaMixingBenchmarks` baseline vs. ramp shows zero per-call heap allocation and no regression. |

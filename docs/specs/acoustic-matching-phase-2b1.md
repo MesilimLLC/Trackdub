@@ -124,11 +124,14 @@ Resolve picture and source evidence against the original, pre-reflow transcript
 interval. Do not read a vocal reference from a shifted placement timestamp.
 Map eligible source sub-intervals onto the actual fitted dubbed speech with a
 versioned `SpeechTimeMap` supplied with the mix plan. Reflow translates only
-the output origin. It does not scale speech duration. `TailOverhangFitter`
-truncation limits the retained output and source image; it does not compress
-the remaining transcript interval to fill a shortened take. A uniform affine
-map is valid only when an explicit time-stretch operation actually changed
-the speech rate and supplied its fit metadata. A naturally longer or shorter
+the output origin. It does not scale speech duration. Use the
+[shared preparation workflow](acoustic-matching-phases-0-2a.md#shared-preparation-workflow).
+`TailOverhangFitter` compresses the take. Preserve original and measured
+fitted durations, tempo, backend and alignment metadata. Compose the
+source-to-take anchors with the recorded take-to-fit transform, then add
+placement. Use measured duration ratios only for a verified uniform fit.
+A tempo request alone cannot establish source correspondence. Reserve
+`Truncated` for actual removal of samples. A naturally longer or shorter
 TTS take is not a time-stretch. Map it with validated word/phonetic alignment
 anchors when available. Without those anchors, mark correspondence
 `Unmapped`; do not scale the original interval to the TTS duration.
@@ -151,8 +154,8 @@ All intervals are half-open. Do not extrapolate beyond anchors, interpolate
 across a discontinuity, or stretch discarded speech into retained output.
 If fit metadata cannot establish correspondence, mark the piece unmapped.
 Invalid, non-monotonic, overlapping or conflicting maps fail closed for
-pooled processing and retain the audio-only local-EQ path when that path is
-otherwise eligible. Pan's visual-to-output mapping remains governed by the
+both pooled and local processing on affected pieces in pooled mode.
+Standalone Phase 2A retains whole-clip estimation. Pan follows the
 pan specification.
 
 ## 2. Evidence records and eligibility
@@ -173,7 +176,7 @@ reason. Never collapse “not requested” into “not eligible,” or “unknow
 | Environment | `Resolved`, `Unknown`, `Conflict` with assignment IDs and provenance |
 | Provisional context | `Consistent`, `Inconsistent`, `Unmeasured`, or `NotRequired` with gate version |
 | Speech time map | Mapping kind and `Mapped`, `Truncated`, `Uncertain` or `Unmapped` per piece |
-| Audio quality | `Qualified`, `Rejected`, `Insufficient`, `Unmeasured` with metric version and measurements |
+| Audio quality | `Qualified`, `Rejected`, `Insufficient`, `Unverified` with metric version and measurements |
 | Synthesized voice | Complete `SynthesizedVoiceKey` or a stable missing-field reason |
 
 The pan plan's `VisualAssociationResolver` owns visual statuses. Acoustic
@@ -184,7 +187,7 @@ audio. Map visual pooling eligibility only as visual permission:
 donor consideration, `ReceiveOnly` forbids donation while allowing recipient
 consideration, and `NotEligible` grants neither permission from visual
 evidence. A separately verified identity and explicit environment can still
-qualify an off-screen or no-map recipient. Never use the diagnostic
+qualify an off-screen recipient within the loaded revision. Never use the diagnostic
 clip-level `MixedPerSpan` rollup as a gate.
 
 ### 2.2 Reference contribution
@@ -227,7 +230,7 @@ hold:
 1. Its speaker identity is independently verified, with no unresolved
    conflict. Off-screen status alone does not establish identity.
 2. Its environment ID, scope and channel-profile key resolve to the pool key.
-   For off-screen or no-map spans this requires an explicit reviewed assignment. A
+   For off-screen spans this requires an explicit reviewed assignment. A
    shot-derived assignment is available only where the visual resolver
    supplied that shot's span, and its provisional context gate must pass.
 3. Its complete synthesized voice key exactly matches the pool key.
@@ -246,17 +249,72 @@ still have to be independently unambiguous for the received key.
 | Confirmed visible | If every donor gate passes | If every receiving gate passes |
 | Confirmed overlap | Never | If identity, environment, voice key and pool are qualified |
 | Off-screen | Never | Only with independently verified identity and explicit environment assignment |
-| No visual revision | Never | Only with independently verified identity and explicit environment assignment |
-| Uncertain or conflicting association | Never | Not while conflict remains unresolved |
-| Visual evidence not requested | Never | Only from independent identity and explicit environment evidence |
+| No revision, unavailable or unrequested map | Never | Never in this version |
+| Uncertain or conflicting association | Never | No until resolved |
 
-If a span lacks a compatible pool, run clip-local EQ only when its own audio
-reference and take pass Phase 2A's clean local gates. A failed local gate
-leaves that spectral stage dry. Do not use contaminated overlap audio as a
-local reference. For Phase 2B, room processing remains the Phase 2A legacy
-snippet-convolution stage with identical inputs and parameters. Pooled EQ
-does not activate or change room processing. Its separate receipt status
-remains independent.
+Pools require qualified donors in the same render's loaded revision,
+including eligible off-window donors. A span without face coverage inside
+a loaded revision follows the off-screen rule only when its identity is
+independently verified and no association conflict remains. A cached curve cannot replace current
+donor evidence. Explicit assignments alone cannot create a pool. Pan-on
+reuses the required lookup. Pan-off uses the optional lookup in §3.
+
+### 2.4 One spectral path per span
+
+These rules govern the Phase 2B.1 lab plan and Phase 2B.2 rendering.
+Standalone `LocalEqV1` remains clip-scoped. Room convolution runs once
+per clip after spectral processing. Dry below means unity spectral gain.
+
+1. Partition at every change of evidence, mapping, speaker, environment,
+   shot or channel. Map each shared edge once to the fitted timeline,
+   recording nominal frame and earliest/latest plausible frames. Round
+   nominal boundaries to nearest frame (ties to even), uncertainty outward.
+   Cover output exactly once with half-open spans. Unmapped gaps stay dry.
+   Exclude boundary uncertainty, analysis guards and filter support crossing
+   an edge from estimation. Never use a rounded edge to infer continuity.
+2. Evaluate donation independently under §2.2. Freeze qualified pools before
+   selecting paths. A contaminated reference bars donation and local EQ but
+   does not veto receiving. Apply §2.3 first. An eligible receiver selects
+   exactly one compatible pooled curve even if its own reference is mixed.
+3. Otherwise select one local curve only for a safely bounded span with
+   clean single-speaker reference, valid take, sufficient common support
+   and no speaker or competing-speech conflict. Unresolved environment or
+   missing speaker ID alone permits this path. Estimate using only this
+   span's guarded reference and take frames. Exclude transition zones.
+   Overlap always receives pooled EQ or stays dry. All other failures
+   select dry. Never stack corrections or borrow a neighbor's local curve.
+4. Merge adjacent render runs only for verified continuous receiver identity
+   (speaker, environment, scope, channel and voice key), identical path and
+   identical curve identity, including wet policy. Local identities bind
+   their exact estimation windows. Preserve all original evidence boundaries
+   and decisions in receipts. Adjacency grants no eligibility.
+
+### 2.5 Transitions and compensation
+
+Use one time-varying log-gain envelope per bin. Between different processed
+curves interpolate their wet-scaled dB corrections with complementary weights
+centered on the nominal boundary. Widen the calibrated transition symmetrically
+to contain the uncertainty interval. This transition replaces the endpoint
+gains for its duration. Apply one gain per bin in a single spectral pass.
+For processed-to-dry, finish at unity by the earliest plausible dry start.
+For dry-to-processed, leave unity no earlier than the latest plausible dry
+end and fade entirely inside the processed side. Keep dry interiors at
+unity and bound STFT leakage against the frozen tolerance before room.
+
+Reserve guards and both transitions before checking minimum usable interior
+on merged runs. Recheck local support on the remaining guarded interior.
+Downgrade every failing run in the same pass to dry, including short pooled
+runs. Recompute adjacent fades and affected local estimates until stable.
+Never promote a downgraded run during this pass. Each changing pass removes
+at least one processed run. A local span squeezed between a pooled span
+and dry must fit both transitions plus its interior or become dry.
+
+Level-center each curve. Compute at most one bounded compensation scalar
+per clip from the union of accepted processed interiors using Phase 2A RMS.
+Use zero dB if support is insufficient. Multiply the scalar in dB by the
+processing envelope (one across processed-to-processed transitions, zero
+on dry) and check pre-room headroom on the enveloped output. Never compute
+independent span boosts. Freeze all numerical limits in Phase 0.
 
 ## 3. Auxiliary visual loading and fallback
 
@@ -266,12 +324,11 @@ the render fails as specified in pan §6.1 and returns a structured stage
 failure without a reusable mix receipt. `RequiredFailure` is an error-result
 state, never a successful receipt's `VisualEvidenceState`.
 
-When pan is off and the explicitly selected mode is pooled EQ, visual data is
+When pan is off and pooled EQ is enabled and selected, visual data is
 an optional donor enhancement. If a revision is selected, attempt verified
 loading and the regional audio-origin probe needed to map its shots. On a
 load, checksum, source-match or probe failure, discard all visual-derived
-eligibility and continue with valid explicit environment assignments and
-Phase 2A local EQ. Record `AuxiliaryUnavailable`, the typed cause and the
+eligibility and use guarded span-local EQ or dry under §2.4. Record `AuxiliaryUnavailable`, the typed cause and the
 degraded stage outcome in preview and export receipts. Emit the structured,
 non-blocking warning `AcousticVisualEvidenceUnavailable` with the typed cause
 and recovery hint. Do not turn this into a successful visual-pooled result
@@ -332,8 +389,9 @@ public sealed record AcousticVisualEvidenceUnavailableWarning(
 
 Use one immutable `MixAcousticVisualEvidence` value in the render receipt and
 the V2 fingerprint input. Its fields are `State`, `RevisionId`, `Cause`,
-`FailureClass` and `VerifiedAudioOffset`. When pooled mode does not request
-visual evidence, the receipt field is null. When requested, `NoRevision`
+`FailureClass` and `VerifiedAudioOffset`. When pan supplies required evidence, reuse its resolver result without
+another lookup. The auxiliary field is null in that case and whenever
+pooled mode is inactive. For auxiliary requests, `NoRevision`
 requires null revision/cause/failure/offset; `Loaded` requires a revision and
 verified offset with null cause/failure; `AuxiliaryUnavailable` requires the
 selected revision and typed cause/failure class with null offset.
@@ -388,9 +446,9 @@ Each prepared acoustic span contains:
 
 Expose separate `ContributionDecision`, `ReceiveDecision` and
 `LocalEqDecision` values, each with `Eligible`, `Ineligible` or `Unresolved`
-and a stable reason code. Local EQ does not require visual association,
-speaker identity or an environment assignment. Contribution and receipt
-decisions do. A pool can be resolved even when a specific recipient is
+and a stable reason code. Local EQ requires §2.4's clean pair and absence of
+conflict. It can proceed without verified identity or environment.
+A pool can be resolved even when a specific recipient is
 ineligible, and a local EQ can be eligible when no pool is resolved.
 
 Eligibility is a resolver result. The renderer consumes it and cannot
@@ -421,11 +479,33 @@ resolver ran and found no spans. `NotRequested` means resolution did not run.
 Schema 2 migration sets `LegacyUnspecified` and an empty array. It must not
 be interpreted as zero spans or denied eligibility.
 
-Status semantics follow Phase 1. In pooled mode, a qualified local EQ used
-because a pool was unavailable is `Fallback`, with requested path, cause
-and replacement recorded. If local EQ is the selected mode, it is
-`Applied`. A qualified pool with no compatible recipient is `Skipped`
-with its reason. A deliberate off state is `Disabled`.
+Schema 3 stores auxiliary association status and visual pooling eligibility
+on each acoustic span, independent of nullable pan clip fields. Preserve
+the evidence source (required pan or auxiliary), load state and null status
+when no association ran. Each span records `RequestedPath`, `ActualPath`
+(`Pooled`, `Local`, `Dry`), status, reason, failure class, evidence states,
+pool and curve digests or local curve digest (null for dry), wet authority,
+voiced support, source and fitted frame bounds, boundary uncertainty,
+left/right guards and fade durations in frames, and compensation envelope.
+Keep measured fitted boundaries and final membership in the receipt.
+Use these authoritative results for the following acceptance fixture.
+
+| Span | Requested | Status / actual | Reason |
+| --- | --- | --- | --- |
+| A | Pooled | Applied / Pooled | Verified matching receiver and qualified pool |
+| B | Pooled | Fallback / Local | EnvironmentUnresolved, clean guarded pair with sufficient support |
+| C | Pooled | Skipped / Dry | ContaminatedReferenceNoQualifiedPool |
+
+Schema 3 adds `MixedPerSpan = 4` to `MixAcousticStageStatus` for spectral use for differing actual paths.
+For pooled requests, pooled always maps to Applied, local to Fallback and
+dry to Skipped. Preserve a downgrade reason such as `InsufficientInterior`
+alongside the original eligibility outcome.
+Keep the configured pooled mode as the clip policy, set scope to `Span`,
+and leave nonuniform clip measurements and fallback fields null. Uniform
+paths retain their common status. Report pooled, local and dry fractions
+of all voiced take frames using the same independent take mask, counting
+each frame once by nominal span ownership, including fades. With no voiced
+frames report null fractions and zero support. Room status stays independent.
 
 ### 4.3 Fingerprints and preview dependencies
 
@@ -439,10 +519,10 @@ second hash format or builder. Include only inputs active in the selected mode:
 - environment revision and canonical assignment IDs, stable speaker and
   environment IDs, environment scope, channel-profile key, source interval
   and provenance;
-- speech-map version, mapping kind, canonical source/output anchors and
-  truncation state;
-- canonical pool membership sorted by pool key, clip ID, source interval,
-  mapped output interval and evidence version, retaining multiplicity;
+- source anchor and uncertainty inputs, mapping version, fit recipe and
+  planned truncation state;
+- candidate pool membership sorted by pool key, clip ID, source interval,
+  planned output interval and evidence version, retaining multiplicity;
 - verified artifact hashes for source, vocal stem, take, background, ambiance
   and media clips, plus the synthesis key and mix format;
 - exact reference sample windows, source/stem alignment, resampler and
@@ -464,7 +544,8 @@ active required hash is missing, the canonical builder returns `Incomplete`
 and that export cannot be marked reusable.
 
 Prepare preview dependencies from plan metadata by closure: requested output
-spans, takes intersecting those spans, each compatible pool's actual donors,
+spans, takes intersecting those spans, each compatible pool's candidate donors,
+guarded local windows, whole participating clips for compensation,
 source reference intervals for those donors, environment assignments covering
 them, prior room tails and prior dry activity needed by ducking. Analyze each
 donor over its complete eligible interval so a seek cannot alter the curve.
@@ -505,8 +586,14 @@ or dry output with an explicit receipt.
   rollups that disagree with individual spans.
 - Prove `ConfirmedOverlap` contributes no source or take frames while it
   can receive a qualified compatible curve without recipient donor support.
-- Prove off-screen/no-map can receive only with independent speaker identity,
-  explicit environment, exact voice key and an already qualified pool.
+- Prove off-screen reception requires independent identity, explicit
+  environment, matching voice key and a qualified same-revision pool.
+  Missing or failed maps cannot resurrect cached pools.
+- Exercise A/B/C, verify fractions and mixed status, then give C verified
+  compatibility with A and require pooled reception without donation.
+  Mutate A and C audio and verify B's estimated curve stays identical.
+  Check uncertain edges in both directions, dry unity including compensation,
+  overlap, leakage, short B downgrade, short pooled merge and seek parity.
 - Reject contamination, clipped/short/bleed/outlier fixtures using configured
   test thresholds, while the product values remain unset until Phase 0.
 - Test multilingual strata, donor caps and deterministic results under input

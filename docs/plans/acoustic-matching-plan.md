@@ -74,7 +74,10 @@ The [Phase 0, 1 and 2A specification](../specs/acoustic-matching-phases-0-2a.md)
 defines the implementation and test contract. The [pan plan](face-tracked-pan-plan.md)
 owns visual associations, timing evidence, pan automation and the shared
 receipt. Keep Domain and `MixPlanBuilder` pure. Workflows load evidence and
-prepare audio. The renderer consumes prepared parameters.
+prepare audio. Preview, export and resume share the
+[preparation workflow](../specs/acoustic-matching-phases-0-2a.md#shared-preparation-workflow).
+Resume compares fit recipes before rendering. Preview and export materialize
+the same transforms and finalize pan against measured audible bounds.
 
 | Phase | Deliverable | Release boundary |
 | --- | --- | --- |
@@ -106,7 +109,8 @@ only after audio gates pass.
 Confirmed overlap, off-screen, no-map and unavailable visual evidence cannot
 donate. Independently identified recipients may receive only when their
 environment, channel and complete synthesis key match an already qualified
-pool. Clean audio-only local EQ remains available without visual data.
+pool in the same loaded revision. Without a usable map, only guarded
+local EQ or dry is available in pooled mode.
 
 Pan-required map failures remain fatal under pan §6.1. Optional acoustic
 lookups degrade to recorded local-EQ or dry behavior and enter the resume
@@ -118,9 +122,11 @@ Requires Phase 2B.1 and Phase 0 fixture evidence. Pair source and synthesized
 frames independently, cap each clip's contribution, compare matched phonetic
 or acoustic strata across languages and reject contaminated/outlier spans.
 Use the exact pool key and per-span decisions from Phase 2B.1. A receiving
-take does not need to donate frames. A missing or unqualified pool falls back
-to clean Phase 2A local EQ, then to an explicit dry skip when local evidence
-is also unqualified.
+take does not need to donate frames. Choose one path per span under
+[the span rules](../specs/acoustic-matching-phase-2b1.md#24-one-spectral-path-per-span).
+Try qualified pooled EQ, then local EQ from that span alone, then dry.
+Overlap excludes local EQ. Preserve dry unity through transitions and
+compensation. Mixed clips report `MixedPerSpan` and voiced fractions.
 
 Phase 0 must set all audio support, contamination, stratum, contribution-cap,
 boundary, fade, leakage, spectral, compensation and resource thresholds.

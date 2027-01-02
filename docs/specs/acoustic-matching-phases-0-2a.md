@@ -152,8 +152,9 @@ does not satisfy the no-unrelated-read requirement.
 ### Audio-quality evidence and false-skip policy
 
 Quality records identify evidence source, source revision, metric version,
-measurements and one of `Qualified`, `Rejected`, `Insufficient` or
-`Unverified`. Use these evidence sources:
+measurements and the shared `AudioQualityState` enum with `Qualified`, `Rejected`, `Insufficient` or
+`Unverified`. `Insufficient` means measured support fell short.
+`Unverified` means evidence was unavailable or unreliable. Use these evidence sources:
 
 - Sample inspection provides finite-value, clipping/saturation, true-peak,
   voiced-activity and local-noise measurements.
@@ -180,6 +181,40 @@ unqualified. Phase 2A must skip safely for that class until better evidence
 is available.
 
 ## 3. Phase 1 — compatible control and truthful evidence
+
+### Shared preparation workflow
+
+Pan Phase 2 establishes a shared Application workflow, `PrepareMixAsync`.
+Acoustic Phase 1 extends it with V2 identity. Preview, pipeline resume and
+export (including direct handler calls) use the same two steps.
+
+1. **Plan before resume.** Freeze effective settings, accepted revisions and
+   verified input identities. Resolve missing durations from metadata, retain
+   original transcript bounds, then use the pure builder for reflow. Compute
+   a deterministic fit recipe per take from its original hash and frame count,
+   placement, source end, overhang, target duration, tempo, fitter policy,
+   stretch backend/version and settings, including a no-fit decision. Resolve
+   visual inputs once under the active loading policy. Build the full-plan
+   digest from these dependencies. No fitted file or EQ analysis is needed
+   to decide resume. Missing required metadata leaves the digest incomplete.
+2. **Materialize on a render miss.** Use the same recipe for preview and export.
+   Reuse a verified fit or run `TailOverhangFitter` once per required take.
+   Record original and measured fitted frames/rates, transform, fit result
+   and output hash against the recipe in `FitResults` on the render receipt.
+   Compose speech anchors, finalize absolute-time pan curves and cut links
+   from actual audible bounds, then resolve acoustic spans and render. A
+   preview includes dependencies of incoming ramps and transitions, even
+   outside the window. Read only the requested dependency closure. Keep
+   stage paths and run IDs out of identity. Never reflow a fitted take again.
+
+A planned bypass uses the original take. A failed stretch that leaves the
+original in use records the failure and forces retry. Propagate cancellation.
+If inputs change between steps, discard the stale plan and prepare again.
+Cache derived artifacts by recipe and verify their hashes before reading.
+A changed result for an identical recipe invalidates dependent caches and
+disables reuse until reproducibility is established. Preserve the existing
+export fit policy as the baseline. Preview adopts it in pan Phase 2 before
+acoustic Phase 1 PCM parity is measured.
 
 ### Settings and public API
 
@@ -269,7 +304,7 @@ and measurements are finite `double?`; frame counts are nonnegative
 | `ReferenceVoicedFrameCount`, `TakeVoicedFrameCount` | Frames accepted by each voiced mask |
 | `ReferenceVoicedSeconds`, `TakeVoicedSeconds` | Accepted support duration for each side |
 | `SpectralWetRatio`, `SpectralLsdBeforeDb`, `SpectralLsdAfterDb` | Applied wet and measured dB-domain LSD |
-| `RmsCompensationDb` | Actual constant clip compensation, signed in dB |
+| `RequestedRmsCompensationDb`, `RmsCompensationDb`, `PreRoomHeadroomDb`, `CompensationLimitReasonCode` | Desired and applied compensation, available headroom and limiting cause |
 | `GainLimitApplied`, `AppliedGainMinDb`, `AppliedGainMaxDb`, `LimitReasonCode` | Whether and how the curve was bounded |
 | `RoomToneStatus`, `RoomToneReasonCode`, `RoomToneFailureClass`, `RoomToneAlgorithmVersion`, `RoomToneCalibrationVersion`, `RoomToneWetRatio` | Independent room stage outcome and provenance |
 | `FallbackFromMode`, `FallbackToMode`, `FallbackReasonCode` | Requested path, actual replacement and stable cause; all null without fallback |
@@ -314,7 +349,10 @@ public sealed record MixClipAcousticReceipt(
     double? SpectralWetRatio,
     double? SpectralLsdBeforeDb,
     double? SpectralLsdAfterDb,
+    double? RequestedRmsCompensationDb,
     double? RmsCompensationDb,
+    double? PreRoomHeadroomDb,
+    string? CompensationLimitReasonCode,
     bool? GainLimitApplied,
     double? AppliedGainMinDb,
     double? AppliedGainMaxDb,
@@ -337,7 +375,7 @@ fallback fields are null. For an enabled stage that did not run, retain its
 status and stable reason/failure class while stage measurements stay null.
 For a stage that ran, report actual measurements; a limiter reports
 `GainLimitApplied = false` when checked but not needed, and `true` with
-limits/reason when applied. `Scope` is `Clip` through Phase 1 and `Span` for
+limits/reason when applied. `Scope` is `Clip` through Phase 2A and `Span` for
 Phase 2B pooled spectral outcomes. Room-tone stays clip-scoped.
 
 `MixRenderReceipt` also adds render-wide `ReuseDisposition` with
@@ -349,9 +387,11 @@ span-level evidence in schema 3 without reinterpreting these clip fields.
 Schema 1 reads as schema 2 with `RequestedMode = Legacy`, effective mode
 `Off` or `Legacy` derived from the old enable flag, and `Scope = None` or
 `Clip` to match. Preserve `SpectralStatus`, map the schema 1 stable
-`SpectralReason` to `SpectralReasonCode`, and map `SpectralWet`,
-`SpectralLsdBefore` and `SpectralLsdAfter` to their schema 2 `...Ratio` and
-`...Db` names. Preserve `RoomToneStatus`, map `RoomToneReason` to
+`SpectralReason` to `SpectralReasonCode`, and map `SpectralWet` to
+`SpectralWetRatio`. Preserve historical LSD with its original units in the
+source receipt. Populate `SpectralLsdBeforeDb` and `SpectralLsdAfterDb` only
+for a documented match to the Phase 0 metric. Legacy natural-log distances
+or unknown units leave those fields null. Preserve `RoomToneStatus`, map `RoomToneReason` to
 `RoomToneReasonCode` and `RoomToneWet` to `RoomToneWetRatio`.
 Set algorithm/calibration versions, voiced support, compensation, limits,
 failure classes and fallback fields null because schema 1 did not record
@@ -387,13 +427,13 @@ Propagate cancellation. Preserve existing stage inputs on recoverable DSP
 failure. Never turn pan's required evidence errors into DSP skips.
 
 Every skipped stage has a stable reason and a `Deterministic` or `Retryable`
-failure class. Missing artifacts, measured insufficiency, unsupported mode
-and known conflicts are deterministic when their complete inputs are hashed.
+failure class. Missing artifacts, measured insufficiency, and
+known conflicts are deterministic when their complete inputs are hashed.
 Transient reads, artifact-store outages and environment-dependent DSP
 failures are retryable. Cancellation has no reusable receipt. A manifest with
 a retryable stage outcome uses `ReuseDisposition = RetryRequired`; the
 resume evaluator must reject it even when the fingerprint matches. If any
-required content hash is unavailable, use `IncompleteInputs`. A deterministic
+required content hash is unavailable without a retryable cause, use `IncompleteInputs`. A deterministic
 skip can be reused only when its evidence and active mode are complete in the
 fingerprint.
 
@@ -402,7 +442,7 @@ fingerprint.
 Use one versioned `MixReceiptFingerprintInputV2` record and one hash routine
 for `DubbingExecutionSnapshot`, preview, `ExportStageHandler` and
 `ExportManifest.MixReceipt`. The record is created by a shared application
-builder from resolved effective options and the complete prepared `MixPlan`.
+builder from resolved effective options and the frozen plan with fit recipes.
 Domain owns its immutable primitive value types and deterministic canonical
 encoding. `MixRenderReceipt.ComputeInputFingerprint(input)` is the only hash
 entry point. Format version 2 supersedes the six-input pan fingerprint. A
@@ -425,6 +465,8 @@ public sealed record MixReceiptFingerprintInputV2(
     MixVisualEvidenceState PanVisualEvidenceState,
     RationalValue AudioStartOffsetFromVideoOrigin,
     MixRenderFormatFingerprintInput RenderFormat,
+    MixRenderControls Controls,
+    MixAcousticConfiguration? AcousticConfiguration,
     ImmutableArray<MixArtifactFingerprintInput> Artifacts,
     ImmutableArray<MixSpeechClipFingerprintInput> SpeechClips,
     ImmutableArray<MixAcousticReferenceFingerprintInput> AcousticReferences,
@@ -447,6 +489,25 @@ evidence state, stable unavailable cause and failure class (when unavailable),
 and verified offset (nullable unless loaded), as defined in the Phase 2B.1
 specification.
 
+`Controls` contains source, dubbed speech, background and ducking gains,
+loudness policy and target, output extent, normalization policy and mix
+order. `AcousticConfiguration` is null when disabled. Otherwise include
+active spectral and room algorithm versions, calibration IDs and content
+hashes, effective parameters, gate versions and quality evidence revisions
+and hashes (including transcript overlaps and separation evidence). Record
+explicit absence for optional evidence. Include selected visual content
+hashes in Artifacts when available and required for a loaded revision.
+
+The full-plan digest describes the requested render before materialization.
+Use original take hashes, fit recipes and source anchors. Include pooled
+candidate dependencies, including rejected candidates that could change
+eligibility, only in pooled mode. Record actual fitted hashes, selected
+donors, mapped bounds and realized curves as results. A preview cache key
+extends the full digest with half-open output frame range, normalization
+scope and dependency closure identity. Verify cached result hashes on use.
+An incomplete plan cannot populate a reusable cache. Metadata lookup must
+never force decoding unrelated audio.
+
 The V2 record covers all mix-affecting inputs:
 
 | Record section | Canonical contents |
@@ -454,11 +515,11 @@ The V2 record covers all mix-affecting inputs:
 | Versions and controls | Fingerprint format version; active pan and acoustic pipeline versions; resolved enablement and mode; output sample rate, channel layout and mix format |
 | Pan evidence | When pan is enabled, options hash, map revision, visual evidence state and exact rational audio offset. When disabled, pan version, options hash and revision are null, evidence is `NotRequested`, and offset is 0/1 |
 | Source artifacts | Verified hashes for normalized source, original mix, vocal stem and ambiance stem when their contents affect the render |
-| Speech takes | Stable clip/segment IDs, original and fitted intervals, start/duration, gain/fade inputs, take hash and fit-map identity |
+| Speech takes | Stable clip/segment IDs, original intervals, planned placement, gain/fade inputs, original take hash and fit recipe |
 | Acoustic references | Exact source sample windows, source/stem alignment, resampler version, analysis rate, channel layout and spectral aggregation rule; legacy room-convolution source hash and exact pre-roll sample window when active |
 | Background and timeline media | Content hashes, stable IDs, source ranges, placement, gain, channel mapping and loop/trim behavior for background, ambiance and media clips |
 | Ducking | Ordered duck regions, source/trigger identity, start/end and lead/tail, mix gain and algorithm version |
-| Environment and pools | When pooled mode is active, environment revision/assignments, scope, channel-profile revision, speaker evidence, speech-map anchors, donor membership and synthesis keys |
+| Environment and pools | When pooled mode is active, environment revision/assignments, scope, channel-profile revision, speaker evidence, speech-map anchors, candidate donor membership and synthesis keys |
 
 Nested value contracts are fixed as follows. `MixRenderFormatFingerprintInput`
 contains sample rate, output channel layout, sample encoding and mix-format
@@ -467,10 +528,11 @@ version. `MixArtifactFingerprintInput` contains a stable artifact role, a
 `Absent` requires a null hash. A required artifact whose hash is unknown
 returns an `Incomplete` build result and produces no fingerprint record.
 Unknown is never serialized as absent or as a null hash. Speech-clip values
-contain stable clip and segment IDs, original and fitted half-open intervals,
-resolved start/duration, gain/fade inputs, take artifact identity, fit-map
-identity and complete synthesis key. Acoustic-reference values contain the
-exact half-open source-frame interval, source/stem alignment, resampler
+contain stable clip and segment IDs, original half-open intervals,
+planned start/duration, gain/fade inputs, original take identity and fit
+recipe. Include synthesis keys or typed missing-field reasons only for
+pooled mode. Acoustic-reference values contain the
+exact planned half-open source-frame interval, source/stem alignment, resampler
 version, analysis rate, channel layout, downmix/aggregation rule and declared
 filter support. When legacy room convolution is active, include its source
 artifact identity and exact half-open pre-roll frame interval here.
@@ -479,7 +541,7 @@ identity, source interval, placement, gain, channel mapping and loop/trim
 behavior. Ducking values contain trigger/source identity, ordered start/end,
 lead/tail, gain and algorithm version. Pool values contain the canonical
 pool-key digest, environment and assignment revisions, scope, channel-profile
-revision, speaker evidence revisions, speech-map anchors, ordered donor
+revision, speaker evidence revisions, speech-map anchors, ordered candidate donor
 membership and gate/algorithm versions. Collections preserve multiplicity;
 their required ordering is specified below.
 
@@ -487,7 +549,7 @@ This record covers background, ambiance, media-clip and ducking-region
 content. Existing export gating separately covers downstream container,
 subtitle and encoder choices. Reuse verified artifact hashes where available.
 A path, revision label or declared dependency without a verified content
-hash is insufficient. Missing required hashes produce `IncompleteInputs`.
+hash is insufficient. Missing required hashes prevent reuse under the precedence below.
 
 Canonical encoding uses ordinal field order, explicit nulls, invariant
 numbers, exact rational offsets and deterministic collection ordering. Sort
@@ -495,7 +557,7 @@ artifacts by stable role; speech clips by clip ID then segment ID; reference
 windows by clip ID, source start frame, end frame and artifact role; timeline
 media by stable media ID then timeline start and source range; duck regions by
 timeline start, end and trigger ID; pools by pool-key digest, with members by
-clip ID, source interval, mapped output interval and evidence version. Keep
+clip ID, source interval, planned output interval and evidence version. Keep
 all repeated entries. Preserve order where it changes audio. Encode GUIDs as
 RFC 4122 bytes, integers and IEEE-754 finite doubles little-endian, strings
 as UTF-8 with a byte-length prefix, and rational values as signed numerator
@@ -514,19 +576,18 @@ it with the complete V2 digest before resume assessment. `PreviewMixWorkflow`
 uses the same builder and record. Every direct `ExportStageHandler` call
 uses that builder, including calls outside `DubbingPipelineEngine`. If the
 record cannot be completed, the handler may render but marks the manifest
-non-reusable. `ExportManifest.MixReceipt` stores the same complete canonical
+non-reusable. On a complete build, `ExportManifest.MixReceipt` stores the same complete canonical
 record and digest. `StageArtifactResumeEvaluator` remains pure and accepts
 reuse only for a complete V2 digest matching the snapshot and a reusable
 receipt.
 
-Acoustic skips have a stable reason code and `Deterministic` or `Retryable`
-failure class. Missing stems, unsupported mode and measured insufficiency
-are deterministic while all evidence and hashes remain unchanged. Transient
-artifact reads, store outages and environment-dependent DSP failures are
-retryable. Any receipt with a retryable acoustic failure has
-`ReuseDisposition = RetryRequired`; resume rejects it even when the input
-digest matches. Cancellation produces no reusable manifest. Deterministic
-fallbacks may be reused only when their evidence and mode are fingerprinted.
+Reject unknown or unsupported configured modes before preparation, even
+when disabled. Classify every skip and fallback cause. Reduce all fit,
+auxiliary, span and stage outcomes in this order. Any retryable cause wins
+(`RetryRequired`), otherwise missing inputs yield `IncompleteInputs`, otherwise
+use `Reusable` only after successful completion. Independently store null
+inputs and digest whenever incomplete. Never resume a missing or invalid
+receipt, including a legacy manifest without a digest.
 
 ## 4. Phase 2A — local spectral candidate
 
@@ -547,11 +608,13 @@ converted to integer frames with floor at the start and ceil at the end,
 then bounded by the declared analysis guards. Resampling may read only its
 declared filter support beyond the semantic interval.
 
-For mono, analyze the mono channel. For stereo, compute each channel's STFT
+For mono references, analyze the mono channel. For stereo references, compute each channel's STFT
 and average channel powers before estimating the envelope. Do not time-domain
-downmix, since that can cancel out-of-phase speech. Apply one identical EQ
-curve to both take channels and preserve channel layout. Unsupported layouts
-receive a stable skip reason until a candidate defines them.
+downmix, since that can cancel out-of-phase speech. Unsupported reference layouts skip with a stable reason.
+Preserve the renderer's existing mono take decode, even for stereo
+take files. Analyze and correct that mono signal, pass mono through room
+processing and apply pan once for stereo output. Mono output ignores pan.
+Stereo take preservation requires a future channel and pan contract.
 
 All matching, LSD and known-transfer tests use the same versioned common
 band. Its lower edge is the greater of the configured lower edge and the
@@ -630,6 +693,12 @@ unrelated audio is never read.
 
 - **Phase 0** — reproduce hashes and metrics on repeat runs, reject tampered
   fixtures and verify that missing observations cannot pass gates.
+- **Shared preparation** — compare preview, direct export and pipeline export
+  for missing durations, successful compression, bypass, stretch failure
+  and cancellation. Verify a resume hit performs no stretch. Compare fitted
+  hashes, pan links and pre-normalization samples on the same slice. Vary
+  range alone and require only the preview key to change. Exercise combined
+  retryable and incomplete outcomes and legacy LSD without known units.
 - **Phase 1** — assert exact PCM parity against the post-pan baseline for
   both toggle values. Cover all visual table rows, both acoustic states,
   migration precedence, client compatibility, stage failure and cancellation.
