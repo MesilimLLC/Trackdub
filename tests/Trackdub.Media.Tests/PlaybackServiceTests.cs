@@ -500,6 +500,7 @@ public sealed class PlaybackServiceTests
         await service.ResetAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(6), ct);
         resetWatch.Stop();
 
+        // 500 ms tolerance above the 3.5 s cap for scheduling jitter.
         Assert.True(
             resetWatch.Elapsed < TimeSpan.FromSeconds(4),
             $"ResetAsync should be capped before the slow open returns, took {resetWatch.Elapsed}.");
