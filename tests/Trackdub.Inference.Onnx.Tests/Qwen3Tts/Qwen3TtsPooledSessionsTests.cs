@@ -5,6 +5,26 @@ namespace Trackdub.Inference.Onnx.Tests.Qwen3Tts;
 
 public sealed class Qwen3TtsPooledSessionsTests
 {
+    // The speech tokenizer is pinned and admission-checked only for ICL requests on a Base
+    // bundle that actually ships the graph; speaker-embedding-only cloning and CustomVoice
+    // must not pay its CPU-bucket estimate.
+    [Theory]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, false, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, false, false, false)]
+    public void RequiresSpeechTokenizerPin_only_for_base_icl_requests_with_tokenizer_file(
+        bool isBaseModel,
+        bool requestCarriesRefText,
+        bool speechTokenizerFileExists,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            Qwen3TtsPooledSessions.RequiresSpeechTokenizerPin(isBaseModel, requestCarriesRefText, speechTokenizerFileExists));
+    }
+
     [Fact]
     public async Task AcquireAllAsync_starts_every_acquirer_before_any_finishes_and_keeps_order()
     {

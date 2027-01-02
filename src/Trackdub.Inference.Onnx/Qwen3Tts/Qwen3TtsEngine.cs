@@ -80,6 +80,11 @@ public sealed class Qwen3TtsEngine(
             }
         }
 
+        // Only an ICL (refText-carrying) request encodes reference audio with the speech
+        // tokenizer, so only those requests pin it or pay its admission estimate.
+        bool requiresSpeechTokenizer = isCloneRequest
+            && !string.IsNullOrWhiteSpace(request.VoiceCloneReference!.ReferenceTranscript);
+
         Qwen3TtsModelFiles modelFiles = Qwen3TtsModelFiles.Resolve(
             PlannedRuntimeModelResolver.ResolveCandidate(plan, modelPathResolver),
             plan);
@@ -106,13 +111,14 @@ public sealed class Qwen3TtsEngine(
         try
         {
             ThrowIfDisposed();
-            PinnedPipeline pipeline = await GetOrCreatePinnedPipelineAsync(modelFiles, plan, cancellationToken).ConfigureAwait(false);
+            PinnedPipeline pipeline = await GetOrCreatePinnedPipelineAsync(modelFiles, plan, requiresSpeechTokenizer, cancellationToken).ConfigureAwait(false);
             // DirectML runs the language model on the GPU but the vocoder session is
             // explicitly CPU-backed, so account the full operation against CPU admission.
-            // TensorRT-RTX Base synthesis likewise runs its speech tokenizer on CPU (see
-            // CreatePinnedPipelineAsync), so it also takes CPU admission; CustomVoice is unchanged.
+            // TensorRT-RTX Base ICL synthesis likewise runs its speech tokenizer on CPU (see
+            // CreatePinnedPipelineAsync), so it also takes CPU admission; speaker-embedding-only
+            // Base synthesis and CustomVoice are unchanged.
             ExecutionProviderKind admissionProvider = pipeline.SelectedProvider is ExecutionProviderKind.DirectMl
-                || (pipeline.IsBaseModel && pipeline.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
+                || (pipeline.IsBaseModel && requiresSpeechTokenizer && pipeline.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
                 ? ExecutionProviderKind.Cpu
                 : pipeline.SelectedProvider;
             using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared
@@ -271,22 +277,24 @@ public sealed class Qwen3TtsEngine(
     private async Task<PinnedPipeline> GetOrCreatePinnedPipelineAsync(
         Qwen3TtsModelFiles modelFiles,
         StageRuntimePlan plan,
+        bool requiresSpeechTokenizer,
         CancellationToken cancellationToken)
     {
         PooledProviderRequest providerRequest = PooledProviderRequest.ForPlan(plan);
-        if (pinnedPipeline is not null && pinnedPipeline.Matches(modelFiles, providerRequest))
+        if (pinnedPipeline is not null && pinnedPipeline.Matches(modelFiles, providerRequest, requiresSpeechTokenizer))
         {
             return pinnedPipeline;
         }
 
         pinnedPipeline?.Dispose();
-        pinnedPipeline = await CreatePinnedPipelineAsync(modelFiles, providerRequest, cancellationToken).ConfigureAwait(false);
+        pinnedPipeline = await CreatePinnedPipelineAsync(modelFiles, providerRequest, requiresSpeechTokenizer, cancellationToken).ConfigureAwait(false);
         return pinnedPipeline;
     }
 
     private static async Task<PinnedPipeline> CreatePinnedPipelineAsync(
         Qwen3TtsModelFiles modelFiles,
         PooledProviderRequest providerRequest,
+        bool requiresSpeechTokenizer,
         CancellationToken cancellationToken)
     {
         OnnxExecutionSessionFactory.SessionOptionsFactoryBundle sessionOptions = await OnnxExecutionSessionFactory
@@ -316,13 +324,15 @@ public sealed class Qwen3TtsEngine(
             providerRequest,
             sessionOptions.SelectedProvider,
             vocoderProvider,
-            speechTokenizerProvider);
+            requestRequiresSpeechTokenizer: requiresSpeechTokenizer,
+            speechTokenizerProvider: speechTokenizerProvider);
         Qwen3TtsPooledSessions pooledSessions = await Qwen3TtsPooledSessions.CreateAsync(
             modelFiles,
             providerRequest,
             vocoderProvider,
             cancellationToken,
-            speechTokenizerProvider).ConfigureAwait(false);
+            speechTokenizerProvider,
+            requestRequiresSpeechTokenizer: requiresSpeechTokenizer).ConfigureAwait(false);
         try
         {
             if (modelFiles.IsBaseModel)
@@ -337,7 +347,8 @@ public sealed class Qwen3TtsEngine(
                     selectedLabel,
                     bootstrapDetail,
                     null,
-                    clonePipeline);
+                    clonePipeline,
+                    pooledSessions.SpeechTokenizer is not null);
             }
 
             var customPipeline = new TtsPipeline(
@@ -355,7 +366,8 @@ public sealed class Qwen3TtsEngine(
                 selectedLabel,
                 bootstrapDetail,
                 customPipeline,
-                null);
+                null,
+                speechTokenizerPinned: false);
         }
         catch
         {
@@ -410,7 +422,8 @@ public sealed class Qwen3TtsEngine(
             string selectedProviderLabel,
             string bootstrapDetail,
             TtsPipeline? customVoicePipeline,
-            VoiceClonePipeline? voiceClonePipeline)
+            VoiceClonePipeline? voiceClonePipeline,
+            bool speechTokenizerPinned)
         {
             RootDirectory = rootDirectory;
             IsBaseModel = isBaseModel;
@@ -421,6 +434,7 @@ public sealed class Qwen3TtsEngine(
             BootstrapDetail = bootstrapDetail;
             CustomVoicePipeline = customVoicePipeline;
             VoiceClonePipeline = voiceClonePipeline;
+            SpeechTokenizerPinned = speechTokenizerPinned;
         }
 
         public string RootDirectory { get; }
@@ -441,8 +455,14 @@ public sealed class Qwen3TtsEngine(
 
         public VoiceClonePipeline? VoiceClonePipeline { get; }
 
-        public bool Matches(Qwen3TtsModelFiles modelFiles, PooledProviderRequest providerRequest) =>
-            ProviderRequest == providerRequest && IsSameModel(modelFiles);
+        public bool SpeechTokenizerPinned { get; }
+
+        // A cached pipeline without a speech-tokenizer pin cannot serve an ICL request, so it
+        // is recreated (with the pin) rather than silently falling back to a direct session.
+        // The reverse reuse is fine: an already-pinned tokenizer costs nothing extra to keep.
+        public bool Matches(Qwen3TtsModelFiles modelFiles, PooledProviderRequest providerRequest, bool requiresSpeechTokenizer) =>
+            ProviderRequest == providerRequest && IsSameModel(modelFiles)
+            && (!requiresSpeechTokenizer || SpeechTokenizerPinned);
 
         private bool IsSameModel(Qwen3TtsModelFiles modelFiles) =>
             string.Equals(RootDirectory, modelFiles.RootDirectory, StringComparison.OrdinalIgnoreCase) &&
