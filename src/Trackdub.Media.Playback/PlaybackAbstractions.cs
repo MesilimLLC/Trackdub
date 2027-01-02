@@ -451,20 +451,36 @@ public sealed class PlaybackService(
             primaryOpenError = ex.Message;
         }
 
-        PlaybackSnapshot snapshot = await primary.GetSnapshotAsync(ct).ConfigureAwait(false);
-
-        // When OpenAsync threw, the backend state is unreliable: treat the source as
-        // not loaded and surface the exception message as the playback warning so the
-        // fallback / unavailability logic below can treat it uniformly.
+        PlaybackSnapshot snapshot;
         if (primaryOpenError is not null)
         {
-            snapshot = snapshot with
+            // Open failed; avoid querying snapshot from a potentially unusable backend.
+            snapshot = new PlaybackSnapshot
             {
                 IsLoaded = false,
-                WarningMessage = string.IsNullOrWhiteSpace(snapshot.WarningMessage)
-                    ? primaryOpenError
-                    : snapshot.WarningMessage
+                WarningMessage = primaryOpenError
             };
+        }
+        else
+        {
+            try
+            {
+                snapshot = await primary.GetSnapshotAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // Snapshot retrieval failed after open; degrade gracefully so fallback /
+                // unavailability logic can complete lifecycle transition.
+                snapshot = new PlaybackSnapshot
+                {
+                    IsLoaded = false,
+                    WarningMessage = ex.Message
+                };
+            }
         }
 
         // Phase 3 (fast, gated): commit the result. If a newer OpenAsync has since started
