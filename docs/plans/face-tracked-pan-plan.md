@@ -209,7 +209,7 @@ Executed once during `MixVisualAssociationIndex.Prepare` (and per-clip only for 
 1. If `Revision is null`, no index is built; clips return `Status = NoVisualMap`, `VisualPoolingEligibility = NotEligible`, empty spans.
 2. Call `Revision.Map.Validate()` once in `Prepare`.
 3. **Mandatory source fingerprint (defense-in-depth layer):** Whenever `Revision` is non-null, `ExpectedSourceSha256` MUST be a valid 64-character ASCII hex string. Omission, blankness, mismatch against `map.Source.Sha256` (case-insensitive), `ExpectedProjectId` mismatch, `ExpectedMediaAssetId` mismatch, or `ExpectedSource` mismatch (when provided) yields `Status = SourceMismatch`. Workflows MUST always supply `mediaAsset.FingerprintSha256` and fail loudly at load time (Section 6.1); `SourceMismatch` inside the resolver is therefore unreachable in production workflows and exists strictly as defense-in-depth for direct library/test calls (where it centers cleanly).
-4. Per clip, if `SpeakerId is null || SpeakerId == Guid.Empty`, return `Status = MissingSpeaker`.
+4. Per clip, if `SpeakerId is null || SpeakerId == Guid.Empty`, return `Status = MissingSpeaker`. Preserve this result and center pan. Acoustic §2.3 permits reception only with a separately reviewed binding and explicit reviewed environment under all receiver gates. Donation stays forbidden.
 5. **Per-track integrity check** (proposal hash/ID cached once per `TrackId` in `Prepare`; producer-version check evaluated per confirmed binding):
    - `track.ShotId == shot.Id` (guaranteed by `VisualMap.Validate()`, re-checked defensively).
    - If `track.Proposal is { } proposal`, recompute once during `Prepare`:
@@ -655,7 +655,8 @@ Add `SpeechTakePanMixing` benchmarks in `src/Trackdub.Benchmarks.Micro/MediaMixi
 Pan Phase 2 routes preview and export through shared preparation. In V1
 normalize inactive pan fields as below, use `INCOMPLETE:1` until the six
 inputs are resolved, and retain existing export gates. Never reuse a failed
-fit or incomplete snapshot. The following V2 rules apply from acoustic Phase 1.
+fit or incomplete snapshot. V1 always rerenders export regardless of
+generation or digest completeness. The following V2 rules apply from acoustic Phase 1.
 
 Acoustic Phase 1 supersedes the six-input pan fingerprint with the single
 `MixReceiptFingerprintInputV2` defined in the [acoustic Phase 0–2A
@@ -678,8 +679,8 @@ independent of pooled, local and dry decisions, including `MixedPerSpan`
 spectral rollups. The latter are separate from visual pooling summaries.
 
 The full-plan digest uses original take hashes and deterministic fit recipes.
-Store measured fit results separately. Preview adds range and normalization
-scope to its cache key. Render mono speech through EQ and room before pan.
+Store measured fit results separately. Preview uses the [closure projection](../specs/acoustic-matching-phases-0-2a.md#preview-cache-key)
+with full output extent and separate range and normalization scope. Render mono speech through EQ and room before pan.
 
 The V2 record covers every mix-affecting artifact and parameter. This
 includes normalized source, original mix, vocal and ambiance stems, speech
@@ -778,9 +779,9 @@ Runs immediately with Python 3 stdlib (zero .NET 11 dependency):
 | Quality gate | Regular `1.0 fps` track passes provisional `(r = 0.35, f_min = 1.0, c_min = 0.65)` across multiple phases (`0.0`, `0.25`, `0.5`, `0.99`) on both short (`2 s`) and long (`10 s`) spans under edge-aware unclipped coverage; clustered-sparse (10 obs in 1 s of 10 s, `cov = 0.160`) and short clustered pair (2 obs in 0.1 s of 2 s, `cov = 0.400`) rejected; extreme edge pair (`[0.0, 1.99]` in `2 s`) rejected by `MaxObservationGapSeconds`; independent `CoverageRadiusSeconds` unaffected by changing `GapHoldSeconds`; single-obs middle passes as `StaticSingleObservation`, edge/too-long rejected. |
 | Curve builder | Soft/clamped `tanh`, hard bound clamp, smoothing reset at shot cuts, gap hold + ease-to-center, boundary extrapolation cap + ease + `ExtrapolatedLeadSeconds`/`ExtrapolatedTailSeconds` + pinned `IsExtrapolated` knots, inter-clip and mid-clip cut ramps, colinear pruning runs strictly after ramps, `FacePannedFraction` exactness, Python golden vectors within `1e-6`. |
 | Renderer | Constant-power subdivision (`|Δbalance| <= 0.025`) asserts `max gain err < 1e-4` and `max power err < 1e-4` on `[-0.5, +0.5]` and `[-1, +1]`; curve interpolation exactness; mono ignores pan; fallback hierarchy split (no-map → `MixRmsFallback`, map-present unresolved → `CenterFallback`, never mix-RMS); `DubbedSpeechDriverRenderer` stays centered; `TailOverhangFitter` compression updates audible bounds and following cut links. |
-| Loud error policy | With `RestoreOriginalPan == true` and non-null `VisualMapRevisionId`, missing repo, `null` return, corrupt JSON/SHA throw, load-time source mismatch, or failed audio probe fails mix build loudly and message contains recovery instruction (*"Re-run visual tracking for this source, clear the visual map revision, or disable Restore Original Pan to mix without face tracking."*). Through acoustic Phase 2A, when `RestoreOriginalPan == false`, workflows do not load or probe visual evidence. In pooled mode, acoustic Phase 2B.1 may request it as an auxiliary input. Failure records a degraded acoustic outcome and continues through guarded local EQ or dry. |
+| Loud error policy | With `RestoreOriginalPan == true` and non-null `VisualMapRevisionId`, missing repo, `null` return, corrupt JSON/SHA throw, load-time source mismatch, or failed audio probe fails mix build loudly and message contains recovery instruction (*"Re-run visual tracking for this source, clear the visual map revision, or disable Restore Original Pan to mix without face tracking."*). Through acoustic Phase 2A, when `RestoreOriginalPan == false`, workflows do not load or probe visual evidence. The Phase 2B.1 lab and Phase 2B.2 pooled mode may request it as an auxiliary input. Failure records a degraded acoustic outcome and continues through guarded local EQ or dry. |
 | Independence & parity | Through acoustic Phase 2A, all 4 combinations of `RestoreOriginalPan` × `ApplyAcousticMatch` are checked in plan building and workflows. Pan-off skips loading and probing. Changing map revision, pan options or offset invalidates only with pan enabled. With pan off, mutate all three and verify reuse. Preview windows retain identical pan automation and gain curves, including cut ramps, and range-scoped receipt statistics may differ. |
-| Receipts & persistence | Pan Phase 2 writes receipt schema 1 with explicit visual evidence state and nullable association/visual-pooling fields. Acoustic Phase 1 migrates to schema 2 and canonical fingerprint format 2, preserving legacy data without invented measurements. Phase 2B.1 adds schema 3 span evidence and render-level optional acoustic visual evidence with explicit states. `MixReceiptFingerprintInputV2` is built identically for snapshot, preview, export and manifest. The snapshot incomplete sentinel cannot match. Direct `ExportStageHandler` calls build the same record. Retryable acoustic failures are never reusable. `StageArtifactResumeEvaluator` stays pure. |
+| Receipts & persistence | Pan Phase 2 writes receipt schema 1 with explicit visual evidence state and nullable association/visual-pooling fields. Acoustic Phase 1 migrates to schema 2 and canonical fingerprint format 2, preserving legacy data without invented measurements. Phase 2B.1 defines schema 3 span and auxiliary evidence in the lab. Phase 2B.2 enables production writes. Snapshot, export and manifest share full V2 identity. Preview projects those inputs to its closure. The snapshot incomplete sentinel cannot match. Direct `ExportStageHandler` calls build the same record. Retryable acoustic failures are never reusable. `StageArtifactResumeEvaluator` stays pure. |
 | E2E SDK & benchmarks | `ProposeVisualTracksAsync` → `ReviewVisualBindingAsync` → `MixPlanBuilder` → `PreviewRangeRenderer` via fake decoder/detector harness; `MediaMixingBenchmarks` baseline vs. ramp shows zero per-call heap allocation and no regression. |
 
 ### 8.4 Non-Goals and Deferred Work

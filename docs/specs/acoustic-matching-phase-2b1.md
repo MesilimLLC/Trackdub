@@ -190,7 +190,47 @@ validated anchors with the measured fit. Missing correspondence leaves
 affected pieces dry. Transient failures also force retry. Phase 2B.2 requires
 a qualified producer for each enabled fixture class and language pair.
 Measure unmapped voiced duration and coverage loss against standalone local EQ.
-Zero voiced support leaves coverage undefined and fails the pooled gate.
+Zero voiced support yields null coverage and `AlignmentNoVoicedSupport`.
+Reserve `AlignmentCoverageBelowGate` for defined coverage below the floor.
+
+#### Alignment production and acceptance
+
+In Phase 2B.2 the Application alignment coordinator schedules work after
+take acceptance or a change to any key input for enabled pooled projects.
+On first opt-in, project reopen and explicit retry it reconciles missing
+work before planning, including direct export and preview entry points.
+Phase 2B.1 exercises this only in the lab. Coalesce requests by SHA-256
+of the V2-encoded tuple in this order, prefixed by `SpeechAlignmentV1`:
+
+- source audio hash, accepted source timings and transcript revision/hash,
+  translation revision/hash and correspondence link digest,
+- segment ID, original take hash, timing metadata digest or explicit absence,
+  source and target language tags and timebases,
+- provider ID, implementation/model digest, settings digest, anchor schema
+  and uncertainty model version.
+
+Keep placement and fit out of this pre-fit artifact. Verify cache key,
+artifact digest and monotonic anchors before reuse. The coordinator calls
+`ResolveAsync` on misses within the requested candidate closure. Transient provider or storage errors produce
+`RetryableFailure` upstream. Carry the attempt outcome to planning, force
+`RetryRequired` for degraded output and retry on the next reconciliation.
+Missing prerequisites yield `Unavailable`, malformed anchors yield `Invalid`.
+Planning only reads metadata and outcomes. It never starts alignment.
+Propagate cancellation. Publish verified immutable bytes first, then
+atomically bind the revision only if the key is still current. Discard
+stale completions. A changed binding or withdrawal advances session
+generation and invalidates preparation before resume. Identical hits do
+not advance it.
+
+Phase 0 freezes `MaxCoverageLossFraction` per fixture class and ordered
+language pair before tuning. On the same held-out takes and voiced mask,
+divide voiced duration corrected by standalone local EQ but dry in pooled
+mode by all voiced duration corrected by standalone local EQ. Aggregate
+durations within each cell. Count unmapped and downgraded dry intervals.
+Newly corrected audio cannot cancel losses. Phase 2B.2 requires each
+enabled cell to meet its frozen maximum and minimum evidence budget.
+An absent threshold, zero denominator, insufficient evidence or excess
+loss blocks that cell. Report numerator, denominator, loss and reasons.
 
 The map contains the clip ID, source-audio timebase, output-mix timebase,
 ordered source/output anchors, mapping kind, and per-piece mapping status.
@@ -275,7 +315,8 @@ Use three stages before selecting receivers.
 2. Compare candidate evidence within each provisional group. Reject the
    group on inconsistent or insufficient evidence. Explicit reviewed
    groups record `NotRequired` for this test alone.
-3. Finalize qualified donors, caps, weights and aggregate support. Freeze
+3. Only after provisional context checks, compute stratum weights and clip caps
+   over survivors, normalize within each surviving key and test aggregate support. Freeze
    each passing pool before §2.3. Neither receipt decisions nor receiver
    downgrades feed back into this process.
 
@@ -299,8 +340,7 @@ of the following are true:
    clean-speech and support gates. Reject clipping, competing speech, bleed,
    separation artifacts, contaminated boundary frames, and outlier spans
    under gates calibrated on Phase 0 fixtures.
-6. Both sides have comparable phonetic/acoustic-stratum support. Cap each
-   clip's aggregate influence. Do not require frame-to-frame phoneme
+6. Both sides have comparable phonetic/acoustic-stratum support. Apply caps only in stage 3 above. Do not require frame-to-frame phoneme
    synchronization across languages.
 7. The complete synthesized voice key is known.
 
@@ -318,7 +358,7 @@ hold:
 1. Its speaker identity is independently verified, with no unresolved
    conflict. Off-screen status alone does not establish identity.
 2. Its environment ID, scope and channel-profile key resolve to the pool key.
-   For off-screen spans this requires an explicit reviewed assignment. A
+   For off-screen and `MissingSpeaker` spans this requires an explicit reviewed assignment. A
    shot-derived assignment is available only where the visual resolver
    supplied that shot's span, and its provisional context gate must pass.
 3. Its complete synthesized voice key exactly matches the pool key.
@@ -342,9 +382,17 @@ reviewed environment assignment. Missing coverage cannot override a conflict.
 | `ConfirmedVisible` | Eligible for evaluation | Evaluate |
 | `ConfirmedOverlap` | Never | Evaluate, local EQ forbidden |
 | `OffScreen`, `NoShot`, `NoBinding`, `MissingActivity`, `InsufficientTrackCoverage` | Never | Explicit reception only |
-| `UnreviewedProposal`, `StaleBinding`, `StaleAssociation`, `Uncertain`, `AmbiguousIdentity`, `MissingSpeaker` | Never | Deny until resolved |
+| `UnreviewedProposal`, `StaleBinding`, `StaleAssociation`, `Uncertain`, `AmbiguousIdentity` | Never | Deny until resolved |
+| `MissingSpeaker` | Never | Only a reviewed speaker-identity binding plus explicit reviewed environment covering this span |
 | `NoVisualMap`, `SourceMismatch`, absent or failed lookup | Never | Deny, preserve required pan failure policy |
 | `PartialCoverage`, `CrossShot` | Clip summary only | Evaluate underlying spans individually |
+
+Keep transcript identity as the visual resolver input. If it returns
+`MissingSpeaker` without spans, partition the acoustic timeline using
+independent binding and assignment boundaries and retain that status.
+Only a unique, nonconflicting reviewed binding for the missing transcript
+ID permits reception under all other §2.3 gates. Preserve both revision
+IDs. Never synthesize visibility, donation or pan from that binding.
 
 Unknown statuses grant no pooled permissions. Evaluate local eligibility
 independently under §2.4, preserving all overlap and speaker-conflict vetoes.
@@ -424,7 +472,9 @@ Resolve transition conflicts deterministically in output sample frames.
    fails. Never shrink a required fade to rescue a run.
 3. Among failing runs remove exactly one. Rank by greatest interior deficit
    (minimum required frames minus usable frames, floored at zero), then
-   earliest output start, then ordinal stable span ID. Mark that run dry
+   earliest output start, then ordinal stable span ID. A support-only
+   failure with enough interior has zero deficit and uses those tie
+   breakers directly. Mark that run dry
    permanently. Preserve original evidence and record the downgrade cause.
 4. Rebuild affected transitions and re-estimate affected local curves
    before choosing another failure. Stop when all survivors pass. Each
@@ -587,12 +637,47 @@ ineligible, and a local EQ can be eligible when no pool is resolved.
 Eligibility is a resolver result. The renderer consumes it and cannot
 upgrade a denied or unresolved span.
 
+#### Planned interval identity
+
+Use the shared V2 encoder and lowercase SHA-256 hex for IDs. Partition
+each clip on sorted distinct source-frame evidence boundaries before fit.
+Create one parent per nonempty atomic interval, retaining all coincident
+evidence references. Reserve one additional null-source parent per clip
+for output gaps without a source image. Include it even if unused.
+Compute `PlannedSpanId` from the ordered tuple
+(`PlannedSpanV1`, project ID, clip ID, segment ID, normalized source rate,
+source start, source end). The first field is a literal domain tag.
+Placement, predictions, measured splits and eligibility do not change it.
+
+In `MixAcousticSpanFingerprintInput` use `PlannedSpanId` and nullable
+Int64 `SourceStartFrame`, `SourceEndFrame`, `PredictedOutputStartFrame`,
+`PredictedOutputEndFrame`, `EarliestPredictedOutputStartFrame` and
+`LatestPredictedOutputEndFrame`. Source and nominal output pairs are
+independently all-present or all-null. Unknown uncertainty bounds are
+null together. Unknown nominal output requires null uncertainty bounds.
+Known half-open intervals have positive length. Sort ascending by clip ID,
+predicted start, predicted end, source start, source end and planned ID.
+For each nullable field known sorts before null. Compare frames numerically,
+GUIDs by canonical bytes and strings ordinally. Apply the same ordering
+within candidate pools, then evidence version, preserving multiplicity.
+
+Every measured child carries one required `PlannedParentSpanId`. Split at
+parent boundaries before merging render runs. Hash (`MeasuredSpanV1`,
+parent ID, source start/end, output rate, nominal output start/end) for
+`SpanId`. Keep child IDs stable across path changes. Emit each child once
+in output order, never count the parent again. Intersect the independent
+voiced mask with each disjoint child interval for fractions. Merged runs
+retain all child IDs, use the first child in output order for ties and
+propagate a downgrade to each member only. Keep distinct sibling runs
+independent. Repartitioning changes affected child IDs without changing
+their planned parent. Unused parents contribute no duration.
+
 ### 4.2 Receipt
 
 Write `MixRenderReceipt.SchemaVersion = 3`. Keep the schema 2 clip-level
 acoustic fields defined by the Phase 1 spec. Add the render-level
 `MixAcousticVisualEvidence` above and acoustic span records in deterministic
-source/output order. Each span record includes evidence states, identity and environment source,
+output order. Each span record includes evidence states, identity and environment source,
 mapping result, donor and receiver decisions, pool key digest, exact donor
 intervals and rejection reasons, independent reference/take support,
 phonetic-stratum summaries, curve/profile version, status, and any applied
@@ -633,9 +718,10 @@ records `RequestedSpectralPath = Pooled`, `ActualSpectralPath = Local`,
 `SpectralStatus = Fallback`, and the stable reason; the schema 2 mode
 fallback fields remain null because the configured mode did not change.
 
-Each `MixClipAcousticSpanReceipt` contains `ClipId`, `SpanId`,
-`SourceStartFrame`, `SourceEndFrame`, `OutputStartFrame`,
-`OutputEndFrame`, `EarliestOutputStartFrame`, `LatestOutputEndFrame`,
+Each `MixClipAcousticSpanReceipt` contains `ClipId`, `SpanId`, `PlannedParentSpanId`,
+paired nullable Int64 `SourceStartFrame`, `SourceEndFrame`, required Int64
+`OutputStartFrame`, `OutputEndFrame`, paired nullable Int64
+`EarliestOutputStartFrame`, `LatestOutputEndFrame` (null for unknown uncertainty),
 `RequestedPath`, `ActualPath`, `Status`, `ReasonCode`, nullable
 `FailureClass`, `VisualEvidenceSource`, nullable
 `VisualAssociationStatus`, nullable `VisualPoolingEligibility`,
@@ -685,8 +771,7 @@ builder. Include only inputs active in the selected mode:
   and provenance;
 - source anchor and uncertainty inputs, mapping version, fit recipe and
   planned truncation state;
-- candidate pool membership sorted by pool key, clip ID, source interval,
-  planned output interval and evidence version, retaining multiplicity;
+- candidate membership sorted by pool key then the planned interval rules, retaining multiplicity;
 - verified artifact hashes for source, vocal stem, take, background, ambiance
   and media clips, plus the synthesis key and mix format;
 - exact reference sample windows, source/stem alignment, resampler and
@@ -746,6 +831,13 @@ or dry output with an explicit receipt.
 - Keep overlapping speakers independent. Keep telephone/radio channel-only
   contexts separate from room IDs. Reject unknown scopes or channel profiles
   for pools, and never apply a room profile to a channel-only context.
+- Check missing transcript identity with either, both and conflicting
+  reviewed inputs. Verify no donation or pan changes. Split a planned
+  parent, shuffle null predictions and downgrade one child. Assert stable
+  bytes, parent links, sibling identity and fractions.
+- Verify provider deduplication, stale publication, retry and restart.
+  Distinguish zero voiced support from low coverage. Test loss at and
+  above the frozen limit, missing thresholds and empty baselines.
 - Exercise every visual row in §2.3, per-span mixed eligibility and clip
   rollups that disagree with individual spans.
 - Prove `ConfirmedOverlap` contributes no source or take frames while it

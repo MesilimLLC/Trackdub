@@ -85,7 +85,9 @@ identity and fit receipts. Invalidate preparation and resume together
 after upstream mutations. Preserve pre-fit ducking through Phase 2A.
 Record the actual stretch engine and force retry after unexpected
 substitution. Preview keys cover the requested dependency closure.
-Export resume uses full-plan identity.
+Export resume uses full-plan identity. Session invalidation covers upstream
+publications and capability changes. Restart rebuilds content identity.
+Keep planned ducking and measured audible bounds separate.
 
 | Phase | Deliverable | Release boundary |
 | --- | --- | --- |
@@ -149,7 +151,9 @@ take does not need to donate frames. Choose one path per span under
 Try qualified pooled EQ, then local EQ from that span alone, then dry.
 Overlap excludes local EQ. Unmapped pieces remain dry in pooled mode,
 including wholly unaligned takes. Require a qualified alignment producer
-and report coverage loss before enabling Phase 2B.2. Reserve transitions
+and enforce the Phase 0 maximum coverage loss for each fixture class
+and language pair before enabling Phase 2B.2. Missing evidence blocks
+qualification. Reserve transitions
 before final local estimation. Resolve one failing run at a time by largest
 interior deficit and recompute neighboring transitions. Preserve dry unity through transitions and
 compensation. Mixed clips report `MixedPerSpan` and voiced fractions.

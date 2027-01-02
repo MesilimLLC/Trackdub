@@ -216,6 +216,24 @@ only if that generation is still current. Recheck before accepting a hit.
 Apply the stale-input retry budget below to races. Generation is an
 in-memory freshness check and stays out of the content fingerprint.
 
+The Application session owns the generation. The stage loop calls
+`ResumeAssessment.InvalidateAfterStateChange` after upstream writes.
+Project editors, imports and artifact publishers notify the same session
+invalidation handler after commit, before exposing the new snapshot. It
+evicts preview/direct preparations and calls the same method on active
+assessments. Cover source or stream replacement, timing/offset corrections,
+stem acceptance, transcript, translation, speaker/binding and visual edits,
+environment/channel assignments, TTS takes and fit inputs, alignment
+publication or withdrawal, timeline media, gains, ducking, render settings,
+algorithm/calibration updates and stretch capability changes. Revalidate
+external identities before cached verdicts too. Failed writes publish nothing.
+
+On restart discard generations, plans and verdicts. Rebuild identity from
+current persisted revisions, verified content and capabilities before
+consulting any persisted result. V1 resets to `INCOMPLETE:1` and always
+rerenders exports, even with a complete six-input digest. V2 resets to
+`INCOMPLETE:2` and requires the full persisted receipt checks below.
+
 Freeze ducking regions after reflow and before fitting. Preserve those
 regions, gains and lead/tail inputs through Phase 2A in every path, including
 a shortened take. Hash the exact regions consumed. Changing ducking after
@@ -251,7 +269,19 @@ against current effective settings and revisions before rendering.
    outside the window. Read only the requested dependency closure. Keep
    stage paths and run IDs out of identity. Never reflow a fitted take again.
 
-Resolve stretch capability before hashing. A supported, deliberately
+Name the V2 array `PlannedDuckingRegions`. Schema 2+ receipts expose it
+through `FingerprintInputs` and carry `MeasuredAudibleStartFrame` and
+`MeasuredAudibleEndFrame` on each fit result (paired nullable Int64 output
+frames, half-open, absent without audible output). A shorter measured
+interval never rewrites planned ducking.
+
+Resolve stretch capability before hashing. For fit candidates include
+`CapabilityDigest` in the recipe. Hash discovery-policy version, resolved
+FFmpeg binary digest and version, sorted available stretch filters and
+their runtime versions/digests, and selection policy using V2 encoding.
+Refresh discovery before reuse, including after installation or removal
+of Rubber Band. A changed digest invalidates generation and fit lookup.
+Discovery errors are retryable and cannot establish absence. A supported, deliberately
 selected `atempo` recipe is reusable. Carry `AudioTimeStretchResult.Engine`
 and `UsedFallback` through the fitter and compare the actual engine with
 the frozen choice. A planned capability fallback is valid when the engine
@@ -259,6 +289,14 @@ matches. If Rubber Band fails at runtime and FFmpeg succeeds with a different
 engine, reject that output, retain the original under the failure policy,
 record `UnexpectedFitBackend` and force `RetryRequired`. Never cache the
 substitution. A subsequent explicit backend selection creates a new recipe.
+Even on rejection record the returned `ActualEngine` and `UsedFallback`
+with `FailedOriginalRetained` and null measured fitted fields. Discard the
+substituted file. Only the attempt receipt/log may retain diagnostics.
+No diagnostic, fit or render cache accepts the rejected substitution.
+Atomically cache successful fit bytes with a manifest containing recipe
+and capability digests, actual engine, fallback flag, measured hash, frame
+count and rate. Verify both artifacts and copy these fields on hits.
+Missing or inconsistent metadata forces a miss.
 
 Export resume requires the full-plan V2 digest. Preview uses the same V2
 encoder on a projection of the dependency closure, plus half-open output
@@ -272,6 +310,46 @@ Missing closure inputs forbid preview reuse. Missing full-plan inputs leave
 the export digest null and prevent export reuse even on a preview hit.
 Keep preview cache metadata separate from export receipts. Retryable
 results cannot populate either cache.
+
+#### Preview cache key
+
+```csharp
+public sealed record PreviewMixCacheKey(
+    int ProjectionVersion,
+    MixReceiptFingerprintInputV2 ProjectedInputs,
+    string MembershipSha256,
+    long OutputStartFrame,
+    long OutputEndFrame,
+    PreviewNormalizationScope NormalizationScope);
+```
+
+Hash the V2 encoding in declaration order prefixed by the length-prefixed
+UTF-8 string `PreviewMixCacheKey`. Projection version starts at 1. Encode
+the half-open range at mix rate and scope as `None`, `RangePeak` or
+`FullOutput`. Full-output normalization includes all peak dependencies.
+Keep root scalars and singleton settings unchanged, including visual
+states, revisions, render format and all global controls.
+`Controls.OutputExtent` stays full-plan. Project any nested per-item
+evidence hashes and mix order to surviving entries, retaining relative order.
+
+Recompute membership from current metadata before lookup. Seed with
+intersecting placements, media and tails using conservative fit bounds.
+Follow reflow dependencies, previous audible pan links, duck triggers
+and lead/tail windows, complete participating clips, reference and room
+windows, alignment, assignment and candidate pool dependencies to a fixed
+point. Include potential off-window donors before quality rejection.
+Unknown bounds require conservative inclusion or a cache miss.
+
+Filter only `Artifacts`, `SpeechClips`, `AcousticReferences`, `TimelineMedia`,
+`PlannedDuckingRegions`, `AcousticSpans`, `Pools` and their member lists to
+that closure in canonical order. Include only referenced artifact hashes.
+`MembershipSha256` hashes the V2-encoded sorted list of dependency edges
+(owner ID, role, dependency ID, nullable source and output intervals,
+fit-recipe digest or null, candidate key or null), ordered by those fields
+with nulls last and duplicates retained. Use a range root for seeds.
+Exclude rejected nonmembers' hashes and generation counters.
+
+#### Receipt scope and stale inputs
 
 Receipt scope is explicit. Pan balance statistics are range-scoped.
 Acoustic clip/span decisions, span records and voiced fractions are
@@ -587,7 +665,7 @@ public sealed record MixReceiptFingerprintInputV2(
     ImmutableArray<MixSpeechClipFingerprintInput> SpeechClips,
     ImmutableArray<MixAcousticReferenceFingerprintInput> AcousticReferences,
     ImmutableArray<MixTimelineMediaFingerprintInput> TimelineMedia,
-    ImmutableArray<MixDuckingFingerprintInput> DuckingRegions,
+    ImmutableArray<MixDuckingFingerprintInput> PlannedDuckingRegions,
     Guid? AcousticEnvironmentRevisionId,
     ImmutableArray<MixAcousticSpanFingerprintInput> AcousticSpans,
     ImmutableArray<MixPoolFingerprintInput> Pools,
@@ -621,9 +699,8 @@ available before materialization. Use source-based IDs and explicit unknown
 bounds where necessary. Measured coverage and any later splits reference
 their planned parent in the receipt. Qualified donors, contribution/receive/
 local decisions, selected path, curve identity and downgrades are realized
-outcomes recorded only in the receipt, never in the fingerprint. Sort
-acoustic spans by clip ID, output start frame, source start frame and span
-ID, retaining multiplicity.
+outcomes recorded only in the receipt, never in the fingerprint. Use the [planned interval identity rules](acoustic-matching-phase-2b1.md#planned-interval-identity)
+for field types, ID derivation and null ordering.
 
 `Controls` contains source, dubbed speech, background and ducking gains,
 loudness policy and target, output extent, normalization policy and mix
@@ -692,7 +769,7 @@ artifacts by stable role; speech clips by clip ID then segment ID; reference
 windows by clip ID, source start frame, end frame and artifact role; timeline
 media by stable media ID then timeline start and source range; duck regions by
 timeline start, end and trigger ID; pools by pool-key digest, with members by
-clip ID, source interval, planned output interval and evidence version. Keep
+the planned interval order and then evidence version. Keep
 all repeated entries. Preserve order where it changes audio. Encode GUIDs as
 RFC 4122 bytes, integers and IEEE-754 finite doubles little-endian, strings
 as UTF-8 with a byte-length prefix, and rational values as signed numerator
@@ -839,6 +916,11 @@ unrelated audio is never read.
 - Replace a take after a preflight hit and require a fresh export decision.
   Verify planned atempo reuse, runtime substitution rejection, unchanged
   pre-fit ducking and preview reuse after an unrelated take changes.
+- Exercise every mutation source, restart with stale persisted content,
+  V1 non-reuse, filter installation/removal, rejected engine diagnostics
+  and fit manifest loss. Compare projection bytes across entry points.
+  Mutate range, normalization scope and off-window dependencies separately.
+  Verify measured compression cannot rewrite planned ducking.
 - **Phase 1** — assert exact PCM parity against the post-pan baseline for
   both toggle values. Cover all visual table rows, both acoustic states,
   migration precedence, client compatibility, stage failure and cancellation.
