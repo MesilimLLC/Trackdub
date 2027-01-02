@@ -259,6 +259,7 @@ internal static class ParakeetTdtDinRunner
             SpeechRegion region = ordered[regionIndex];
             (double claimStart, double claimEnd) = ParakeetTdtOnnxAudioTranscriptionEngine.ResolveClaimInterval(ordered, regionIndex);
             var words = new List<RecognizedTranscriptWord>();
+            bool isFirstWindow = true;
             for (double windowStart = region.StartSeconds; windowStart < region.EndSeconds; windowStart += maxWindowSeconds)
             {
                 double windowEnd = Math.Min(region.EndSeconds, windowStart + maxWindowSeconds);
@@ -271,12 +272,13 @@ internal static class ParakeetTdtDinRunner
                     targetAudio,
                     windowStart,
                     windowEnd,
-                    windowStart == region.StartSeconds ? claimStart : windowStart,
+                    isFirstWindow ? claimStart : windowStart,
                     windowEnd >= region.EndSeconds ? claimEnd : windowEnd,
                     durationSeconds,
                     contextPaddingSeconds,
                     words.Count,
                     cancellationToken));
+                isFirstWindow = false;
             }
 
             regionWords.Add(words);
@@ -353,15 +355,7 @@ internal static class ParakeetTdtDinRunner
         Tensor<float> encStatesTensor = encoded.Single(static v => v.Name == "encoder_states").AsTensor<float>();
         Tensor<bool> encMaskTensor = encoded.Single(static v => v.Name == "encoder_mask").AsTensor<bool>();
         int encFrames = encStatesTensor.Dimensions[1];
-        int validFrames = encFrames;
-        for (int i = encFrames - 1; i >= 0; i--)
-        {
-            if (encMaskTensor.GetValue(i))
-            {
-                validFrames = i + 1;
-                break;
-            }
-        }
+        int validFrames = ComputeValidFrames(encMaskTensor, encFrames);
 
         float[] encStates = encStatesTensor.ToArray();
         List<ParakeetTdtGreedyDecoder.EmittedToken> emitted = decoder.Decode(encStates, validFrames, cancellationToken);
@@ -375,6 +369,53 @@ internal static class ParakeetTdtDinRunner
             firstWordIndex);
     }
 
+    // One past the last valid encoder frame, or 0 when the mask is entirely false
+    // (silent/padding window): Decode must then process nothing, not garbage frames.
+    internal static int ComputeValidFrames(Tensor<bool> encMaskTensor, int encFrames)
+    {
+        for (int i = encFrames - 1; i >= 0; i--)
+        {
+            if (encMaskTensor.GetValue(i))
+            {
+                return i + 1;
+            }
+        }
+
+        return 0;
+    }
+
+    // Runs one second of silence through preprocessor -> encoder -> DIN decode so a
+    // provider smoke test proves the same three sessions TranscribeAsync leases.
+    internal static void RunSmokeDecode(
+        InferenceSession preprocessor,
+        InferenceSession encoder,
+        InferenceSession predictor,
+        DinMetadata meta,
+        CancellationToken cancellationToken)
+    {
+        var samples = new float[meta.SampleRate];
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> features = preprocessor.RunWithRetry(
+        [
+            NamedOnnxValue.CreateFromTensor("waveforms", new DenseTensor<float>(samples, [1, samples.Length])),
+            NamedOnnxValue.CreateFromTensor("waveforms_lens", new DenseTensor<long>(new long[] { samples.Length }, [1])),
+        ], cancellationToken: cancellationToken);
+        Tensor<float> mel = features.Single(static v => v.Name == "features").AsTensor<float>();
+        long melLength = features.Single(static v => v.Name == "features_lens").AsTensor<long>().First();
+
+        (float[] transposed, bool[] mask) = TransposeMelAndBuildMask(mel, melLength, out int frames, out int bins);
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> encoded = encoder.RunWithRetry(
+        [
+            NamedOnnxValue.CreateFromTensor("input_features", new DenseTensor<float>(transposed, [1, frames, bins])),
+            NamedOnnxValue.CreateFromTensor("attention_mask", new DenseTensor<bool>(mask, [1, frames])),
+        ], cancellationToken: cancellationToken);
+        Tensor<float> encStatesTensor = encoded.Single(static v => v.Name == "encoder_states").AsTensor<float>();
+        Tensor<bool> encMaskTensor = encoded.Single(static v => v.Name == "encoder_mask").AsTensor<bool>();
+        int validFrames = ComputeValidFrames(encMaskTensor, encStatesTensor.Dimensions[1]);
+
+        using var decoder = new DinBoundDecoder(predictor, meta);
+        _ = decoder.Decode(encStatesTensor.ToArray(), validFrames, cancellationToken);
+    }
+
     private static OnnxExecutionSessionFactory.PooledSessionRequest BuildDeviceSessionRequest(
         StageRuntimePlan plan,
         ExecutionProviderKind provider,
@@ -382,32 +423,9 @@ internal static class ParakeetTdtDinRunner
         DinMetadata meta,
         CancellationToken cancellationToken)
     {
-        Dictionary<string, string>? trtOptions = null;
-        if (provider == ExecutionProviderKind.TensorRTRtx)
-        {
-            if (isEncoder)
-            {
-                trtOptions = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    // Dynamic-shape encoder.onnx handles arbitrary windows safely with CUDA graphs off.
-                    ["enable_cuda_graph"] = "0",
-                    ["nv_profile_min_shapes"] = $"input_features:1x{MinEncoderProfileFrames}x128,attention_mask:1x{MinEncoderProfileFrames}",
-                    ["nv_profile_opt_shapes"] = $"input_features:1x{OptEncoderProfileFrames}x128,attention_mask:1x{OptEncoderProfileFrames}",
-                    ["nv_profile_max_shapes"] = $"input_features:1x{MaxEncoderProfileFrames}x128,attention_mask:1x{MaxEncoderProfileFrames}",
-                };
-            }
-            else
-            {
-                string predShape = BuildPredictorProfile(meta);
-                trtOptions = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["enable_cuda_graph"] = "1",
-                    ["nv_profile_min_shapes"] = predShape,
-                    ["nv_profile_opt_shapes"] = predShape,
-                    ["nv_profile_max_shapes"] = predShape,
-                };
-            }
-        }
+        Dictionary<string, string>? trtOptions = provider == ExecutionProviderKind.TensorRTRtx
+            ? BuildTrtOptions(isEncoder, meta)
+            : null;
 
         return new OnnxExecutionSessionFactory.PooledSessionRequest
         {
@@ -426,6 +444,30 @@ internal static class ParakeetTdtDinRunner
             AllowTrtInitFallback = !plan.RequirePreferredExecutionProvider && provider != ExecutionProviderKind.TensorRTRtx,
             CancellationToken = cancellationToken,
             AdditionalTrtOptions = trtOptions,
+        };
+    }
+
+    internal static Dictionary<string, string> BuildTrtOptions(bool isEncoder, DinMetadata meta)
+    {
+        if (isEncoder)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                // Dynamic-shape encoder.onnx handles arbitrary windows safely with CUDA graphs off.
+                ["enable_cuda_graph"] = "0",
+                ["nv_profile_min_shapes"] = $"input_features:1x{MinEncoderProfileFrames}x128,attention_mask:1x{MinEncoderProfileFrames}",
+                ["nv_profile_opt_shapes"] = $"input_features:1x{OptEncoderProfileFrames}x128,attention_mask:1x{OptEncoderProfileFrames}",
+                ["nv_profile_max_shapes"] = $"input_features:1x{MaxEncoderProfileFrames}x128,attention_mask:1x{MaxEncoderProfileFrames}",
+            };
+        }
+
+        string predShape = BuildPredictorProfile(meta);
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["enable_cuda_graph"] = "1",
+            ["nv_profile_min_shapes"] = predShape,
+            ["nv_profile_opt_shapes"] = predShape,
+            ["nv_profile_max_shapes"] = predShape,
         };
     }
 
@@ -595,6 +637,7 @@ internal static class ParakeetTdtDinRunner
                     }
 
                     predSession.RunWithBinding(runOptions, bindings[cur]);
+                    bindings[cur].SynchronizeBoundOutputs();
                     long tok = controlBacking[0];
                     long durIdx = controlBacking[1];
                     skip = (ulong)durIdx < (ulong)meta.Durations.Length ? meta.Durations[durIdx] : 1;
@@ -617,7 +660,11 @@ internal static class ParakeetTdtDinRunner
                     }
                 }
 
-                if (skip == 0 || syms == meta.MaxSymbolsPerStep)
+                // A positive duration already advanced frameIdx above (mirrors
+                // ParakeetTdtGreedyDecoder.AdvanceFrame, where duration > 0 wins over the
+                // symbol-limit force-advance) — only a zero-skip step that exhausted the
+                // symbol budget at this frame needs the extra advance.
+                if (skip == 0)
                 {
                     frameIdx++;
                 }

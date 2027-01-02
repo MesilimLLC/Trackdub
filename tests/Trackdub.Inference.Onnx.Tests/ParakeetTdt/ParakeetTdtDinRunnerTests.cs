@@ -90,6 +90,18 @@ public sealed class ParakeetTdtDinRunnerTests
         }
     }
 
+    [Theory]
+    [InlineData(new bool[] { }, 0)]
+    [InlineData(new bool[] { false, false, false }, 0)]
+    [InlineData(new bool[] { true, true, true }, 3)]
+    [InlineData(new bool[] { true, true, false, false }, 2)]
+    [InlineData(new bool[] { false, true, false }, 2)]
+    public void ComputeValidFrames_ReturnsOnePastLastTrueOrZero(bool[] mask, int expected)
+    {
+        var tensor = new DenseTensor<bool>(mask, [1, mask.Length]);
+        Assert.Equal(expected, ParakeetTdtDinRunner.ComputeValidFrames(tensor, mask.Length));
+    }
+
     [Fact]
     public void BuildPredictorProfile_MatchesMetadataDimensions()
     {
