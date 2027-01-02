@@ -91,9 +91,35 @@ yaw/pitch/roll in radians with bounds, pose validity, and named landmarks
 (face reference, left/right width endpoints, mouth center) with individual
 validity and closed x/y uncertainty intervals around each estimate in upright
 normalized display coordinates. Reject out-of-frame points and mismatched
-bindings. Store points in ordinal name order. Hash the header and samples
-as the immutable content revision. Recompute the key on any header change,
-invalidate dependent calibrations on revision change and publish only complete
+bindings.
+
+#### Canonical landmark bytes
+
+The lookup key is SHA-256 of the canonical header bytes above. The immutable
+revision is SHA-256 of those same bytes immediately followed by SampleArray.
+Hash binary payloads directly, without JSON, padding or a header hash in
+place of the header. Use this field order for the entire sample suffix.
+
+```text
+SampleArray = UInt32 count, Sample[count]
+Sample      = Int64 pts, Bool valid, Bool occluded, Bool poseValid,
+              [Bound yaw, Bound pitch, Bound roll if poseValid], Point[4]
+Point       = Bool valid, [Bound x, Bound y if valid]
+Bound       = Float64 lower, Float64 estimate, Float64 upper
+```
+
+Encode all numeric fields little-endian. Use signed two's-complement PTS
+and finite IEEE-754 binary64 bounds. Canonicalize negative zero to positive zero. Bool is one byte
+(00 false, 01 true). Brackets around conditional fields contribute no bytes
+when false. No additional tags. Point slots always occur in ordinal order
+FaceReference, LeftWidthEndpoint, MouthCenter, RightWidthEndpoint, without
+names or a point count. Encode absent points as invalid. An invalid sample
+requires false pose and point validity flags. Preserve its occlusion flag.
+Reject unknown or duplicate names, inverted bounds, estimates outside bounds,
+noncanonical encodings, unordered PTS, count mismatches and trailing bytes.
+An empty array encodes as four zero bytes and supplies no usable evidence.
+
+Recompute the key on any header change. Invalidate dependent calibrations on revision change and publish only complete
 verified tracks. Missing landmarks disable only their dependent calculations.
 
 Boxes plus framing and validity evidence enable relative motion only.
@@ -186,7 +212,15 @@ qualification report digest, safety policy digest and ordered entries
 (x, directDeltaDb, sendDeltaDb), all entry values finite Float64. Hash
 canonical V2 bytes with the schema name prefix. Require an exact approved
 tuple match. Reject duplicate or descending x, fewer than two entries,
-missing normalized endpoints, or a missing (0,0,0) for Manual and Relative.
+missing required endpoints, or a missing (0,0,0) for Manual and Relative.
+Manual and Recorded require first and last x exactly -1 and +1. For Mic,
+Camera and Relative the approved safety policy stores an ordered finite
+Float64 pair (MinX, MaxX) per driver and profile in the interpolation
+coordinate above. Relative requires MinX < 0 < MaxX. Mic and Camera limits
+are already log2 metres. Compare first and last x exactly to these stored
+values after zero normalization. Never recompute them from rounded display
+metres. Reject an absent pair or mismatch before enabling that combination.
+Freeze pairs through Phase 0 and include them in the safety policy digest.
 Clamp outside the table and linearly interpolate each delta in x. Reject
 out-of-policy values, increasing direct gain or increasing direct minus send
 in wet profiles. Direct-only requires zero send delta and no active return.
@@ -214,8 +248,15 @@ mix frames, guard, ramp and minimum interior frames, and positive per-channel
 slew in dB/second through Phase 0. Require positive resource bounds before
 activation. Include whole blocks even for distant anchors. If the transitive
 closure exceeds MaxClosureBytes, stream complete blocks with bounded storage
-and bypass preview caching. If that cannot fit, return PerspectiveResourceLimit
-without partial playback. Never truncate evidence to fit a preview.
+and bypass preview caching. Check the complete dependency set before playback.
+If bounded streaming cannot fit, report PerspectiveResourceLimit visibly.
+
+- Preview fails the entire request before playback. Discard staged samples,
+  insert no cache entry and leave earlier successful previews intact.
+- Export v1 fails the job. Discard temporary output, preserve the prior
+  export and publish no success receipt or reusable result. Explain that
+  the user can explicitly switch perspective Off and start a new export.
+  No automatic bypass, shortened evidence or partial file is permitted.
 
 Use centered time windows clipped to the run. Reject log-area outliers
 against the window median, then take the median of retained samples. Use
@@ -239,6 +280,20 @@ manual keyframe, table crossing, ramp edge and fixed step from run start.
 Use nearest frame with ties to even for internal knots. Evaluate coincident
 knots once at that frame using the continuous source curve. Keep a terminal
 zero knot at the exclusive end. Interpolate target dB linearly between knots.
+
+The final manual keyframe is the left-hand limit at the exclusive source
+end. Map it through the measured fit using the left segment, retaining
+fractional frame precision. It shapes the last interpolation segment and
+never becomes a rendered sample. For mapped end E, earliest plausible
+end Emin and guard G in frames, the terminal zero is at B = floor(Emin - G).
+Evaluate the authored curve at each retained knot frame through the inverse
+measured map before table lookup and easing. Never move the limiting value
+to B or B - 1. Discard internal knots rounding outside the open guarded
+interval. Boundary zero wins all collisions. With E = Emin = 12.75 and
+G = 0, B is 12 and frame 11 is the last eligible frame. An exact end of
+12 has the same B but a different interpolation denominator. If fit trims
+the curve, intersect its support with measured audio without stretching the
+last keyframe to the trim point. Bypass unsupported mapping segments.
 
 For each delta multiply by the smaller of unity and the two distances to
 the edges divided by ramp length. Use positive linear ramps entirely inside
@@ -327,7 +382,16 @@ and resume together, then recheck generation before lookup and commit.
 Off uses existing formats and reads no perspective inputs. Enabled projects
 require a project reader capability PerspectiveV1 checked before opening for
 render or writing. Persist enabled state only in a project version that old
-readers already reject. Block release until this rejection is demonstrated.
+readers already reject. PerspectiveV1 alone cannot protect against a
+reader that ignores unknown fields. Gate every enabled release, including
+early Manual, on archived pre-capability readers across supported project
+open, import, autosave, save-as, migration and export paths. Exercise both
+active and all-bypass enabled fixtures. Require rejection before opening or
+rewriting, no downgraded copy and unchanged project and artifact hashes.
+Record build IDs, fixture hashes and outcomes. Any untested supported path
+or successful legacy open blocks release. Off-only legacy fixtures must
+still open normally. Switching Off never silently down-versions a project
+that retains perspective data.
 New readers preserve schemas 1–3 with absent perspective, never infer
 measurements and reject unsupported future enabled versions. Every mode
 change invalidates preparation and resume even when all runs bypass.

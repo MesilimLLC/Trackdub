@@ -99,7 +99,7 @@ Keep planned ducking and measured audible bounds separate.
 | 3A | Calibrated profile DSP | Independent opt-in with explicit profile |
 | 3B | Automatic estimation | Separate qualification and opt-in |
 | 3C | Environment authoring and project workflows | Separate product decision |
-| 3D | Speaker distance and acoustic perspective | Optional per driver after evidence import and qualification |
+| 3D | [Speaker distance and acoustic perspective](../specs/acoustic-matching-phase-3d.md) | Opt-in after producer, driver and old-reader gates. Only qualified manual attenuation with rooms off may precede 3A. Recorded perspective also requires 3B. |
 | 4 | Defaults and migration | Separate reviewed decisions by project cohort |
 
 ## Phase 2B.1 — Implement resolved data contracts
@@ -231,7 +231,9 @@ defines optional face-area modulation, calibrated camera and microphone
 range, and distance simulation. Manual attenuation alone may
 ship before 3A after reviewed import, envelope and direct-only qualification.
 All other rendering requires 3A. Recorded perspective also requires 3B.
-The 3C editor is independent of the reviewed import path.
+Before enabling any driver, including early Manual, prove older readers
+reject enabled projects before opening or rewriting them. The 3C editor
+is independent of the reviewed import path.
 
 ## Phase 4 — defaults and migration
 
