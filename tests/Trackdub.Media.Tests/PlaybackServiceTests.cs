@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Trackdub.TestDoubles;
 using Trackdub.Domain.Media;
 using Trackdub.Media.Playback;
@@ -452,6 +453,43 @@ public sealed class PlaybackServiceTests
     }
 
     [Fact]
+    public async Task Reset_during_open_traces_deferred_disposal_failure_and_disposes_once()
+    {
+        var backend = new GatedPlaybackBackend(blockOpen: true) { FailDispose = true };
+        var service = new PlaybackService(
+            new PlaybackCapabilityProbe(),
+            new SequencedPlaybackBackendFactory(backend));
+        var listener = new DeferredDisposalTraceListener();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        Trace.Listeners.Add(listener);
+        try
+        {
+            Task<PlaybackOpenResult> openTask = service.OpenAsync(CreateSource(), ct);
+            await backend.OpenStarted.Task.WaitAsync(ct);
+
+            await service.ResetAsync(ct);
+            await service.ResetAsync(ct);
+            Assert.Equal(BackendState.None, service.State);
+            Assert.Equal(0, backend.DisposeCount);
+
+            backend.AllowOpenToComplete.SetResult();
+            PlaybackOpenResult result = await openTask.WaitAsync(ct);
+            string message = await listener.Message.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+
+            Assert.False(result.IsBackendAvailable);
+            Assert.Contains("Superseded", result.Snapshot.WarningMessage, StringComparison.Ordinal);
+            Assert.Contains("Backend disposal failed.", message, StringComparison.Ordinal);
+            Assert.Equal(BackendState.None, service.State);
+            Assert.Equal(1, backend.DisposeCount);
+        }
+        finally
+        {
+            backend.AllowOpenToComplete.TrySetResult();
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
+    [Fact]
     public async Task Replacement_during_snapshot_delays_disposal_until_snapshot_finishes_and_disposes_once()
     {
         var oldBackend = new GatedPlaybackBackend(blockSnapshot: true);
@@ -586,6 +624,21 @@ public sealed class PlaybackServiceTests
                 2048,
                 [new MediaAudioStream(0, "aac", 2, 44100, 5.0)],
                 [new MediaVideoStream(1, "h264", 1280, 720, 24.0, 5.0)]));
+
+    private sealed class DeferredDisposalTraceListener : TraceListener
+    {
+        public TaskCompletionSource<string> Message { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override void Write(string? message) { }
+
+        public override void WriteLine(string? message)
+        {
+            if (message?.Contains("Deferred playback backend disposal failed:", StringComparison.Ordinal) == true)
+            {
+                Message.TrySetResult(message);
+            }
+        }
+    }
 }
 
 /// <summary>
