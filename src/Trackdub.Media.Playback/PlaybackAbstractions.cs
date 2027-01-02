@@ -630,11 +630,39 @@ public sealed class PlaybackService(
         if (!ReferenceEquals(backend, nextBackend) &&
             backend is IDisposable disposableBackend)
         {
-            disposableBackend.Dispose();
+            _ = DisposeBackendWhenSafeAsync(disposableBackend);
         }
 
         backend = nextBackend;
         AttachPendingFrameSinkToCurrentBackend();
+    }
+
+    private async Task DisposeBackendWhenSafeAsync(IDisposable disposableBackend)
+    {
+        Task? inFlightOpenSnapshot = null;
+        await gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            inFlightOpenSnapshot = inFlightOpenTask;
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        if (inFlightOpenSnapshot is not null)
+        {
+            try
+            {
+                await inFlightOpenSnapshot.ConfigureAwait(false);
+            }
+            catch
+            {
+                // Ignore open failures here; disposal must still proceed once open exits.
+            }
+        }
+
+        disposableBackend.Dispose();
     }
 
     private bool AttachPendingFrameSinkToCurrentBackend()
