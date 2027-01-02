@@ -151,6 +151,48 @@ public sealed class FfmpegLoudnessCommandBuilderTests
         Assert.False(FfmpegLoudnessCommandBuilder.LinearGainExceedsTruePeak(-14d, stats));
     }
 
+    [Fact]
+    public async Task NormalizeAsync_limiter_required_reports_trim_and_achieved_loudness()
+    {
+        string tempDirectory = Path.Join("test-artifacts", $"trackdub-loudness-limiter-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        string inputPath = Path.GetFullPath(Path.Join(tempDirectory, "input.wav"));
+        string outputPath = Path.GetFullPath(Path.Join(tempDirectory, "output.wav"));
+        string ffmpegPath = Path.GetFullPath(Path.Join(tempDirectory, "ffmpeg"));
+        await File.WriteAllBytesAsync(inputPath, [1, 2, 3], TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(ffmpegPath, [], TestContext.Current.CancellationToken);
+        var processRunner = new LimiterRecordingProcessRunner();
+        var normalizer = new FfmpegLoudnessNormalizer(processRunner, ffmpegPath);
+
+        try
+        {
+            LoudnessNormalizationResult result = await normalizer.NormalizeAsync(
+                new LoudnessNormalizationRequest(inputPath, outputPath, -14d),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(outputPath, result.OutputPath);
+            Assert.Equal(-14d, result.TargetLufs);
+            Assert.Equal(-14.5d, result.AchievedLufs);
+            Assert.Contains(result.Warnings, warning =>
+                warning.Contains("peaks were limited", StringComparison.Ordinal));
+            Assert.Contains(result.Warnings, warning =>
+                warning.Contains("lowered by", StringComparison.Ordinal));
+
+            Assert.Equal(5, processRunner.Calls.Count);
+            ProcessRunCall secondPass = processRunner.Calls[1];
+            Assert.Contains(secondPass.Arguments, argument =>
+                argument.Contains("alimiter=limit=0.8414:attack=5:release=50:level=0", StringComparison.Ordinal));
+
+            ProcessRunCall trimPass = processRunner.Calls[3];
+            Assert.Contains(trimPass.Arguments, argument =>
+                argument.Contains("volume=-0.5dB", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
     [RequiresFfmpegFact]
     public async Task NormalizeAsync_preserves_quiet_to_loud_ratio()
     {
@@ -304,6 +346,73 @@ public sealed class FfmpegLoudnessCommandBuilderTests
             return Task.FromResult(results.TryDequeue(out ProcessResult? result)
                 ? result
                 : new ProcessResult(0, string.Empty, string.Empty));
+        }
+    }
+
+    private sealed class LimiterRecordingProcessRunner : IProcessRunner
+    {
+        private readonly List<ProcessRunCall> calls = [];
+        public IReadOnlyList<ProcessRunCall> Calls => calls;
+
+        public Task<ProcessResult> RunAsync(
+            string executablePath,
+            IReadOnlyList<string> arguments,
+            CancellationToken cancellationToken,
+            ProcessRunOptions? options = null)
+        {
+            calls.Add(new ProcessRunCall(executablePath, arguments));
+            int callIndex = calls.Count - 1;
+            if (callIndex == 1)
+            {
+                File.WriteAllBytes(arguments[^1], [1, 2, 3]);
+                return Task.FromResult(new ProcessResult(0, string.Empty, string.Empty));
+            }
+
+            if (callIndex == 3)
+            {
+                string trimmedPath = arguments[^1];
+                File.WriteAllBytes(trimmedPath, [1, 2, 3]);
+                return Task.FromResult(new ProcessResult(0, string.Empty, string.Empty));
+            }
+
+            if (callIndex == 0)
+            {
+                return Task.FromResult(new ProcessResult(0, string.Empty, """
+                    {
+                        "input_i" : "-20.00",
+                        "input_tp" : "-0.80",
+                        "input_lra" : "6.00",
+                        "input_thresh" : "-30.00",
+                        "output_i" : "-14.00",
+                        "target_offset" : "0.00"
+                    }
+                    """));
+            }
+
+            if (callIndex == 2)
+            {
+                return Task.FromResult(new ProcessResult(0, string.Empty, """
+                    {
+                        "input_i" : "-14.00",
+                        "input_tp" : "-1.00",
+                        "input_lra" : "6.00",
+                        "input_thresh" : "-24.00",
+                        "output_i" : "-14.00",
+                        "target_offset" : "0.00"
+                    }
+                    """));
+            }
+
+            return Task.FromResult(new ProcessResult(0, string.Empty, """
+                {
+                    "input_i" : "-14.50",
+                    "input_tp" : "-1.50",
+                    "input_lra" : "6.00",
+                    "input_thresh" : "-24.50",
+                    "output_i" : "-14.50",
+                    "target_offset" : "0.00"
+                }
+                """));
         }
     }
 

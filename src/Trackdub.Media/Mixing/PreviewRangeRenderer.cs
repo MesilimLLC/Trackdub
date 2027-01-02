@@ -782,6 +782,7 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
     private const float QuietTakeTargetSpeechRms = 0.07079458f;
     private const float QuietTakePeakCeiling = 0.8912509f;
     private const float QuietTakeSpeechThreshold = 0.01f;
+    private const float QuietTakeFallbackMaxGain = 10f;
     private const double TakePhraseMinimumSeconds = 0.15d;
     private const double TakePhraseGapSeconds = 0.12d;
     private const double TakePhraseRampSeconds = 0.008d;
@@ -972,7 +973,26 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
             }
         }
 
-        if (speechSamples == 0 || peak <= 0f)
+        if (peak <= 0f)
+        {
+            return samples;
+        }
+
+        bool useFallback = speechSamples == 0;
+        if (useFallback)
+        {
+            float threshold = peak * 0.1f;
+            foreach (float sample in samples)
+            {
+                if (Math.Abs(sample) > threshold)
+                {
+                    sumSquares += (double)sample * sample;
+                    speechSamples++;
+                }
+            }
+        }
+
+        if (speechSamples == 0)
         {
             return samples;
         }
@@ -984,6 +1004,11 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
         }
 
         float gain = QuietTakeTargetSpeechRms / speechRms;
+        if (useFallback)
+        {
+            gain = Math.Min(gain, QuietTakeFallbackMaxGain);
+        }
+
         float peakLimitedGain = QuietTakePeakCeiling / peak;
         if (gain > peakLimitedGain)
         {

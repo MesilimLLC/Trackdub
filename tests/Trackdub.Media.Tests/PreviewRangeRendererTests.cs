@@ -241,6 +241,31 @@ public sealed class PreviewRangeRendererTests
         Assert.Same(normal, PreviewRangeRenderer.LevelQuietTake(normal));
     }
 
+    [Theory]
+    [InlineData(0.005f, 0.05f)]
+    [InlineData(0.009f, 0.07079458f)]
+    [InlineData(0.0001f, 0.001f)]
+    [InlineData(0.01f, 0.07079458f)]
+    public void LevelQuietTake_boosts_subthreshold_speech_with_bounded_gain(float sample, float expected)
+    {
+        float[] input = [0f, sample, -sample, 0f];
+
+        float[] leveled = PreviewRangeRenderer.LevelQuietTake(input);
+
+        Assert.Equal(0f, leveled[0]);
+        Assert.InRange(leveled[1], expected - 0.00001f, expected + 0.00001f);
+        Assert.InRange(leveled[2], -expected - 0.00001f, -expected + 0.00001f);
+        Assert.Equal(0f, leveled[3]);
+    }
+
+    [Fact]
+    public void LevelQuietTake_leaves_silence_unchanged()
+    {
+        float[] silence = [0f, 0f, 0f];
+
+        Assert.Same(silence, PreviewRangeRenderer.LevelQuietTake(silence));
+    }
+
     [Fact]
     public void LevelTakePhrases_raises_a_quiet_phrase_to_the_louder_phrase()
     {
