@@ -11,6 +11,7 @@ namespace Trackdub.Inference.Runtime.Planning;
 internal sealed class RuntimePlanFactory
 {
     private const string WindowsRtxVariantAlias = "windows-rtx";
+    private const string OptInWindowsRtxDinVariantAlias = "windows-rtx-din";
     private const string BundledSileroModelId = "onnx-community/silero-vad";
     private readonly ISmokeVerdictStore smokeVerdictStore;
     private readonly IHardwareMatrix hardwareMatrix;
@@ -857,9 +858,12 @@ internal sealed class RuntimePlanFactory
             return candidates;
         }
 
+        // windows-rtx-din is an explicit opt-in alias; keep it out of automatic
+        // enumeration so a DIN-only cache cannot silently replace the default variant.
         foreach (string alias in preferredAliases)
         {
-            if (!variantsByAlias.TryGetValue(alias, out BundledModelManifestVariant? variant))
+            if (alias.Equals(OptInWindowsRtxDinVariantAlias, StringComparison.OrdinalIgnoreCase) ||
+                !variantsByAlias.TryGetValue(alias, out BundledModelManifestVariant? variant))
             {
                 continue;
             }
@@ -886,7 +890,8 @@ internal sealed class RuntimePlanFactory
 
         foreach (BundledModelManifestVariant variant in variantsByAlias.Values.OrderBy(variant => variant.Alias, StringComparer.OrdinalIgnoreCase))
         {
-            if (!VariantManifestReadiness.IsManifestVariantEligibleForPlanning(entry, variant, provider))
+            if (variant.Alias.Equals(OptInWindowsRtxDinVariantAlias, StringComparison.OrdinalIgnoreCase) ||
+                !VariantManifestReadiness.IsManifestVariantEligibleForPlanning(entry, variant, provider))
             {
                 continue;
             }

@@ -148,4 +148,41 @@ public sealed partial class RuntimePlannerTests
             Path.GetFullPath(Path.Join(root, "encoder.onnx")),
             Path.GetFullPath(plan.ModelEntryPath!));
     }
+
+    [Fact]
+    public async Task PlanAsync_NemotronAsrDinOnlyInstallDoesNotAutoSelectDinVariant()
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        string root = workspace.CreateCacheRoot(NemotronAsrModelId);
+        foreach (string file in new[]
+        {
+            "README.md", "NOTICE.md", "LICENSE.OpenMDW-1.1",
+            "windows-rtx/preprocessor.onnx", "windows-rtx/encoder_step.onnx", "windows-rtx/predict_step.onnx",
+            "windows-rtx/metadata.json", "windows-rtx/decoder_init_hidden.f32", "windows-rtx/decoder_init_cell.f32",
+            "windows-rtx/tokenizer.model", "windows-rtx/vocab.txt",
+        })
+        {
+            workspace.WriteCacheFile(root, file);
+        }
+
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [CreateCacheRecord(registry, NemotronAsrModelId, root)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            hardwareProvider: new FixedHardwareProfileProvider(new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "NVIDIA RTX")));
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(
+            RuntimeStage.Asr,
+            PreferredModelAlias: "nemotron-3.5-asr",
+            PreferredExecutionProvider: ExecutionProviderKind.TensorRTRtx,
+            RequirePreferredExecutionProvider: true));
+
+        Assert.Equal(StageRuntimePlanStatus.DownloadRequired, plan.Status);
+        Assert.Equal("default", plan.Variant);
+        string[] requiredPaths = plan.RequiredModelRelativePaths.Select(static path => path.Replace('\\', '/')).ToArray();
+        Assert.Contains("encoder.onnx", requiredPaths);
+        Assert.DoesNotContain("windows-rtx/encoder_step.onnx", requiredPaths);
+    }
 }

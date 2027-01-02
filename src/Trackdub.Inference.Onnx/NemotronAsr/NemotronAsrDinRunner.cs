@@ -15,7 +15,7 @@ namespace Trackdub.Inference.Onnx.NemotronAsr;
 /// <summary>
 /// Executes NVIDIA DIN Deploy's streaming FP16 Nemotron 3.5 ASR export
 /// (<c>preprocessor.onnx</c> + <c>encoder_step.onnx</c> + <c>predict_step.onnx</c>,
-/// opset 23 with standard <c>ai.onnx::Attention</c>) used by the <c>windows-rtx</c>
+/// opset 23 with standard <c>ai.onnx::Attention</c>) used by the <c>windows-rtx-din</c>
 /// (<c>trt-rtx</c>-only) manifest variant.
 /// Uses <c>encoder_step.onnx</c> via <c>Run()</c> (2× faster than alternating
 /// <see cref="OrtIoBinding"/>s on TRT-RTX CUDA graphs: 7.16 ms vs 14.5–17.3 ms/chunk)
