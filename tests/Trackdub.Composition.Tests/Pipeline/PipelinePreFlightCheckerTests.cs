@@ -48,6 +48,9 @@ public sealed class PipelinePreFlightCheckerTests
             () => checker.EnsureModelsAvailableAsync(StageNames.Asr, TestContext.Current.CancellationToken));
 
         Assert.Contains(StageNames.Asr, ex.ModelId, StringComparison.OrdinalIgnoreCase);
+        Assert.False(ex.CanAutoDownload);
+        Assert.DoesNotContain("Download or export the ONNX model", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Download or import the required model", ex.Message, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ ready → no throw

@@ -163,6 +163,55 @@ public sealed class RunStageExecutionTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteAsync_LegacyPreFlight_PassesPreferredModelVariant()
+    {
+        string tempDir = CreateTempProjectDir();
+        string projectDir = Path.Join(tempDir, "sample.trackdub");
+        Directory.CreateDirectory(projectDir);
+        string mediaPath = Path.Join(tempDir, "video.mp4");
+        await File.WriteAllBytesAsync(mediaPath, [0x00, 0x00, 0x00, 0x20]);
+
+        var preFlightChecker = new FakePipelinePreFlightChecker();
+        preFlightChecker.BlockStage(
+            StageNames.Asr,
+            new RequiredModelNotAvailableException("whisperkit", "/missing/whisperkit", canAutoDownload: false));
+
+        using TrackdubSessionFactory factory = CreateFactory(services =>
+        {
+            services.RemoveAll<IPipelineReadinessService>();
+            services.Replace(ServiceDescriptor.Singleton<IPipelinePreFlightChecker>(preFlightChecker));
+        });
+
+        await using (TrackdubSession session = factory.CreateSession(projectDir))
+        {
+            await session.Workspace.CreateMediaSpineAsync(
+                new CreateTranscriptProjectRequest("sample", mediaPath),
+                CancellationToken.None);
+        }
+
+        var engine = new TrackdubDubbingEngine(factory);
+        DubbingRunResult result = await engine.ExecuteAsync(new DubbingSessionOptions
+        {
+            SourceMediaPath = mediaPath,
+            ProjectOutputDirectory = projectDir,
+            SourceLanguageCode = "en",
+            TargetLanguageCode = "es",
+            StageFilter = [StageNames.Asr],
+            ModelPreferences = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [StageNames.Asr] = "whisperkit",
+            },
+            ModelVariantPreferences = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [StageNames.Asr] = "whisperkit-small",
+            },
+        });
+
+        Assert.Equal(DubbingRunStatus.PreFlightFailed, result.OverallStatus);
+        Assert.Equal("whisperkit-small", preFlightChecker.CheckedVariantAliases[StageNames.Asr]);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_DisabledOptionalStage_IsReportedAsSkippedWithReason()
     {
         string tempDir = CreateTempProjectDir();

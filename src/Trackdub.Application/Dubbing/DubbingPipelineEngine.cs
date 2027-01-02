@@ -604,6 +604,7 @@ public sealed partial class DubbingPipelineEngine(
         {
             string? preferredAlias = null;
             target.Options.ModelPreferences?.TryGetValue(stageName, out preferredAlias);
+            string? preferredVariant = DubbingModelPreferences.GetPreferredModelVariantAlias(target.Options, stageName);
             await checker.EnsureModelsAvailableAsync(
                 stageName,
                 cancellationToken,
@@ -611,7 +612,7 @@ public sealed partial class DubbingPipelineEngine(
                     ? target.Options.SourceLanguageCode
                     : null,
                 preferredAlias,
-                preferredModelVariantAlias: null,
+                preferredVariant,
                 requirePreferredModelAlias: !string.IsNullOrWhiteSpace(preferredAlias)).ConfigureAwait(false);
             return null;
         }

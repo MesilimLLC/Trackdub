@@ -148,6 +148,30 @@ internal static class DubbingModelPreferences
     }
 
     /// <summary>
+    /// Returns the caller variant for <paramref name="stageName"/>, using the same stage-name
+    /// mapping as <see cref="BuildModelPreferences"/>.
+    /// </summary>
+    internal static string? GetPreferredModelVariantAlias(DubbingSessionOptions options, string stageName)
+    {
+        if (options.ModelVariantPreferences is not { Count: > 0 } variants
+            || DubbingPipelineEngine.MapStageNameToRuntimeStage(stageName) is not { } stage)
+        {
+            return null;
+        }
+
+        foreach ((string key, string alias) in variants)
+        {
+            if (DubbingPipelineEngine.MapStageNameToRuntimeStage(key) == stage
+                && !string.IsNullOrWhiteSpace(alias))
+            {
+                return alias;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Builds <see cref="InferenceModelPreferences"/> from the dubbing session options.
     /// Per-stage provider pins in <see cref="DubbingSessionOptions.ExecutionProviderPreferences"/>
     /// are mapped from canonical <see cref="StageNames"/> keys onto runtime stages and marked

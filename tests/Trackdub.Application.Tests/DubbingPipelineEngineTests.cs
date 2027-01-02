@@ -266,6 +266,23 @@ public sealed class DubbingPipelineEngineTests
     }
 
     [Fact]
+    public void GetPreferredModelVariantAlias_returns_the_stage_variant_used_by_execution()
+    {
+        var options = new DubbingSessionOptions
+        {
+            SourceMediaPath = "source.mp4",
+            TargetLanguageCode = "es",
+            ModelVariantPreferences = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [StageNames.Asr] = "whisperkit-small",
+            },
+        };
+
+        Assert.Equal("whisperkit-small", DubbingModelPreferences.GetPreferredModelVariantAlias(options, StageNames.Asr));
+        Assert.Null(DubbingModelPreferences.GetPreferredModelVariantAlias(options, StageNames.Translation));
+    }
+
+    [Fact]
     public void BuildModelPreferences_provider_pins_are_preferences_only_without_require_flag()
     {
         var options = new DubbingSessionOptions

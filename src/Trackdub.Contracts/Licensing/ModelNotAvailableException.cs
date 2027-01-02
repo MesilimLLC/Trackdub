@@ -23,7 +23,7 @@ public sealed class RequiredModelNotAvailableException(
         }
 
         return $"Model '{modelId}' not found at '{modelPath}'. " +
-               "Download or export the ONNX model, then import it or place it at " +
+               "Download or import the required model, then place it at " +
                $"'{modelPath}' before retrying.";
     }
 }

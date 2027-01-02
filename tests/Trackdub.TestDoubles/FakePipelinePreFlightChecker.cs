@@ -18,6 +18,10 @@ public sealed class FakePipelinePreFlightChecker : IPipelinePreFlightChecker
     public IReadOnlyList<string> CheckedStageNames => _checkedStageNames;
     private readonly List<string> _checkedStageNames = [];
 
+    /// <summary>Preferred variant alias captured for each checked stage.</summary>
+    public IReadOnlyDictionary<string, string?> CheckedVariantAliases => _checkedVariantAliases;
+    private readonly Dictionary<string, string?> _checkedVariantAliases = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Configure the checker to throw <paramref name="exception"/> when the given
     /// <paramref name="stageName"/> is checked.
@@ -38,11 +42,11 @@ public sealed class FakePipelinePreFlightChecker : IPipelinePreFlightChecker
         bool requirePreferredModelAlias = false)
     {
         _ = preferredModelAlias;
-        _ = preferredModelVariantAlias;
         _ = requirePreferredModelAlias;
         cancellationToken.ThrowIfCancellationRequested();
         CallCount++;
         _checkedStageNames.Add(stageName);
+        _checkedVariantAliases[stageName] = preferredModelVariantAlias;
 
         if (_blockedStages.TryGetValue(stageName, out Exception? ex))
         {
