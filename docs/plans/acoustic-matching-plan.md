@@ -78,13 +78,21 @@ prepare audio. Preview, export and resume share the
 [preparation workflow](../specs/acoustic-matching-phases-0-2a.md#shared-preparation-workflow).
 Resume compares fit recipes before rendering. Preview and export materialize
 the same transforms and finalize pan against measured audible bounds.
+`PlanMixAsync` freezes identity for resume; `MaterializePreparedMixAsync`
+materializes only the requested dependency closure. Pan Phase 2 exports are
+not reusable through shared preparation until acoustic Phase 1 supplies V2
+identity and fit receipts. Invalidate preparation and resume together
+after upstream mutations. Preserve pre-fit ducking through Phase 2A.
+Record the actual stretch engine and force retry after unexpected
+substitution. Preview keys cover the requested dependency closure.
+Export resume uses full-plan identity.
 
 | Phase | Deliverable | Release boundary |
 | --- | --- | --- |
 | 0 | Reproducible measurements and exploratory listening | Start now |
 | 1 | Clip receipts, compatibility and resume safety | Requires pan Phase 2 and Phase 0, preserve legacy PCM |
 | 2A | Audio-only local EQ | Explicit opt-in, legacy room unchanged |
-| 2B.1 | Environment, speech-time, evidence and eligibility contracts | Lab-only resolver, no audio behavior change |
+| 2B.1 | Environment, speech-time, evidence and eligibility contracts | Dormant production contracts and lab resolver, no mode exposure or audio behavior change |
 | 2B.2 | Pooled EQ and measured quality gates | Explicit opt-in after Phase 0 qualification |
 | 3A | Calibrated profile DSP | Independent opt-in with explicit profile |
 | 3B | Automatic estimation | Separate qualification and opt-in |
@@ -98,14 +106,28 @@ resolves environment and synthesis identities, speech-time mapping, evidence
 states, donor and receiver eligibility, optional visual loading, receipt
 semantics, fingerprints and preview dependency closure. Implement these
 contracts and their deterministic resolver tests in the lab or fixture
-harness. Do not expose a project mode or change rendered audio in this phase.
+harness. Phase 2B.1 may ship the immutable data types, resolver, assignment
+import validation, receipt/fingerprint serializers and auxiliary loader as
+dormant production code, but production workflows must not select
+`PooledEqV1`, invoke the auxiliary loader, consume span plans in the renderer,
+or write schema 3 receipts until Phase 2B.2. Do not expose a project mode or
+change rendered audio in this phase.
+
+Explicit environment assignments need a producer before 2B.2. Phase 2B.1
+therefore includes a minimal reviewed assignment import through CLI/API:
+validate the complete revision, require a reviewed decision ID for every
+explicit assignment, atomically replace the selected revision, and retain
+prior revisions for provenance. It does not include a visual editor,
+automatic discovery, or migration-generated assignments. Phase 3C owns the
+editing experience and broader project workflows.
 
 Shot-derived environment IDs are provisional and unique per shot. They need
 a measured context-consistency pass before pooling, since a shot can contain
 an acoustic change. Explicit reviewed assignments can split a shot or link
 shots. Pool eligibility always uses the resolved environment ID and channel
 profile, never a clip-level shot rollup. Confirmed visible spans can donate
-only after audio gates pass.
+only after audio gates pass. Group candidate donors before checking
+provisional context consistency. Freeze qualified pools before reception.
 Confirmed overlap, off-screen, no-map and unavailable visual evidence cannot
 donate. Independently identified recipients may receive only when their
 environment, channel and complete synthesis key match an already qualified
@@ -125,20 +147,29 @@ Use the exact pool key and per-span decisions from Phase 2B.1. A receiving
 take does not need to donate frames. Choose one path per span under
 [the span rules](../specs/acoustic-matching-phase-2b1.md#24-one-spectral-path-per-span).
 Try qualified pooled EQ, then local EQ from that span alone, then dry.
-Overlap excludes local EQ. Preserve dry unity through transitions and
+Overlap excludes local EQ. Unmapped pieces remain dry in pooled mode,
+including wholly unaligned takes. Require a qualified alignment producer
+and report coverage loss before enabling Phase 2B.2. Reserve transitions
+before final local estimation. Resolve one failing run at a time by largest
+interior deficit and recompute neighboring transitions. Preserve dry unity through transitions and
 compensation. Mixed clips report `MixedPerSpan` and voiced fractions.
 
 Phase 0 must set all audio support, contamination, stratum, contribution-cap,
-boundary, fade, leakage, spectral, compensation and resource thresholds.
+boundary, fade, leakage, spectral, compensation and resource thresholds. It
+must also qualify speech-alignment coverage and the provisional
+shot-context consistency gate with synthetic and real context-change
+fixtures. If alignment coverage or context consistency cannot be measured
+reliably, pooled processing remains unqualified for the affected class.
 Until then pooled curves are unqualified and disabled. No illustrative DSP
 number in review notes becomes a product default.
 
 ## Environment authoring — separate product decision
 
 The Phase 2B.1 data contract fixes assignment shape, precedence, gaps,
-conflicts, speaker scope, provenance and fingerprint behavior. A separate
-product decision is still needed for user-facing editing, import/export,
-revision history, migration UX and project workflows. Do not invent an
+conflicts, speaker scope, provenance and fingerprint behavior, and provides
+the minimal reviewed CLI/API import needed to produce explicit assignments.
+A separate product decision is still needed for user-facing editing,
+revision-history UX, migration UX and broader project workflows. Do not invent an
 implicit project-wide room fallback. Support simultaneous speaker
 assignments. Telephone and radio remain channel profiles independent of room
 identity. Do not generate automatic persistent assignments during migration.

@@ -184,20 +184,64 @@ is available.
 
 ### Shared preparation workflow
 
-Pan Phase 2 establishes a shared Application workflow, `PrepareMixAsync`.
-Acoustic Phase 1 extends it with V2 identity. Preview, pipeline resume and
-export (including direct handler calls) use the same two steps.
+Pan Phase 2 establishes two shared Application operations:
+`PlanMixAsync` and `MaterializePreparedMixAsync`. Acoustic Phase 1 extends
+the first with V2 identity. Preview, pipeline resume and export (including
+direct handler calls) use the same two steps. `PrepareMixAsync` is only a
+convenience wrapper for render paths that do not need a resume decision.
+Pan Phase 2 also makes preview adopt the existing export tail-fitting policy
+before acoustic Phase 1 measures PCM parity; that preview behavior change is
+part of the post-pan baseline, not an acoustic Phase 1 change.
 
-1. **Plan before resume.** Freeze effective settings, accepted revisions and
+Ownership is singular: `PlanMixAsync` resolves effective settings, loads
+required or auxiliary visual evidence once, probes/caches offset, invokes
+the pure `MixPlanBuilder`, builds fit recipes, fingerprint inputs and
+dependency closure. `MaterializePreparedMixAsync` revalidates frozen inputs,
+materializes fits, composes speech maps, finalizes pan curves, performs
+acoustic analysis/span resolution and returns `MaterializedMix`. The
+renderer consumes prepared curves/plans and performs no evidence loading or
+eligibility resolution. Preview/export workflows delegate to these
+operations rather than loading visual evidence independently.
+`DubbedSpeechDriverRenderer` bypasses shared preparation entirely and does
+not acquire tail fitting, pan or acoustic matching.
+
+Bind each plan to a project-state generation. Before evaluating export
+resume, including a cached verdict, compare the current generation and
+effective settings with the plan. Every upstream mutation (including a
+replacement take) invalidates the prepared plan, materialization, cached
+verdict and snapshot digest together. In `InvalidateAfterStateChange`,
+advance the generation and restore `INCOMPLETE:2` under V2. Replan lazily
+against fresh state before the next export check. Publish the new digest
+only if that generation is still current. Recheck before accepting a hit.
+Apply the stale-input retry budget below to races. Generation is an
+in-memory freshness check and stays out of the content fingerprint.
+
+Freeze ducking regions after reflow and before fitting. Preserve those
+regions, gains and lead/tail inputs through Phase 2A in every path, including
+a shortened take. Hash the exact regions consumed. Changing ducking after
+fitting requires a separate reviewed audio change.
+
+The persisted `mix-plan.json` snapshot contains resolved settings/revisions,
+planned clips, placement/reflow decisions and fit recipes. It does not
+persist raw visual observations, finalized pan curves, speech maps, acoustic
+span plans or curves. `PreparedMixPlan` additionally carries frozen evidence
+identities, fingerprint inputs and dependency closure in memory.
+`MaterializedMix` carries fitted artifacts, finalized pan curves, acoustic
+span plans/curves and receipt outcomes. A reused snapshot must be replanned
+against current effective settings and revisions before rendering.
+
+1. **`PlanMixAsync` before resume.** Freeze effective settings, accepted revisions and
    verified input identities. Resolve missing durations from metadata, retain
    original transcript bounds, then use the pure builder for reflow. Compute
    a deterministic fit recipe per take from its original hash and frame count,
    placement, source end, overhang, target duration, tempo, fitter policy,
-   stretch backend/version and settings, including a no-fit decision. Resolve
+   stretch backend ID/version/artifact digest, runtime identity,
+   deterministic-mode settings and backend settings, including a no-fit
+   decision. Resolve
    visual inputs once under the active loading policy. Build the full-plan
    digest from these dependencies. No fitted file or EQ analysis is needed
    to decide resume. Missing required metadata leaves the digest incomplete.
-2. **Materialize on a render miss.** Use the same recipe for preview and export.
+2. **`MaterializePreparedMixAsync` on a render miss.** Use the same recipe for preview and export.
    Reuse a verified fit or run `TailOverhangFitter` once per required take.
    Record original and measured fitted frames/rates, transform, fit result
    and output hash against the recipe in `FitResults` on the render receipt.
@@ -207,12 +251,55 @@ export (including direct handler calls) use the same two steps.
    outside the window. Read only the requested dependency closure. Keep
    stage paths and run IDs out of identity. Never reflow a fitted take again.
 
+Resolve stretch capability before hashing. A supported, deliberately
+selected `atempo` recipe is reusable. Carry `AudioTimeStretchResult.Engine`
+and `UsedFallback` through the fitter and compare the actual engine with
+the frozen choice. A planned capability fallback is valid when the engine
+matches. If Rubber Band fails at runtime and FFmpeg succeeds with a different
+engine, reject that output, retain the original under the failure policy,
+record `UnexpectedFitBackend` and force `RetryRequired`. Never cache the
+substitution. A subsequent explicit backend selection creates a new recipe.
+
+Export resume requires the full-plan V2 digest. Preview uses the same V2
+encoder on a projection of the dependency closure, plus half-open output
+range and normalization scope. Include global controls and all inputs that
+can change closure membership, placement or audio, including off-window
+fit, pan-link, candidate donor and ducking dependencies. Recompute the
+closure on a generation change. An unrelated take outside that closure
+can change export identity without evicting the preview. Verify cached
+hashes on use. Never hash or decode unrelated audio to fill a preview key.
+Missing closure inputs forbid preview reuse. Missing full-plan inputs leave
+the export digest null and prevent export reuse even on a preview hit.
+Keep preview cache metadata separate from export receipts. Retryable
+results cannot populate either cache.
+
+Receipt scope is explicit. Pan balance statistics are range-scoped.
+Acoustic clip/span decisions, span records and voiced fractions are
+clip-scoped for every clip intersecting the dependency closure, using the
+full evaluated clip rather than only the preview overlap. Preview/export
+slice comparison therefore compares audio, pan automation and acoustic
+decisions, not range-scoped pan summary statistics.
+
 A planned bypass uses the original take. A failed stretch that leaves the
 original in use records the failure and forces retry. Propagate cancellation.
-If inputs change between steps, discard the stale plan and prepare again.
-Cache derived artifacts by recipe and verify their hashes before reading.
-A changed result for an identical recipe invalidates dependent caches and
-disables reuse until reproducibility is established. Preserve the existing
+Freeze the project-settings revision, accepted transcript/visual/environment
+revisions and verified artifact hashes in step 1. Revalidate them before
+materialization and again before rendering. If they change, discard the stale
+prepared plan/materialization and replan at most twice; a third change
+returns a structured `MixPreparationStaleInputs` failure with
+`RetryRequired` disposition rather than looping or writing a reusable
+manifest. Verified fit artifacts already in the content-addressed cache may
+remain cached; partial render outputs and uncommitted manifest/receipt files
+are deleted or left unreferenced according to the existing atomic-write
+rules. Cache derived artifacts by recipe and verify their hashes before
+reading. A changed fitted-output hash for an identical recipe and
+backend/runtime identity invalidates dependent caches, marks the result
+`RetryRequired`, and disables reuse of that recipe until reproducibility is
+re-established. If the recipe's backend/runtime identity is unavailable on
+the current machine, planning produces a different recipe only through an
+explicit supported-backend selection; otherwise materialization fails
+`RetryRequired` with `FitBackendUnavailable`. It never silently substitutes
+another backend under the same recipe. Preserve the existing
 export fit policy as the baseline. Preview adopts it in pan Phase 2 before
 acoustic Phase 1 PCM parity is measured.
 
@@ -293,6 +380,35 @@ measurements null and enums serialized by stable names. Reason codes are
 stable machine codes, never localized or raw exception messages. Durations
 and measurements are finite `double?`; frame counts are nonnegative
 `long?`; version identifiers and reason codes are `string?`.
+
+The persisted root receipt is versioned by schema. Readers normalize it into
+one in-memory superset; writers emit only the fields required by the schema
+being written:
+
+| Root field | Schema 1 | Schema 2 | Schema 3 |
+| --- | --- | --- | --- |
+| `SchemaVersion`, `FingerprintFormatVersion` | Required, `1`/`1` | Required, `2`/`2` | Required, `3`/`2` |
+| `PanPipelineVersion`, `VisualMapRevisionId`, `PanMappingOptionsSha256` | Nullable, normalized when pan is off | Same | Same |
+| `AcousticPipelineVersion` | Absent, reads null | Nullable; required when acoustic matching is enabled | Same |
+| `VisualEvidenceState`, `AudioStartOffsetFromVideoOrigin`, `OutputChannelCount`, `RestoreOriginalPan`, `ApplyAcousticMatch` | Required | Required | Required |
+| `InputFingerprint` | Required string; digest or `INCOMPLETE:1` sentinel | Nullable digest; null when incomplete | Same |
+| `FingerprintInputs` | Absent, reads null | Nullable `MixReceiptFingerprintInputV2`; required for reuse | Same |
+| `ReuseDisposition` | Absent, reads null and never reusable | Required | Required |
+| `FitResults` | Absent, reads null | Required array, possibly empty | Same |
+| `AcousticVisualEvidence` | Absent, reads null | Absent, reads null | Nullable; non-null only for an auxiliary pooled lookup |
+| `Clips` | Required | Required | Required |
+
+Each schema 2 `FitResults` entry is a `MixFitResultReceipt` with `ClipId`,
+`SegmentId`, `RecipeDigest`, `Decision` (`Bypass`, `Compress` or
+`Truncate`), `Status` (`Reused`, `Materialized`, `Bypassed` or
+`FailedOriginalRetained`), `OriginalTakeSha256`, `OriginalFrameCount`,
+`OriginalSampleRate`, nullable `MeasuredFittedSha256`,
+`MeasuredFittedFrameCount`, `MeasuredFittedSampleRate` and `Tempo`,
+`BackendId`, `BackendVersion`, `BackendArtifactDigest` (planned), nullable
+`ActualEngine` and `UsedFallback` from the stretch result (preserved on
+cache hits, null without a result), and nullable
+`FailureClass` and `ReasonCode`. Frame counts here are audio sample frames
+at the stated sample rate, never STFT frames.
 
 | Field | Meaning |
 | --- | --- |
@@ -472,6 +588,8 @@ public sealed record MixReceiptFingerprintInputV2(
     ImmutableArray<MixAcousticReferenceFingerprintInput> AcousticReferences,
     ImmutableArray<MixTimelineMediaFingerprintInput> TimelineMedia,
     ImmutableArray<MixDuckingFingerprintInput> DuckingRegions,
+    Guid? AcousticEnvironmentRevisionId,
+    ImmutableArray<MixAcousticSpanFingerprintInput> AcousticSpans,
     ImmutableArray<MixPoolFingerprintInput> Pools,
     MixAcousticVisualEvidence? AcousticVisualEvidence);
 ```
@@ -489,6 +607,24 @@ evidence state, stable unavailable cause and failure class (when unavailable),
 and verified offset (nullable unless loaded), as defined in the Phase 2B.1
 specification.
 
+`AcousticEnvironmentRevisionId` is null and `AcousticSpans` is empty unless
+pooled mode is active. In pooled mode, `AcousticSpans` contains one entry for
+every planned evidence interval, including intervals without a pool, so an
+assignment or mapping change cannot escape invalidation merely because no
+pool was formed. Each `MixAcousticSpanFingerprintInput` contains clip and
+span IDs; source bounds and nullable predicted output bounds with uncertainty; speaker
+evidence revision and digest; environment assignment IDs, scope,
+channel-profile key and provenance; visual status and visual pooling
+eligibility; speech-map kind, status and anchor digest; nullable pool-key
+digest; synthesis-key digest or missing-field reason; alignment producer identity, artifact hash or absence, and coverage gate version; and quality-gate version and evidence digest. These are inputs
+available before materialization. Use source-based IDs and explicit unknown
+bounds where necessary. Measured coverage and any later splits reference
+their planned parent in the receipt. Qualified donors, contribution/receive/
+local decisions, selected path, curve identity and downgrades are realized
+outcomes recorded only in the receipt, never in the fingerprint. Sort
+acoustic spans by clip ID, output start frame, source start frame and span
+ID, retaining multiplicity.
+
 `Controls` contains source, dubbed speech, background and ducking gains,
 loudness policy and target, output extent, normalization policy and mix
 order. `AcousticConfiguration` is null when disabled. Otherwise include
@@ -499,14 +635,12 @@ explicit absence for optional evidence. Include selected visual content
 hashes in Artifacts when available and required for a loaded revision.
 
 The full-plan digest describes the requested render before materialization.
-Use original take hashes, fit recipes and source anchors. Include pooled
-candidate dependencies, including rejected candidates that could change
-eligibility, only in pooled mode. Record actual fitted hashes, selected
-donors, mapped bounds and realized curves as results. A preview cache key
-extends the full digest with half-open output frame range, normalization
-scope and dependency closure identity. Verify cached result hashes on use.
-An incomplete plan cannot populate a reusable cache. Metadata lookup must
-never force decoding unrelated audio.
+Use original take hashes, fit recipes and source anchors. Include every
+potentially compatible pooled candidate that could affect eligibility, only
+in pooled mode; candidate membership is determined from identity,
+environment, voice-key and mapping inputs, not from post-analysis donor
+qualification. Record actual fitted hashes, qualified/selected donors,
+eligibility decisions, mapped bounds and realized curves as receipt results. Preview projects the same inputs under the shared preparation rules.
 
 The V2 record covers all mix-affecting inputs:
 
@@ -519,7 +653,7 @@ The V2 record covers all mix-affecting inputs:
 | Acoustic references | Exact source sample windows, source/stem alignment, resampler version, analysis rate, channel layout and spectral aggregation rule; legacy room-convolution source hash and exact pre-roll sample window when active |
 | Background and timeline media | Content hashes, stable IDs, source ranges, placement, gain, channel mapping and loop/trim behavior for background, ambiance and media clips |
 | Ducking | Ordered duck regions, source/trigger identity, start/end and lead/tail, mix gain and algorithm version |
-| Environment and pools | When pooled mode is active, environment revision/assignments, scope, channel-profile revision, speaker evidence, speech-map anchors, candidate donor membership and synthesis keys |
+| Environment, spans and pools | When pooled mode is active, environment revision/assignments, every planned interval's evidence/mapping inputs, scope, channel-profile revision, speaker evidence, speech-map anchors, potentially compatible candidate membership and synthesis keys |
 
 Nested value contracts are fixed as follows. `MixRenderFormatFingerprintInput`
 contains sample rate, output channel layout, sample encoding and mix-format
@@ -541,9 +675,10 @@ identity, source interval, placement, gain, channel mapping and loop/trim
 behavior. Ducking values contain trigger/source identity, ordered start/end,
 lead/tail, gain and algorithm version. Pool values contain the canonical
 pool-key digest, environment and assignment revisions, scope, channel-profile
-revision, speaker evidence revisions, speech-map anchors, ordered candidate donor
-membership and gate/algorithm versions. Collections preserve multiplicity;
-their required ordering is specified below.
+revision, speaker evidence revisions, speech-map anchors, ordered
+potentially compatible candidate membership and gate/algorithm versions.
+They do not contain qualified-donor or selected-path outcomes. Collections
+preserve multiplicity; their required ordering is specified below.
 
 This record covers background, ambiance, media-clip and ducking-region
 content. Existing export gating separately covers downstream container,
@@ -582,7 +717,9 @@ reuse only for a complete V2 digest matching the snapshot and a reusable
 receipt.
 
 Reject unknown or unsupported configured modes before preparation, even
-when disabled. Classify every skip and fallback cause. Reduce all fit,
+when disabled. This is an explicit downgrade-compatibility decision: an older
+build must not silently render a project configured for a newer acoustic
+algorithm merely because the enable toggle is currently off. Classify every skip and fallback cause. Reduce all fit,
 auxiliary, span and stage outcomes in this order. Any retryable cause wins
 (`RetryRequired`), otherwise missing inputs yield `IncompleteInputs`, otherwise
 use `Reusable` only after successful completion. Independently store null
@@ -685,7 +822,7 @@ compensation and pre-room headroom limiting. For preview, inspect plan
 metadata, materialize intersecting takes and required reference windows,
 include only declared resampler/STFT support, prior room tails and prior dry
 activity needed for ducking. Analyze complete participating clips so seeking
-does not change their curves. Cache by the canonical active fingerprint,
+does not change their curves. Cache by the preview closure key,
 verify cold/warm equivalence, and use range-read instrumentation to prove
 unrelated audio is never read.
 
@@ -699,6 +836,9 @@ unrelated audio is never read.
   hashes, pan links and pre-normalization samples on the same slice. Vary
   range alone and require only the preview key to change. Exercise combined
   retryable and incomplete outcomes and legacy LSD without known units.
+- Replace a take after a preflight hit and require a fresh export decision.
+  Verify planned atempo reuse, runtime substitution rejection, unchanged
+  pre-fit ducking and preview reuse after an unrelated take changes.
 - **Phase 1** — assert exact PCM parity against the post-pan baseline for
   both toggle values. Cover all visual table rows, both acoustic states,
   migration precedence, client compatibility, stage failure and cancellation.

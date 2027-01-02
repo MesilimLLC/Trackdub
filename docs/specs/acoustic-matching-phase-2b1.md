@@ -6,10 +6,17 @@ choose audio-quality thresholds, filter limits, fades or other DSP values.
 Those values must be measured under the [Phase 0 specification](acoustic-matching-phases-0-2a.md).
 The roadmap remains the authority for release sequencing.
 
-Phase 2B.1 can build and validate resolved span plans and receipts in the lab
-without shipping pooled DSP. Phase 2B.2 may apply a pool only after Phase 0
-has qualified its audio evidence and numerical limits. A shot-derived
-environment never claims that two shots share a room.
+Phase 2B.1 ships dormant production data contracts, the deterministic
+resolver, assignment-import validation, receipt/fingerprint serializers and
+the auxiliary visual loader, exercised through the lab and fixture harness.
+Production workflows must not expose `PooledEqV1`, invoke the auxiliary
+loader, consume span plans in the renderer, or write schema 3 receipts until
+Phase 2B.2.
+Production readers may accept schema 3 for forward compatibility and lab
+fixtures, but production writers continue to emit schema 2 and project
+settings reject `PooledEqV1` selection until Phase 2B.2. Phase 2B.2 may apply a pool only after Phase 0 has qualified its
+audio evidence and numerical limits. A shot-derived environment never claims
+that two shots share a room.
 
 The effective algorithm mode is versioned independently from the existing
 enable toggle:
@@ -45,7 +52,7 @@ The synthesized voice key is a versioned canonical tuple:
 
 | Field | Canonical value |
 | --- | --- |
-| Provider | Stable provider ID and provider revision when available |
+| Provider | Stable provider ID plus provider revision, or a versioned provider immutability attestation ID |
 | Model | Stable model ID plus immutable version or artifact digest |
 | Voice | Stable voice or enrollment ID plus its revision |
 | Language | Canonical BCP 47 language tag used for synthesis |
@@ -64,6 +71,13 @@ key can use the qualified curve without donating enough frames of its own.
 If any key field is unavailable or differs, there is no compatible pooled
 curve.
 
+The key is complete only when every field is known. Generation settings are
+the effective sound-affecting settings after provider defaults are resolved
+by the provider adapter; unknown defaults make the key incomplete. Missing
+provider, model, voice or generation identity cannot match another missing
+value. Such takes may use eligible local EQ or dry output, but cannot donate
+to or receive from a pool.
+
 ### 1.2 Environment assignments
 
 Persist assignments as a versioned `AcousticEnvironmentRevision` containing
@@ -74,12 +88,14 @@ revision ID and schema version. Each assignment has:
 | --- | --- |
 | Assignment ID | Stable ID within the revision |
 | Speaker ID | Required stable project speaker ID; assignments are speaker-specific |
-| Environment ID | Stable project context ID. Equal IDs explicitly identify a shared context |
-| Environment scope | `Room` or `ChannelOnly` |
-| Channel profile key | Stable profile ID, revision and kind (`Direct`, `Telephone`, `Radio`, `Other` or `Unknown`) |
+| Environment ID | Required for `Assign`; null for `ExplicitUnknown`. Equal IDs explicitly identify a shared context |
+| Environment scope | `Room` or `ChannelOnly` for `Assign`; null for `ExplicitUnknown` |
+| Channel profile key | Stable profile ID, revision and kind (`Direct`, `Telephone`, `Radio`, `Other` or `Unknown`) for `Assign`; null for `ExplicitUnknown` |
 | Source interval | Half-open interval `[start, end)` on normalized source-audio time |
 | Provenance | `ExplicitReviewed` or `ShotDerivedProvisional` |
-| Evidence reference | Required assignment revision for explicit entries; source revision and shot ID for shot-derived entries |
+| Resolution | `Assign` or `ExplicitUnknown`; the latter blocks provisional filling |
+| Replaces shot-derived | Whether an explicit assignment replaces provisional coverage for the speaker/shot interval it governs |
+| Evidence reference | Distinct reviewed decision ID for explicit entries; source revision and shot ID for shot-derived entries |
 
 For `Room` scope, the environment ID identifies a room or acoustically
 consistent space, while the channel profile identifies the recording path.
@@ -95,11 +111,29 @@ speakers can have overlapping assignments. One speaker can have more than one
 environment assignment in the same shot.
 
 An explicit reviewed assignment takes precedence over a shot-derived
-provisional assignment only over its own interval. Equal-priority overlapping
-assignments with different environment, scope or channel values resolve as conflict.
-Exact duplicate assignments are de-duplicated deterministically. Adjacent
+provisional assignment over its own interval. The remainder of the shot
+remains provisional unless the explicit assignment sets
+`ReplacesShotDerived` for that speaker and shot or an `ExplicitUnknown`
+assignment covers the remainder. `ExplicitUnknown` is a reviewed statement
+that the environment is not established; it blocks provisional filling and
+cannot qualify pooled EQ. Equal-priority overlapping assignments with
+different environment, scope or channel values resolve as conflict. Exact
+duplicate assignments are de-duplicated deterministically. Adjacent
 compatible intervals may share an environment ID but retain distinct segment
 provenance.
+
+Phase 2B.1 provides the minimal producer for explicit assignments: a
+reviewed CLI/API import that validates the complete revision, requires a
+distinct reviewed decision ID on every explicit assignment, atomically
+selects the new revision, and retains prior revisions. Revisions are stored
+as immutable project artifacts with a selected-revision pointer; import
+validates speaker IDs, environment/scope/channel values, interval bounds,
+provenance and equal-priority conflicts before the pointer swap. Concurrent
+imports use compare-and-swap on the selected revision and fail without
+partial selection when it changes. Rollback is selecting a retained prior
+revision, which changes the fingerprint and forces replanning. It provides
+no visual editor, automatic discovery, or migration-generated assignments.
+Phase 3C owns editing UX and broader project workflows.
 
 Initially, derive a provisional `Room` environment ID deterministically from
 the project ID, visual-map revision and shot ID. Speaker remains a separate
@@ -116,14 +150,22 @@ and receipts.
 
 The mapping is immutable for a render. Its revision participates in the
 fingerprint. Environment authoring UI and automatic discovery have separate
-product decisions, described in the roadmap.
+product decisions, described in the roadmap. The provisional
+context-consistency gate must be qualified on synthetic and real fixtures
+containing known within-shot acoustic changes, stable-room controls, and
+performance/content variation. If those fixtures cannot distinguish context
+change from voice or content, provisional pools remain unqualified.
 
 ### 1.3 Source-to-output speech time map
 
 Resolve picture and source evidence against the original, pre-reflow transcript
 interval. Do not read a vocal reference from a shifted placement timestamp.
 Map eligible source sub-intervals onto the actual fitted dubbed speech with a
-versioned `SpeechTimeMap` supplied with the mix plan. Reflow translates only
+versioned `SpeechTimeMap` supplied with the prepared render. Its anchors are
+produced from accepted transcript word timings composed with a versioned
+take-alignment artifact, such as provider word timestamps or forced
+alignment, and then with the recorded fit transform. The alignment artifact
+revision and hash participate in the fingerprint. Reflow translates only
 the output origin. It does not scale speech duration. Use the
 [shared preparation workflow](acoustic-matching-phases-0-2a.md#shared-preparation-workflow).
 `TailOverhangFitter` compresses the take. Preserve original and measured
@@ -136,11 +178,43 @@ TTS take is not a time-stretch. Map it with validated word/phonetic alignment
 anchors when available. Without those anchors, mark correspondence
 `Unmapped`; do not scale the original interval to the TTS duration.
 
+Application owns `ISpeechAlignmentProvider.ResolveAsync`. Given accepted
+source timings, reviewed or versioned source-to-translation links, original
+take hash, language pair and take timing revision, return an immutable
+alignment artifact or `Unavailable`, `Invalid` or `RetryableFailure`.
+Record producer/version, input hashes, paired anchor IDs, timebases,
+uncertainty and provenance. Target timestamps alone cannot link languages.
+Planning reads existing artifact metadata only. Produce new alignments
+upstream and invalidate the plan when published. Materialization composes
+validated anchors with the measured fit. Missing correspondence leaves
+affected pieces dry. Transient failures also force retry. Phase 2B.2 requires
+a qualified producer for each enabled fixture class and language pair.
+Measure unmapped voiced duration and coverage loss against standalone local EQ.
+Zero voiced support leaves coverage undefined and fails the pooled gate.
+
 The map contains the clip ID, source-audio timebase, output-mix timebase,
 ordered source/output anchors, mapping kind, and per-piece mapping status.
-Anchors are finite and strictly increasing in both time domains. The map
-represents the clip after tail reflow and take fitting. A renderer maps output
-time to frames using the output mix sample rate.
+Each anchor records nominal source and output positions, source and output
+uncertainty, provenance and alignment-artifact revision. Piece uncertainty
+is at least the larger endpoint uncertainty plus the versioned interpolation
+error model; it never shrinks merely because anchors are dense. Anchors are
+finite and strictly increasing in both time domains. The map represents the
+clip after tail reflow and take fitting.
+
+Frame domains are explicit everywhere: source bounds are sample frames at
+the normalized source rate, output bounds/guards/fades are sample frames at
+the output mix rate, and STFT counts use `AnalysisFrameCount` at the declared
+hop. Receipt and fingerprint fields carry those domains in their names or
+record definition; an unqualified frame count is invalid.
+
+Alignment coverage is measured as mapped voiced take duration divided by
+total voiced take duration, with anchor count and uncertainty distribution
+reported per clip and fixture class. Phase 0 freezes the minimum coverage
+and maximum uncertainty for pooled qualification. The gate is clip-scoped:
+below it, no span in that clip may donate or receive pooled EQ, with reason
+`AlignmentCoverageBelowGate`. Guarded span-local EQ remains available where
+its own span is safely bounded. In pooled mode a wholly unmapped clip stays dry,
+even when standalone local EQ could process it. Record `UnmappedSpeech`.
 
 | Mapping kind | Rule |
 | --- | --- |
@@ -192,6 +266,19 @@ clip-level `MixedPerSpan` rollup as a gate.
 
 ### 2.2 Reference contribution
 
+Use three stages before selecting receivers.
+
+1. Begin with the metadata candidates from §4.3. Apply the independent
+   requirements below without the provisional consistency test. Group
+   survivors by exact pool key as candidate donors. Freeze their guarded
+   evidence before evaluating group consistency.
+2. Compare candidate evidence within each provisional group. Reject the
+   group on inconsistent or insufficient evidence. Explicit reviewed
+   groups record `NotRequired` for this test alone.
+3. Finalize qualified donors, caps, weights and aggregate support. Freeze
+   each passing pool before §2.3. Neither receipt decisions nor receiver
+   downgrades feed back into this process.
+
 A span may contribute source-reference and paired take evidence only when all
 of the following are true:
 
@@ -202,11 +289,12 @@ of the following are true:
 3. A resolved environment scope and known channel-profile key cover the same
    source sub-interval. A provisional shot environment may contribute only within
    that shot's own key and after the provisional context-consistency gate
-   passes. The gate compares versioned room/context evidence across donor
+   passes. The gate compares versioned room/context evidence across candidate donor
    spans after controlling for speaker, channel and phonetic strata. If the
    available evidence cannot distinguish context from voice or content, its
    state is `Unmeasured` and the provisional pool is rejected.
-4. `SpeechTimeMap` maps the source sub-interval to the actual fitted take.
+4. `SpeechTimeMap` maps the source sub-interval to the actual fitted take,
+   and the clip passes the alignment coverage/uncertainty gate.
 5. The reference and synthesized take independently pass their versioned
    clean-speech and support gates. Reject clipping, competing speech, bleed,
    separation artifacts, contaminated boundary frames, and outlier spans
@@ -236,7 +324,8 @@ hold:
 3. Its complete synthesized voice key exactly matches the pool key.
 4. The pool has independently qualified reference and synthesized support
    under Phase 0 thresholds.
-5. The speech-time map identifies the output interval to process.
+5. The speech-time map identifies the output interval to process, and the
+   clip passes the alignment coverage/uncertainty gate.
 
 The recipient need not donate reference or synthesized frames and does not
 need to pass donor clean-speech gates. It must have valid take samples and
@@ -244,18 +333,25 @@ alignment. This lets a confirmed-overlap span receive a curve without
 contributing mixed reference audio. The overlap's speaker and environment
 still have to be independently unambiguous for the received key.
 
-| Visual state | May contribute | May receive pooled EQ |
+All permitted cells still require the independent gates above. Explicit
+reception requires independently verified speaker identity and an explicit
+reviewed environment assignment. Missing coverage cannot override a conflict.
+
+| Pan resolver status | Donate | Receive |
 | --- | --- | --- |
-| Confirmed visible | If every donor gate passes | If every receiving gate passes |
-| Confirmed overlap | Never | If identity, environment, voice key and pool are qualified |
-| Off-screen | Never | Only with independently verified identity and explicit environment assignment |
-| No revision, unavailable or unrequested map | Never | Never in this version |
-| Uncertain or conflicting association | Never | No until resolved |
+| `ConfirmedVisible` | Eligible for evaluation | Evaluate |
+| `ConfirmedOverlap` | Never | Evaluate, local EQ forbidden |
+| `OffScreen`, `NoShot`, `NoBinding`, `MissingActivity`, `InsufficientTrackCoverage` | Never | Explicit reception only |
+| `UnreviewedProposal`, `StaleBinding`, `StaleAssociation`, `Uncertain`, `AmbiguousIdentity`, `MissingSpeaker` | Never | Deny until resolved |
+| `NoVisualMap`, `SourceMismatch`, absent or failed lookup | Never | Deny, preserve required pan failure policy |
+| `PartialCoverage`, `CrossShot` | Clip summary only | Evaluate underlying spans individually |
+
+Unknown statuses grant no pooled permissions. Evaluate local eligibility
+independently under §2.4, preserving all overlap and speaker-conflict vetoes.
 
 Pools require qualified donors in the same render's loaded revision,
-including eligible off-window donors. A span without face coverage inside
-a loaded revision follows the off-screen rule only when its identity is
-independently verified and no association conflict remains. A cached curve cannot replace current
+including eligible off-window donors. Apply the matrix above to coverage gaps.
+A cached curve cannot replace current
 donor evidence. Explicit assignments alone cannot create a pool. Pan-on
 reuses the required lookup. Pan-off uses the optional lookup in §3.
 
@@ -276,18 +372,27 @@ per clip after spectral processing. Dry below means unity spectral gain.
    selecting paths. A contaminated reference bars donation and local EQ but
    does not veto receiving. Apply §2.3 first. An eligible receiver selects
    exactly one compatible pooled curve even if its own reference is mixed.
-3. Otherwise select one local curve only for a safely bounded span with
+3. Otherwise provisionally select local EQ only for a safely bounded span with
    clean single-speaker reference, valid take, sufficient common support
    and no speaker or competing-speech conflict. Unresolved environment or
-   missing speaker ID alone permits this path. Estimate using only this
-   span's guarded reference and take frames. Exclude transition zones.
+   missing speaker ID alone permits this path. Check preliminary support using this
+   span's guarded frames. Defer final estimation until §2.5 reserves transitions.
    Overlap always receives pooled EQ or stays dry. All other failures
    select dry. Never stack corrections or borrow a neighbor's local curve.
+   Missing speaker ID does not by itself prove single-speaker audio: local
+   EQ requires transcript non-overlap plus the versioned audio-quality gate
+   to establish no known competing speech for that span; unknown competing-
+   speech evidence follows the Phase 2A local false-skip policy.
 4. Merge adjacent render runs only for verified continuous receiver identity
    (speaker, environment, scope, channel and voice key), identical path and
    identical curve identity, including wet policy. Local identities bind
    their exact estimation windows. Preserve all original evidence boundaries
    and decisions in receipts. Adjacency grants no eligibility.
+
+Donation and receiving remain independent after path selection. Downgrading
+a span's receiver run to dry does not remove an otherwise qualified donor
+contribution from the frozen pool, and receiving a pool does not make the
+span a donor.
 
 ### 2.5 Transitions and compensation
 
@@ -298,23 +403,50 @@ to contain the uncertainty interval. This transition replaces the endpoint
 gains for its duration. Apply one gain per bin in a single spectral pass.
 For processed-to-dry, finish at unity by the earliest plausible dry start.
 For dry-to-processed, leave unity no earlier than the latest plausible dry
-end and fade entirely inside the processed side. Keep dry interiors at
-unity and bound STFT leakage against the frozen tolerance before room.
+end and fade entirely inside the processed side. Dry-unity constraints win
+over symmetric widening: clip or shift the transition wholly into the
+processed side. If the processed run cannot contain the uncertainty-aware
+transition, guards and minimum interior, downgrade it to dry. Keep dry
+interiors at unity and bound STFT leakage against the frozen tolerance
+before room.
 
-Reserve guards and both transitions before checking minimum usable interior
-on merged runs. Recheck local support on the remaining guarded interior.
-Downgrade every failing run in the same pass to dry, including short pooled
-runs. Recompute adjacent fades and affected local estimates until stable.
-Never promote a downgraded run during this pass. Each changing pass removes
-at least one processed run. A local span squeezed between a pooled span
-and dry must fit both transitions plus its interior or become dry.
+Resolve transition conflicts deterministically in output sample frames.
+
+1. Merge compatible pooled runs first. Give each provisional local run a
+   distinct identity tied to its evidence interval. Reserve transitions
+   from paths and identities before estimating final local curves. Treat
+   different local windows as distinct even if their gains happen to match.
+2. Freeze the current layout. For each processed run subtract the union of
+   guards and reserved transitions from its extent. Use the longest
+   contiguous remaining interior. Estimate local curves solely from their
+   own remaining guarded evidence. Fail a run if its transitions cannot
+   fit, its usable interior is below the frozen minimum or local support
+   fails. Never shrink a required fade to rescue a run.
+3. Among failing runs remove exactly one. Rank by greatest interior deficit
+   (minimum required frames minus usable frames, floored at zero), then
+   earliest output start, then ordinal stable span ID. Mark that run dry
+   permanently. Preserve original evidence and record the downgrade cause.
+4. Rebuild affected transitions and re-estimate affected local curves
+   before choosing another failure. Stop when all survivors pass. Each
+   changing pass removes one processed run. A previously failing neighbor
+   may now pass without ever having been downgraded. Pools remain frozen.
+
+A local span squeezed between a pooled span and dry must fit both transitions
+plus its interior or become dry.
 
 Level-center each curve. Compute at most one bounded compensation scalar
 per clip from the union of accepted processed interiors using Phase 2A RMS.
 Use zero dB if support is insufficient. Multiply the scalar in dB by the
 processing envelope (one across processed-to-processed transitions, zero
 on dry) and check pre-room headroom on the enveloped output. Never compute
-independent span boosts. Freeze all numerical limits in Phase 0.
+independent span boosts. If headroom fails, limit in this order: first
+reduce positive compensation toward zero; then scale wet-scaled corrections
+uniformly toward unity across all processed runs, down to the Phase 0
+minimum wet; then skip spectral processing for the whole clip as dry with
+reason `HeadroomExceeded`. Do not downgrade individual spans for headroom.
+Record requested/applied compensation, wet scale and limiting reason on the
+clip receipt and actual wet on each span receipt.
+Freeze all numerical limits in Phase 0.
 
 ## 3. Auxiliary visual loading and fallback
 
@@ -398,7 +530,8 @@ selected revision and typed cause/failure class with null offset.
 `LegacyUnspecified` is read-only for historical receipts and cannot qualify
 donors or support pooled reuse. `NotRequested` is represented by a null
 receipt field, not by a value whose state could be mistaken for a failed
-lookup.
+lookup. A non-null `MixAcousticVisualEvidence` with
+`State = NotRequested` is invalid and must fail receipt validation.
 
 Corrupt content, source-hash mismatch and invalid map structure are
 `Deterministic` until their hashed revision/source inputs change. A missing
@@ -485,9 +618,39 @@ the evidence source (required pan or auxiliary), load state and null status
 when no association ran. Each span records `RequestedPath`, `ActualPath`
 (`Pooled`, `Local`, `Dry`), status, reason, failure class, evidence states,
 pool and curve digests or local curve digest (null for dry), wet authority,
-voiced support, source and fitted frame bounds, boundary uncertainty,
-left/right guards and fade durations in frames, and compensation envelope.
+voiced support, source sample-frame bounds, output sample-frame bounds and
+boundary uncertainty, left/right guard and fade durations in output sample
+frames, and compensation envelope.
 Keep measured fitted boundaries and final membership in the receipt.
+
+Schema 3 adds these exact clip-level acoustic fields:
+`SpanEvidenceState`, nullable `RequestedSpectralPath`, nullable
+`ActualSpectralPath` (null for mixed or disabled, `Dry` for uniform skips),
+nullable `PooledVoicedFraction`, `LocalVoicedFraction` and
+`DryVoicedFraction`, and ordered `Spans`. `AcousticSpectralPath` is
+`Pooled`, `Local` or `Dry`. A uniform pooled-to-local fallback therefore
+records `RequestedSpectralPath = Pooled`, `ActualSpectralPath = Local`,
+`SpectralStatus = Fallback`, and the stable reason; the schema 2 mode
+fallback fields remain null because the configured mode did not change.
+
+Each `MixClipAcousticSpanReceipt` contains `ClipId`, `SpanId`,
+`SourceStartFrame`, `SourceEndFrame`, `OutputStartFrame`,
+`OutputEndFrame`, `EarliestOutputStartFrame`, `LatestOutputEndFrame`,
+`RequestedPath`, `ActualPath`, `Status`, `ReasonCode`, nullable
+`FailureClass`, `VisualEvidenceSource`, nullable
+`VisualAssociationStatus`, nullable `VisualPoolingEligibility`,
+`SpeakerIdentityState`, `EnvironmentState`, nullable `EnvironmentId`,
+nullable `EnvironmentScope`, nullable `ChannelProfileKey`,
+`SpeechMapKind`, `SpeechMapStatus`, `ContributionDecision`,
+`ReceiveDecision`, `LocalEqDecision`, nullable `PoolKeyDigest`, nullable
+`CurveDigest`, nullable `WetRatio`, `ReferenceVoicedSeconds`,
+`TakeVoicedSeconds`, `LeftGuardOutputFrames`, `RightGuardOutputFrames`,
+`LeftFadeOutputFrames`, `RightFadeOutputFrames`,
+`CompensationEnvelopeDigest`, and nullable measured LSD fields. Source
+frames use the normalized source rate; output/guard/fade frames use the
+output mix rate. For unmapped output with no defensible source interval, leave both source
+bounds null and retain the known output range. Unmapped output records `Skipped / Dry` with
+`UnmappedSpeech` and no curve. Keep span scope even if all output is dry.
 Use these authoritative results for the following acceptance fixture.
 
 | Span | Requested | Status / actual | Reason |
@@ -511,9 +674,10 @@ frames report null fractions and zero support. Room status stays independent.
 
 Populate the canonical `MixReceiptFingerprintInputV2` record defined by the
 Phase 0–2A specification. There is one record and one encoding. Phase 2B.1
-fills its existing optional environment, speech-map and pooled-dependency
-fields and increments `AcousticPipelineVersion`; it does not introduce a
-second hash format or builder. Include only inputs active in the selected mode:
+fills `AcousticEnvironmentRevisionId`, one `AcousticSpans` entry per planned
+evidence interval before measured fit and analysis, and `Pools` for candidate pool membership, and increments
+`AcousticPipelineVersion`; it does not introduce a second hash format or
+builder. Include only inputs active in the selected mode:
 
 - mode and acoustic algorithm/gate versions;
 - environment revision and canonical assignment IDs, stable speaker and
@@ -544,13 +708,13 @@ active required hash is missing, the canonical builder returns `Incomplete`
 and that export cannot be marked reusable.
 
 Prepare preview dependencies from plan metadata by closure: requested output
-spans, takes intersecting those spans, each compatible pool's candidate donors,
+spans, takes intersecting those spans, each compatible pool's potentially compatible candidates,
 guarded local windows, whole participating clips for compensation,
 source reference intervals for those donors, environment assignments covering
 them, prior room tails and prior dry activity needed by ducking. Analyze each
 donor over its complete eligible interval so a seek cannot alter the curve.
-Do not analyze unrelated dialogue across a feature. Cache by the canonical
-active fingerprint and invalidate every affected pool when a donor,
+Do not analyze unrelated dialogue across a feature. Use the shared preview closure projection
+from the Phase 1 specification and invalidate every affected pool when a donor,
 assignment, mapping or evidence input changes. Assert actual reads with
 Phase 0's range-read observer. Its allowed interval includes only declared
 STFT and resampler support beyond the half-open semantic interval.
@@ -604,3 +768,24 @@ or dry output with an explicit receipt.
   failures, including revision repair invalidation and cancellation.
 - Verify dependency closure, cold/warm cache equivalence, full-render slice
   agreement and invalidation when an off-window donor changes.
+- Mutate an environment assignment or speech map on a local-only or dry
+  span with no pool and require fingerprint invalidation.
+- Verify explicit partial overlays, `ExplicitUnknown`, and
+  `ReplacesShotDerived` against provisional remainder coverage.
+- Verify wholly and partially unmapped output stays dry in pooled mode.
+  Reject target timestamps without source links and report lost coverage.
+- Verify candidate grouping precedes context checks and that insufficient
+  provisional evidence rejects the group without changing explicit groups.
+- Make A and B initially fail with B having the larger deficit. Removing B
+  alone must rescue A when feasible. Reverse enumeration and test equal
+  deficits, changed local windows and stable donor membership.
+- Change an unrelated take outside the closure and retain preview reuse.
+- Verify schema 3 uniform pooled-to-local fallback path fields and exact
+  span-record serialization.
+- Qualify alignment coverage and provisional context consistency on known
+  context-change and stable-room fixtures before enabling pooled DSP.
+- Verify alignment coverage below gate bars both donation and receiving for
+  the clip while preserving eligible guarded local EQ.
+- Verify headroom limiting order, uniform wet scaling, whole-clip spectral
+  skip, and receipt fields.
+- Verify dry-unity constraints win over symmetric transition widening.
