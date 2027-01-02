@@ -318,9 +318,13 @@ public sealed class SortFormerDiarizationEngineTests
 
             // Confirm TRT-RTX (or its documented DirectML fallback on non-NVIDIA hardware) was
             // actually selected — not a silent CPU fallback the caller never notices.
-            Assert.False(
-                string.IsNullOrWhiteSpace(engine.LastExecutionSummary!.SelectedProvider),
-                "SelectedProvider must not be empty — session provider resolution failed.");
+            string selectedProvider = engine.LastExecutionSummary!.SelectedProvider;
+            string expectedTensorRtRtx = ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx);
+            string expectedDirectMl = ProviderNames.FormatProviderLabel(ExecutionProviderKind.DirectMl);
+
+            Assert.Contains(
+                selectedProvider,
+                new[] { expectedTensorRtRtx, expectedDirectMl });
         }
         finally
         {
