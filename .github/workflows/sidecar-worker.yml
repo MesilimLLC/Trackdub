@@ -72,7 +72,7 @@ jobs:
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
         with:
-          dotnet-version: '11.0.100'
+          global-json-file: global.json
 
       - name: Run host tests
         run: dotnet test tools/Trackdub.SidecarHost.Tests
