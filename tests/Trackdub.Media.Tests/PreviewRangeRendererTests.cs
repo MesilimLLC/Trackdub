@@ -306,6 +306,57 @@ public sealed class PreviewRangeRendererTests
         Assert.Same(samples, PreviewRangeRenderer.LevelTakePhrases(samples, sampleRate));
     }
 
+    [Fact]
+    public void LevelTakeSpeechWindows_raises_a_mid_phrase_sag_and_leaves_the_pause()
+    {
+        const int sampleRate = 1000;
+        var samples = new float[sampleRate * 3];
+        FillTone(samples, 100, 700, 0.12f);
+        FillTone(samples, 1000, 1800, 0.03f);
+        FillTone(samples, 2100, 2800, 0.12f);
+
+        float[] leveled = PreviewRangeRenderer.LevelTakeSpeechWindows(samples, sampleRate);
+        float quiet = WindowRms(leveled, 1200, 1600);
+        float loud = WindowRms(leveled, 2300, 2600);
+        float pause = WindowRms(leveled, 800, 900);
+        float originalPause = WindowRms(samples, 800, 900);
+
+        Assert.True(quiet > WindowRms(samples, 1200, 1600) * 1.5f);
+        Assert.InRange(quiet, loud * 0.7f, loud * 1.15f);
+        Assert.InRange(pause, originalPause * 0.9f, originalPause * 1.1f);
+        Assert.True(leveled.Max(sample => Math.Abs(sample)) <= 0.90f);
+    }
+
+    [Fact]
+    public void LevelTakeSpeechWindows_leaves_an_even_take_unchanged()
+    {
+        const int sampleRate = 1000;
+        var samples = new float[sampleRate * 2];
+        FillTone(samples, 100, 700, 0.12f);
+        FillTone(samples, 1100, 1800, 0.12f);
+
+        Assert.Same(samples, PreviewRangeRenderer.LevelTakeSpeechWindows(samples, sampleRate));
+    }
+
+    private static void FillTone(float[] samples, int start, int end, float amplitude)
+    {
+        for (int index = start; index < end; index++)
+        {
+            samples[index] = index % 2 == 0 ? amplitude : -amplitude;
+        }
+    }
+
+    private static float WindowRms(float[] samples, int start, int end)
+    {
+        double sum = 0d;
+        for (int index = start; index < end; index++)
+        {
+            sum += samples[index] * samples[index];
+        }
+
+        return (float)Math.Sqrt(sum / (end - start));
+    }
+
     private static float PhraseSpeechRms(float[] samples, int start, int end)
     {
         double sum = 0d;

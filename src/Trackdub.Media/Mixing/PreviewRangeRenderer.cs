@@ -143,6 +143,7 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
                     : ResampleLinear(take.Samples, take.SampleRate, sampleRate);
                 takeSamples = LevelTakePhrases(takeSamples, sampleRate);
                 takeSamples = LevelQuietTake(takeSamples);
+                takeSamples = LevelTakeSpeechWindows(takeSamples, sampleRate);
                 float[] envelopeMatched = request.MixPlan.ApplyTimbrePolish
                     ? await TryApplySpectralEnvelopeAsync(takeSamples, clip, request.MixPlan.VocalStemRelativePath, sampleRate, cancellationToken)
                     : takeSamples;
@@ -786,6 +787,12 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
     private const double TakePhraseMinimumSeconds = 0.15d;
     private const double TakePhraseGapSeconds = 0.12d;
     private const double TakePhraseRampSeconds = 0.008d;
+    private const double TakeSpeechWindowSeconds = 0.05d;
+    private const float TakeSpeechWindowPeakFloor = 0.02f;
+    private const double TakeSpeechWindowPercentile = 0.9d;
+    private const double TakeSpeechWindowMaxGainDb = 15d;
+    private const float TakeSpeechPausePeak = 0.015f;
+    private const double TakeSpeechPauseRampSeconds = 0.008d;
 
     internal static float[] LevelTakePhrases(float[] samples, int sampleRate)
     {
@@ -1027,6 +1034,215 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
         }
 
         return leveled;
+    }
+
+    // Phrase averages can match while one phrase still sags in the middle and the next
+    // phrase comes back louder. Raise short speech windows toward the take's louder
+    // speech, and leave pauses at the level they already have.
+    internal static float[] LevelTakeSpeechWindows(float[] samples, int sampleRate)
+    {
+        if (sampleRate <= 0 || samples.Length == 0)
+        {
+            return samples;
+        }
+
+        int windowSamples = Math.Max(1, (int)Math.Round(sampleRate * TakeSpeechWindowSeconds));
+        int windowCount = (samples.Length + windowSamples - 1) / windowSamples;
+        if (windowCount < 3)
+        {
+            return samples;
+        }
+
+        var windowRms = new float[windowCount];
+        var windowPeak = new float[windowCount];
+        var speechRms = new List<float>(windowCount);
+        for (int window = 0; window < windowCount; window++)
+        {
+            int start = window * windowSamples;
+            int end = Math.Min(samples.Length, start + windowSamples);
+            double sumSquares = 0d;
+            float windowMagnitudePeak = 0f;
+            for (int index = start; index < end; index++)
+            {
+                float magnitude = Math.Abs(samples[index]);
+                if (magnitude > windowMagnitudePeak)
+                {
+                    windowMagnitudePeak = magnitude;
+                }
+
+                sumSquares += samples[index] * samples[index];
+            }
+
+            windowPeak[window] = windowMagnitudePeak;
+            windowRms[window] = (float)Math.Sqrt(sumSquares / (end - start));
+            if (windowMagnitudePeak >= TakeSpeechWindowPeakFloor && windowRms[window] > 0f)
+            {
+                speechRms.Add(windowRms[window]);
+            }
+        }
+
+        if (speechRms.Count < 3)
+        {
+            return samples;
+        }
+
+        speechRms.Sort();
+        int percentileIndex = (int)Math.Round((speechRms.Count - 1) * TakeSpeechWindowPercentile);
+        float referenceRms = speechRms[Math.Clamp(percentileIndex, 0, speechRms.Count - 1)];
+        float maxGain = (float)Math.Pow(10d, TakeSpeechWindowMaxGainDb / 20d);
+        var windowGain = new float[windowCount];
+        bool changed = false;
+        for (int window = 0; window < windowCount; window++)
+        {
+            float gain = 1f;
+            if (windowPeak[window] >= TakeSpeechWindowPeakFloor &&
+                windowRms[window] > 0f &&
+                windowRms[window] < referenceRms)
+            {
+                gain = referenceRms / windowRms[window];
+                if (gain > maxGain)
+                {
+                    gain = maxGain;
+                }
+
+                float peakLimitedGain = QuietTakePeakCeiling / windowPeak[window];
+                if (gain > peakLimitedGain)
+                {
+                    gain = peakLimitedGain;
+                }
+
+                if (gain <= 1.02f)
+                {
+                    gain = 1f;
+                }
+                else
+                {
+                    changed = true;
+                }
+            }
+
+            windowGain[window] = gain;
+        }
+
+        if (!changed)
+        {
+            return samples;
+        }
+
+        var leveled = new float[samples.Length];
+        for (int index = 0; index < samples.Length; index++)
+        {
+            leveled[index] = samples[index] * InterpolateWindowGain(windowGain, windowSamples, index);
+        }
+
+        RestoreTakePauses(samples, leveled, sampleRate);
+
+        float leveledPeak = 0f;
+        for (int index = 0; index < leveled.Length; index++)
+        {
+            float magnitude = Math.Abs(leveled[index]);
+            if (magnitude > leveledPeak)
+            {
+                leveledPeak = magnitude;
+            }
+        }
+
+        if (leveledPeak > QuietTakePeakCeiling)
+        {
+            float scale = QuietTakePeakCeiling / leveledPeak;
+            for (int index = 0; index < leveled.Length; index++)
+            {
+                leveled[index] *= scale;
+            }
+
+            RestoreTakePauses(samples, leveled, sampleRate);
+        }
+
+        return leveled;
+    }
+
+    private static float InterpolateWindowGain(float[] windowGain, int windowSamples, int sampleIndex)
+    {
+        double center = ((sampleIndex / windowSamples) * windowSamples) + (windowSamples / 2d);
+        if (sampleIndex <= center)
+        {
+            return windowGain[0];
+        }
+
+        int last = windowGain.Length - 1;
+        double lastCenter = (last * windowSamples) + (windowSamples / 2d);
+        if (sampleIndex >= lastCenter)
+        {
+            return windowGain[last];
+        }
+
+        int window = sampleIndex / windowSamples;
+        double windowCenter = (window * windowSamples) + (windowSamples / 2d);
+        int next = sampleIndex < windowCenter ? window - 1 : window;
+        if (next < 0)
+        {
+            return windowGain[0];
+        }
+
+        if (next >= last)
+        {
+            return windowGain[last];
+        }
+
+        double nextCenter = (next * windowSamples) + (windowSamples / 2d);
+        double followingCenter = ((next + 1) * windowSamples) + (windowSamples / 2d);
+        double span = followingCenter - nextCenter;
+        if (span <= 0d)
+        {
+            return windowGain[next];
+        }
+
+        double amount = (sampleIndex - nextCenter) / span;
+        return windowGain[next] + ((windowGain[next + 1] - windowGain[next]) * (float)amount);
+    }
+
+    private static void RestoreTakePauses(float[] original, float[] leveled, int sampleRate)
+    {
+        int radius = Math.Max(1, (int)Math.Round(sampleRate * 0.005d));
+        int ramp = Math.Max(1, (int)Math.Round(sampleRate * TakeSpeechPauseRampSeconds));
+        var pause = new bool[original.Length];
+        for (int index = 0; index < original.Length; index++)
+        {
+            int start = Math.Max(0, index - radius);
+            int end = Math.Min(original.Length, index + radius + 1);
+            float localPeak = 0f;
+            for (int cursor = start; cursor < end; cursor++)
+            {
+                float magnitude = Math.Abs(original[cursor]);
+                if (magnitude > localPeak)
+                {
+                    localPeak = magnitude;
+                }
+            }
+
+            pause[index] = localPeak < TakeSpeechPausePeak;
+        }
+
+        for (int index = 0; index < original.Length; index++)
+        {
+            if (!pause[index])
+            {
+                continue;
+            }
+
+            int distance = 0;
+            while (distance < ramp &&
+                   index - distance >= 0 &&
+                   index + distance < original.Length &&
+                   pause[index - distance] &&
+                   pause[index + distance])
+            {
+                distance++;
+            }
+
+            float blend = distance >= ramp ? 0f : distance / (float)ramp;
+            leveled[index] = original[index] + ((leveled[index] - original[index]) * blend);
+        }
     }
 
     private static float DecibelsToLinear(double decibels)
