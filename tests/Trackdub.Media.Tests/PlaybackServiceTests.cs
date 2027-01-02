@@ -508,11 +508,13 @@ public sealed class PlaybackServiceTests
         var firstBackend = new GatedPlaybackBackend(blockOpen: true)
         {
             FailDispose = true,
-            DisposeDelay = TimeSpan.FromMilliseconds(50),
         };
+        var secondDisposalStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecondDisposal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondBackend = new GatedPlaybackBackend(blockOpen: true)
         {
-            DisposeDelay = TimeSpan.FromMilliseconds(300),
+            DisposeStarted = secondDisposalStarted,
+            DisposeRelease = releaseSecondDisposal,
         };
         var service = new PlaybackService(
             new PlaybackCapabilityProbe(),
@@ -531,10 +533,22 @@ public sealed class PlaybackServiceTests
         secondCancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondOpen.WaitAsync(ct));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
+        Task resetTask = service.ResetAsync(ct);
+        try
+        {
+            await secondDisposalStarted.Task.WaitAsync(ct);
+            Assert.False(resetTask.IsCompleted);
+        }
+        finally
+        {
+            releaseSecondDisposal.TrySetResult();
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resetTask);
 
         Assert.Equal(1, firstBackend.DisposeCount);
         Assert.Equal(1, secondBackend.DisposeCount);
+        Assert.True(secondBackend.Disposed.Task.IsCompleted);
     }
 
     [Fact]
@@ -867,6 +881,10 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
 
     public TimeSpan DisposeDelay { get; init; }
 
+    public TaskCompletionSource? DisposeStarted { get; init; }
+
+    public TaskCompletionSource? DisposeRelease { get; init; }
+
     public async Task OpenAsync(MediaSourceDescriptor source, CancellationToken ct)
     {
         OpenStarted.TrySetResult();
@@ -905,6 +923,8 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
     public void Dispose()
     {
         Interlocked.Increment(ref disposeCount);
+        DisposeStarted?.TrySetResult();
+        DisposeRelease?.Task.GetAwaiter().GetResult();
         if (DisposeDelay > TimeSpan.Zero)
             Thread.Sleep(DisposeDelay);
         Disposed.TrySetResult();

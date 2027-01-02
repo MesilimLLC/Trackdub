@@ -784,9 +784,13 @@ public sealed class PlaybackService(
         {
             await openWork.ConfigureAwait(false);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            // The open's failure or cancellation is handled by its caller; disposal still runs.
+            // Open cancellation is handled by its caller; disposal still runs.
+        }
+        catch (Exception)
+        {
+            // Open failures are handled by its caller; disposal still runs.
         }
 
         try
