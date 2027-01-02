@@ -165,7 +165,22 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
             throw new InvalidOperationException(plan.Fallback?.Detail ?? "Runtime planner did not produce a ready Asr plan.");
         }
 
-        ParakeetTdtModelPaths paths = ResolveModelPaths(PlannedRuntimeModelResolver.ResolveModelPath(plan, modelPathResolver));
+        string resolvedEncoderPath = PlannedRuntimeModelResolver.ResolveModelPath(plan, modelPathResolver);
+        if (ParakeetTdtDinRunner.IsDinExportEntry(resolvedEncoderPath))
+        {
+            (IReadOnlyList<RecognizedTranscriptSegment> dinSegments, StageRuntimeExecutionSummary dinSummary) =
+                await ParakeetTdtDinRunner.TranscribeAsync(
+                    request,
+                    plan,
+                    resolvedEncoderPath,
+                    ContextPaddingSeconds,
+                    MaxWindowSeconds,
+                    cancellationToken).ConfigureAwait(false);
+            LastExecutionSummary = dinSummary;
+            return dinSegments;
+        }
+
+        ParakeetTdtModelPaths paths = ResolveModelPaths(resolvedEncoderPath);
         ParakeetTdtVocab vocab = await ParakeetTdtVocab.LoadAsync(paths.VocabPath, cancellationToken).ConfigureAwait(false);
 
         IAudioSamples audio = await WaveAudioReader.ReadMonoPcm16Async(request.NormalizedAudioPath, cancellationToken)
@@ -362,6 +377,16 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
         double windowStart,
         double claimStart,
         double claimEnd,
+        int firstWordIndex) =>
+        GroupWords(tokens, vocab.Piece, vocab.IsControl, windowStart, claimStart, claimEnd, firstWordIndex);
+
+    internal static List<RecognizedTranscriptWord> GroupWords(
+        IReadOnlyList<ParakeetTdtGreedyDecoder.EmittedToken> tokens,
+        Func<int, string> pieceAt,
+        Func<int, bool> isControl,
+        double windowStart,
+        double claimStart,
+        double claimEnd,
         int firstWordIndex)
     {
         var words = new List<RecognizedTranscriptWord>();
@@ -382,12 +407,12 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
 
         foreach (ParakeetTdtGreedyDecoder.EmittedToken token in tokens)
         {
-            if (vocab.IsControl(token.TokenId))
+            if (isControl(token.TokenId))
             {
                 continue;
             }
 
-            string piece = vocab.Piece(token.TokenId);
+            string piece = pieceAt(token.TokenId);
             double tokenStart = windowStart + (token.Frame * SecondsPerEncoderFrame);
             if (piece.StartsWith('▁') || text.Length == 0)
             {

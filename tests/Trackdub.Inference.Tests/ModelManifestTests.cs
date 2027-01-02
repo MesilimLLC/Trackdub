@@ -2325,20 +2325,24 @@ public sealed partial class ModelManifestLoaderTests
         Assert.True(manifest.CommercialAllowed);
         Assert.True(manifest.CommercialUseVerified);
         Assert.True(manifest.RequiresAttribution);
-        Assert.Equal("107353b64181b47e250dfa846cf3de6a0b084c73", manifest.Revision);
+        Assert.Equal("85b9184ea09daf0c2b250b697dbe63a13976af2e", manifest.Revision);
         Assert.Equal(HashVerificationMode.Required, manifest.HashVerificationPolicy.Mode);
         Assert.Equal("encoder-model.onnx", manifest.BenchmarkEntry);
         Assert.Contains("parakeet-tdt-0.6b-v3", manifest.Aliases, StringComparer.OrdinalIgnoreCase);
-        foreach (string required in new[] { "nemo128.onnx", "encoder-model.onnx", "encoder-model.onnx.data", "decoder_joint-model.onnx", "vocab.txt" })
+        Assert.Contains("nemo128.onnx", manifest.DownloadFiles);
+        Assert.Contains(manifest.Variants, v => v.Alias == "default");
+        Assert.Contains(manifest.Variants, v => v.Alias == "windows-rtx-din");
+        var defaultVariant = Assert.Single(manifest.Variants, v => v.Alias == "default");
+        foreach (string required in new[] { "encoder-model.onnx", "encoder-model.onnx.data", "decoder_joint-model.onnx", "vocab.txt" })
         {
-            Assert.Contains(required, manifest.DownloadFiles);
+            Assert.Contains(required, defaultVariant.DownloadFiles);
         }
 
         Assert.All(manifest.DownloadFiles, file =>
         {
             Assert.True(manifest.DownloadFileHashes.ContainsKey(file), $"Missing hash for '{file}'.");
             Assert.StartsWith(
-                "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/",
+                "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/",
                 manifest.DownloadFileSources[file],
                 StringComparison.Ordinal);
         });

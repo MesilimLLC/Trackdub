@@ -189,6 +189,15 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         CancellationToken cancellationToken)
     {
         string encoderModelPath = request.EntryPath;
+        if (ParakeetTdtDinRunner.IsDinExportEntry(encoderModelPath))
+        {
+            // DIN Deploy bundle (encoder.onnx + predict_step.onnx, preprocessor resolved
+            // from the parent root): the legacy FP32 probe below would throw before
+            // creating any session.
+            await SmokeTestParakeetTdtDinAsync(request, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         string root = Path.GetDirectoryName(encoderModelPath)
             ?? throw new InvalidOperationException("Parakeet-TDT smoke test could not resolve model root.");
         // Preprocessor is a separate pooled CPU graph in production; warm the same key so the
@@ -231,6 +240,63 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         Tensor<float> encoded = encoderResults.Single(static result => result.Name == "outputs").AsTensor<float>();
         using var decoderInputs = CreateNemotronDecoderInputs(sessionLease.DecoderJointSession.InputMetadata, encoded);
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> _ = sessionLease.DecoderJointSession.RunWithRetry(decoderInputs.Values, maxAttempts: 1, cancellationToken: cancellationToken, provider: request.ExecutionProvider);
+    }
+
+    private static async Task SmokeTestParakeetTdtDinAsync(
+        ExecutionProviderSmokeTestRequest request,
+        CancellationToken cancellationToken)
+    {
+        string encoderPath = request.EntryPath;
+        string root = Path.GetDirectoryName(encoderPath)
+            ?? throw new InvalidOperationException("Parakeet-TDT DIN smoke test could not resolve model root.");
+        ParakeetTdtDinRunner.DinMetadata meta =
+            ParakeetTdtDinRunner.LoadMetadata(Path.Join(root, "metadata.json"));
+        string preprocessorPath = ParakeetTdtDinRunner.ResolvePreprocessorPath(root)
+            ?? throw new FileNotFoundException(
+                $"Parakeet-TDT DIN smoke test could not resolve '{ParakeetTdtDinRunner.PreprocessorFileName}' in '{root}' or its parent directory.");
+
+        // Mirror ParakeetTdtDinRunner.TranscribeAsync lease keys (preprocessor CPU,
+        // encoder/predict_step on the requested provider with TRT-RTX profiles) so the
+        // sessions proven here are the ones the ASR stage reuses.
+        using OnnxExecutionSessionFactory.SingleSessionLease preLease = await OnnxExecutionSessionFactory
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "parakeet-tdt-preprocessor", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken, ModelId = request.ModelId, Variant = request.Variant }, preprocessorPath)
+            .ConfigureAwait(false);
+        EnsureSelectedProviderMatchesRequested(ExecutionProviderKind.Cpu, preLease.SelectedProvider);
+
+        OnnxExecutionSessionFactory.PooledSessionRequest BuildRequest(bool isEncoder) =>
+            new()
+            {
+                EngineFamily = ParakeetTdtOnnxAudioTranscriptionEngine.EngineFamilyName,
+                ModelId = request.ModelId,
+                Variant = request.Variant,
+                Provider = request.ExecutionProvider,
+                DeviceIndex = request.DeviceIndex,
+                AdapterLuid = request.AdapterLuid,
+                PlannedDeviceKind = request.PlannedDeviceKind,
+                HardwareVendorId = request.HardwareVendorId,
+                HardwareDeviceId = request.HardwareDeviceId,
+                HardwareBindingKey = request.HardwareBindingKey,
+                RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider,
+                HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+                AllowTrtInitFallback = !request.RequirePreferredExecutionProvider && request.ExecutionProvider != ExecutionProviderKind.TensorRTRtx,
+                CancellationToken = cancellationToken,
+                AdditionalTrtOptions = request.ExecutionProvider == ExecutionProviderKind.TensorRTRtx
+                    ? ParakeetTdtDinRunner.BuildTrtOptions(isEncoder, meta)
+                    : null,
+            };
+
+        using OnnxExecutionSessionFactory.SingleSessionLease encLease = await OnnxExecutionSessionFactory
+            .CreatePooledSingleAsync(BuildRequest(isEncoder: true), encoderPath)
+            .ConfigureAwait(false);
+        EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, encLease.SelectedProvider, request.AllowPolicyProviderSelection, encLease.BootstrapDetail);
+
+        using OnnxExecutionSessionFactory.SingleSessionLease predLease = await OnnxExecutionSessionFactory
+            .CreatePooledSingleAsync(BuildRequest(isEncoder: false), Path.Join(root, "predict_step.onnx"))
+            .ConfigureAwait(false);
+        EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, predLease.SelectedProvider, request.AllowPolicyProviderSelection, predLease.BootstrapDetail);
+
+        ParakeetTdtDinRunner.RunSmokeDecode(
+            preLease.Session, encLease.Session, predLease.Session, meta, cancellationToken);
     }
 
     private static InputSet CreateNemotronEncoderInputs(IReadOnlyDictionary<string, NodeMetadata> inputMetadata)
