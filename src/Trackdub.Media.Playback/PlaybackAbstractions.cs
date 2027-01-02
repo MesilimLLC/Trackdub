@@ -9,7 +9,6 @@ public enum PlaybackBackendKind
     MediaFoundation = 0,
     FfmpegFallback = 1,
     LibMpvFallback = 2,
-    LibVlc = 3,
     LibMpv = 4
 }
 
@@ -203,14 +202,7 @@ public sealed record VideoFrameDescriptor(
 public sealed record VideoFrame(
     VideoFrameDescriptor Format,
     byte[] Data)
-{
-    /// <summary>
-    /// The media position this picture shows, or null when the backend cannot tell. LibVLC reports it for the
-    /// picture of a paused seek, so that it can be told from the picture still on screen before it. It is the
-    /// position sought, not a decoder timestamp. It is null during playback and from libmpv.
-    /// </summary>
-    public TimeSpan? PresentationTime { get; init; }
-}
+;
 
 public interface IPlaybackFrameSink
 {
@@ -230,7 +222,7 @@ public interface IPlaybackFrameSinkAwareBackend
 /// A frame sink that can lend a compositor backend direct write access to its presentation
 /// back buffer, so a software renderer (e.g. libmpv) can render straight into the locked
 /// destination bitmap with no intermediate managed copy. Sinks that decode into their own
-/// buffer (e.g. LibVLC) do not implement this; those keep using <see cref="IPlaybackFrameSink"/>.
+/// buffer do not implement this; those keep using <see cref="IPlaybackFrameSink"/>.
 /// </summary>
 public interface IPlaybackDirectRenderTarget
 {
@@ -442,9 +434,9 @@ public sealed class PlaybackService(
             gate.Release();
         }
 
-        // Phase 2 (slow, gate-free): the actual libmpv/LibVLC open — this is what used to hold
+        // Phase 2 (slow, gate-free): the actual libmpv open — this is what used to hold
         // the gate for up to ~15s and starve GetSnapshotAsync/transport calls. Only ever touches
-        // the local `primary`/`vlcBackend` instances, never the shared `backend` field.
+        // the local `primary` instance, never the shared `backend` field.
         string? primaryOpenError = null;
         try
         {
@@ -475,59 +467,6 @@ public sealed class PlaybackService(
             };
         }
 
-        PlaybackBackendKind activeKind = assessment.PreferredBackend;
-        IPlaybackBackend? vlcBackend = null;
-        PlaybackCapabilityAssessment finalAssessment = assessment;
-
-        if (assessment.PreferredBackend == PlaybackBackendKind.LibMpv &&
-            !snapshot.IsLoaded &&
-            backendFactory.Create(PlaybackBackendKind.LibVlc) is { } fallbackBackend)
-        {
-            vlcBackend = fallbackBackend;
-            string? mergedProbeWarnings = MergeProbeAndRuntimeWarnings(assessment.WarningMessage, snapshot.WarningMessage);
-            finalAssessment = assessment with
-            {
-                PreferredBackend = PlaybackBackendKind.LibVlc,
-                WarningMessage = AppendSentence(
-                    mergedProbeWarnings,
-                    "LibVLC fallback after libmpv failed to open.")
-            };
-
-            activeKind = PlaybackBackendKind.LibVlc;
-            bool vlcOpenThrew = false;
-            try
-            {
-                await vlcBackend.OpenAsync(source, ct).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                snapshot = snapshot with { IsLoaded = false, WarningMessage = ex.Message };
-                vlcOpenThrew = true;
-            }
-
-            if (!vlcOpenThrew)
-            {
-                snapshot = await vlcBackend.GetSnapshotAsync(ct).ConfigureAwait(false);
-            }
-
-            // When the fallback also fails, the snapshot warning was overwritten with
-            // the LibVLC error above and the primary libmpv failure reason is lost.
-            // Keep it visible so diagnostics show why playback is unavailable.
-            if (!snapshot.IsLoaded && !string.IsNullOrWhiteSpace(primaryOpenError))
-            {
-                snapshot = snapshot with
-                {
-                    WarningMessage = AppendSentence(
-                        snapshot.WarningMessage,
-                        $"libmpv open failed: {primaryOpenError}")
-                };
-            }
-        }
-
         // Phase 3 (fast, gated): commit the result. If a newer OpenAsync has since started
         // (myGeneration is stale), this call was superseded during its gate-free phase — its
         // backend instance(s) are either already disposed (Phase 1 of the newer call replaced
@@ -539,20 +478,16 @@ public sealed class PlaybackService(
             if (Interlocked.Read(ref openGeneration) != myGeneration)
             {
                 // Dispose each backend independently so one throw cannot skip the other.
-                DisposeIndependently(primary as IDisposable, vlcBackend as IDisposable);
+                DisposeIndependently(primary as IDisposable);
                 return new PlaybackOpenResult(
-                    finalAssessment,
+                    assessment,
                     IsBackendAvailable: false,
                     PlaybackSnapshot.Empty with { WarningMessage = "Superseded by a newer selection." });
             }
 
-            CurrentAssessment = finalAssessment;
-            if (vlcBackend is not null)
-            {
-                ReplaceBackend(vlcBackend);
-            }
+            CurrentAssessment = assessment;
 
-            bool requiresLoadedSnapshot = activeKind is PlaybackBackendKind.LibMpv or PlaybackBackendKind.LibVlc;
+            bool requiresLoadedSnapshot = assessment.PreferredBackend is PlaybackBackendKind.LibMpv;
             bool isBackendAvailable = backend is not null &&
                                       (!requiresLoadedSnapshot || snapshot.IsLoaded);
 
@@ -591,32 +526,6 @@ public sealed class PlaybackService(
 
         if (firstFailure is not null)
             throw firstFailure;
-    }
-
-    private static string? MergeProbeAndRuntimeWarnings(string? probeWarning, string? runtimeWarning)
-    {
-        if (string.IsNullOrWhiteSpace(probeWarning))
-        {
-            return string.IsNullOrWhiteSpace(runtimeWarning) ? null : runtimeWarning.Trim();
-        }
-
-        if (string.IsNullOrWhiteSpace(runtimeWarning))
-        {
-            return probeWarning.Trim();
-        }
-
-        return $"{probeWarning.Trim()} {runtimeWarning.Trim()}";
-    }
-
-    private static string? AppendSentence(string? existing, string sentence)
-    {
-        sentence = sentence.Trim();
-        if (string.IsNullOrWhiteSpace(existing))
-        {
-            return sentence;
-        }
-
-        return $"{existing.Trim()} {sentence}";
     }
 
     public Task PlayAsync(CancellationToken ct) =>
@@ -747,11 +656,9 @@ public sealed class PlaybackService(
             PlaybackBackendKind.LibMpvFallback =>
                 "libmpv fallback is required for this source, but that backend is not implemented in this build.",
             PlaybackBackendKind.LibMpv =>
-                "libmpv runtime is not available. Ensure the bundled libmpv runtime is present in the application directory.",
+                "libmpv runtime is not available. Reinstall the app, or on Linux install libmpv (for example: sudo apt install libmpv2).",
             PlaybackBackendKind.MediaFoundation =>
                 "Media Foundation playback is not available in this build.",
-            PlaybackBackendKind.LibVlc =>
-                "LibVLC runtime is not available. Ensure the bundled libvlc runtime is present in the application directory.",
             _ =>
                 "The selected playback backend is not available in this build."
         };

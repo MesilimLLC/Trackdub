@@ -4,7 +4,7 @@ using Trackdub.Media.Playback;
 namespace Trackdub.Media.Tests;
 
 /// <summary>
-/// Optional live tests against real libmpv / LibVLC natives. Set TRACKDUB_PLAYBACK_INTEGRATION=1
+/// Optional live tests against real libmpv natives. Set TRACKDUB_PLAYBACK_INTEGRATION=1
 /// and optionally TRACKDUB_PLAYBACK_TEST_MEDIA to a probed MP4 path.
 /// </summary>
 public sealed class CompositedPlaybackLiveTests
@@ -190,34 +190,7 @@ public sealed class CompositedPlaybackLiveTests
             backendKind switch
             {
                 PlaybackBackendKind.LibMpv => new LibMpvCompositedPlaybackBackend(libMpvPath),
-                PlaybackBackendKind.LibVlc => CreateLibVlc(),
                 _ => null,
             };
-
-        private static IPlaybackBackend? CreateLibVlc()
-        {
-            string baseDir = AppContext.BaseDirectory;
-            string? appBin = LocateAppOutputDirectory();
-            string? runtimePath = new LibVlcRuntimeLocator(appBin ?? baseDir).ResolveRuntimePath()
-                ?? new LibVlcRuntimeLocator(baseDir).ResolveRuntimePath();
-            return runtimePath is null ? null : new LibVlcCompositedPlaybackBackend(runtimePath);
-        }
-
-        private static string? LocateAppOutputDirectory()
-        {
-            string? current = AppContext.BaseDirectory;
-            for (int depth = 0; depth < 12 && !string.IsNullOrWhiteSpace(current); depth++)
-            {
-                string candidate = Path.Join(current, "src", "Trackdub.App.Avalonia", "bin", "Debug", "net11.0-windows10.0.19041.0");
-                if (Directory.Exists(Path.Join(candidate, "libvlc")))
-                {
-                    return candidate;
-                }
-
-                current = Directory.GetParent(current)?.FullName;
-            }
-
-            return null;
-        }
     }
 }

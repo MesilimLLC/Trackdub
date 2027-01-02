@@ -18,16 +18,18 @@ public sealed class CurrentNativeSemanticPromptLease : IAsyncDisposable
     private readonly ProjectLock projectLock;
     internal CurrentNativeSemanticPromptLease(NativeSemanticSamPromptLease inner, ProjectLock projectLock,
         SemanticPromptInputReceipt inputs, VisualMapRevision revision, string sourcePath,
-        ImmutableArray<VisualConditioningArtifact> masks)
+        ImmutableArray<VisualConditioningArtifact> masks, bool ownsProjectLock = true)
     {
         this.inner = inner;
         this.projectLock = projectLock;
+        OwnsProjectLock = ownsProjectLock;
         Inputs = inputs;
         Revision = revision;
         SourcePath = sourcePath;
         Masks = masks;
     }
     private NativeSemanticSamPromptLease Inner => inner ?? throw new ObjectDisposedException(nameof(CurrentNativeSemanticPromptLease));
+    internal bool OwnsProjectLock { get; }
     public SemanticPromptInputReceipt Inputs { get; }
     internal VisualMapRevision Revision { get; }
     internal string SourcePath { get; }
@@ -42,8 +44,17 @@ public sealed class CurrentNativeSemanticPromptLease : IAsyncDisposable
     {
         if (Interlocked.Exchange(ref inner, null) is { } owned)
         {
-            using var _ = projectLock;
-            await owned.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await owned.DisposeAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                if (OwnsProjectLock)
+                {
+                    projectLock.Dispose();
+                }
+            }
         }
     }
 }

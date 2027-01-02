@@ -34,8 +34,13 @@ public sealed class SortFormerFrameActivityTests
     public void EmptyOrInvalidEvidenceDoesNotLookLikeAnAllSilentRecording()
     {
         Assert.Null(SortFormerDiarizationEngine.DecodeFrameActivity(new DenseTensor<float>(Array.Empty<float>(), [0, 4]), 10));
-        Assert.Throws<InvalidOperationException>(() => SortFormerDiarizationEngine.DecodeFrameActivity(
-            new DenseTensor<float>(new float[] { .9f, float.NaN }, [1, 2]), 1));
+        // SortFormer tolerates a non-finite cell as silence (per-cell, not per-frame):
+        // slot 0 stays active while the NaN slot reads silent.
+        var nanActivity = SortFormerDiarizationEngine.DecodeFrameActivity(
+            new DenseTensor<float>(new float[] { .9f, float.NaN }, [1, 2]), 1);
+        Assert.NotNull(nanActivity);
+        Assert.Collection(nanActivity.Spans,
+            s => { Assert.Equal((0d, 1d), (s.StartSeconds, s.EndSeconds)); Assert.Equal([0], s.ActiveSlots); });
         Assert.Throws<InvalidOperationException>(() => SortFormerDiarizationEngine.DecodeFrameActivity(
             new DenseTensor<float>(new float[] { 1.01f, .2f }, [1, 2]), 1));
     }

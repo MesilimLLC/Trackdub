@@ -740,7 +740,8 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         FixedSecondsPerFrame: null,
         MergeFragmentSpeakers: true,
         FragmentSpeakerMaxSeconds,
-        ModelLabel: "SortFormer");
+        ModelLabel: "SortFormer",
+        TreatNonFiniteAsSilence: true);
 
     internal static DiarizationFrameActivity? DecodeFrameActivity(Tensor<float> probabilities, double durationSeconds) =>
         DiarizationTurnDecoder.DecodeFrameActivity(probabilities, durationSeconds, SortFormerDecodeOptions);

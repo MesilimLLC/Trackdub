@@ -72,17 +72,6 @@
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="Spectre.Console.Testing" Version="0.57.2" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
-    <!--
-      LibVLCSharp cross-platform playback (Avalonia shell only).
-      LibVLC native runtimes are LGPL 2.1; bundled per-platform via NuGet.
-      Windows runtime is ~100 MB and ships x64 + x86 native binaries.
-      macOS runtime ships a universal dylib.
-      Linux has no NuGet runtime package — the system-installed libvlc is used
-      (e.g. apt install vlc / libvlc-dev). The LibVlcRuntimeLocator handles
-      resolution at startup.
-      See docs/third-party-runtimes.md for redistribution and license notes.
-    -->
-    <PackageVersion Include="LibVLCSharp" Version="3.10.2" />
 
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />

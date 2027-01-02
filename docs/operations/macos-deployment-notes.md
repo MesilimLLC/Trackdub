@@ -48,7 +48,6 @@ Verify custom keybindings work on macOS when adding new shortcuts.
    - `libmpv.2.dylib`
    - `libonnxruntime.dylib` (+ provider dylibs)
    - espeak-ng libraries
-   - LibVLC libraries
    - FFmpeg libraries
 4. Use Avalonia Parcel for cross-platform signing (P12 cert) and notarization
 5. Notarization required for macOS 10.15+ (Catalina and later)

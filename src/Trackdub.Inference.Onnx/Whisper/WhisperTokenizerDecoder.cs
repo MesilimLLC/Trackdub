@@ -226,22 +226,32 @@ internal sealed class WhisperTokenizerDecoder
 
     private static async Task<WhisperModelConfig> LoadConfigAsync(string modelRootPath, string configPath)
     {
-        string configText = await File.ReadAllTextAsync(configPath).ConfigureAwait(false);
-        using JsonDocument document = JsonDocument.Parse(configText);
-        JsonElement root = document.RootElement;
+        int decoderStartTokenId = 0;
+        int endOfTranscriptTokenId = 0;
+        List<int> suppressTokens = [];
+        List<int> beginSuppressTokens = [];
+        bool loadedAny = false;
 
-        int decoderStartTokenId = root.GetProperty("decoder_start_token_id").GetInt32();
-        int endOfTranscriptTokenId = root.GetProperty("eos_token_id").GetInt32();
+        if (File.Exists(configPath))
+        {
+            string configText = await File.ReadAllTextAsync(configPath).ConfigureAwait(false);
+            using JsonDocument document = JsonDocument.Parse(configText);
+            JsonElement root = document.RootElement;
 
-        List<int> suppressTokens = ReadIntArray(root, "suppress_tokens");
-        List<int> beginSuppressTokens = ReadIntArray(root, "begin_suppress_tokens");
+            decoderStartTokenId = root.GetProperty("decoder_start_token_id").GetInt32();
+            endOfTranscriptTokenId = root.GetProperty("eos_token_id").GetInt32();
+            suppressTokens = ReadIntArray(root, "suppress_tokens");
+            beginSuppressTokens = ReadIntArray(root, "begin_suppress_tokens");
+            loadedAny = true;
+        }
 
         // Hugging Face Whisper large-v3 exports store authoritative decoder_start_token_id,
         // eos_token_id, and suppress lists in generation_config.json (config.json often retains
-        // stale base IDs such as 50257/50256 instead of 50258/50257).
+        // stale base IDs such as 50257/50256 instead of 50258/50257, and DIN Deploy exports omit config.json).
         string genConfigPath = Path.Join(modelRootPath, "generation_config.json");
         if (File.Exists(genConfigPath))
         {
+            loadedAny = true;
             string genConfigText = await File.ReadAllTextAsync(genConfigPath).ConfigureAwait(false);
             using JsonDocument genDoc = JsonDocument.Parse(genConfigText);
             JsonElement genRoot = genDoc.RootElement;
@@ -267,6 +277,11 @@ internal sealed class WhisperTokenizerDecoder
             {
                 beginSuppressTokens = genBeginSuppress;
             }
+        }
+
+        if (!loadedAny)
+        {
+            throw new FileNotFoundException("Neither config.json nor generation_config.json was found.", configPath);
         }
 
         return new WhisperModelConfig(

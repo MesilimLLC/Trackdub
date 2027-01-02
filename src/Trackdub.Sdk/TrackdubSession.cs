@@ -82,46 +82,60 @@ public sealed partial class TrackdubSession : IDubbingSession
         var projectLock = ProjectLock.Acquire(ProjectRootPath);
         try
         {
-            var state = await Workspace.Project.OpenAsync(cancellationToken).ConfigureAwait(false);
-            var project = state.ProjectState;
-            if (project.SourceStatus != SourceMediaStatus.Available || project.MediaAsset is not { } media ||
-                !media.HasVideo || !media.HasAudio || state.VisualMapRevisionId != revisionId ||
-                !state.Speakers.Any(s => s.Id == speakerId))
-                throw new InvalidOperationException("The source, speaker or reviewed map changed. Reload before semantic preview.");
-
-            // Do not let an unchanged timestamp/length substitute for the actual project source fingerprint.
-            var fingerprints = Services.GetRequiredService<IFileFingerprintService>();
-            fingerprints.Invalidate(media.SourceFilePath);
-            var fingerprint = await fingerprints.ComputeAsync(media.SourceFilePath, cancellationToken).ConfigureAwait(false);
-            if (!string.Equals(fingerprint.Sha256, media.FingerprintSha256, StringComparison.OrdinalIgnoreCase) ||
-                fingerprint.SizeBytes != media.SourceSizeBytes)
-                throw new InvalidDataException("The source bytes changed after the project was ingested.");
-
-            var revision = await VisualMaps.ReadAsync(media.ProjectId, media.Id, revisionId, cancellationToken)
-                .ConfigureAwait(false) ?? throw new InvalidOperationException("Missing visual map revision.");
-            var source = revision.Map.Source;
-            if (source.ProjectId != media.ProjectId || source.MediaAssetId != media.Id ||
-                !string.Equals(source.Sha256, media.FingerprintSha256, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("The reviewed visual map does not match the current project media.");
-            var selected = VisualConditioningResolver.SelectVisual(revision, source, speakerId, region,
-                VisualConditioningKind.SegmentationMasks);
-            if (selected.Status != VisualConditioningSelectionStatus.EvidenceSelected || selected.TrackId != reviewedTrackId)
-                throw new InvalidOperationException("The selected reviewed track does not have complete mask evidence for this region.");
-            var request = new VisualConditioningStagingRequest(source, revisionId, speakerId, region, region.Start,
-                VisualConditioningKind.SegmentationMasks);
-            var inputs = await decode(media.SourceFilePath, source, cancellationToken).ConfigureAwait(false);
-            var lease = await NativeSemanticPrompts.StageAsync(revision, reviewedTrackId, request, inputs.Frame,
-                inputs.FrameSha256, inputs.AudioRange, inputs.Mono16Khz, inputs.AudioSha256,
-                cancellationToken).ConfigureAwait(false);
-            return new(lease, projectLock, new(source.Sha256, inputs.Frame.Pts, inputs.FrameSha256,
-                inputs.AudioRange, inputs.AudioSha256, inputs.Mono16Khz.Length, inputs.AudioGain),
-                revision, media.SourceFilePath, selected.Artifacts);
+            return await StageNativePromptLockedAsync(projectLock, ownsProjectLock: true, revisionId, speakerId,
+                reviewedTrackId, region, VisualFrameGridAnchor.SourceOrigin, inferenceRange: null,
+                sourceFramePts: default, decode, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             projectLock.Dispose();
             throw;
         }
+    }
+
+    internal async Task<CurrentNativeSemanticPromptLease> StageNativePromptLockedAsync(
+        ProjectLock heldLock, bool ownsProjectLock, Guid revisionId, Guid speakerId, Guid reviewedTrackId,
+        VisualInterval region, VisualFrameGridAnchor gridAnchor, VisualInterval? inferenceRange,
+        System.Collections.Immutable.ImmutableArray<long> sourceFramePts,
+        Func<string, VisualSourceKey, CancellationToken, Task<SemanticSourceInputs>> decode,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(heldLock);
+        cancellationToken.ThrowIfCancellationRequested();
+        var state = await Workspace.Project.OpenAsync(cancellationToken).ConfigureAwait(false);
+        var project = state.ProjectState;
+        if (project.SourceStatus != SourceMediaStatus.Available || project.MediaAsset is not { } media ||
+            !media.HasVideo || !media.HasAudio || state.VisualMapRevisionId != revisionId ||
+            !state.Speakers.Any(s => s.Id == speakerId))
+            throw new InvalidOperationException("The source, speaker or reviewed map changed. Reload before semantic preview.");
+
+        // Do not let an unchanged timestamp/length substitute for the actual project source fingerprint.
+        var fingerprints = Services.GetRequiredService<IFileFingerprintService>();
+        fingerprints.Invalidate(media.SourceFilePath);
+        var fingerprint = await fingerprints.ComputeAsync(media.SourceFilePath, cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(fingerprint.Sha256, media.FingerprintSha256, StringComparison.OrdinalIgnoreCase) ||
+            fingerprint.SizeBytes != media.SourceSizeBytes)
+            throw new InvalidDataException("The source bytes changed after the project was ingested.");
+
+        var revision = await VisualMaps.ReadAsync(media.ProjectId, media.Id, revisionId, cancellationToken)
+            .ConfigureAwait(false) ?? throw new InvalidOperationException("Missing visual map revision.");
+        var source = revision.Map.Source;
+        if (source.ProjectId != media.ProjectId || source.MediaAssetId != media.Id ||
+            !string.Equals(source.Sha256, media.FingerprintSha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The reviewed visual map does not match the current project media.");
+        var selected = VisualConditioningResolver.SelectVisual(revision, source, speakerId, region,
+            VisualConditioningKind.SegmentationMasks);
+        if (selected.Status != VisualConditioningSelectionStatus.EvidenceSelected || selected.TrackId != reviewedTrackId)
+            throw new InvalidOperationException("The selected reviewed track does not have complete mask evidence for this region.");
+        var request = new VisualConditioningStagingRequest(source, revisionId, speakerId, region, region.Start,
+            VisualConditioningKind.SegmentationMasks, gridAnchor, inferenceRange, sourceFramePts);
+        var inputs = await decode(media.SourceFilePath, source, cancellationToken).ConfigureAwait(false);
+        var lease = await NativeSemanticPrompts.StageAsync(revision, reviewedTrackId, request, inputs.Frame,
+            inputs.FrameSha256, inputs.AudioRange, inputs.Mono16Khz, inputs.AudioSha256,
+            cancellationToken).ConfigureAwait(false);
+        return new(lease, heldLock, new(source.Sha256, inputs.Frame.Pts, inputs.FrameSha256,
+            inputs.AudioRange, inputs.AudioSha256, inputs.Mono16Khz.Length, inputs.AudioGain),
+            revision, media.SourceFilePath, selected.Artifacts, ownsProjectLock);
     }
 
     /// <summary>Review one proposal by its zero-based index in the exact revision displayed to the user.</summary>

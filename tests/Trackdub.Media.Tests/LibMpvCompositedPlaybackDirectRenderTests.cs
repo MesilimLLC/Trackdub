@@ -6,7 +6,7 @@ namespace Trackdub.Media.Tests;
 /// Pins the render-path selection for the libmpv compositor: the zero-copy direct-render path is
 /// taken ONLY when the attached sink can lend a render target (<see cref="IPlaybackDirectRenderTarget"/>),
 /// and every other sink keeps the copy-based <see cref="IPlaybackFrameSink"/> path. This is the safety
-/// net against a silent LibVLC regression if the interface-detection logic is ever changed to, e.g., a
+/// net against a silent copy-path regression if the interface-detection logic is ever changed to, e.g., a
 /// type-name switch. It proves which branch is chosen without any native libmpv or real rendering.
 /// </summary>
 public sealed class LibMpvCompositedPlaybackDirectRenderTests
@@ -22,7 +22,7 @@ public sealed class LibMpvCompositedPlaybackDirectRenderTests
     [Fact]
     public void Copy_path_is_selected_for_a_plain_frame_sink()
     {
-        // A sink that decodes into its own buffer (e.g. the LibVLC presenter) implements only
+        // A sink that decodes into its own buffer (any non-direct sink) implements only
         // IPlaybackFrameSink and must never be routed through the zero-copy render-target path.
         var sink = new PlainFrameSink();
 

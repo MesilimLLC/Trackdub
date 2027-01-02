@@ -15,7 +15,7 @@ public sealed class MediaFoundationPlaybackBackend :
     private MediaPlayer? mediaPlayer;
     // Optional WinUI MediaPlayerElement (or compatible host). Resolved by SetMediaPlayer(MediaPlayer)
     // reflection so this Apache core project does not take a Microsoft.WindowsAppSDK / WinUI package
-    // reference. Avalonia uses libmpv/LibVLC; any remaining WinUI shell can still attach a host.
+    // reference. Avalonia uses libmpv; any remaining WinUI shell can still attach a host.
     private object? mediaPlayerHost;
     private MethodInfo? setMediaPlayerMethod;
     private bool isLoaded;

@@ -2525,6 +2525,116 @@
       "sha256": "8623bca46c12fefa9106b55d8d0f9b7b9c1dbe49e7ecbfff49f5d90d6197692e"
     },
     {
+      "model_id": "tonythethompson/whisper-large-v3-turbo-fp16-din-onnx",
+      "display_name": "Whisper Large v3 Turbo DIN Deploy (FP16, TRT-RTX)",
+      "task": "asr",
+      "engine_family": "whisper-din-onnx",
+      "capabilities": [
+        "asr",
+        "language-detection"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "auto"
+        ]
+      },
+      "tier": "quality",
+      "explicit_selection_only": true,
+      "license": "MIT",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "source_url": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx",
+      "revision": "bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28",
+      "sha256": "a8a09cfad3d9991ce21338fb276bdb93910d8bf9722d01a2e9be5580bf7d246c",
+      "aliases": [
+        "whisper-large-v3-turbo-fp16-din-onnx",
+        "whisper-din-onnx"
+      ],
+      "root_path": "../../../../models/whisper-large-v3-turbo-fp16-din-onnx",
+      "benchmark_entry": "encoder.onnx",
+      "download_files": [
+        "README.md",
+        "NOTICE.md",
+        "LICENSE.MIT",
+        "LICENSE.Apache-2.0",
+        "mel.onnx",
+        "mel.onnx.data",
+        "encoder.onnx",
+        "encoder.onnx.data",
+        "decoder.onnx",
+        "decoder.onnx.data",
+        "vocab.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "generation_config.json"
+      ],
+      "variants": [
+        {
+          "alias": "windows-rtx",
+          "entry_path": "encoder.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "trt-rtx"
+          ],
+          "download_files": [
+            "README.md",
+            "NOTICE.md",
+            "LICENSE.MIT",
+            "LICENSE.Apache-2.0",
+            "mel.onnx",
+            "mel.onnx.data",
+            "encoder.onnx",
+            "encoder.onnx.data",
+            "decoder.onnx",
+            "decoder.onnx.data",
+            "vocab.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "generation_config.json"
+          ]
+        }
+      ],
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/README.md",
+        "NOTICE.md": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/NOTICE.md",
+        "LICENSE.MIT": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/LICENSE.MIT",
+        "LICENSE.Apache-2.0": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/LICENSE.Apache-2.0",
+        "mel.onnx": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/mel.onnx",
+        "mel.onnx.data": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/mel.onnx.data",
+        "encoder.onnx": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/encoder.onnx",
+        "encoder.onnx.data": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/encoder.onnx.data",
+        "decoder.onnx": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/decoder.onnx",
+        "decoder.onnx.data": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/decoder.onnx.data",
+        "vocab.json": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/vocab.json",
+        "tokenizer.json": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/tokenizer.json",
+        "tokenizer_config.json": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/tokenizer_config.json",
+        "generation_config.json": "https://huggingface.co/tonythethompson/whisper-large-v3-turbo-fp16-din-onnx/resolve/bdf35e3aabf4f2362b4eb9391b6b9ca8d9832a28/generation_config.json"
+      },
+      "download_file_hashes": {
+        "README.md": "d8ff1e1dc82ba8935d4afaf1ca0b21ade594858f584310e00a2564621cf321e7",
+        "NOTICE.md": "3666de666a9286436f7d91d4ca7b6d6575a9198f4237c4dd63d1e94acd5b0bba",
+        "LICENSE.MIT": "b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d",
+        "LICENSE.Apache-2.0": "12d4bdac2a02caba15784f5fd02df62d010e758756918120bccca66946dd8341",
+        "mel.onnx": "04e21ee26bf762ab72dd547b4d4f8c819b51b55715a82016d14bb73f73a5c350",
+        "mel.onnx.data": "1f4a53d0f396d4ebd026d250cc8e922514ad487f5f4a33f12f3d788d3145d4cc",
+        "encoder.onnx": "a8a09cfad3d9991ce21338fb276bdb93910d8bf9722d01a2e9be5580bf7d246c",
+        "encoder.onnx.data": "06ee0a0d3b7960dba474750011a71a4aad148705abc0752b095a9e7fa2cca991",
+        "decoder.onnx": "867395b7513cbfd6cba201504244f5e330842c668697a1767acdb67a16f51646",
+        "decoder.onnx.data": "356648a76ef7e1b9debc2ad888f48b6c2d75f8823a1dacce0daf191a0221e90e",
+        "vocab.json": "068d4f14ddc6455ac1c7de2099f818a86edc0ad1f1661a5d1edbfd7dcfd9464b",
+        "tokenizer.json": "5c1bf30c9e716e1477bedef846b01be0013daecb89e9e3ef7ab89b23c178df1b",
+        "tokenizer_config.json": "02e6a6eef0f060d9edde38f2fb3221e9bfe017c276610d10a58c561aaa8d81c1",
+        "generation_config.json": "466d0a997972a3e1361b13f3ffe66ad846fe0d9dc490a889529ba9062a43438a"
+      },
+      "hash_verification": {
+        "mode": "required"
+      }
+    },
+    {
       "model_id": "onnx-community/Kokoro-82M-v1.0-ONNX",
       "task": "tts",
       "engine_family": "kokoro",
@@ -5399,6 +5509,104 @@
         "config.json": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/config.json",
         "vocab.json": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/vocab.json",
         "merges.txt": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/merges.txt"
+      }
+    },
+    {
+      "model_id": "tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx",
+      "display_name": "Qwen3 Forced Aligner 0.6B DIN Deploy (FP16, word-level alignment, TRT-RTX)",
+      "task": "forced-alignment",
+      "engine_family": "qwen3-din-forced-aligner",
+      "provider_id": "onnx-qwen-din-forced-aligner",
+      "tier": "quality",
+      "explicit_selection_only": true,
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "source_url": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx",
+      "revision": "f33326e8122bf18d2a68afd0249eb18bc144ceb8",
+      "sha256": "5527d6198b136e20c3896b8058d6cd5793a45b0543931d4c65027860f3b2792c",
+      "aliases": [
+        "qwen3-forced-aligner-0.6b-fp16-din-onnx",
+        "qwen3-din-forced-aligner"
+      ],
+      "root_path": "../../../../models/qwen3-forced-aligner-0.6b-fp16-din-onnx",
+      "benchmark_entry": "aligner.onnx",
+      "download_files": [
+        "README.md",
+        "NOTICE.md",
+        "LICENSE.Apache-2.0",
+        "encoder.onnx",
+        "encoder.onnx.data",
+        "aligner.onnx",
+        "aligner.onnx.data",
+        "metadata.json",
+        "native.json",
+        "processor/tokenizer.json",
+        "processor/tokenizer_config.json",
+        "processor/processor_config.json",
+        "processor/chat_template.jinja"
+      ],
+      "variants": [
+        {
+          "alias": "windows-rtx",
+          "entry_path": "aligner.onnx",
+          "is_default": true,
+          "supported_providers": [
+            "trt-rtx"
+          ],
+          "download_files": [
+            "README.md",
+            "NOTICE.md",
+            "LICENSE.Apache-2.0",
+            "encoder.onnx",
+            "encoder.onnx.data",
+            "aligner.onnx",
+            "aligner.onnx.data",
+            "metadata.json",
+            "native.json",
+            "processor/tokenizer.json",
+            "processor/tokenizer_config.json",
+            "processor/processor_config.json",
+            "processor/chat_template.jinja"
+          ]
+        }
+      ],
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/README.md",
+        "NOTICE.md": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/NOTICE.md",
+        "LICENSE.Apache-2.0": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/LICENSE.Apache-2.0",
+        "encoder.onnx": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/encoder.onnx",
+        "encoder.onnx.data": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/encoder.onnx.data",
+        "aligner.onnx": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/aligner.onnx",
+        "aligner.onnx.data": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/aligner.onnx.data",
+        "metadata.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/metadata.json",
+        "native.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/native.json",
+        "processor/tokenizer.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/tokenizer.json",
+        "processor/tokenizer_config.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/tokenizer_config.json",
+        "processor/processor_config.json": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/processor_config.json",
+        "processor/chat_template.jinja": "https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx/resolve/f33326e8122bf18d2a68afd0249eb18bc144ceb8/processor/chat_template.jinja"
+      },
+      "download_file_hashes": {
+        "README.md": "0e29c9bf0622beab0f029c894aa6e07357341fbe02142546201f6ee7f5858af9",
+        "NOTICE.md": "b861dbe78863fe0f101a5ea0c7029a210ef14bd6a7403c912f57da9d32cece39",
+        "LICENSE.Apache-2.0": "12d4bdac2a02caba15784f5fd02df62d010e758756918120bccca66946dd8341",
+        "encoder.onnx": "9a64b6671f1b59288b0917c959ede5d0309b7ecfab6cf8e5269d9cb33ac46aa5",
+        "encoder.onnx.data": "9e9aad4b4f021a09198868541605162cd06ba163327b78823b1cfe119781a326",
+        "aligner.onnx": "5527d6198b136e20c3896b8058d6cd5793a45b0543931d4c65027860f3b2792c",
+        "aligner.onnx.data": "430cf382894b11e9c34394f888e22751e548778371a57b5e3e8ff6fbf3c08a02",
+        "metadata.json": "d66ddaac0c250f99f93fcf7238f74fa21de5bc1964e7f8c078237a36ffc1e221",
+        "native.json": "6fbc8c69f4aa68371300d847795c40e229461c87f76cb32e366bf5613650a2c8",
+        "processor/tokenizer.json": "cadfb9cbd9ff8f4e309075ec6a71b063295ff796afb4b5dbc0fd2873fbb301f2",
+        "processor/tokenizer_config.json": "f05ec74ee2b6e7cac6ad953b3efbbc3793783636de2937da315485113033c7c3",
+        "processor/processor_config.json": "bea158a2f8d0d3270f4e871eb70eb174df51f9c91905c4512f59532511deb900",
+        "processor/chat_template.jinja": "59b5ae119bda7c00089bba5f49af775791ea67c7aeb7d2b828cddda9463121bf"
+      },
+      "hash_verification": {
+        "mode": "required"
       }
     },
     {

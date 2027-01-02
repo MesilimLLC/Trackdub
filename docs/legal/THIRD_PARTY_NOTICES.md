@@ -70,28 +70,6 @@ Each entry should include:
 - attribution required? yes
 - notes: Managed NuGet analyzers used for project glossary matching in Arabic, Japanese, and Chinese. Lockfiles pin the Lucene.NET/ICU4N transitive closure used by this beta package family, and composition tests instantiate/tokenize through the registered analyzers as a runtime-load smoke test. Korean glossary matching remains on Trackdub's managed fallback scanner; no native dictionaries, Java runtime, Python runtime, or sidecar tokenizer is added in this slice.
 
-## LibVLCSharp (.NET bindings for LibVLC)
-
-- name: LibVLCSharp
-- version / revision: centrally pinned in Directory.Packages.props
-- source URL: <https://www.nuget.org/packages/LibVLCSharp>
-- license: LGPL-2.1-or-later
-- commercial use allowed? yes
-- redistribution allowed? yes, provided LGPL-2.1 obligations are met (dynamic linking, no source modifications)
-- attribution required? yes
-- notes: .NET bindings for the LibVLC media framework. Trackdub links to LibVLC dynamically (LGPL compliance). No modifications are made to the LibVLC or LibVLCSharp source. Used in `Trackdub.Media.Playback` as one of two composited playback backends (libmpv is the primary compositor; LibVLC is the fallback). Bundling the native LibVLC runtime and any Avalonia-specific video-rendering control is a packaging concern of the consuming desktop product, not the public core, and is documented in that product's own third-party notices.
-
-## LibVLC on Linux (system-installed)
-
-- name: LibVLC (system package)
-- version / revision: system-provided (distro package manager)
-- source URL: <https://www.videolan.org/vlc/>
-- license: LGPL-2.1-or-later
-- commercial use allowed? yes
-- redistribution allowed? n/a — not bundled; users install via their system package manager
-- attribution required? yes (license notice in documentation)
-- notes: On Linux, no NuGet runtime package is available. `Trackdub.Media.Playback`'s `LibVlcRuntimeLocator` falls back to the system-installed `libvlc.so`. End users must install VLC (e.g., `sudo apt install vlc` or equivalent) for the LibVLC playback backend to function.
-
 ## Trackdub.OnnxRuntime.Dnnl.Native (generated package)
 
 - name: ONNX Runtime with oneDNN/DNNL execution provider
@@ -598,6 +576,14 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - attribution required? no
 - notes: Bundled `model_id`: `qwen3-forced-aligner-0.6b-q4-onnx`. Word-level forced alignment.
 - Full FP32 opt-in variant: `qwen3-forced-aligner-0.6b-fp32-onnx`, Apache-2.0 conversion of the same upstream model, <https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX> revision `261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c`. Its external weights and graph are individually pinned and verified.
+- DIN Deploy FP16 opt-in variant (`tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx`, `engine_family: qwen3-din-forced-aligner`):
+  - version / revision: `f33326e8122bf18d2a68afd0249eb18bc144ceb8`
+  - source URL: <https://huggingface.co/tonythethompson/qwen3-forced-aligner-0.6b-fp16-din-onnx>
+  - license: Apache-2.0
+  - commercial use allowed? yes (per manifest `commercial_use_verified`)
+  - redistribution allowed? yes
+  - attribution required? yes
+  - notes: Upstream model <https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B> (Qwen / Alibaba Cloud), exported via NVIDIA DIN Deploy (FP16 ONNX opset 24 for TRT-RTX). Pinned `LICENSE.Apache-2.0` and `NOTICE.md` are downloaded alongside the verified model files.
 
 ### MADLAD-400 training dataset (model training data)
 

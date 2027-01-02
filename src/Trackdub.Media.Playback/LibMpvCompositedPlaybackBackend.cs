@@ -793,8 +793,8 @@ public sealed class LibMpvCompositedPlaybackBackend :
 
     // Path selection for RenderCurrentFrame, extracted as a pure decision so a regression test can
     // pin that ONLY an IPlaybackDirectRenderTarget sink takes the zero-copy path, and every other
-    // sink (the LibVLC presenter, or any future sink that cannot lend a render target) keeps the
-    // copy-based IPlaybackFrameSink path. This is the safety net against a silent LibVLC regression.
+    // sink (any sink that cannot lend a render target) keeps the
+    // copy-based IPlaybackFrameSink path. This is the safety net against a silent regression for those sinks.
     internal static bool ShouldUseDirectRenderPath(IPlaybackFrameSink? sink) =>
         sink is IPlaybackDirectRenderTarget;
 
@@ -917,7 +917,7 @@ public sealed class LibMpvCompositedPlaybackBackend :
         return true;
     }
 
-    // Copy-based path (LibVLC and any non-direct sink): render into the app-owned native buffer, then
+    // Copy-based path (any non-direct sink): render into the app-owned native buffer, then
     // copy into a pooled managed array, force opaque alpha, and hand it to the frame sink synchronously.
     private bool RenderCurrentFrameToManagedSink(
         IPlaybackFrameSink sink,
