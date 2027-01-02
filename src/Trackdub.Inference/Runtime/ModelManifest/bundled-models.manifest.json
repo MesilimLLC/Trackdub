@@ -1602,7 +1602,7 @@
       "voice_cloning": false,
       "commercial_use_verified": true,
       "source_url": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx",
-      "revision": "107353b64181b47e250dfa846cf3de6a0b084c73",
+      "revision": "85b9184ea09daf0c2b250b697dbe63a13976af2e",
       "sha256": "98a74b21b4cc0017c1e7030319a4a96f4a9506e50f0708f3a516d02a77c96bb1",
       "download_file_hashes": {
         "README.md": "7d181b0cec3cc3fe383d45244b8f1b9a87ff9c0ee741a5957f6d7271c419342a",
@@ -1613,7 +1613,11 @@
         "nemo128.onnx": "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
         "encoder-model.onnx": "98a74b21b4cc0017c1e7030319a4a96f4a9506e50f0708f3a516d02a77c96bb1",
         "encoder-model.onnx.data": "9a22d372c51455c34f13405da2520baefb7125bd16981397561423ed32d24f36",
-        "decoder_joint-model.onnx": "e978ddf6688527182c10fde2eb4b83068421648985ef23f7a86be732be8706c1"
+        "decoder_joint-model.onnx": "e978ddf6688527182c10fde2eb4b83068421648985ef23f7a86be732be8706c1",
+        "windows-rtx/encoder.onnx": "130d9b540c83f3505cbfd9267504037e3c2c1e0daf57d6fb9e4089ac7b238b4c",
+        "windows-rtx/predict_step.onnx": "6eb00845a614ec117fca7cd9d6f1f4dce9f0db5297179dbe6d8c2ab55606f47d",
+        "windows-rtx/metadata.json": "99aee3ce4df892597e703f08430fec2b2658b121509bc3a3addec5ced0b02f61",
+        "windows-rtx/tokenizer.json": "b8513c7d52b89b965c353d442bdafc3a6e8237a1f2dff826648c05bb82919a89"
       },
       "hash_verification": {
         "mode": "required"
@@ -1629,23 +1633,22 @@
         "README.md",
         "NOTICE.md",
         "LICENSE.CC-BY-4.0",
-        "config.json",
-        "vocab.txt",
-        "nemo128.onnx",
-        "encoder-model.onnx",
-        "encoder-model.onnx.data",
-        "decoder_joint-model.onnx"
+        "nemo128.onnx"
       ],
       "download_file_sources": {
-        "README.md": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/README.md",
-        "NOTICE.md": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/NOTICE.md",
-        "LICENSE.CC-BY-4.0": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/LICENSE.CC-BY-4.0",
-        "config.json": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/config.json",
-        "vocab.txt": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/vocab.txt",
-        "nemo128.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/nemo128.onnx",
-        "encoder-model.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/encoder-model.onnx",
-        "encoder-model.onnx.data": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/encoder-model.onnx.data",
-        "decoder_joint-model.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/107353b64181b47e250dfa846cf3de6a0b084c73/decoder_joint-model.onnx"
+        "README.md": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/README.md",
+        "NOTICE.md": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/NOTICE.md",
+        "LICENSE.CC-BY-4.0": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/LICENSE.CC-BY-4.0",
+        "config.json": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/config.json",
+        "vocab.txt": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/vocab.txt",
+        "nemo128.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/nemo128.onnx",
+        "encoder-model.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/encoder-model.onnx",
+        "encoder-model.onnx.data": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/encoder-model.onnx.data",
+        "decoder_joint-model.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/decoder_joint-model.onnx",
+        "windows-rtx/encoder.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/windows-rtx/encoder.onnx",
+        "windows-rtx/predict_step.onnx": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/windows-rtx/predict_step.onnx",
+        "windows-rtx/metadata.json": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/windows-rtx/metadata.json",
+        "windows-rtx/tokenizer.json": "https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx/resolve/85b9184ea09daf0c2b250b697dbe63a13976af2e/windows-rtx/tokenizer.json"
       },
       "optimization": {
         "olive": {
@@ -1666,7 +1669,33 @@
       },
       "expected_runtime": "trt-rtx|windows-ml|onnxruntime-directml",
       "provider_id": "tonythethompson/parakeet-tdt-0.6b-v3-onnx",
-      "variants": []
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "encoder-model.onnx",
+          "is_default": true,
+          "download_files": [
+            "config.json",
+            "vocab.txt",
+            "encoder-model.onnx",
+            "encoder-model.onnx.data",
+            "decoder_joint-model.onnx"
+          ]
+        },
+        {
+          "alias": "windows-rtx-din",
+          "entry_path": "windows-rtx/encoder.onnx",
+          "supported_providers": [
+            "trt-rtx"
+          ],
+          "download_files": [
+            "windows-rtx/encoder.onnx",
+            "windows-rtx/predict_step.onnx",
+            "windows-rtx/metadata.json",
+            "windows-rtx/tokenizer.json"
+          ]
+        }
+      ]
     },
     {
       "model_id": "tonythethompson/Qwen2.5-1.5B-Instruct",

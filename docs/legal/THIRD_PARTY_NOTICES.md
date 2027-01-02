@@ -353,7 +353,7 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 ### tonythethompson/parakeet-tdt-0.6b-v3-onnx (Parakeet TDT 0.6B v3)
 
 - name: NVIDIA Parakeet TDT 0.6B v3 ONNX bundle (`tonythethompson/parakeet-tdt-0.6b-v3-onnx`)
-- version / revision: `107353b64181b47e250dfa846cf3de6a0b084c73` (Trackdub download pin)
+- version / revision: `85b9184ea09daf0c2b250b697dbe63a13976af2e` (Trackdub download pin)
 - source URL: <https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx>
 - upstream model URL: <https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>
 - ONNX artifact source used for this packaging pass: <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> (revision `8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce`, redistributed unmodified) The mixed FP16 CUDA-only variant (`parakeet-tdt-0.6b-v3-mixed-fp16`) pins upstream revision `14bad591109f9512ad41f964d38c55b3c5d4a67e` with the same attribution.
@@ -361,7 +361,7 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - commercial use allowed? yes (per manifest `commercial_allowed` and `commercial_use_verified`)
 - redistribution allowed? yes (per manifest)
 - attribution required? yes
-- notes: European-language ASR (`engine_family`: `parakeet-tdt`, 25 languages). The bundle includes `nemo128.onnx`, `encoder-model.onnx`, `encoder-model.onnx.data`, `decoder_joint-model.onnx`, `vocab.txt`, `config.json`, `LICENSE.CC-BY-4.0`, and `NOTICE.md`. NVIDIA trained the model primarily on the NVIDIA Granary multilingual corpus. The export was produced with NVIDIA NeMo for `onnx-asr` (<https://github.com/istupakov/onnx-asr>), licensed MIT; the TDT greedy decoding reference used during implementation is from `parakeet-rs`, licensed MIT OR Apache-2.0.
+- notes: European-language ASR (`engine_family`: `parakeet-tdt`, 25 languages). The bundle includes `nemo128.onnx`, `encoder-model.onnx`, `encoder-model.onnx.data`, `decoder_joint-model.onnx`, `vocab.txt`, `config.json`, `LICENSE.CC-BY-4.0`, and `NOTICE.md`. NVIDIA trained the model primarily on the NVIDIA Granary multilingual corpus. The default export was produced with NVIDIA NeMo for `onnx-asr` (<https://github.com/istupakov/onnx-asr>), licensed MIT; the TDT greedy decoding reference used during implementation is from `parakeet-rs`, licensed MIT OR Apache-2.0. The opt-in `windows-rtx/` FP16 variant (`windows-rtx/encoder.onnx`, `windows-rtx/predict_step.onnx`, `windows-rtx/metadata.json`, `windows-rtx/tokenizer.json`, reusing root `nemo128.onnx`) was exported via NVIDIA DIN Deploy (`Apache-2.0`, opset 23 with standard `ai.onnx::Attention`) for TensorRT-RTX.
 
 ### csukuangfj/sherpa-onnx-spleeter-2stems (Spleeter separation)
 
