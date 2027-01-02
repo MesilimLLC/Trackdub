@@ -472,9 +472,45 @@ public sealed class PlaybackServiceTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => openTask.WaitAsync(ct));
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
+        await service.ResetAsync(ct);
 
         Assert.Equal(BackendState.None, service.State);
+        Assert.Equal(1, backend.DisposeCount);
+    }
+
+    [Fact]
+    public async Task Reset_caps_wait_for_slow_cancelled_open_and_reports_fault_once()
+    {
+        var backend = new GatedPlaybackBackend(blockOpen: true)
+        {
+            IgnoreCancellation = true,
+            FailDispose = true,
+        };
+        var service = new PlaybackService(
+            new PlaybackCapabilityProbe(),
+            new SequencedPlaybackBackendFactory(backend));
+        using var cancellation = new CancellationTokenSource();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        Task<PlaybackOpenResult> openTask = service.OpenAsync(CreateSource(), cancellation.Token);
+        await backend.OpenStarted.Task.WaitAsync(ct);
+        cancellation.Cancel();
+
+        Stopwatch resetWatch = Stopwatch.StartNew();
+        await service.ResetAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(6), ct);
+        resetWatch.Stop();
+
+        Assert.True(
+            resetWatch.Elapsed < TimeSpan.FromSeconds(5),
+            $"ResetAsync should be capped before the slow open returns, took {resetWatch.Elapsed}.");
+        Assert.Equal(0, backend.DisposeCount);
+
+        backend.AllowOpenToComplete.TrySetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => openTask.WaitAsync(ct));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
+        await service.ResetAsync(ct);
+
         Assert.Equal(1, backend.DisposeCount);
     }
 
@@ -879,6 +915,8 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
 
     public bool FailDispose { get; init; }
 
+    public bool IgnoreCancellation { get; init; }
+
     public TimeSpan DisposeDelay { get; init; }
 
     public TaskCompletionSource? DisposeStarted { get; init; }
@@ -890,7 +928,15 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
         OpenStarted.TrySetResult();
         if (blockOpen)
         {
-            await AllowOpenToComplete.Task.WaitAsync(ct).ConfigureAwait(false);
+            if (IgnoreCancellation)
+            {
+                await AllowOpenToComplete.Task.ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+            }
+            else
+            {
+                await AllowOpenToComplete.Task.WaitAsync(ct).ConfigureAwait(false);
+            }
         }
     }
 

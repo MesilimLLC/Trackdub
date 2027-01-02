@@ -317,6 +317,8 @@ public sealed class PlaybackService(
     PlaybackCapabilityProbe capabilityProbe,
     IPlaybackBackendFactory backendFactory)
 {
+    private static readonly TimeSpan DeferredDisposalWaitCap = TimeSpan.FromMilliseconds(3500);
+
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly object deferredDisposalLock = new();
     private readonly List<PendingDeferredDisposal> pendingDeferredDisposals = [];
@@ -654,11 +656,27 @@ public sealed class PlaybackService(
 
         // Wait outside the gate: a cancelled open still needs the gate in its own cancel
         // handler before openWork completes, and holding it here would deadlock that handoff.
-        await Task.WhenAll(deferredDisposals).WaitAsync(ct).ConfigureAwait(false);
-
-        lock (deferredDisposalLock)
+        // Bound the wait so native teardown cannot stall callers that pass CancellationToken.None.
+        Task allDisposals = Task.WhenAll(deferredDisposals);
+        using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        waitCts.CancelAfter(DeferredDisposalWaitCap);
+        try
         {
-            pendingDeferredDisposals.RemoveAll(deferred => deferredDisposals.Contains(deferred.Disposal));
+            await allDisposals.WaitAsync(waitCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // Wait cap elapsed; slow disposals finish in the background and keep any fault
+            // recorded for a later ResetAsync to report.
+        }
+        finally
+        {
+            lock (deferredDisposalLock)
+            {
+                pendingDeferredDisposals.RemoveAll(deferred =>
+                    deferredDisposals.Contains(deferred.Disposal) &&
+                    (allDisposals.IsCompleted || deferred.Disposal.IsCompletedSuccessfully));
+            }
         }
     }
 
@@ -799,8 +817,8 @@ public sealed class PlaybackService(
         }
         catch (Exception ex)
         {
-            // Failed disposals stay recorded so a later ResetAsync (for example preview release
-            // after cancel-cleanup swallowed the first error) still reports the failure.
+            // Record the failure so a ResetAsync reports it once; the reporting reset consumes
+            // this completed entry afterwards.
             System.Diagnostics.Trace.TraceError("Deferred playback backend disposal failed: {0}", ex);
             throw;
         }
