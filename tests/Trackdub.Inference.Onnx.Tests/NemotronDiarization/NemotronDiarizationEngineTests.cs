@@ -153,6 +153,37 @@ public sealed class NemotronDiarizationEngineTests
                 NemotronDiarizationEngine.DecodeOptions));
     }
 
+    [Theory]
+    [InlineData(-0.01f)]
+    [InlineData(1.01f)]
+    public void DecodeTurns_OutOfRangeProbability_ThrowsInvalidOperationException(float probability)
+    {
+        var tensor = new DenseTensor<float>(new[] { 0.5f, probability, 0f, 0f, 0f, 0f, 0f, 0f }, [1, 8]);
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
+            DiarizationTurnDecoder.DecodeTurns(
+                tensor,
+                durationSeconds: 0.01,
+                modelAlias: "nemotron-diar-test",
+                NemotronDiarizationEngine.DecodeOptions));
+
+        Assert.Contains("probabilities in [0, 1]", error.Message);
+    }
+
+    [Fact]
+    public void DecodeTurns_ProbabilityBounds_AreAccepted()
+    {
+        var tensor = new DenseTensor<float>(new[] { 0f, 1f, 0f, 0f, 0f, 0f, 0f, 0f }, [1, 8]);
+
+        IReadOnlyList<DiarizedSpeakerTurn> turns = DiarizationTurnDecoder.DecodeTurns(
+            tensor,
+            durationSeconds: 0.01,
+            modelAlias: "nemotron-diar-test",
+            NemotronDiarizationEngine.DecodeOptions);
+
+        Assert.Equal("spk_1", Assert.Single(turns).SpeakerKey);
+    }
+
     [Fact]
     public void IsNemotronDiarizationInputSet_RecognizesNemotronAndRejectsSortFormer()
     {

@@ -59,7 +59,7 @@ internal static class DiarizationTurnDecoder
             }
 
             double spanStart = Math.Clamp(start * step, 0d, durationSeconds);
-            double spanEnd = end == frames ? durationSeconds : Math.Clamp(end * step, spanStart, durationSeconds);
+            double spanEnd = Math.Clamp(end * step, spanStart, durationSeconds);
             if (spanEnd <= spanStart)
             {
                 return;
@@ -162,6 +162,11 @@ internal static class DiarizationTurnDecoder
                     }
 
                     continue;
+                }
+
+                if (probability < 0f || probability > 1f)
+                {
+                    throw new InvalidOperationException($"Expected {options.ModelLabel} probabilities in [0, 1].");
                 }
 
                 if (probability >= options.OverlapThreshold)
