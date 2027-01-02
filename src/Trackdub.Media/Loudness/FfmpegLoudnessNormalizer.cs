@@ -125,7 +125,7 @@ public sealed class FfmpegLoudnessNormalizer : ILoudnessNormalizer
             outputStats = await MeasureAsync(ffmpegPath, outputPath, targetLufs, cancellationToken)
                 .ConfigureAwait(false);
             warnings.Add(
-                $"True peak stayed above -1.5 dBTP after limiting, so the export was lowered by {trimDb:0.##} dB.");
+                $"True peak stayed above -1.5 dBTP after limiting, so the export was lowered by {-trimDb:0.##} dB.");
         }
 
         return new LoudnessNormalizationResult(
@@ -355,7 +355,7 @@ internal static class FfmpegLoudnessCommandBuilder
         double limit = Math.Pow(10d, TruePeak / 20d);
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{volume},alimiter=limit={limit:0.####}:attack={LimiterAttackMs:0.##}:release={LimiterReleaseMs:0.##}:level=0");
+            $"{volume},alimiter=limit={limit:0.####}:attack={LimiterAttackMs:0.##}:release={LimiterReleaseMs:0.##}:level=0:latency=1");
     }
 
     private static string FormatVolumeFilter(double gainDb) =>

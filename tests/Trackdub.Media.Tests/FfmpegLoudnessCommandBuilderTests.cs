@@ -37,7 +37,7 @@ public sealed class FfmpegLoudnessCommandBuilderTests
             stats);
 
         Assert.Contains(
-            "volume=5.6dB,alimiter=limit=0.8414:attack=5:release=50:level=0",
+            "volume=5.6dB,alimiter=limit=0.8414:attack=5:release=50:level=0:latency=1",
             arguments);
         Assert.DoesNotContain(arguments, argument => argument.Contains("loudnorm", StringComparison.Ordinal));
         Assert.Contains("pcm_s16le", arguments);
@@ -181,7 +181,7 @@ public sealed class FfmpegLoudnessCommandBuilderTests
             Assert.Equal(5, processRunner.Calls.Count);
             ProcessRunCall secondPass = processRunner.Calls[1];
             Assert.Contains(secondPass.Arguments, argument =>
-                argument.Contains("alimiter=limit=0.8414:attack=5:release=50:level=0", StringComparison.Ordinal));
+                argument.Contains("alimiter=limit=0.8414:attack=5:release=50:level=0:latency=1", StringComparison.Ordinal));
 
             ProcessRunCall trimPass = processRunner.Calls[3];
             Assert.Contains(trimPass.Arguments, argument =>
@@ -217,6 +217,110 @@ public sealed class FfmpegLoudnessCommandBuilderTests
         {
             Directory.Delete(tempDirectory, recursive: true);
         }
+    }
+
+    [RequiresFfmpegFact]
+    public async Task NormalizeAsync_keeps_limiter_path_aligned_and_under_the_peak_ceiling()
+    {
+        string tempDirectory = Path.Join(Path.GetTempPath(), $"trackdub-loudness-limiter-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        string inputPath = Path.Join(tempDirectory, "quiet-peak.wav");
+        string outputPath = Path.Join(tempDirectory, "normalized.wav");
+        const int sampleRate = 48000;
+        const int impulseIndex = 1000;
+        WriteQuietImpulseWave(inputPath, sampleRate, impulseIndex, endIndex: sampleRate - 1, toneAmplitude: 0.02f, impulseAmplitude: 0.25f);
+
+        try
+        {
+            var normalizer = new FfmpegLoudnessNormalizer();
+            LoudnessAnalysisResult analysis = await normalizer.AnalyzeAsync(
+                new LoudnessAnalysisRequest(inputPath),
+                TestContext.Current.CancellationToken);
+            Assert.True(analysis.IntegratedLufs < -20d);
+
+            LoudnessNormalizationResult result = await normalizer.NormalizeAsync(
+                new LoudnessNormalizationRequest(inputPath, outputPath, -14d),
+                TestContext.Current.CancellationToken);
+
+            Assert.Contains(result.Warnings, warning => warning.Contains("peaks were limited", StringComparison.Ordinal));
+            Assert.DoesNotContain(result.Warnings, warning => warning.Contains("lowered by -", StringComparison.Ordinal));
+
+            WaveMonoSamples output = await WavePcm16.ReadAllMonoSamplesAsync(outputPath, TestContext.Current.CancellationToken);
+            Assert.Equal(sampleRate, output.Samples.Length);
+            int impulseAt = IndexOfPeak(output.Samples, impulseIndex - 8, impulseIndex + 8);
+            Assert.InRange(impulseAt, impulseIndex - 1, impulseIndex + 1);
+            Assert.True(Math.Abs(output.Samples[^1]) > 0.05f);
+
+            LoudnessAnalysisResult outputAnalysis = await normalizer.AnalyzeAsync(
+                new LoudnessAnalysisRequest(outputPath),
+                TestContext.Current.CancellationToken);
+            Assert.True(outputAnalysis.IntegratedLufs > analysis.IntegratedLufs + 4d);
+            Assert.True(outputAnalysis.IntegratedLufs <= -12.5d);
+            float samplePeak = 0f;
+            foreach (float sample in output.Samples)
+            {
+                samplePeak = Math.Max(samplePeak, Math.Abs(sample));
+            }
+
+            Assert.True(samplePeak <= 0.86f);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
+    private static void WriteQuietImpulseWave(
+        string path,
+        int sampleRate,
+        int impulseIndex,
+        int endIndex,
+        float toneAmplitude,
+        float impulseAmplitude)
+    {
+        using var stream = File.Create(path);
+        using var writer = new BinaryWriter(stream);
+        int dataBytes = sampleRate * 2;
+        writer.Write("RIFF"u8);
+        writer.Write(36 + dataBytes);
+        writer.Write("WAVE"u8);
+        writer.Write("fmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(dataBytes);
+        for (int frame = 0; frame < sampleRate; frame++)
+        {
+            float sample = toneAmplitude * (float)Math.Sin(2d * Math.PI * 440d * frame / sampleRate);
+            if (frame == impulseIndex || frame == endIndex)
+            {
+                sample = impulseAmplitude;
+            }
+
+            writer.Write((short)Math.Round(sample * short.MaxValue));
+        }
+    }
+
+    private static int IndexOfPeak(float[] samples, int start, int end)
+    {
+        int peakIndex = start;
+        float peak = 0f;
+        for (int index = start; index <= end; index++)
+        {
+            float magnitude = Math.Abs(samples[index]);
+            if (magnitude > peak)
+            {
+                peak = magnitude;
+                peakIndex = index;
+            }
+        }
+
+        return peakIndex;
     }
 
     private static void WriteSteppedWave(string path, int sampleRate, float loudAmplitude, float quietAmplitude)
