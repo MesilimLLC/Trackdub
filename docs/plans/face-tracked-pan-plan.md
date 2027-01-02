@@ -1,268 +1,709 @@
-# Face-tracked pan: replace mix-RMS pan with reviewed-track pan
+# Face-Tracked Pan (Phases 0–2): Design Specification
 
-Pitch / plan, written 2027-01-01. Dependency status per Michael, PR mapping
-for MesilimLLC/Trackdub:
+> Written 2027-01-02 against `MesilimLLC/Trackdub` branch `main` at commit `f3a2c29c5bdf3a0287c24ab31c706f96f168ab1a` (post-PR #1075).
+> This specification operationalizes Phases 0–2 of [face-tracked-pan-plan.md](../plans/face-tracked-pan-plan.md) and coordinates its shared Domain plumbing and mix-receipt schema with [acoustic-matching-plan.md](../plans/acoustic-matching-plan.md).
+> Status: **Proposed design specification awaiting user review before implementation planning (`writing-plans`).** No production code is modified by this document.
 
-| Plan | PR | Status |
+## 1. Purpose, Scope, and Verified Repository Truth
+
+### 1.1 Purpose and Scope
+
+Replace static, mix-contaminated L/R RMS stereo panning as the primary pan signal with a bounded, smoothed, shot-local pan curve derived from reviewed speaker-to-face-track associations published in the project's `VisualMapRevision`. This specification covers:
+
+- **Phase 0**: Standalone Python fixture generator, parameter sweep harness, listening-notes template, and deterministic golden-vector exporter (`scripts/pan-sweep/`).
+- **Phase 1**: Shared Domain visual association resolver (`MixVisualAssociationResolver`), exact clock-offset conversion with probe caching, `MixSpeechClip` plumbing, distribution-aware track quality gating, pure `double`-precision pan curve derivation (`PanCurveBuilder`), golden-vector parity tests, and the end-to-end fake decoder/detector harness deferred by PR #1056.
+- **Phase 2**: Piecewise-linear constant-power gain-ramp rendering in `PreviewRangeRenderer`, unified `MixRenderReceipt` (shared with acoustic matching), explicit fallback hierarchy with loud visual-map load failure handling, general receipt-input export resume invalidation, `MediaMixingBenchmarks` coverage, and the C# `Trackdub.Tools pan-lab` command reusing the Phase 0 fixture schema for Phase 3 real-track recalibration.
+
+Phase 3 (real-track calibration after listening evidence and any decision to flip `RestoreOriginalPan` default on) and the acoustic-matching DSP overhaul remain separate downstream work.
+
+### 1.2 Verified Dependency Status
+
+| Plan / PR | Merge Commit | Verified Status |
 |---|---|---|
-| 000 prerequisite (reviewed overlap rescue, face model catalog) | #1042 | Merged 2026-12-31 |
-| 001 selectable Metrika Small | #1045 | Merged 2026-12-31, via #1042 |
-| 002 shot-local track proposals | #1053 | Merged 2027-01-01 |
-| 002 stacked extension, target frame sampling | #1056 | Merged 2027-01-01 |
-| 003 multi-shot semantic orchestration | #1075 | Open, done, not landed |
-| 004 CLI/Avalonia review and qualification | none | Not started; gated prerequisites merged (Trackdub-gated #273 SAM3 tracker, #286 reviewed face/overlap tools) |
+| 000 prerequisite (reviewed overlap rescue, face model catalog) — #1042 | `0459642` | Merged 2026-12-31 |
+| 001 selectable Metrika Small — #1045 | `733ba13` | Merged 2026-12-31 (via #1042) |
+| 002 shot-local track proposals — #1053 | `02101d3` | Merged 2027-01-01 |
+| 002 stacked extension, target frame sampling — #1056 | `1efd986` | Merged 2027-01-01 |
+| 003 multi-shot semantic orchestration — #1075 | `73be0ac` | **Merged 2027-01-02T03:55Z — Phase 1 STOP condition cleared** |
+| 004 CLI/Avalonia review and qualification | none | Not started; non-blocking for pan Phases 0–2 |
 
-This plan slots after #1075 lands and does not block on 004.
+**Verified CI baseline:** GitHub Actions `CI` run [`53245271784`](https://github.com/MesilimLLC/Trackdub/actions/runs/53245271784) on `main` (`22783e45`) succeeded across all 5 OS/arch runners (Windows x64, Windows ARM64, Linux x64, Linux ARM64, macOS) plus format, repository-boundary, audit-mirror, and controlled-matrix CPU budget checks. Per [global.json](../../global.json), .NET SDK `11.0.100` (`rollForward: latestPatch`) is required for building and testing C# projects (`Microsoft.Testing.Platform`). Phase 0 runs on Python 3 stdlib without a .NET 11 dependency.
 
-## The pitch in one paragraph
+### 1.3 Verified Source Map
 
-Trackdub already restores pan, badly: `ResolveClipPanGainsAsync` in
-`PreviewRangeRenderer` computes one static pan per clip from L/R RMS of the
-full original mix over a 0.2 s window at the clip's center. That signal is
-contaminated by music and effects, cannot move within a line, and says
-nothing about where the speaker is. The Metrika work produces exactly the
-clean signal this needs: a reviewed, shot-local face track for the speaker,
-with real PTS. Pan the dubbed voice to where the reviewed face is, bounded
-and smoothed, center when there is no reviewed target. It is a small
-consumer of infrastructure already built, it degrades to today's behavior,
-and it is the kind of detail that makes a dub feel produced instead of
-generated. It also unblocks the acoustic matching overhaul, which wants
-shot identity and speaker association at mix time.
+All paths are relative to the repository root.
 
-## Why now, and why not wait for 004
+| Responsibility | Path and Key Symbols | Verified Behavior |
+|---|---|---|
+| Mix plan domain model | `src/Trackdub.Domain/Mixing/MixPlan.cs` (`MixPlan`, `MixSpeechClip`) | `RestoreOriginalPan` defaults to `false`; `ApplyTimbrePolish` defaults to `true`. `MixSpeechClip` carries no `SpeakerId`, `ShotId`, visual association, or pan curve. |
+| Mix plan construction | `src/Trackdub.Application/Mixing/MixPlanBuilder.cs` (`MixPlanBuildRequest`, `MixPlanBuilder`, `ReflowTailOverrun`) | Synchronous, pure builder. Drops `TranscriptSegment.SpeakerId`. `ReflowTailOverrun` (lines 174–251) pulls overflowing trailing takes earlier by mutating `clip.StartSeconds`. |
+| Tail overhang fitting | `src/Trackdub.Application/Mixing/TailOverhangFitter.cs` (`TailOverhangFitter`) | Compresses overflowing takes up to `1.25x` and mutates `TakeRelativePath` and `TakeDurationSeconds` after `MixPlanBuilder.Build` (line 143); does not mutate `StartSeconds`. |
+| Mix plan persistence | `src/Trackdub.Application/Mixing/MixPlanStore.cs` (`MixPlanStore`) | Reads/writes `mix-plan.json` via `IArtifactStore`. |
+| Mix renderer | `src/Trackdub.Media/Mixing/PreviewRangeRenderer.cs` (`ResolveClipPanGainsAsync`, `MixTakeIntoOutput`, `BuildConstantPowerPan`) | Lines 433–525 compute one static pan per clip from L/R RMS of a 0.2 s centered window in `OriginalMixAudioRelativePath`; silently falls back to center on error/silence. Lines 396–431 apply fixed `PanGains` multipliers. Line 180 writes output via `WavePcm16.WriteSamplesAsync(..., normalizePeak: true)`, scaling over the rendered range. |
+| Renderer contract | `src/Trackdub.Contracts/IPreviewRangeRenderer.cs` (`IPreviewRangeRenderer`, `PreviewRangeRenderRequest`, `PreviewRangeRenderResult`) | Returns `(OutputPath, DurationSeconds, SampleRate, ChannelCount)` with no receipt. |
+| Preview workflow | `src/Trackdub.Application/Transcripts/PreviewMixWorkflow.cs` (`PreviewMixWorkflow`) | Calls `MixPlanBuilder.Build`, persists `MixPlan`, invokes `IPreviewRangeRenderer`, returns `PreviewMixStageResult` (defined in `FutureStageContracts.cs:18-23`). |
+| Export workflow & manifest | `src/Trackdub.Application/Transcripts/ExportStageHandler.cs`, `ExportManifestModels.cs` (`ExportManifest`) | Calls `MixPlanBuilder.Build`, optionally `TailOverhangFitter.FitAsync`, invokes `IPreviewRangeRenderer`, writes `ExportManifest`. |
+| Export resume gating | `src/Trackdub.Application/Transcripts/ExportResumeGating.cs`, `StageArtifactResumeEvaluator.cs` (lines 630–682) | Gates on `RestoreOriginalPan` and `ApplyTimbrePolish` flags; does not track `VisualMapRevisionId`, pan mapping options, or audio origin offset. |
+| Lip-synthesis audio driver | `src/Trackdub.Application/LipSynthesis/DubbedSpeechDriverRenderer.cs` (line 50) | Calls `renderer.RenderAsync` with `SourceGainDb = -200d, ApplyTimbrePolish = false, MediaClips = []` — does not yet explicitly clear `RestoreOriginalPan`. |
+| Visual map domain types | `src/Trackdub.Domain/VisualTracking/VisualMap.cs` (`VisualSourceKey`, `VisualShot`, `VisualTrack`, `SpeakerVisualBinding`, `ActiveSpeakerSpan`, `VisualMap`, `VisualMapRevision`) | `VisualSourceKey.SampleRangeCovering` (lines 31–35) establishes floor-start / ceil-end rounding. `BindingStatus` has `Proposed`, `Confirmed`, `Rejected`, `Stale`. `ActivityStatus` has `Visible`, `OffScreen`, `Uncertain`, `Overlap`. |
+| Conditioning resolver | `src/Trackdub.Domain/VisualTracking/VisualConditioningResolver.cs` (`SelectReviewedTarget`) | Lines 27–77 accept `Visible` and `Overlap` but collapse `OffScreen`, `Uncertain`, cross-shot, and speaker conflicts into `AmbiguousIdentity`. |
+| Track proposal hashing | `src/Trackdub.Domain/VisualTracking/VisualTrackProposals.cs` (`VisualTrackProposalMetadata`, `VisualTrackProposalHashing`) | Canonical little-endian SHA-256 hashing for `SamplingPolicySha256`, `FamilyKey`, `TrackEvidenceSha256`, and deterministic `TrackId`. |
+| Audio clock offset math | `src/Trackdub.Domain/VisualTracking/RegionalAudioTrim.cs` (`RationalValue`, `RegionalSourceAudioFormat`, `RegionalAudioTrim`) | Lines 156–158 compute exact `RationalValue AudioStartOffsetFromVideoOrigin` using checked `Int128` arithmetic. |
+| Audio probe contract & DI | `src/Trackdub.Contracts/SemanticPrompts/IRegionalSourceAudioProbe.cs`; `src/Trackdub.Composition/CompositionRoot.Infrastructure.cs:446` | Already registered as singleton `FfmpegSemanticSourceDecoder`. |
+| Visual map repository & DI | `src/Trackdub.Contracts/VisualTracking/IVisualMapRepository.cs`; `src/Trackdub.Composition/CompositionRoot.Infrastructure.cs:471` | Already registered as scoped `SqliteVisualMapRepository`. Validates `(ProjectId, MediaAssetId, Sha256)` on read (lines 69–71). |
+| Multi-shot batch validator | `src/Trackdub.Application/SemanticPrompts/MultiShotTargetValidator.cs` | 1–64 target SAM-Audio separation contract; explicitly **not** reused as the mix-time gate. |
+| Enrolled overlap rescue | `src/Trackdub.Application/Transcripts/EnrolledOverlapRescue.cs` (`ConfirmedTrack`, lines 110–128) | Rejects `ActivityStatus.Overlap`, diverging from `SelectReviewedTarget`. |
+| Audio extraction clock | `src/Trackdub.Media/Extraction/FfmpegAudioExtractionService.cs` (lines 88–104) | Extracts stream `0:a:0` directly to 48 kHz stereo PCM16 WAV (`NormalizedAudio`), preserving audio stream start origin rather than shifting to video `OriginPts`. |
+| Microbenchmarks | `src/Trackdub.Benchmarks.Micro/MediaMixingBenchmarks.cs` | Benchmarks placed media-clip mixing; does not yet benchmark speech-take pan curve mixing. |
+| Track proposal SDK tests | `tests/Trackdub.Sdk.Tests/VisualTrackProposalSdkTests.cs` | Exercises static helpers only (`BuildSamplingPlan`, `MergeFrames`, `BatchFrameRequests`); confirms #1056 deferred an end-to-end fake decoder/detector harness for `ProposeVisualTracksAsync`. |
+| Clock offset impulse tests | `tests/Trackdub.Media.Tests/RegionalAudioClockOffsetTests.cs` | Verifies exact impulse sample positions for delayed (`+0.100 s`) and negative-start (`-0.040 s`) audio streams. |
 
-- 003 done means reviewed targets across shots exist as data. Pan consumes
-  published tracks and associations; it does not need the Avalonia review
-  surface to function, only to be convenient. Waiting for 004 couples a
-  small audio feature to the largest remaining UI/qualification plan.
-- Qualification in 004 decides the default detector. Pan is detector-
-  agnostic: it reads whichever reviewed track 001-003 published. If 004
-  later changes the default from BlazeFace to Metrika Small, pan inherits
-  better tracks for free.
-- The one real dependency is 003 landing on main. Building pan on an
-  unlanded branch stacks two reviews and makes both harder to land. Land
-  003 first, then pan is a clean, reviewable diff against main.
+### 1.4 Verified Discrepancies Absorbed from `docs/plans/face-tracked-pan-plan.md`
 
-STOP condition for starting: #1075 not merged to main. Do the fixture work (Phase 0)
-in the meantime; it needs no code from 003.
+1. **"Stale association" definition:** The roadmap prose refers to "recipe/digest mismatch per 003's review binding." In landed #1075, `MaskReviewEvidence` (`TrackerRecipeJson` / `TrackerRecipeSha256`) exists only for mask publication in `TrackdubSession.MaskPreparation.cs:42-49`, not on `SpeakerVisualBinding`. At mix time, staleness means: `VisualMap.Source` mismatch against `MediaAsset`, `BindingStatus.Stale`, tampered `VisualTrack.Proposal` (`TrackEvidenceSha256` / `TrackId` drift), or `AssociationEvidence.VisualProducerVersions` missing `track.ProviderVersion`.
+2. **Conflated resolver outcomes and `Overlap` divergence:** `VisualConditioningResolver.SelectReviewedTarget` collapses `OffScreen`, `Uncertain`, cross-shot bindings, and speaker conflicts into `AmbiguousIdentity`, while `EnrolledOverlapRescue.ConfirmedTrack` rejects `Overlap`. Mix and acoustic consumers share a new Domain resolver (`MixVisualAssociationResolver`) with distinct receipt-grade status values.
+3. **Reflow and tail-fitting timestamp shifts:** `MixPlanBuilder.ReflowTailOverrun` shifts `clip.StartSeconds` earlier and `TailOverhangFitter` shortens `clip.TakeDurationSeconds`. Visual association MUST query the original pre-reflow `TranscriptSegment` interval, while pan curves span the rendered clip interval with bounded, explicitly marked extrapolation outside the resolved association range.
+4. **Polish/pan independence with shipped-consumer visual loading:** Per [acoustic-matching-plan.md](../plans/acoustic-matching-plan.md), acoustic matching will eventually require `SpeakerId`, `ShotId`, and resolution outcome even when `RestoreOriginalPan` is `false`, so `MixPlanBuilder` remains consumer-agnostic and resolves `VisualAssociation` whenever a caller supplies a `VisualMapRevision`. In **Phases 0–2**, however, `RestoreOriginalPan` is the only shipped consumer of visual association (`ApplyTimbrePolish` defaults to `true` on existing projects and does not yet read visual metadata). Production workflows therefore load the visual map and probe the audio offset **only when `RestoreOriginalPan == true`**; acoustic matching expands the workflow gate to `RestoreOriginalPan || ApplyAcousticMatch` when it actually begins consuming `VisualAssociation.Spans`.
+5. **Cut-entry ramps must be baked in `MixPlanBuilder`:** Computing a 100 ms cut ramp from the previous clip inside `PreviewRangeRenderer` breaks preview/export agreement when a preview range starts mid-timeline. Because `PreviewRangeRenderer.cs:180` writes with `normalizePeak: true` over the rendered range, a partial preview and full export can differ by a global gain factor whenever a higher peak lies outside the preview window. Baking ramps into `MixPanCurve` guarantees **identical pan automation / gain curves** (identical stereo L/R balance ratios, and identical samples up to per-render peak-normalization scaling) for any preview window and full export.
+6. **Export resume gating omits visual inputs:** `ExportResumeGating` checks `RestoreOriginalPan` and `ApplyTimbrePolish` only. Confirming a visual binding or changing pan mapping options would reuse a stale export unless export resume invalidation checks the receipt's input fingerprint.
 
-## Current state, verified on main 7ed12a3
+---
 
-- `RestoreOriginalPan` toggle, default off, in `MixPlan` and project mix
-  settings. Off means constant-power center for every clip.
-- On means: per clip, read 0.2 s of original mix centered on the clip,
-  L/R RMS, balance = (R-L)/(R+L), constant-power gains, cached per segment.
-  One value for the whole clip, applied in `MixTakeIntoOutput` as fixed
-  left/right multipliers.
-- Failures and silence fall back to center, silently. No receipt records
-  what pan a clip got or why.
-- `MixSpeechClip` carries no speaker id and no shot id. The renderer cannot
-  know whose face to follow until that plumbing exists. Domain has
-  `TranscriptSegment.SpeakerId` and the VisualTracking types
-  (`VisualTrack.ShotId`, reviewed associations); they are dropped before
-  the mix plan.
+## 2. Architecture and Layer Boundaries
 
-## Weak spots inherited from landed work (reviewed 2027-01-01)
+Strict dependency direction is preserved:
 
-Full review: `metrika-weak-spots-before-pan-acoustic.md`. The ones this
-plan must absorb:
+```
+Domain (nothing)
+  ├── VisualTracking/MixVisualAssociationResolver.cs   (indexed resolver, status & pooling rules)
+  └── Mixing/
+        ├── MixPlan.cs                                 (optional trailing/init plumbing on MixSpeechClip)
+        ├── MixPanCurve.cs                             (MixPanCurve, MixPanPoint, PanCurveMode)
+        └── MixRenderReceipt.cs                        (unified receipt schema, CurrentPanPipelineVersion, ComputeInputFingerprint)
 
-- Nothing reaches the mix plan: `MixSpeechClip` has no speaker id, shot
-  id, or track reference. Phase 1 plumbing is the shared prerequisite for
-  this plan and acoustic matching; carry speaker id, shot id, and the
-  binding/activity resolution outcome, not just a track id.
-- Track sampling density is a caller policy (`SampleFps` or target-count
-  per shot, #1056), not a pan-grade guarantee. Sparse tracks are no-track
-  for pan purposes; the density floor is decided in Phase 0 and recorded
-  in the receipt.
-- No track quality signal beyond per-observation confidence, and 004
-  qualification has not run. Fixture with default-detector (BlazeFace)
-  tracks, record detector provider version in the pan receipt, and
-  re-measure smoothing with real tracks before any default flip.
-- Binding and activity can disagree (Confirmed binding, OffScreen or
-  Uncertain activity). One resolution rule, owned in Domain, shared with
-  acoustic pooling: pan only on Confirmed + Visible; Uncertain centers;
-  Overlap pans by track. Consumers do not improvise their own rule.
-- #1075's `MultiShotTargetValidator` is a batch-separation contract
-  (1-64 targets, unique shots, non-overlapping). It is not the mix-time
-  gate; dialogue overlaps and clip counts exceed it. Reuse per-target
-  validation (`SelectReviewedTarget` shape) instead.
-- Four PRs in this sequence report targeted suites green, full solution
-  not green on the workstation, macOS/Linux FFmpeg unclaimed. Record one
-  clean full-suite run (CI counts) before Phase 2 renderer work so pan
-  regressions are distinguishable from baseline noise.
-- #1056 deferred an end-to-end fake decoder/detector harness for
-  `ProposeVisualTracksAsync`. Phase 1 builds that harness shape rather
-  than mocking around it.
-- Separation has receipts; mixing has none. Phase 2 designs one mix
-  receipt shape covering pan and acoustic outcomes together.
+Contracts (Domain)
+  ├── IPreviewRangeRenderer.cs                         (optional Receipt on PreviewRangeRenderResult)
+  └── SemanticPrompts/IRegionalSourceAudioProbe.cs     (unchanged; wrapped by caching decorator)
 
-## Design
+Application (Contracts, Domain, Licensing)
+  ├── Mixing/
+  │     ├── PanMappingOptions.cs                       (immutable options + canonical SHA-256)
+  │     ├── PanCurveBuilder.cs                         (distribution gate + 5-stage double pipeline)
+  │     ├── AudioOriginOffsetCache.cs                  (bounded fingerprint-keyed probe cache)
+  │     └── MixPlanBuilder.cs                          (sync, pure; consumes revision + offset + options)
+  ├── Transcripts/
+  │     ├── PreviewMixWorkflow.cs                      (consumer-gated revision load + cached offset; fails loudly)
+  │     ├── ExportStageHandler.cs                      (consumer-gated revision load + cached offset + receipt)
+  │     ├── ExportManifestModels.cs                    (optional MixReceipt on ExportManifest)
+  │     └── StageArtifactResumeEvaluator.cs            (sync comparison against precomputed fingerprint key)
+  └── LipSynthesis/DubbedSpeechDriverRenderer.cs       (explicitly sets RestoreOriginalPan = false)
 
-### Signal chain
+Media (Application, Analyzers, Contracts, Domain)
+  └── Mixing/PreviewRangeRenderer.cs                   (piecewise-linear ramp mix, fallback hierarchy, receipt)
 
-1. `MixPlanBuilder` resolves, per speech clip, the reviewed face track for
-   the clip's speaker in the clip's shot, using 003's published association.
-   No reviewed association, no track: clip is marked pan-source = none.
-   Never infer from an unreviewed proposal, never pick a face by size or
-   confidence. The Metrika plans' core rule carries over unchanged: a
-   detection is a proposal, not identity.
-2. The mix plan carries a pan curve per clip: timestamped balance values on
-   the conditioning grid, or the track reference plus mapping parameters
-   and the renderer derives the curve. Prefer carrying the derived curve:
-   the plan is the receipt, renders are reproducible, and the renderer
-   stays dumb. Curve values are balance in [-1, 1] before bounding.
-3. Renderer interpolates the curve per sample (linear between grid points
-   is fine at grid rates), applies bounded constant-power gains in
-   `MixTakeIntoOutput`. Mono output ignores pan, as today.
+Tools (Application, Domain, Infrastructure, Media)
+  └── PanLabCommand.cs                                 (Phase 2 C# harness over Phase 0 JSON schema)
+```
 
-### Mapping, the part that decides whether it sounds good
+Key invariants:
 
-- Screen x of face center, normalized to [-1, 1], maps to balance through
-  a soft curve, not linearly to the edges: balance = tanh(k*x) style
-  compression, hard-bounded to ±0.35 to start. Full-range face following
-  sounds like a demo. The bound is a fixture-tuned constant, swept in
-  Phase 0, not a guess shipped as truth.
-- Smoothing: one-pole low-pass on the balance curve, time constant swept
-  around 250-400 ms. Track jitter must not become audible wobble; a face
-  crossing frame should still read as movement.
-- Occlusion and track gaps: hold last balance for gaps up to ~0.5 s, then
-  ease to center. Never snap.
-- Shot cuts: curve is shot-local by construction. At a cut, ramp from the
-  previous clip's final balance to the new shot's initial balance over
-  ~100 ms at clip start, or start at the new value if the gap between
-  clips is long. Film sound cuts; it does not glide across edits, but a
-  100 ms ramp avoids a click of spatial discontinuity mid-line.
-- Off-screen speaker, voiceover, narration, reaction shot: no reviewed
-  speaking target means center. This is the common case in dialogue
-  coverage and it must be boring and correct.
-- Overlapping dialogue: each clip pans by its own track independently.
-  Two voices at different positions is a feature; the bound keeps it sane.
-- Face size: not used for pan. Reserved as an optional distance cue for
-  the acoustic matching overhaul (wet level), where it belongs.
+- **`MixPlanBuilder` remains synchronous and pure.** It performs no disk I/O, database queries, or `ffprobe` calls. Callers (`PreviewMixWorkflow`, `ExportStageHandler`, `PanLabCommand`, tests) supply `VisualMapRevision?`, `ExpectedSourceSha256`, and `AudioStartOffsetFromVideoOrigin` — in Phases 0–2, workflows load the revision and probe the offset only when `RestoreOriginalPan == true` (expanding to `RestoreOriginalPan || ApplyAcousticMatch` when acoustic matching consumes visual association).
+- **`PreviewRangeRenderer` remains stateless and dumb.** It never inspects `VisualMap`, shots, tracks, or bindings. It interpolates precomputed `MixPanCurve` points, applies the explicit fallback hierarchy, and populates `MixRenderReceipt`.
+- **Single user-facing toggle.** `RestoreOriginalPan` remains the sole pan control and defaults to `false` until Phase 3 evidence justifies flipping it for new projects. Existing projects preserve their saved setting. Where the toggle lives in docs/CLI/UI help, document the hierarchy: reviewed face track when available; mix-RMS only when no visual map exists; center when a visual map exists and the clip cannot be resolved.
+- **No inference code in UI or `MixPlanBuilder`.** Unreviewed detections never drive pan or acoustic pooling.
 
-### Fallback hierarchy
+---
 
-1. Reviewed face track: face pan.
-2. No track, `RestoreOriginalPan` on: today's mix-RMS pan, unchanged.
-3. Otherwise: center.
+## 3. Clock Alignment, Seconds-to-PTS Conversion, and Probe Caching
 
-Every clip records pan source and curve summary (min/max/mean balance) in
-the render receipt. Silent fallback is the bug pattern the acoustic-matching review
-already flagged; do not repeat it here.
+### 3.1 Offset Definition and Sign Convention
 
-### Toggle semantics
+`FfmpegAudioExtractionService` extracts `NormalizedAudio` from stream `0:a:0` starting at the audio stream's container start timestamp, while `VisualMap.Source` timestamps are anchored at the video stream's `OriginPts`.
 
-Keep one user-facing control. `RestoreOriginalPan` on means "place voices
-where they were," with face track preferred over mix-RMS automatically.
-Renaming the setting is optional; changing its meaning silently is not.
-Document the hierarchy where the toggle lives. Default stays off until
-fixtures say otherwise; flipping the default is a Phase 3 decision with
-evidence, not a launch assumption.
+Define `AudioStartOffsetFromVideoOrigin` identically to `RegionalAudioTrim.cs:156-158` using checked `Int128` arithmetic reduced via `RationalValue.TryCreate`:
 
-## Phases
+```text
+offset = (audioFormat.StartPts * audioNum / audioDen) - (source.OriginPts * videoNum / videoDen)
+```
 
-### Phase 0: Fixtures and mapping sweep (can start before 003 lands)
+Sign convention (strictly identical in both directions):
 
-Effort: S to M. Depends on: nothing.
+- **Positive offset (`offset > 0`)**: audio stream starts *after* video origin (delayed audio). Audio second `0` occurs at video time `+offset` past `source.OriginPts`.
+- **Negative offset (`offset < 0`)**: audio stream starts *before* video origin (negative-start audio). Audio second `0` occurs at video time `offset` (earlier than `source.OriginPts`).
 
-- Fixture scenes, using default-detector tracks where real tracks are
-  used at all (Small is unscored, 004 qualification pending; do not
-  fixture against assumed Metrika quality): dialogue two-shot with speakers left/right, single
-  speaker crossing frame, off-screen line over reaction shot, voiceover,
-  loud-score scene where mix-RMS pan demonstrably fails. Source, stems,
-  dubbed takes, and hand-authored face tracks are enough; real Metrika
-  tracks replace hand-authored ones after #1075 lands.
-- Render A/B: center vs mix-RMS vs face pan at several bounds
-  (±0.25 / ±0.35 / ±0.5) and smoothing constants. Listening notes decide;
-  metrics (balance curve variance, max slew rate) guard against wobble.
-- Deliverable: chosen bound, curve shape, smoothing constant, and the
-  minimum observation-density floor below which a track is no-track for
-  pan, with the evidence recorded. These numbers are inputs to Phase 2,
-  not defaults invented during it.
+Conversion formulas:
 
-### Phase 1: Plumbing (after #1075 lands)
+```text
+Audio WAV seconds -> Video seconds from source.OriginPts:
+    t_video = s_audio + offset
 
-Effort: M. Depends on: #1075 merged to main.
+Video PTS -> Audio WAV seconds:
+    s_audio = ((pts - source.OriginPts) * videoNum / videoDen) - offset
+```
 
-- `SpeakerId`, shot id, and binding/activity resolution outcome into
-  `MixSpeechClip` via `MixPlanBuilder`. This plumbing is shared with the
-  acoustic-matching overhaul's pooling keys; build it once, here.
-- The binding/activity resolution rule in Domain (Confirmed + Visible
-  pans; Uncertain centers; Overlap pans by track), shared with acoustic
-  pooling. Per-target validation only; #1075's batch validator is not
-  reused as the mix-time gate.
-- End-to-end fake decoder/detector harness (the #1056 deferral) for
-  association resolution tests.
-- Association resolution: clip -> reviewed track, with explicit
-  no-association outcome. Unit tests for ambiguous, missing, and
-  stale-association cases; stale means recipe/digest mismatch per 003's
-  review binding, treated as no track.
-- Pan curve derivation in Application (not Media): mapping, bounding,
-  smoothing, gap handling, all pure and unit-testable against fixture
-  tracks. Renderer receives curves, not tracks.
+### 3.2 Worked Examples (Verified Against `RegionalAudioClockOffsetTests`)
 
-### Phase 2: Renderer
+Both examples use `source.OriginPts = 0`, video timebase `1/1000`, audio timebase `1/1000`, sample rate `48000 Hz`.
 
-Effort: S to M. Depends on: Phase 1.
+1. **Delayed audio (`+0.100 s`)** (`DelayedAudioStartOffsetsDecodeExactImpulsePositionsInExported48KhzWav`):
+   - `audioFormat.StartPts = 100`, so `offset = +100/1000 = RationalValue(1, 10)`.
+   - A transcript utterance at `s_audio = [0.100, 0.300)` (samples `[4800, 14400)` in the decoded WAV) maps to:
+     - `t_video = [0.100 + 0.100, 0.300 + 0.100) = [0.200, 0.400)` → video `PTS [200, 400)`.
+   - A face observation at video `PTS = 200` maps back to:
+     - `s_audio = (200 * 1 / 1000) - 0.100 = 0.100 s` (sample `4800`).
+2. **Negative-start audio (`-0.040 s`)** (`NegativeAudioStartOffsetsDecodeExactImpulsePositionsInExported48KhzWav`):
+   - `audioFormat.StartPts = -40`, so `offset = -40/1000 = RationalValue(-1, 25)`.
+   - A transcript utterance at `s_audio = [0.100, 0.300)` (samples `[4800, 14400)` in the decoded WAV) maps to:
+     - `t_video = [0.100 + (-0.040), 0.300 + (-0.040)) = [0.060, 0.260)` → video `PTS [60, 260)`.
+   - A face observation at video `PTS = 60` maps back to:
+     - `s_audio = (60 * 1 / 1000) - (-0.040) = 0.100 s` (sample `4800`).
 
-- Per-sample interpolated constant-power gains in `MixTakeIntoOutput`.
-  Vectorize or precompute gain ramps per grid interval; do not regress
-  the media-mixing performance work. Benchmark against the existing
-  mixing benchmarks.
-- Fallback hierarchy and per-clip pan receipts in render result and
-  export receipt. One mix receipt shape covering pan and acoustic
-  outcomes, designed here so acoustic matching reuses it. Receipt
-  includes detector provider version and track observation density.
-- Prerequisite: one clean full-suite run recorded (CI counts) before
-  renderer changes, given the sequence's baseline-failure history.
-- Tests: curve interpolation exactness, bound enforcement, gap hold and
-  ease-to-center, cut ramp, mono ignores pan, no-track fallback order,
-  polish/pan independence (pan works with acoustic matching off and vice
-  versa), preview/export agreement.
+### 3.3 Seconds-to-PTS Rounding Rule and Shot-Boundary Sliver Guard
 
-### Phase 3: Calibration and default decision
+To align with `VisualSourceKey.SampleRangeCovering` (`VisualMap.cs:31-35`):
 
-Effort: S. Depends on: Phases 0-2, real tracks from landed #1075.
+- Convert shifted `t_video_start` and `t_video_end` into video timebase ticks relative to `source.OriginPts` using `double` (finite-checked) before integer rounding:
+  - `startPts = source.OriginPts + (long)Math.Floor(startTicks)`
+  - `endPts   = source.OriginPts + (long)Math.Ceiling(endTicks)`
+- Clamp both endpoints into `[source.OriginPts, source.OriginPts + source.DurationPts]`.
+- If `endPts <= startPts` after clamping, or the original seconds interval is empty/non-finite, the clip resolves with status `NoShot`.
+- **Sliver guard:** When intersecting `[startPts, endPts)` against disjoint `map.Shots`, discard any leading or trailing shot intersection strictly shorter than `max(1 tick, floor(BoundarySliverToleranceSeconds * videoDen / videoNum))` (default `BoundarySliverToleranceSeconds = 0.005 s`), **provided** at least one non-sliver shot intersection remains. This prevents floor/ceil rounding at an exact shot cut from slicing a single-shot line into `CrossShot`.
 
-- Re-run fixtures with real Metrika tracks instead of hand-authored ones.
-  Detector jitter is the thing Phase 0 could not measure; if real tracks
-  wobble, smoothing constant moves, bound does not.
-- Decide default on/off from listening evidence. If on, existing projects
-  keep their saved setting; only new projects get the new default.
-- Docs: mapping, bounds, fallback hierarchy, and the rule that unreviewed
-  proposals never pan a voice.
+### 3.4 Probe Cost and Fingerprint-Keyed Caching
 
-## Non-goals
+Probing `AudioStartOffsetFromVideoOrigin` via `IRegionalSourceAudioProbe` invokes `ffprobe` on the source container. Because the offset is an immutable property of the source file's bytes and stream identity (never project edits, transcript changes, or bindings), `AudioOriginOffsetCache` wraps `IRegionalSourceAudioProbe` as a thread-safe, bounded singleton (max 256 entries, LRU or FIFO eviction):
 
-- Surround placement. Stereo balance only, matching the renderer contract.
-- Distance simulation (level, EQ, reverb by face size). That is the
-  acoustic matching overhaul; this plan hands it shot identity and stops.
-- Automatic speaker identification. Association comes from review, per
-  the Metrika plans. Pan never guesses who is speaking.
-- Lip-sync or timing changes. Pan follows picture time; dubbed audio
-  timing is untouched.
+- **Cache key:** `(SourceSha256Lower, VideoStreamIndex, VideoTimeBaseNum, VideoTimeBaseDen, VideoOriginPts, AudioStreamSelector)`. Today `FfmpegAudioExtractionService` maps `0:a:0` and `FfmpegSemanticSourceDecoder.ReadAudioFormat` (`FfmpegSemanticSourceDecoder.cs:162-167`) enforces one unambiguous audio stream (so `AudioStreamSelector` is `"default:0:a:0"`, or the selected `AudioStreamIndex` once multi-audio track selection is added). Including audio stream identity prevents cache collisions when different audio tracks in the same container carry different start offsets.
+- **Behavior:** On cache miss, invoke `IRegionalSourceAudioProbe.ProbeAsync`, compute exact `RationalValue` via checked `Int128` arithmetic (matching `RegionalAudioTrim.cs:156-158`), validate representability (fail loudly on overflow), store only successful probes (never cache transient errors), and return the `RationalValue`.
+- **Interactive preview impact:** The first preview or export after process start probes once; subsequent interactive preview mix builds for the same media asset perform zero `ffprobe` invocations.
+- **No source file available in unit tests:** `MixPlanBuildRequest` accepts `RationalValue? AudioStartOffsetFromVideoOrigin = null`, which defaults to `new RationalValue(0, 1)` only when a unit test builds directly without a workflow; production workflows (`PreviewMixWorkflow`, `ExportStageHandler`) always pass the probed/cached `RationalValue` when `VisualMapRevision` is non-null.
+- **Receipt recording:** The exact `RationalValue` used for resolution is persisted on `MixRenderReceipt.AudioStartOffsetFromVideoOrigin` and participates in `MixRenderReceipt.InputFingerprint`.
 
-## Risks
+---
 
-- **Wrong association, wrong position.** A mis-reviewed track pans the
-  voice to the wrong person, more noticeable than center. Bounded pan
-  caps the damage; receipts make it diagnosable; review is the control.
-- **Track jitter at grid rate.** Mitigated by smoothing, measured in
-  Phase 3 with real tracks before any default flip.
-- **#1075 landing slips.** Phase 0 proceeds regardless; Phases 1-2 wait.
-  Do not stack on the unlanded branch to save a week and cost a review.
-- **004 changes track quality.** Pan inherits it. If qualification
-  rejects Metrika Small, BlazeFace tracks still pan; the feature does
-  not depend on the qualification outcome.
+## 4. Domain Visual Association Resolver and Shared Plumbing
 
-## Definition of done
+### 4.1 Location and Prepared Index (`MixVisualAssociationResolver` / `MixVisualAssociationIndex`)
 
-- A dubbed line follows its reviewed speaker's screen position, bounded
-  and smoothed, and centers itself when there is no reviewed target.
-- Mix-RMS pan is fallback only, and every clip's receipt says which
-  source panned it.
-- Fixture evidence, with real tracks, backs the bound, smoothing, and
-  default. No constant in the chain is unmeasured.
-- The acoustic matching overhaul can start: shot identity and speaker
-  association reach the mix plan.
+`src/Trackdub.Domain/VisualTracking/MixVisualAssociationResolver.cs` is the single authoritative Domain rule for both face-tracked pan and acoustic-matching reference pooling. `MultiShotTargetValidator` (1–64 target SAM-Audio separation batch contract) is NOT reused as the mix gate.
+
+To avoid `O(clips × tracks × observations)` validation and hashing on feature-length projects, `MixPlanBuilder.Build` constructs a prepared index **once per build**:
+
+```csharp
+MixVisualAssociationIndex.Prepare(
+    VisualMapRevision revision,
+    Guid? expectedProjectId,
+    Guid? expectedMediaAssetId,
+    string? expectedSourceSha256,
+    VisualSourceKey? expectedSource = null)
+```
+
+`Prepare` executes `revision.Map.Validate()` **once**, verifies source identity **once**, recomputes each track's `VisualTrack.Proposal` hash and deterministic `TrackId` **once** (caching a per-`TrackId` integrity flag), sorts shots once, and indexes bindings, activity spans, and track observations by `ShotId`, `TrackId`, and `SpeakerId`. Each clip then resolves via `index.Resolve(speakerId, segmentStartSeconds, segmentEndSeconds, audioStartOffsetFromVideoOrigin, boundarySliverToleranceSeconds)` in `O(log shots + local_spans)` time. (A convenience static wrapper delegates directly to `Prepare` + `Resolve` for single-clip tests.)
+
+Output: `MixVisualAssociationResult` containing the clip-level `MixClipVisualAssociation` rollup and ordered `ImmutableArray<MixVisualSpan>` (preserving per-span `Observations` in memory for `PanCurveBuilder`, without persisting raw observation arrays in `mix-plan.json`).
+
+### 4.2 Source Verification and Staleness Rules
+
+Executed once during `MixVisualAssociationIndex.Prepare` (and per-clip only for `SpeakerId` and `binding.AssociationEvidence`):
+
+1. If `Revision is null`, no index is built; clips return `Status = NoVisualMap`, `AcousticPooling = NotEligible`, empty spans.
+2. Call `Revision.Map.Validate()` once in `Prepare`.
+3. **Mandatory source fingerprint (defense-in-depth layer):** Whenever `Revision` is non-null, `ExpectedSourceSha256` MUST be a valid 64-character ASCII hex string. Omission, blankness, mismatch against `map.Source.Sha256` (case-insensitive), `ExpectedProjectId` mismatch, `ExpectedMediaAssetId` mismatch, or `ExpectedSource` mismatch (when provided) yields `Status = SourceMismatch`. Workflows MUST always supply `mediaAsset.FingerprintSha256` and fail loudly at load time (Section 6.1); `SourceMismatch` inside the resolver is therefore unreachable in production workflows and exists strictly as defense-in-depth for direct library/test calls (where it centers cleanly).
+4. Per clip, if `SpeakerId is null || SpeakerId == Guid.Empty`, return `Status = MissingSpeaker`.
+5. **Per-track integrity check** (proposal hash/ID cached once per `TrackId` in `Prepare`; producer-version check evaluated per confirmed binding):
+   - `track.ShotId == shot.Id` (guaranteed by `VisualMap.Validate()`, re-checked defensively).
+   - If `track.Proposal is { } proposal`, recompute once during `Prepare`:
+     - `evidenceSha = VisualTrackProposalHashing.TrackEvidenceSha256(track.Observations)`
+     - `expectedId  = VisualTrackProposalHashing.TrackId(proposal.FamilyKey, evidenceSha)`
+     - If `!string.Equals(evidenceSha, proposal.TrackEvidenceSha256, StringComparison.OrdinalIgnoreCase)` or `expectedId != track.Id`, mark that `TrackId` as `StaleAssociation` in the index.
+   - If a confirmed `binding.AssociationEvidence is { } assoc` and `!assoc.VisualProducerVersions.Contains(track.ProviderVersion, StringComparer.Ordinal)`, classify that span as `StaleAssociation`.
+6. **Binding status rules:**
+   - Only `BindingStatus.Confirmed` bindings authorize track selection.
+   - A span covered only by `BindingStatus.Stale` (with no confirmed binding) yields `StaleBinding`.
+   - A span covered only by `BindingStatus.Proposed` and/or `BindingStatus.Rejected` (with no confirmed or stale binding) yields `UnreviewedProposal`.
+   - Never select a track by proximity, face area, detection count, or confidence.
+
+### 4.3 Shot-Sliced and Activity-Sliced Resolution
+
+1. Convert the **original pre-reflow** `TranscriptSegment` range `[SegmentStartSeconds, SegmentEndSeconds]` to `[rangeStartPts, rangeEndPts)` using Section 3.3.
+2. Intersect with `map.Shots` ordered by `Range.Start`, applying the sliver guard. Uncovered sub-intervals emit `NoShot` spans.
+3. Within each shot slice, collect all boundary PTS from intersecting `Bindings` and `Activity` entries for the speaker or any confirmed track on that slice. Partition into maximal contiguous elementary sub-intervals `[a, b)`.
+4. Resolve each elementary sub-interval `[a, b)`:
+   - Multiple concurrent `Confirmed` bindings for `SpeakerId` referencing distinct tracks → `AmbiguousIdentity`.
+   - Zero `Confirmed` bindings for `SpeakerId` covering `[a, b)`:
+     - Only `Stale` bindings → `StaleBinding`.
+     - Only `Proposed`/`Rejected` bindings → `UnreviewedProposal`.
+     - Otherwise → `NoBinding`.
+   - Exactly one `Confirmed` binding with `trackId`:
+     - Run per-track integrity check (Section 4.2 step 5); failure → `StaleAssociation`.
+     - Collect intersecting `Activity` spans where `a.SpeakerId == SpeakerId || a.TrackId == trackId`:
+       - Any `Activity` assigning `trackId` to a different speaker, or assigning `SpeakerId` to a different track, or conflicting statuses on `[a, b)` → `AmbiguousIdentity`.
+       - Zero matching `Activity` rows → `MissingActivity`.
+       - `ActivityStatus.OffScreen` → `OffScreen`.
+       - `ActivityStatus.Uncertain` → `Uncertain`.
+       - `ActivityStatus.Visible` (single match for `(SpeakerId, trackId)`) → `ConfirmedVisible`.
+       - `ActivityStatus.Overlap` (single match for `(SpeakerId, trackId)`) → `ConfirmedOverlap`.
+5. Merge adjacent elementary spans with identical `(ShotId, TrackId, Status, DetectorProviderVersion)`.
+6. Compute per-span metrics on `ConfirmedVisible` / `ConfirmedOverlap` spans using observations with `obs.Pts ∈ [span.Range.Start, span.Range.End)`:
+   - `MeanFaceAreaFraction`: arithmetic mean of `obs.Width * obs.Height` in `double` (`null` if 0 observations). Stored **per span** so a cross-shot clip never blends two shots' face sizes into one value.
+   - `DetectorProviderVersion`: `track.ProviderVersion`.
+   - `StartSeconds`, `EndSeconds`: mapped back to audio WAV seconds using Section 3.1.
+
+### 4.4 Shared Status Enum and Acoustic Pooling Eligibility
+
+```csharp
+public enum MixVisualAssociationStatus
+{
+    NoVisualMap = 0,
+    SourceMismatch,
+    MissingSpeaker,
+    NoShot,
+    NoBinding,
+    UnreviewedProposal,
+    StaleBinding,
+    StaleAssociation,
+    MissingActivity,
+    AmbiguousIdentity,
+    OffScreen,
+    Uncertain,
+    InsufficientTrackCoverage,
+    ConfirmedVisible,
+    ConfirmedOverlap,
+    PartialCoverage,
+    CrossShot,
+}
+
+public enum AcousticPoolingEligibility
+{
+    NotEligible = 0,
+    ReceiveOnly = 1,
+    ContributeAndReceive = 2,
+    MixedPerSpan = 3,
+}
+```
+
+**Domain rule for acoustic reference pooling** (shared with `acoustic-matching-plan.md`):
+
+- **`Spans` are authoritative for acoustic matching.** Acoustic matching consumers MUST switch ONLY on per-span `span.AcousticPooling` (which takes only `NotEligible`, `ReceiveOnly`, or `ContributeAndReceive`), pooling vocal-stem frames by `(SpeakerId, span.ShotId)` over spans where `span.AcousticPooling == ContributeAndReceive`, and applying pooled `(SpeakerId, span.ShotId)` EQ over spans where `span.AcousticPooling is ContributeAndReceive or ReceiveOnly`. A `CrossShot` clip whose spans are each single-shot `ConfirmedVisible` therefore still contributes to and receives from each shot's own pool via its per-span entries.
+- Per-span eligibility:
+  - `ConfirmedVisible` → `ContributeAndReceive`.
+  - `ConfirmedOverlap` → **`ReceiveOnly`**: overlap spans may *receive* the pooled `(speaker, shot)` EQ curve, but they MUST NOT *contribute* vocal-stem reference frames because the vocal stem during overlap contains multiple voices.
+  - All other span statuses (`OffScreen`, `Uncertain`, `InsufficientTrackCoverage`, and all unresolved statuses) → `NotEligible`.
+
+### 4.5 Clip-Level Rollup and `MixSpeechClip` Schema
+
+`MixClipVisualAssociation` summarizes the span list for persistence in `mix-plan.json` and consumption by acoustic matching:
+
+- `VisualMapRevisionId` (`Guid?`)
+- `Status` (`MixVisualAssociationStatus`):
+  - If all spans share a single shot and identical status → that status.
+  - If spans cover `>= 2` distinct non-null `ShotId`s → `CrossShot`.
+  - Otherwise (single shot with a mix of `ConfirmedVisible`/`ConfirmedOverlap` and unresolved/`OffScreen`/`Uncertain`/`NoShot` spans) → `PartialCoverage` (or the dominant unresolved status when zero spans are confirmed).
+- `AcousticPoolingEligibility` (**display/diagnostic-only**; consumers MUST switch on per-span `span.AcousticPooling` and MUST NOT drop `MixedPerSpan` clips via a clip-level switch):
+  - `ContributeAndReceive` when single-shot, single-track, and every span is `ConfirmedVisible`.
+  - `ReceiveOnly` when single-shot, single-track, and every span is `ConfirmedVisible` or `ConfirmedOverlap` (with at least one `ConfirmedOverlap`).
+  - `MixedPerSpan` (clip-level only, never emitted on a span) when multi-span or `CrossShot` and at least one span is `ContributeAndReceive` or `ReceiveOnly`.
+  - `NotEligible` when zero spans are eligible.
+- `ShotId` (`Guid?`): populated **only** when the clip intersects exactly one shot; **`null` on `CrossShot` or `NoShot`**.
+- `TrackId` (`Guid?`): populated **only** when single-shot and every confirmed span shares one track; `null` otherwise.
+- `DetectorProviderVersion` (`string?`): single version string when uniform across confirmed spans; deterministic ordinal-sorted, distinct, comma-joined string (e.g., `"blazeface@1.0,metrika-small@1.0"`) when multiple versions contributed across spans; `null` when zero confirmed spans exist. (Per-span exact `DetectorProviderVersion` lives on `MixVisualSpanSummary`.)
+- `MeanFaceAreaFraction` (`double?`): populated **only** when single-shot and single-track (matching `ShotId` and `TrackId` so two shots/rooms are never blended); `null` on `CrossShot` or unresolved.
+- `Spans` (`ImmutableArray<MixVisualSpanSummary>`): persisted lightweight summary (`StartSeconds`, `EndSeconds`, `ShotId`, `TrackId`, `Status`, `AcousticPooling`, `DetectorProviderVersion`, `MeanFaceAreaFraction`) — zero raw observation arrays stored on `MixPlan`.
+
+Backward-compatible additions to `MixSpeechClip` (`src/Trackdub.Domain/Mixing/MixPlan.cs:129-139`) as optional `init` properties (preserving constructor compatibility and legacy `mix-plan.json` deserialization):
+
+- `public Guid? SpeakerId { get; init; }` (always copied from `TranscriptSegment.SpeakerId`).
+- `public MixClipVisualAssociation? VisualAssociation { get; init; }` (resolved by `MixPlanBuilder` whenever a caller supplies a `VisualMapRevision`, independent of `RestoreOriginalPan` so acoustic matching can reuse the builder later; in Phases 0–2, workflows supply a revision only when `RestoreOriginalPan == true` and omit it when `RestoreOriginalPan == false`).
+- `public MixPanCurve? PanCurve { get; init; }` (populated only when `RestoreOriginalPan == true` and face tracking applies).
+
+---
+
+## 5. Distribution-Aware Track Quality Gate and Pan Curve Derivation
+
+### 5.1 Numeric Precision Contract
+
+To guarantee deterministic `1e-6` absolute parity between the Python Phase 0 harness (`scripts/pan-sweep/sweep_pan.py`) and C# `PanCurveBuilder`:
+
+- **Both implementations compute every intermediate value in IEEE 754 `double` (`float64`)**: normalized face center, coverage/gap metrics, `tanh`, clamping, `exp(-dt / tau)` smoothing coefficient, cut ramps, extrapolation eases, and colinear pruning.
+- `MixPanPoint(double TimeSeconds, double Balance, bool IsExtrapolated = false)` stores `double` values.
+- Down-conversion to `float` happens **solely** when `PreviewRangeRenderer` computes `(LeftGain, RightGain)` at curve knots for inner-loop audio mixing.
+
+### 5.2 `PanMappingOptions` and Canonical Hashing
+
+Immutable record in `src/Trackdub.Application/Mixing/PanMappingOptions.cs`, with canonical little-endian `ComputeSha256()` following `VisualTrackProposalHashing` (`VisualTrackProposals.cs:65-85`):
+
+| Property | Provisional Value | Phase 0 Sweep Range | Purpose |
+|---|---|---|---|
+| `MaxBalance` | `0.35` | `{0.25, 0.35, 0.50}` | Hard stereo balance ceiling in `(0, 1]`. |
+| `CurveShape` | `SoftTanh` | `{SoftTanh, ClampedTanh}` | `SoftTanh`: `MaxBalance * tanh(k * x)`. `ClampedTanh`: `Clamp(tanh(k * x), -MaxBalance, MaxBalance)`. |
+| `CurveSteepness` (`k`) | `1.5` | `{1.0, 1.5, 2.0}` | Slope of `tanh` around screen center `x = 0`. |
+| `SmoothingTimeConstantSeconds` (`tau`) | `0.30` | `{0.20, 0.25, 0.325, 0.40}` | One-pole low-pass time constant: `alpha = 1 - exp(-dt / tau)`. |
+| `GridRateHz` | `25` | fixed (`dt = 0.04 s`) | Conditioning grid rate for curve derivation. |
+| `GapHoldSeconds` | `0.50` | `{0.35, 0.50, 0.70}` | Occlusion hold duration before easing to center. **Decoupled from quality gate.** |
+| `GapEaseToCenterSeconds` | `0.35` | `{0.25, 0.35, 0.50}` | Linear-in-balance ease-to-center duration after gap hold or extrapolation cap (frozen to linear so Python and C# match identically). |
+| `CutRampSeconds` | `0.10` | `{0.06, 0.10, 0.15}` | Transition ramp across inter-clip or mid-clip shot cuts. |
+| `MaxCutLinkGapSeconds` | `0.50` | fixed (`0.50 s`) | Maximum silence gap between clips for inter-clip cut-ramp linking. |
+| `MaxBoundaryExtrapolationSeconds` | `0.25` | `{0.00, 0.25, 0.40}` | Maximum hold past resolved association bounds during reflow/overhang before easing to center; never crosses a shot boundary. |
+| `CoverageRadiusSeconds` | `0.35` | `{0.20, 0.30, 0.35, 0.45}` | **Dedicated coverage-gate radius per observation, strictly independent of `GapHoldSeconds`.** With edge-aware unclipped coverage, provisional `0.35` satisfies `2 * r * f_min >= c_min` identically at any phase (`0.70 >= 0.65`). |
+| `MinimumCoverageFraction` | `0.65` | `{0.50, 0.65, 0.80}` | Minimum edge-aware coverage fraction `min(1.0, length(⋃_i [t_i - r, t_i + r]) / D)`. |
+| `MaxAllowedObservationGapSeconds` | `1.50` | `{1.0, 1.5, 2.5}` | Maximum permitted leading, interior, or trailing gap inside a span. |
+| `MinimumObservationDensityFps` | `1.0` | `{0.5, 1.0, 2.0}` | Minimum average observation rate (`obs.Count / spanDurationSeconds`). |
+| `SingleObservationMiddleMargin` | `0.20` | fixed (`[0.20, 0.80]`) | Normalized margin requiring a lone observation to lie in the middle `1 - 2 * margin` of the span. |
+| `MaxSingleObservationSpanSeconds` | `1.00` | `{0.75, 1.00, 1.50}` | Maximum span duration eligible for single-observation static pan. |
+| `BoundarySliverToleranceSeconds` | `0.005` | fixed (`0.005 s`) | Shot-boundary rounding sliver guard (Section 3.3). |
+| `ColinearPruneTolerance` | `1e-4` | fixed (`1e-4`) | Maximum balance error when pruning redundant colinear knots post-ramp. |
+
+Pipeline logic versioning lives in **Domain** (`MixRenderReceipt.CurrentPanPipelineVersion = 1` in `src/Trackdub.Domain/Mixing/MixRenderReceipt.cs`) so Domain never references Application. Increment it whenever resolver semantics, quality-gate rules, smoothing, or ramp algorithms change with identical `PanMappingOptions`. `PanMappingOptions` supplies only its canonical `ComputeSha256()` string to `MixRenderReceipt.ComputeInputFingerprint(...)` (Section 7.3).
+
+`PanMappingOptions.Default` starts with these provisional values and is updated with Phase 0's recorded measurements before Phase 2 ships (and re-verified in Phase 3 with real tracks). `PanMappingOptions.Validate()` rejects non-finite, out-of-range, or inconsistent values (including requiring `CoverageRadiusSeconds > 0`, `SingleObservationMiddleMargin ∈ [0, 0.5)`, and logging/enforcing the mutual-consistency invariant `2 * CoverageRadiusSeconds * MinimumObservationDensityFps >= MinimumCoverageFraction` so a perfectly regular track at the density floor is never rejected).
+
+### 5.3 Distribution-Aware Track Quality Gate
+
+Observations-per-second alone hides clustering (e.g., 10 observations in the first 1 s of a 10 s span passes a 1 fps density gate and guesses across the remaining 9 s). Every `ConfirmedVisible` or `ConfirmedOverlap` span `[spanStart, spanEnd]` of duration `D = spanEnd - spanStart > 0` with sorted observations at audio-clock times `t_0 < t_1 < ... < t_{n-1}` inside the span MUST pass this gate:
+
+- **Metrics computed (in `double`):**
+  - `ObservationDensityFps = n / D`
+  - `CoverageFraction = min(1.0, length(⋃_{i=0}^{n-1} [t_i - r, t_i + r]) / D)`, where `t_0 < ... < t_{n-1}` are the observations inside `[spanStart, spanEnd)` and `r = CoverageRadiusSeconds` (**NOT** `GapHoldSeconds`, so tuning occlusion hold never silently retunes the quality gate). Because transcript span edges are arbitrary relative to track observation timestamps, this **edge-aware unclipped union** does not clip outer observation radii at `spanStart`/`spanEnd`.
+  - `MaxObservationGapSeconds = max(t_0 - spanStart, max_{i=0}^{n-2}(t_{i+1} - t_i), spanEnd - t_{n-1})`.
+- **Decision rules:**
+  - **`n == 0`**: Rejected (`InsufficientTrackCoverage`, reason `ZeroObservations`).
+  - **`n == 1`**: Define normalized position `u = (t_0 - spanStart) / D`.
+    - Passes **only** if `D <= MaxSingleObservationSpanSeconds` AND `u ∈ [SingleObservationMiddleMargin, 1.0 - SingleObservationMiddleMargin]`.
+    - Emits `PanCurveMode.StaticSingleObservation` with receipt reason `SingleObservationStaticPan` (explicitly marked static, never disguised as dynamic tracking).
+    - Otherwise rejected: `SingleObservationSpanTooLong` or `SingleObservationOutsideMiddle`.
+  - **`n >= 2`**: Passes **iff all three conditions hold:**
+    1. `CoverageFraction >= MinimumCoverageFraction`
+    2. `MaxObservationGapSeconds <= MaxAllowedObservationGapSeconds`
+    3. `ObservationDensityFps >= MinimumObservationDensityFps`
+    - **Exact phase-invariant consistency:** Because outer radii are not clipped at span edges, a regular `f`-fps track with `2 * r * f <= 1` produces `CoverageFraction = min(1.0, 2 * r * f)` **for every span duration `D` and every observation phase** (whereas naive edge-clipping causes a regular `1.0 fps` track at phase `0.0` to drop to `0.63` on a `10 s` span or `0.525` on a `2 s` span while passing at phase `0.5` with `0.70`). Candidate triples MUST satisfy **`2 * CoverageRadiusSeconds * MinimumObservationDensityFps >= MinimumCoverageFraction`**. With the provisional triple `(r = 0.35 s, f_min = 1.0 fps, c_min = 0.65)`, every regular `1.0 fps` track achieves `0.70 >= 0.65` (passes) regardless of phase.
+    - Examples (clustering and wide-gap rejection still hold):
+      - 10 observations clustered in `[0.0, 1.0]` s (`t = 0.0, 0.1, ..., 0.9`) of a `10.0 s` span with `r = 0.35 s`: unclipped union `[-0.35, 1.25]` has length `1.60`, so `CoverageFraction = 0.160 < 0.65` and `MaxObservationGapSeconds = 9.1 s > 1.50 s` — rejected on both counts despite `ObservationDensityFps = 1.0`.
+      - 2 observations clustered in `[0.0, 0.1]` s of a `2.0 s` span: unclipped union `[-0.35, 0.45]` has length `0.80`, so `CoverageFraction = 0.400 < 0.65` — rejected.
+      - 2 observations at the extreme edges `[0.0, 1.99]` s of a `2.0 s` span: `CoverageFraction = 0.700` passes, but `MaxObservationGapSeconds = 1.99 s > 1.50 s` catches the interior void and rejects it.
+    - Rejected spans report the first failing reason (`BelowCoverageFloor`, `ExceedsMaxObservationGap`, or `BelowObservationDensity`) along with all three measured metrics in the receipt.
+
+### 5.4 Exact 5-Stage Curve Derivation Pipeline
+
+Input: ordered `MixVisualSpan`s for the clip (from pre-reflow `TranscriptSegment`), rendered playback range `[clipStart, clipEnd]` where `clipEnd = max(clip.EndSeconds, clip.StartSeconds + (clip.TakeDurationSeconds ?? 0))`, and previous audible clip's `(ShotId, FinalBalance, EndSeconds)` for inter-clip cut-ramp linking.
+
+Note on `TailOverhangFitter`: because `TailOverhangFitter` only shortens `TakeDurationSeconds` (never moving `StartSeconds`), curves are stamped in absolute audio timeline seconds; if a take is compressed post-build, the renderer naturally stops reading the curve at the shorter take end with zero re-derivation required.
+
+**Stage 1 — Grid sampling, occlusion gaps, and bounded boundary extrapolation:**
+- Sample on a uniform grid anchored at `clipStart` with step `dt = 1.0 / GridRateHz`, always including `clipEnd` and exact internal shot/span boundary times.
+- For each grid timestamp `t`:
+  - Define normalized face center `x(obs) = Clamp(2.0 * (obs.X + 0.5 * obs.Width) - 1.0, -1.0, 1.0)` and target balance map `MapBalance(x)` from Stage 2. Short interior observation gaps interpolate `x` before applying `MapBalance`; gap-expiry and extrapolation eases interpolate **balance `b`** linearly between the held mapped balance `b_hold = MapBalance(x_hold)` and `0.0`.
+  - Inside a passing `ConfirmedVisible` / `ConfirmedOverlap` span:
+    - If `PanCurveMode.StaticSingleObservation`, hold the single observation's face center `x(t_0)`.
+    - For `t` strictly between `t_i` and `t_{i+1}`: if `(t_{i+1} - t_i) <= GapHoldSeconds`, linearly interpolate `x` in `double` (mapped via `MapBalance(x)` in Stage 2); otherwise hold `b_hold = MapBalance(x(t_i))` on `[t_i, t_i + GapHoldSeconds]` and ease `b` linearly from `b_hold` to `0.0` over `(t_i + GapHoldSeconds, min(t_{i+1}, t_i + GapHoldSeconds + GapEaseToCenterSeconds)]`, staying at `0.0` for any remainder before `t_{i+1}`.
+    - For leading gap `t < t_0` inside the span: hold `b_hold = MapBalance(x(t_0))` on `[t_0 - GapHoldSeconds, t_0]` and ease `b` linearly from `0.0` up to `b_hold` over `[t_0 - GapHoldSeconds - GapEaseToCenterSeconds, t_0 - GapHoldSeconds)`, staying at `0.0` earlier in the span.
+    - For trailing gap `t > t_{n-1}` inside the span: hold `b_hold = MapBalance(x(t_{n-1}))` on `[t_{n-1}, t_{n-1} + GapHoldSeconds]` and ease `b` linearly from `b_hold` to `0.0` over `(t_{n-1} + GapHoldSeconds, t_{n-1} + GapHoldSeconds + GapEaseToCenterSeconds]`, staying at `0.0` later in the span.
+    - Track timestamps where the curve is eased-to-center or at `0.0` due to gap expiry so they do not count toward `FacePannedFraction`.
+  - Inside an `OffScreen`, `Uncertain`, `InsufficientTrackCoverage`, or other unresolved sub-span: target balance is `0.0` (excluded from `FacePannedFraction`).
+  - **Outside the resolved association range** (`t < segStart` from `ReflowTailOverrun`, or `t > segEnd` from a long TTS take):
+    - Determine the nearest edge span's shot boundary (never extrapolate across a shot cut).
+    - If the edge span is a passing face-tracked span, hold its boundary mapped balance `b_edge` for `d = min(MaxBoundaryExtrapolationSeconds, distanceToShotBoundary)` with `IsExtrapolated = true`, then ease `b` linearly from `b_edge` to `0.0` over `GapEaseToCenterSeconds` (`IsExtrapolated = true` during the held/eased tail past the association range). Record `ExtrapolatedLeadSeconds` and `ExtrapolatedTailSeconds` as the actual durations outside `[segStart, segEnd]` where extrapolation ran (never silently invented data).
+    - If the edge span is unresolved, output `0.0` (`IsExtrapolated = false`).
+
+**Stage 2 — Nonlinear mapping (`MapBalance`) and hard bounding:**
+- Face center: `x = Math.Clamp(2.0 * (obs.X + 0.5 * obs.Width) - 1.0, -1.0, 1.0)`.
+- `SoftTanh`: `b = MaxBalance * Math.Tanh(k * x)`.
+- `ClampedTanh`: `b = Math.Clamp(Math.Tanh(k * x), -MaxBalance, MaxBalance)`.
+- Apply `MapBalance` to all interpolated `x` samples; leave already-mapped gap-expiry and extrapolation eases in balance domain. Final clamp to `[-MaxBalance, +MaxBalance]` enforces the hard ceiling for every curve point.
+
+**Stage 3 — Shot-local discrete one-pole low-pass smoothing:**
+- Within each contiguous shot slice (resetting filter state at every mid-clip shot cut so the smoother never glides across edits):
+  - `y_0 = b_0`
+  - For step `m >= 1` with `dt_m = t_m - t_{m-1}`: `alpha_m = 1.0 - Math.Exp(-dt_m / tau)`, `y_m = y_{m-1} + alpha_m * (b_m - y_{m-1})`.
+- Note: `y_m` remains strictly within `[-MaxBalance, +MaxBalance]` because `alpha_m ∈ (0, 1]`.
+
+**Stage 4 — Cut-entry ramps (baked into the curve):**
+- **Inter-clip cut:** If the previous audible clip ended in a different `ShotId` (both non-null, or previous clip was face-panned and current starts on a new shot) and `0 <= clipStart - prevClipEnd <= MaxCutLinkGapSeconds` and `|prevFinalBalance - y_0| > 1e-4`, linearly blend from `prevFinalBalance` toward the smoothed curve over `[clipStart, min(clipStart + CutRampSeconds, clipEnd)]`. Pin both ramp start and ramp end knots.
+- **Mid-clip cut:** At each internal shot boundary `t_cut` where adjacent slices differ in `ShotId` (or transition between face-tracked and unresolved/`OffScreen`/`Uncertain`), linearly blend from the pre-cut final balance `y_pre` toward the post-cut smoothed curve over `[t_cut, min(t_cut + CutRampSeconds, nextBoundary)]`. Pin both ramp start and ramp end knots.
+- Ramps are baked into `MixPanCurve` during `MixPlanBuilder.Build`, so previewing any sub-range `[start, end]` yields **identical pan automation / gain curves** (identical stereo L/R balance ratios, and identical samples up to per-render peak-normalization scaling from `PreviewRangeRenderer.cs:180`) to full export.
+
+**Stage 5 — Colinear pruning (strictly last):**
+- After smoothing and cut ramps are complete, drop interior knot `i` if:
+  - Knot `i` is **not** pinned (cut-ramp start/end knots, mid-clip shot boundary knots, and `IsExtrapolated` transition knots where `IsExtrapolated[i] != IsExtrapolated[i-1]` or `IsExtrapolated[i] != IsExtrapolated[i+1]` are ALWAYS pinned), AND
+  - The linear interpolation error between knots `i-1` and `i+1` evaluated at `t_i` is `<= ColinearPruneTolerance` (`1e-4`).
+- Pruning runs strictly last so it can never delete a cut ramp's endpoints or an extrapolation boundary knot.
+
+### 5.5 Curve Data Model and Summary Metrics
+
+```csharp
+public enum PanCurveMode
+{
+    None = 0,
+    DynamicCurve = 1,
+    StaticSingleObservation = 2,
+}
+
+public sealed record MixPanPoint(
+    double TimeSeconds,
+    double Balance,
+    bool IsExtrapolated = false);
+
+public sealed record MixPanCurve(
+    PanCurveMode Mode,
+    double MaxBalanceBound,
+    double FacePannedFraction,
+    double ExtrapolatedLeadSeconds,
+    double ExtrapolatedTailSeconds,
+    ImmutableArray<MixPanPoint> Points);
+```
+
+`FacePannedFraction` is computed as `(duration of rendered clip driven by passing face-tracked spans, excluding unresolved/OffScreen/Uncertain sub-spans, expired gap-to-center regions, and beyond-cap eased-to-center extrapolation) / (clipEnd - clipStart)`, clamped to `[0.0, 1.0]`. This prevents a clip that is 80% unresolved and 20% tracked from inflating aggregate `FaceTrack` statistics.
+
+---
+
+## 6. Fallback Hierarchy, Loud Failure Policy, and Unified Mix Receipt
+
+### 6.1 Loud Visual-Map Load Failure Policy (Recorded Judgment Call)
+
+**Intentional trade-off:** Failing loudly on visual-map load errors will occasionally block a preview that could have rendered centered. We accept that trade-off deliberately to honor Trackdub's receipts discipline and eliminate silent regressions where corrupted, deleted, or mismatched visual evidence silently changes pan behavior (or future acoustic pooling) back to mix-RMS.
+
+In **Phases 0–2**, workflows load the visual map and probe `AudioStartOffsetFromVideoOrigin` **only when `RestoreOriginalPan == true`**. Because `ApplyTimbrePolish` defaults to `true` on existing projects and does not yet consume visual association, gating on it now would expose existing projects with corrupt visual metadata to loud preview/export failures for a consumer that does not exist yet. **Intended end state:** when acoustic matching Phase 2 begins consuming `VisualAssociation.Spans`, expand the workflow load gate (and Section 7.3 snapshot precomputation) together to `RestoreOriginalPan || ApplyAcousticMatch`.
+
+Whenever `RestoreOriginalPan` is `true` AND `currentState.VisualMapRevisionId` is non-null:
+
+- Missing `IVisualMapRepository` in DI, `ReadAsync` returning `null`, `ReadAsync` throwing (I/O, JSON deserialization, SHA-256 integrity mismatch), load-time source mismatch against `(ProjectId, MediaAssetId, FingerprintSha256)`, or `IRegionalSourceAudioProbe` failure (when source media exists) **fails the mix build loudly**:
+  - `PreviewMixWorkflow`: throws `InvalidOperationException`.
+  - `ExportStageHandler`: fails export via `ExportStageException` with structured cause code `visual-map-load-failed`, `visual-map-source-mismatch`, or `audio-offset-probe-failed`.
+- **Load-time vs. resolver `SourceMismatch`:** Source mismatch detected at workflow load time is **always a loud failure** (never silently downgraded). `SourceMismatch` inside `MixVisualAssociationIndex.Prepare` / `MixVisualAssociationResolver` (Section 4.2) is unreachable in production workflows and exists strictly as defense-in-depth for direct library/unit-test calls.
+- **Mandatory user-facing recovery guidance** in every such error message: include the concrete failure reason **plus**:
+  > *"Re-run visual tracking for this source, clear the visual map revision, or disable Restore Original Pan to mix without face tracking."*
+  *(When acoustic matching joins the load gate, extend this message to name acoustic matching as well.)*
+
+### 6.2 Explicit Fallback Hierarchy (Zero Silent Fallbacks)
+
+Evaluated per speech clip in `PreviewRangeRenderer`:
+
+1. **`OutputChannelCount == 1`** → `Source = MonoIgnored`, `Reason = MonoOutput`. No pan applied.
+2. **`RestoreOriginalPan == false`** → `Source = Disabled`, `Reason = ToggleOff`. Constant-power center (`balance = 0.0`).
+3. **No visual map on project** (`VisualAssociation is null` or `VisualAssociation.Status == NoVisualMap`):
+   - Run existing mix-RMS window logic (`ResolveClipPanGainsAsync`, unchanged).
+   - Success → `Source = MixRmsFallback`, `Reason = NoVisualMapMixRms`.
+   - Failure/missing/silent → `Source = CenterFallback`, `Reason = OriginalMixMissing | OriginalMixSilent | OriginalMixReadFailed`.
+4. **Visual map exists AND clip has a valid `MixPanCurve`** (at least one passing span):
+   - `Source = FaceTrack`, `CurveMode = DynamicCurve | StaticSingleObservation`, `Reason = FaceTracked | SingleObservationStaticPan`.
+   - Unresolved / `OffScreen` / `Uncertain` sub-spans inside a partial/cross-shot clip ease to center within the curve; `FacePannedFraction` records the exact tracked share.
+5. **Visual map exists AND clip has no valid `MixPanCurve`** (`OffScreen`, `Uncertain`, `MissingSpeaker`, `NoShot`, `NoBinding`, `UnreviewedProposal`, `StaleBinding`, `StaleAssociation`, `MissingActivity`, `AmbiguousIdentity`, `InsufficientTrackCoverage`; plus `SourceMismatch` strictly as defense-in-depth when calling the resolver directly in tests — production workflows fail loudly at load time per Section 6.1):
+   - **`Source = CenterFallback`** directly with the exact unresolved reason.
+   - **Invariant:** Mix-RMS fallback is **NEVER** used when a visual map exists on the project. Missing activity or ambiguous identity on a mapped project is evidence the line is off-screen/voiceover or complex — never a license to pan voice by background music.
+
+### 6.3 Unified `MixRenderReceipt` Schema
+
+Location: `src/Trackdub.Domain/Mixing/MixRenderReceipt.cs`. Designed once so `acoustic-matching-plan.md` Phase 1 extends its fields rather than creating a second receipt format.
+
+```csharp
+public enum MixPanSource
+{
+    Disabled = 0,
+    MonoIgnored = 1,
+    FaceTrack = 2,
+    MixRmsFallback = 3,
+    CenterFallback = 4,
+}
+
+public enum MixAcousticStageStatus
+{
+    Disabled = 0,
+    Applied = 1,
+    Skipped = 2,
+    Fallback = 3,
+}
+
+public sealed record MixClipPanReceipt(
+    MixPanSource Source,
+    PanCurveMode CurveMode,
+    string Reason,
+    double FacePannedFraction,
+    double MinBalance,
+    double MaxBalance,
+    double MeanBalance,
+    int CurvePointCount,
+    double ExtrapolatedLeadSeconds,
+    double ExtrapolatedTailSeconds,
+    string? DetectorProviderVersion,
+    double? ObservationDensityFps,
+    double? MaxObservationGapSeconds,
+    double? CoverageFraction);
+
+public sealed record MixClipAcousticReceipt(
+    MixAcousticStageStatus SpectralStatus,
+    string SpectralReason,
+    double? SpectralWet = null,
+    double? SpectralLsdBefore = null,
+    double? SpectralLsdAfter = null,
+    MixAcousticStageStatus RoomToneStatus = MixAcousticStageStatus.Disabled,
+    string RoomToneReason = "ToggleOff",
+    double? RoomToneWet = null);
+
+public sealed record MixClipReceipt(
+    int SegmentIndex,
+    Guid SegmentId,
+    Guid? SpeakerId,
+    Guid? ShotId,
+    Guid? VisualTrackId,
+    MixVisualAssociationStatus VisualAssociationStatus,
+    AcousticPoolingEligibility AcousticPoolingEligibility,
+    MixClipPanReceipt Pan,
+    MixClipAcousticReceipt Acoustic);
+
+public sealed record MixRenderReceipt(
+    int SchemaVersion,
+    int PanPipelineVersion,
+    string InputFingerprint,
+    Guid? VisualMapRevisionId,
+    string? PanMappingOptionsSha256,
+    RationalValue AudioStartOffsetFromVideoOrigin,
+    int OutputChannelCount,
+    bool RestoreOriginalPan,
+    bool ApplyAcousticMatch,
+    IReadOnlyList<MixClipReceipt> Clips)
+{
+    public const int CurrentPanPipelineVersion = 1;
+
+    public static string ComputeInputFingerprint(
+        int panPipelineVersion,
+        Guid? visualMapRevisionId,
+        string panMappingOptionsSha256,
+        bool restoreOriginalPan,
+        bool applyAcousticMatch,
+        RationalValue audioStartOffsetFromVideoOrigin) => /* canonical little-endian SHA-256 */;
+}
+```
+
+Naming and compatibility rules:
+
+- **Canonical name from day 1:** The receipt uses **`ApplyAcousticMatch`** (never `ApplyTimbrePolish` in the new schema). A custom JSON converter or deserialization hook accepts legacy `"applyTimbrePolish"` / `"ApplyTimbrePolish"` as an alias when reading older serialized payloads, writing only `ApplyAcousticMatch`. `MixPlan.ApplyTimbrePolish` remains untouched until acoustic matching Phase 1 performs the settings/UI rename.
+- **Separation of association vs. quality-gate outcomes:** `MixClipReceipt.VisualAssociationStatus` records the Domain association outcome (e.g., `ConfirmedVisible`, `ConfirmedOverlap`, `PartialCoverage`, `CrossShot`). If a confirmed span fails the pan track quality gate (Section 5.3), `Pan.Source` becomes `CenterFallback` and `Pan.Reason` records the exact gate failure (`ZeroObservations`, `SingleObservationOutsideMiddle`, `SingleObservationSpanTooLong`, `BelowCoverageFloor`, `ExceedsMaxObservationGap`, `BelowObservationDensity`).
+- **Receipt header defaults:** `PanMappingOptionsSha256` is populated from the active `PanMappingOptions.ComputeSha256()` (defaulting to `PanMappingOptions.Default.ComputeSha256()` when omitted). In Phases 0–2, `VisualMapRevisionId` is `null` and `AudioStartOffsetFromVideoOrigin` is `new RationalValue(0, 1)` when no visual map exists or when `RestoreOriginalPan` is `false` (expanding to `!(RestoreOriginalPan || ApplyAcousticMatch)` when acoustic matching joins the load gate).
+- **Multi-span aggregation on `MixClipPanReceipt`:** When a cross-shot or partial clip spans multiple confirmed sub-spans (`ConfirmedVisible`/`ConfirmedOverlap`), the receipt reports **weakest-link (worst-case)** gate metrics across those confirmed spans so it highlights the weakest link: `ObservationDensityFps = min(...)`, `MaxObservationGapSeconds = max(...)`, `CoverageFraction = min(...)` (`null` when zero confirmed spans exist). `DetectorProviderVersion` uses the single version string when uniform across confirmed spans, or a deterministic ordinal-sorted, distinct, comma-joined string (e.g., `"blazeface@1.0,metrika-small@1.0"`) when multiple detector versions contributed (`null` when zero confirmed spans exist).
+- **Acoustic fields in Pan Phase 2:** Populate truthful `Disabled` (when toggle off) or `Applied` / `Skipped` (with reason `"NotMeasuredInPanPhase2"` / `"VocalStemMissing"` / `"SourceTooShort"`) without altering existing spectral/room-tone DSP behavior.
+- **Surfacing (all optional/nullable for backward compatibility):**
+  - `PreviewRangeRenderResult.Receipt` (`MixRenderReceipt? Receipt = null`)
+  - `PreviewMixStageResult.MixReceipt` (`MixRenderReceipt? MixReceipt = null`)
+  - `ExportManifest.MixReceipt` (`MixRenderReceipt? MixReceipt = null`)
+- **Range-scoped curve summary statistics:** `MinBalance`, `MaxBalance`, and `MeanBalance` are computed over the clip's actual rendered overlap with the request's `[StartSeconds, EndSeconds]` in `PreviewRangeRenderer` (duration-weighted mean of the piecewise-linear curve, or the static balance for constant pan). Receipts are therefore **range-scoped**: a partial preview that clips part of a line legitimately records different balance statistics than a full export and is not expected to match them.
+
+---
+
+## 7. Renderer Performance, Benchmarks, and Export Resume Invalidation
+
+### 7.1 Piecewise-Linear Constant-Power Gain Ramp
+
+In `PreviewRangeRenderer.MixTakeIntoOutput`, add an overload consuming `MixPanCurve` with **zero per-sample trigonometry** and **zero per-clip heap allocations** (using `stackalloc` or small pooled arrays for subdivided knots):
+
+- Constant-power law: `angle = (Clamp(balance, -1, 1) + 1) * π / 4`, `left = cos(angle)`, `right = sin(angle)`.
+- **Subdivision threshold (mathematically verified):** Linearly interpolating `(left, right)` between two constant-power endpoints introduces chord error proportional to `(Δθ)² / 8` where `Δθ = Δbalance * π / 4`.
+  - At `|Δbalance| = 0.10`, worst-case gain error is `7.70e-4` and power error `|g_L² + g_R² - 1|` is `1.54e-3` (exceeds `1e-4`).
+  - At **`|Δbalance| <= 0.025`**, worst-case gain error across `[-1, 1]` is **`4.82e-5`** and power error is **`9.64e-5`** (strictly `< 1e-4` for both).
+  - Therefore, the renderer subdivides any curve interval where `|Δbalance| > 0.025` into `ceil(|Δbalance| / 0.025)` equal sub-intervals. (For a typical `±0.35` bounded curve, even a full-range cut ramp splits into at most 28 sub-intervals.)
+- Inner sample loop per sub-interval:
+  - `float dLeft = (endLeft - startLeft) / spanSamples;`
+  - `float dRight = (endRight - startRight) / spanSamples;`
+  - Advance `left += dLeft; right += dRight;` linearly across the interval.
+- **Explicit unit test assertion:** Verify `max(|g_L - cos θ|, |g_R - sin θ|) < 1e-4` and `max(|g_L² + g_R² - 1|) < 1e-4` across both `[-0.5, +0.5]` and `[-1.0, +1.0]` full-range ramps.
+- **`DubbedSpeechDriverRenderer`** (`src/Trackdub.Application/LipSynthesis/DubbedSpeechDriverRenderer.cs:50`): explicitly pass `RestoreOriginalPan = false` so lip-synthesis driver audio always stays centered regardless of project pan settings.
+
+### 7.2 Microbenchmark Coverage
+
+Add `SpeechTakePanMixing` benchmarks in `src/Trackdub.Benchmarks.Micro/MediaMixingBenchmarks.cs`:
+- Static constant-power pan baseline (current `MixTakeIntoOutput` shape, 10 s at 48 kHz stereo).
+- Time-varying subdivided piecewise-linear ramp (25 Hz curve with crossing + cut ramp).
+- Assert zero per-call heap allocation and compare throughput directly against baseline before Phase 2 merges.
+
+### 7.3 General Receipt-Input Export Resume Invalidation
+
+Export resume invalidation is expressed as **"receipt inputs changed"**, decoupled from the `RestoreOriginalPan` toggle so future acoustic pooling inherits visual-map invalidation automatically:
+
+- Canonical little-endian SHA-256 `MixRenderReceipt.ComputeInputFingerprint(...)` (owned in **Domain**, `src/Trackdub.Domain/Mixing/MixRenderReceipt.cs`, so Domain never references Application) computed from:
+  0. `MixRenderReceipt.CurrentPanPipelineVersion` (`int`, incremented whenever curve math, smoothing, quality-gate rules, or resolver semantics change with identical options)
+  1. `VisualMapRevisionId` (nullable GUID sentinel; in Phases 0–2, `null` when no map exists or when `RestoreOriginalPan` is `false`)
+  2. `PanMappingOptionsSha256` (always populated from active `PanMappingOptions.ComputeSha256()`, defaulting to `PanMappingOptions.Default.ComputeSha256()`)
+  3. `RestoreOriginalPan` (bool)
+  4. `ApplyAcousticMatch` (bool)
+  5. `AudioStartOffsetFromVideoOrigin` (`Numerator`, `Denominator`; in Phases 0–2, `RationalValue(0, 1)` when `VisualMapRevisionId` is `null` or `RestoreOriginalPan` is `false`)
+  *(When acoustic matching Phase 2 begins consuming visual association, inputs 1 and 5 expand together from `RestoreOriginalPan` to `RestoreOriginalPan || ApplyAcousticMatch`.)*
+- **Async fingerprint precomputation and exact populating entry points (zero `ffprobe` in `StageArtifactResumeEvaluator`):**
+  - `StageArtifactResumeEvaluator` (`CanResumeStage` and `CanResumeStageAsync`) MUST remain pure and MUST NEVER invoke `ffprobe` or `IRegionalSourceAudioProbe`.
+  - Production entry points populating `ExportResumeGating.MixReceiptInputFingerprintKey` (covering all paths to `DubbingPipelineEngine.ResumeAssessment.cs:94`, the sole production caller of `StageArtifactResumeEvaluator.CanResumeStageAsync` for Export manifest gating):
+    1. `DubbingExecutionSnapshot.CaptureExecutionSnapshot` (`src/Trackdub.Application/Dubbing/DubbingExecutionSnapshot.cs`): synchronously writes the baseline fingerprint (`VisualMapRevisionId = null`, `AudioStartOffsetFromVideoOrigin = RationalValue(0, 1)`, `PanMappingOptions.Default.ComputeSha256()`, `MixRenderReceipt.CurrentPanPipelineVersion`, `options.RestoreOriginalPan`, `options.ApplyTimbrePolish`).
+    2. `DubbingPipelineEngine` (`src/Trackdub.Application/Dubbing/DubbingPipelineEngine.cs`, alongside `UpdateExecutionSnapshotWithSourceAudioKind` at line 224, before `ResumeAssessment.cs:94`): asynchronously recomputes `MixReceiptInputFingerprintKey` using `AudioOriginOffsetCache` only when `options.RestoreOriginalPan == true` and `initialProjectState.VisualMapRevisionId is not null`.
+    3. `ExportStageHandler`: writes the matching `MixRenderReceipt.ComputeInputFingerprint(...)` into `ExportManifest.MixReceipt.InputFingerprint`.
+  - Any future custom resume caller outside `DubbingPipelineEngine` must populate `ExportResumeGating.MixReceiptInputFingerprintKey` or accept fail-closed export reruns.
+- **`StageArtifactResumeEvaluator` rule (`src/Trackdub.Application/Transcripts/StageArtifactResumeEvaluator.cs:650-681`):**
+  - If `manifest.MixReceipt is not null`: perform pure synchronous ordinal string equality between `manifest.MixReceipt.InputFingerprint` and `snapshot[ExportResumeGating.MixReceiptInputFingerprintKey]`. Fail closed (`return false`) if the snapshot key is missing or differs.
+  - If `manifest.MixReceipt is null` (legacy manifest predating Phase 2): preserve existing backward-compatible resume behavior **unless** `RestoreOriginalPan == true` and `state.VisualMapRevisionId is not null`, in which case return `false` so the export reruns with face-tracked pan.
+
+---
+
+## 8. Phase 0–2 Roadmap, Golden Vectors, Fake Harness, and Verification Matrix
+
+### 8.1 Phase 0: Fixtures, Sweep Harness, and Golden Vectors (`scripts/pan-sweep/`)
+
+Runs immediately with Python 3 stdlib (zero .NET 11 dependency):
+
+- **`scripts/pan-sweep/schema.json`**: shared JSON fixture recipe schema consumed by both Python `sweep_pan.py` and Phase 2 C# `Trackdub.Tools pan-lab`. Supports:
+  - Embedded synthetic clip/track descriptions (reproducible in Git).
+  - External private-media recipes (paths outside Git, SHA-256 hashes + recipes checked in Git, matching the Metrika private-media rule).
+- **Five required fixture scenes** (authored with BlazeFace-equivalent / hand-authored tracks until Phase 3 substitutes real Metrika tracks):
+  1. Dialogue two-shot (speakers left and right alternating across cuts).
+  2. Single speaker crossing frame (`x: -0.7 → +0.7`).
+  3. Off-screen line over reaction shot (reviewed `OffScreen` — must center cleanly).
+  4. Voiceover over B-roll (missing activity / no binding — must center cleanly when mapped).
+  5. Loud-score scene (off-center music bed with centered speaker — demonstrates mix-RMS failure vs. face pan).
+- **`scripts/pan-sweep/sweep_pan.py`**:
+  - Implements exact Section 5 math in Python `float64`.
+  - Renders A/B stereo WAVs (center, mix-RMS, face pan across swept `MaxBalance`, `CurveShape`, `k`, `tau`, `CoverageRadiusSeconds`, `MinimumCoverageFraction`, `MaxAllowedObservationGapSeconds`, `MinimumObservationDensityFps`), enforcing `2 * CoverageRadiusSeconds * MinimumObservationDensityFps >= MinimumCoverageFraction` so candidate triples never contradict the density floor.
+  - Reports balance curve variance, max slew rate (balance/s), `FacePannedFraction`, skip/fallback counts, and generates a Markdown report + human listening-notes template.
+- **`--export-golden`:** Writes deterministic golden vectors under `tests/Trackdub.Application.Tests/Fixtures/PanCurveGolden/` covering:
+  1. Stationary face (tests colinear pruning to 2 points).
+  2. Frame crossing (`SoftTanh` and `ClampedTanh`).
+  3. Interior occlusion gap (`<= GapHoldSeconds` interpolation vs. `> GapHoldSeconds` hold + ease-to-center).
+  4. Inter-clip cut ramp (gap `<= MaxCutLinkGapSeconds` vs. long gap).
+  5. Mid-clip shot cut ramp and transition to `OffScreen`.
+  6. Single observation inside middle 60% (passes as `StaticSingleObservation`) vs. near edge (rejected) vs. span `> MaxSingleObservationSpanSeconds` (rejected).
+  7. Clustered-sparse rejection (10 obs in first 1 s of a 10 s span).
+  8. Reflow lead and overhang tail extrapolation capped at `MaxBoundaryExtrapolationSeconds` then eased to center, with `IsExtrapolated` transition knots pinned.
+  9. Colinear pruning safety (verifies cut-ramp endpoints survive pruning).
+
+**Phase 0 deliverable:** Recorded chosen values for `MaxBalance`, `CurveShape`, `CurveSteepness`, `SmoothingTimeConstantSeconds`, `GapHoldSeconds`, `GapEaseToCenterSeconds`, `CoverageRadiusSeconds`, `MinimumCoverageFraction`, `MaxAllowedObservationGapSeconds`, `MinimumObservationDensityFps`, listening notes, and checked-in golden vectors.
+
+### 8.2 Phase 1: Domain Plumbing, Curve Builder, Parity Tests, and Fake Harness
+
+- Add `MixVisualAssociationResolver` + `MixVisualAssociationIndex` (`Trackdub.Domain/VisualTracking/`), `MixPanCurve` (`Trackdub.Domain/Mixing/`), optional `init` properties on `MixSpeechClip`.
+- Add `PanMappingOptions`, `PanCurveBuilder`, `AudioOriginOffsetCache` (`Trackdub.Application/Mixing/`).
+- Wire `VisualMapRevision?`, `ExpectedSourceSha256`, `AudioStartOffsetFromVideoOrigin`, `PanMappingOptions?` into `MixPlanBuildRequest` and `MixPlanBuilder`.
+- **Golden-vector parity test:** `tests/Trackdub.Application.Tests/PanCurveGoldenVectorTests.cs` loads every JSON file under `Fixtures/PanCurveGolden/` and asserts C# `PanCurveBuilder` reproduces `Mode`, `FacePannedFraction`, `ExtrapolatedLeadSeconds`, `ExtrapolatedTailSeconds`, and every point's `(TimeSeconds, Balance, IsExtrapolated)` within **`1e-6` absolute tolerance** (validating the `double`-throughout precision contract).
+- **End-to-end fake decoder/detector harness (closing PR #1056 deferral):** Add reusable `FakeExactSourceFrameDecoder` (`IExactSourceFrameDecoder` + `IExactSourceFrameSession`) and `FakeSourceFaceCandidateDetector` (`ISourceFaceCandidateDetector`) in `tests/Trackdub.TestDoubles/`, wired via `TrackdubSdkSessionFactory` (mirroring `MultiShotRegionalSeparationTests.cs:155-160`). Add E2E SDK tests exercising `ProposeVisualTracksAsync` → `ReviewVisualBindingAsync` → `MixPlanBuilder` (covering fixed-rate and `TargetFramesPerShot` policies, sparse/clustered track rejection, and stale revision rejection).
+
+### 8.3 Phase 2: Renderer, Receipts, `pan-lab`, Resume Invalidation, and Verification Matrix
+
+- Add `MixRenderReceipt` (`Trackdub.Domain/Mixing/MixRenderReceipt.cs`) with `ApplyAcousticMatch` and legacy `ApplyTimbrePolish` JSON deserialization alias.
+- Update `IPreviewRangeRenderer` (`PreviewRangeRenderResult.Receipt`), `PreviewRangeRenderer` (subdivided piecewise-linear gain ramp, explicit fallback hierarchy, receipt generation), `PreviewMixWorkflow`, `ExportStageHandler`, `ExportManifest`, `StageArtifactResumeEvaluator`, `DubbedSpeechDriverRenderer`.
+- Add `Trackdub.Tools pan-lab` command consuming `scripts/pan-sweep/schema.json` and real `VisualMap` JSON through production C# `PanCurveBuilder` + `PreviewRangeRenderer`, preparing directly for Phase 3 real-track recalibration.
+- Add `SpeechTakePanMixing` microbenchmark in `MediaMixingBenchmarks.cs`.
+
+#### Verification Matrix (Required Tests)
+
+| Area | Required Test Assertions |
+|---|---|
+| Domain resolver | Every `MixVisualAssociationStatus`; `MixVisualAssociationIndex.Prepare` validates and hashes tracks once across many clips; per-span `Visible` vs. `Overlap` (`ContributeAndReceive` vs. `ReceiveOnly`) authoritative on `CrossShot` clips with display-only `MixedPerSpan` rollup (never emitted on a span); `OffScreen`/`Uncertain`/`Proposed`/`Rejected`/`Stale`; tampered `VisualTrack.Proposal` hash/ID; producer-version mismatch; missing/blank `ExpectedSourceSha256` rejected as `SourceMismatch` (direct resolver defense-in-depth); cross-shot sets clip `ShotId`/`TrackId`/`MeanFaceAreaFraction` to `null` while preserving per-span `MeanFaceAreaFraction`; multi-version `DetectorProviderVersion` deterministic comma-join; pre-reflow query window used despite `ReflowTailOverrun`. |
+| Clock offset & caching | Delayed (`+0.100 s`) and negative-start (`-0.040 s`) worked examples verified end-to-end; floor-start/ceil-end rounding; 5 ms shot-boundary sliver guard; `AudioOriginOffsetCache` hits once per `(fingerprint, video stream, audio stream selector)` across repeated preview calls and separates distinct audio streams; probe failures not cached. |
+| Quality gate | Regular `1.0 fps` track passes provisional `(r = 0.35, f_min = 1.0, c_min = 0.65)` across multiple phases (`0.0`, `0.25`, `0.5`, `0.99`) on both short (`2 s`) and long (`10 s`) spans under edge-aware unclipped coverage; clustered-sparse (10 obs in 1 s of 10 s, `cov = 0.160`) and short clustered pair (2 obs in 0.1 s of 2 s, `cov = 0.400`) rejected; extreme edge pair (`[0.0, 1.99]` in `2 s`) rejected by `MaxObservationGapSeconds`; independent `CoverageRadiusSeconds` unaffected by changing `GapHoldSeconds`; single-obs middle passes as `StaticSingleObservation`, edge/too-long rejected. |
+| Curve builder | Soft/clamped `tanh`, hard bound clamp, smoothing reset at shot cuts, gap hold + ease-to-center, boundary extrapolation cap + ease + `ExtrapolatedLeadSeconds`/`ExtrapolatedTailSeconds` + pinned `IsExtrapolated` knots, inter-clip and mid-clip cut ramps, colinear pruning runs strictly after ramps, `FacePannedFraction` exactness, Python golden vectors within `1e-6`. |
+| Renderer | Constant-power subdivision (`|Δbalance| <= 0.025`) asserts `max gain err < 1e-4` and `max power err < 1e-4` on `[-0.5, +0.5]` and `[-1, +1]`; curve interpolation exactness; mono ignores pan; fallback hierarchy split (no-map → `MixRmsFallback`, map-present unresolved → `CenterFallback`, never mix-RMS); `DubbedSpeechDriverRenderer` stays centered; `TailOverhangFitter` shortened take stops reading curve cleanly. |
+| Loud error policy | With `RestoreOriginalPan == true` and non-null `VisualMapRevisionId`, missing repo, `null` return, corrupt JSON/SHA throw, load-time source mismatch, or failed audio probe fails mix build loudly and message contains recovery instruction (*"Re-run visual tracking for this source, clear the visual map revision, or disable Restore Original Pan to mix without face tracking."*). When `RestoreOriginalPan == false` (even with `ApplyTimbrePolish == true`), workflows do NOT load a corrupt/missing visual map and do NOT block rendering. |
+| Independence & parity | All 4 combinations of `RestoreOriginalPan` × `ApplyTimbrePolish` verified in `MixPlanBuilder` (association resolved whenever a revision is explicitly supplied, even with `RestoreOriginalPan == false`) and in workflows (`RestoreOriginalPan == false` skips loading); preview window starting mid-timeline produces **identical pan automation / gain curves** (matching stereo L/R balance ratios and matching samples after normalizing both renders over the overlapping slice, accounting for `normalizePeak: true`), including cut ramps; partial-preview receipts legitimately differ in range-scoped `MeanBalance`. |
+| Receipts & persistence | `MixRenderReceipt` (Domain) owns `CurrentPanPipelineVersion` and `ComputeInputFingerprint`, writes `ApplyAcousticMatch` and `PanPipelineVersion`, and reads legacy `ApplyTimbrePolish` alias; multi-span clips report weakest-link `min` density / `max` gap / `min` coverage and deterministic sorted comma-joined `DetectorProviderVersion`; legacy `mix-plan.json` and `ExportManifest` deserialize cleanly; `DubbingExecutionSnapshot.CaptureExecutionSnapshot` and `DubbingPipelineEngine` populate `MixReceiptInputFingerprintKey`, and `StageArtifactResumeEvaluator` never invokes `ffprobe`; export resume invalidates on `PanPipelineVersion`, `VisualMapRevisionId`, `PanMappingOptionsSha256`, `AudioStartOffsetFromVideoOrigin`, or toggle change regardless of whether `RestoreOriginalPan` is on or off. |
+| E2E SDK & benchmarks | `ProposeVisualTracksAsync` → `ReviewVisualBindingAsync` → `MixPlanBuilder` → `PreviewRangeRenderer` via fake decoder/detector harness; `MediaMixingBenchmarks` baseline vs. ramp shows zero per-call heap allocation and no regression. |
+
+### 8.4 Non-Goals and Deferred Work
+
+- Surround / Atmos placement (stereo balance only).
+- Automatic speaker identification or unreviewed-proposal panning.
+- Distance simulation (level, EQ, reverb from face area) — owned by `acoustic-matching-plan.md`, which consumes the per-span `MeanFaceAreaFraction` and `ShotId` plumbing introduced here.
+- Lip-sync or dubbed audio timing modifications.
+- Flipping `RestoreOriginalPan` default to `true` (Phase 3 decision based on real-track listening evidence).
+- Renaming `MixPlan.ApplyTimbrePolish` or UI/project-setting toggles (owned by `acoustic-matching-plan.md` Phase 1; only the new `MixRenderReceipt` uses `ApplyAcousticMatch` from day 1).
