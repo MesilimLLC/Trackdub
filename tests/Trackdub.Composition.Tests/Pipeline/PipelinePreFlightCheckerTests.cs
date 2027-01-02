@@ -48,6 +48,9 @@ public sealed class PipelinePreFlightCheckerTests
             () => checker.EnsureModelsAvailableAsync(StageNames.Asr, TestContext.Current.CancellationToken));
 
         Assert.Contains(StageNames.Asr, ex.ModelId, StringComparison.OrdinalIgnoreCase);
+        Assert.False(ex.CanAutoDownload);
+        Assert.DoesNotContain("Download or export the ONNX model", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Download or import the required model", ex.Message, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------ ready → no throw
@@ -156,6 +159,37 @@ public sealed class PipelinePreFlightCheckerTests
             sourceLanguageCode: "pt-BR");
 
         Assert.Equal("pt-BR", capturedSourceLanguage);
+    }
+
+    [Fact]
+    public async Task EnsureModelsAvailableAsync_passes_preferred_model_alias_for_asr_planning()
+    {
+        string? capturedAlias = null;
+        bool capturedRequireAlias = false;
+        string? capturedVariant = null;
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = req =>
+            {
+                capturedAlias = req.PreferredModelAlias;
+                capturedRequireAlias = req.RequirePreferredModelAlias;
+                capturedVariant = req.PreferredModelVariantAlias;
+                return new StageRuntimePlan { Stage = req.Stage, Status = StageRuntimePlanStatus.Ready };
+            }
+        };
+        IPipelinePreFlightChecker checker = new RuntimePlannerPreFlightChecker(planner);
+
+        await checker.EnsureModelsAvailableAsync(
+            StageNames.Asr,
+            TestContext.Current.CancellationToken,
+            sourceLanguageCode: "en",
+            preferredModelAlias: "fluid-audio-parakeet",
+            preferredModelVariantAlias: "v3",
+            requirePreferredModelAlias: true);
+
+        Assert.Equal("fluid-audio-parakeet", capturedAlias);
+        Assert.True(capturedRequireAlias);
+        Assert.Equal("v3", capturedVariant);
     }
 
     // ------------------------------------------------------------------ helpers

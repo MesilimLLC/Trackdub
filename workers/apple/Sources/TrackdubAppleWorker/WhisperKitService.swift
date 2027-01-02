@@ -47,6 +47,30 @@ actor WhisperKitService {
         }
     }
 
+    /// WhisperKit segment text can include timestamp and task tokens such as
+    /// `<|startoftranscript|>` and `<|1.56|>`. Product transcripts must keep
+    /// only the spoken words.
+    static func stripSpecialTokens(_ text: String) -> String {
+        var cleaned = ""
+        cleaned.reserveCapacity(text.count)
+        var index = text.startIndex
+        while index < text.endIndex {
+            if text[index] == "<",
+               text.index(after: index) < text.endIndex,
+               text[text.index(after: index)] == "|" {
+                if let close = text[index...].range(of: "|>") {
+                    index = close.upperBound
+                    continue
+                }
+            }
+            cleaned.append(text[index])
+            index = text.index(after: index)
+        }
+        return cleaned
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func handle(_ request: WorkerRequest) async -> WorkerResponse {
         resetCancel()
         if let fakeMode = ProcessInfo.processInfo.environment["TRACKDUB_APPLE_WORKER_FAKE_MODE"], !fakeMode.isEmpty {
@@ -463,7 +487,7 @@ actor WhisperKitService {
             var segments: [TranscriptSegmentPayload] = []
             for res in results {
                 for seg in res.segments {
-                    let clean = seg.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let clean = Self.stripSpecialTokens(seg.text)
                     if !clean.isEmpty {
                         segments.append(TranscriptSegmentPayload(
                             startSeconds: Double(seg.start),
@@ -475,7 +499,7 @@ actor WhisperKitService {
                     }
                 }
             }
-            let fullText = results.map(\.text).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            let fullText = Self.stripSpecialTokens(results.map(\.text).joined(separator: " "))
             if segments.isEmpty && !fullText.isEmpty {
                 segments.append(TranscriptSegmentPayload(
                     startSeconds: 0.0,

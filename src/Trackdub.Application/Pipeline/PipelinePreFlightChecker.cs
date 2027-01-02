@@ -11,5 +11,8 @@ public interface IPipelinePreFlightChecker
     Task EnsureModelsAvailableAsync(
         string stageName,
         CancellationToken cancellationToken = default,
-        string? sourceLanguageCode = null);
+        string? sourceLanguageCode = null,
+        string? preferredModelAlias = null,
+        string? preferredModelVariantAlias = null,
+        bool requirePreferredModelAlias = false);
 }

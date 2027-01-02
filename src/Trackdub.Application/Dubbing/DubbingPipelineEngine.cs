@@ -602,12 +602,18 @@ public sealed partial class DubbingPipelineEngine(
     {
         try
         {
+            string? preferredAlias = null;
+            target.Options.ModelPreferences?.TryGetValue(stageName, out preferredAlias);
+            string? preferredVariant = DubbingModelPreferences.GetPreferredModelVariantAlias(target.Options, stageName);
             await checker.EnsureModelsAvailableAsync(
                 stageName,
                 cancellationToken,
                 string.Equals(stageName, StageNames.Asr, StringComparison.OrdinalIgnoreCase)
                     ? target.Options.SourceLanguageCode
-                    : null).ConfigureAwait(false);
+                    : null,
+                preferredAlias,
+                preferredVariant,
+                requirePreferredModelAlias: !string.IsNullOrWhiteSpace(preferredAlias)).ConfigureAwait(false);
             return null;
         }
         catch (RequiredModelNotAvailableException ex)

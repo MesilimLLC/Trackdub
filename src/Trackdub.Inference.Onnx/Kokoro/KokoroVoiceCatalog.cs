@@ -55,6 +55,26 @@ public sealed class KokoroVoiceCatalog : IVoiceCatalog
     public static KokoroVoiceCatalog Empty() =>
         new(modelRootPath: string.Empty, []);
 
+    /// <summary>
+    /// Builds a catalog from discovered Kokoro voice ids. Unknown ids are dropped.
+    /// Used for Apple FluidAudio Kokoro voice packs, which live outside the ONNX model root.
+    /// </summary>
+    public static KokoroVoiceCatalog FromVoiceIds(IEnumerable<string> voiceIds)
+    {
+        ArgumentNullException.ThrowIfNull(voiceIds);
+        VoiceCatalogEntry[] entries =
+        [
+            .. voiceIds
+                .Where(static voiceId => !string.IsNullOrWhiteSpace(voiceId))
+                .Select(static voiceId => voiceId.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .Select(static voiceId => TryParseVoiceEntry(voiceId, out VoiceCatalogEntry? entry) ? entry : null)
+                .OfType<VoiceCatalogEntry>()
+                .OrderBy(static voice => voice.VoiceId, StringComparer.Ordinal)
+        ];
+        return new KokoroVoiceCatalog(modelRootPath: string.Empty, entries);
+    }
+
     public static KokoroVoiceCatalog KnownAvailable() =>
         new(
             modelRootPath: string.Empty,

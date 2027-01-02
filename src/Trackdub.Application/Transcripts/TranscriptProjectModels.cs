@@ -1,4 +1,5 @@
 using Trackdub.Domain;
+using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Speakers;
 using Trackdub.Domain.Transcript;
 using Trackdub.Contracts;
@@ -54,6 +55,27 @@ public sealed record InferenceModelPreferences(
         !string.IsNullOrWhiteSpace(alias)
             ? alias
             : null;
+
+    public string? GetPreferredModelAlias(string stageName) =>
+        stageName switch
+        {
+            _ when string.Equals(stageName, StageNames.Vad, StringComparison.OrdinalIgnoreCase) => VadModelAlias,
+            _ when string.Equals(stageName, StageNames.Asr, StringComparison.OrdinalIgnoreCase) => AsrModelAlias,
+            _ when string.Equals(stageName, StageNames.Diarization, StringComparison.OrdinalIgnoreCase) => DiarizationModelAlias,
+            _ when string.Equals(stageName, StageNames.Separation, StringComparison.OrdinalIgnoreCase) => SeparationModelAlias,
+            _ when string.Equals(stageName, StageNames.OverlapRescue, StringComparison.OrdinalIgnoreCase) => OverlapRescueModelAlias,
+            _ when string.Equals(stageName, StageNames.Translation, StringComparison.OrdinalIgnoreCase) => TranslationModelAlias,
+            _ when string.Equals(stageName, StageNames.Tts, StringComparison.OrdinalIgnoreCase) => TtsModelAlias,
+            _ when string.Equals(stageName, StageNames.TextRefinementAsr, StringComparison.OrdinalIgnoreCase) => TextRefinementModelAlias,
+            _ when string.Equals(stageName, StageNames.LipSync, StringComparison.OrdinalIgnoreCase) => LipSyncModelAlias,
+            _ when string.Equals(stageName, StageNames.LipSynthesis, StringComparison.OrdinalIgnoreCase) => LipSynthesisModelAlias,
+            _ => null
+        };
+
+    public bool RequiresPreferredModelAlias(string stageName) =>
+        (string.Equals(stageName, StageNames.Asr, StringComparison.OrdinalIgnoreCase) && RequireAsrModelAlias)
+        || (string.Equals(stageName, StageNames.TextRefinementAsr, StringComparison.OrdinalIgnoreCase) && RequireTextRefinementModelAlias)
+        || !string.IsNullOrWhiteSpace(GetPreferredModelAlias(stageName));
 }
 
 public sealed record RequiredDiarizationModelStatus(

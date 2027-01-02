@@ -122,6 +122,7 @@ public sealed class TranscriptGenerationService(
             EnableAsrTextRefinement = preferences.EnableAsrTextRefinement,
             ForceRerun = forceRerun,
             SourceLanguage = sourceLanguage,
+            ModelPreferences = preferences,
             CancellationToken = cancellationToken
         }).ConfigureAwait(false);
 
@@ -185,7 +186,7 @@ public sealed class TranscriptGenerationService(
         IReadOnlyList<ITranscriptGenerationStage> stages = ResolveTranscriptStages(stageName);
 
         PipelineProgressReporter.Phase(progress, stageName, "Checking models", "Checking transcript model readiness.");
-        await EnsureStageModelsReadyAsync(stageName, sourceLanguage, cancellationToken)
+        await EnsureStageModelsReadyAsync(stageName, sourceLanguage, preferences, cancellationToken)
             .ConfigureAwait(false);
 
         var context = new TranscriptGenerationContext(
@@ -242,7 +243,7 @@ public sealed class TranscriptGenerationService(
             StageNames.Vad);
         if (snapshot is null)
         {
-            await EnsureStageModelsReadyAsync(StageNames.Vad, context.SourceLanguage, cancellationToken)
+            await EnsureStageModelsReadyAsync(StageNames.Vad, context.SourceLanguage, context.ModelPreferences, cancellationToken)
                 .ConfigureAwait(false);
             context = await vadGenerationStage.ExecuteAsync(context, cancellationToken, progress)
                 .ConfigureAwait(false);
@@ -266,7 +267,7 @@ public sealed class TranscriptGenerationService(
             }
             else
             {
-                await EnsureStageModelsReadyAsync(StageNames.Vad, context.SourceLanguage, cancellationToken)
+                await EnsureStageModelsReadyAsync(StageNames.Vad, context.SourceLanguage, context.ModelPreferences, cancellationToken)
                     .ConfigureAwait(false);
                 context = await vadGenerationStage.ExecuteAsync(context, cancellationToken, progress)
                     .ConfigureAwait(false);
@@ -384,17 +385,23 @@ public sealed class TranscriptGenerationService(
     private async Task EnsureStageModelsReadyAsync(
         string stageName,
         string? sourceLanguage,
+        InferenceModelPreferences? modelPreferences,
         CancellationToken cancellationToken)
     {
         bool isAsrStage = string.Equals(stageName, StageNames.Asr, StringComparison.OrdinalIgnoreCase);
         bool isDiarizationStage = string.Equals(stageName, StageNames.Diarization, StringComparison.OrdinalIgnoreCase);
+        InferenceModelPreferences preferences = modelPreferences ?? InferenceModelPreferences.Empty;
+        RuntimeStage? runtimeStage = MapTranscriptStageToRuntimeStage(stageName);
 
         try
         {
             await preFlightChecker.EnsureModelsAvailableAsync(
                 stageName,
                 cancellationToken,
-                isAsrStage ? sourceLanguage : null).ConfigureAwait(false);
+                isAsrStage ? sourceLanguage : null,
+                preferences.GetPreferredModelAlias(stageName),
+                runtimeStage is { } stage ? preferences.GetPreferredModelVariantAlias(stage) : null,
+                preferences.RequiresPreferredModelAlias(stageName)).ConfigureAwait(false);
         }
         catch (RequiredModelNotAvailableException ex)
         {
@@ -411,6 +418,16 @@ public sealed class TranscriptGenerationService(
                 ex.ModelId);
         }
     }
+
+    private static RuntimeStage? MapTranscriptStageToRuntimeStage(string stageName) =>
+        stageName switch
+        {
+            _ when string.Equals(stageName, StageNames.Vad, StringComparison.OrdinalIgnoreCase) => RuntimeStage.Vad,
+            _ when string.Equals(stageName, StageNames.Asr, StringComparison.OrdinalIgnoreCase) => RuntimeStage.Asr,
+            _ when string.Equals(stageName, StageNames.Diarization, StringComparison.OrdinalIgnoreCase) => RuntimeStage.Diarization,
+            _ when string.Equals(stageName, StageNames.TextRefinementAsr, StringComparison.OrdinalIgnoreCase) => RuntimeStage.TextRefinement,
+            _ => null
+        };
 
     private TranscriptGenerationPipeline CreateSingleStagePipeline(
         IReadOnlyList<ITranscriptGenerationStage> stages)
@@ -970,7 +987,7 @@ public sealed class TranscriptGenerationService(
         {
             if (!skipPreflightStages.Contains(stageName))
             {
-                await EnsureStageModelsReadyAsync(stageName, request.SourceLanguage, request.CancellationToken)
+                await EnsureStageModelsReadyAsync(stageName, request.SourceLanguage, request.ModelPreferences, request.CancellationToken)
                     .ConfigureAwait(false);
             }
         }
@@ -1146,6 +1163,7 @@ public sealed class TranscriptGenerationService(
         public required bool EnableAsrTextRefinement { get; init; }
         public required bool ForceRerun { get; init; }
         public required string? SourceLanguage { get; init; }
+        public required InferenceModelPreferences ModelPreferences { get; init; }
         public required CancellationToken CancellationToken { get; init; }
     }
 

@@ -63,6 +63,15 @@ public sealed class AppleNativeNextWaveEnginesTests
     }
 
     [Fact]
+    public void WhisperKitTranscriptionEngine_StripsSpecialTokensFromSegmentText()
+    {
+        Assert.Equal(
+            "The train leaves at noon.",
+            WhisperKitTranscriptionEngine.StripSpecialTokens(
+                "<|startoftranscript|><|en|><|transcribe|><|0.00|> The train leaves at noon.<|1.56|>"));
+    }
+
+    [Fact]
     public async Task WhisperKitTranscriptionEngine_OmitsDefaultEnglishWhenSourceLanguageMissing()
     {
         string tempWav = CreateTempDummyWavFile();
