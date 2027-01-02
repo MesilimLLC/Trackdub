@@ -43,6 +43,20 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
     public QwenPooledSession? SpeechTokenizer { get; }
 
     /// <summary>
+    /// The speech tokenizer (<c>tokenizer12hz_encode.onnx</c>) is only needed to encode the
+    /// reference audio for ICL mode, i.e. when a Base request carries a reference transcript.
+    /// CustomVoice does not pay its residency pin or admission estimate.
+    /// This selector also supports lower-level embedding-only requests, but
+    /// <see cref="Qwen3TtsEngine"/> requires transcripts for Base cloning, so all accepted
+    /// Base engine requests remain subject to speech-tokenizer admission and pinning.
+    /// </summary>
+    internal static bool RequiresSpeechTokenizerPin(
+        bool isBaseModel,
+        bool requestCarriesRefText,
+        bool speechTokenizerFileExists) =>
+        isBaseModel && requestCarriesRefText && speechTokenizerFileExists;
+
+    /// <summary>
     /// Fails before any residency pin when the graphs <see cref="CreateAsync"/> pins cannot all
     /// fit their buckets' budgets. Pins are held until the engine is disposed and are never
     /// evictable, so an unfittable set would pin the first graphs and then wait forever for the
@@ -54,6 +68,7 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         PooledProviderRequest providerRequest,
         ExecutionProviderKind selectedProvider,
         ExecutionProviderKind vocoderProvider,
+        bool requestRequiresSpeechTokenizer = false,
         ExecutionProviderKind speechTokenizerProvider = ExecutionProviderKind.Cpu)
     {
         string modelDir = modelFiles.RootDirectory;
@@ -74,7 +89,10 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         if (modelFiles.IsBaseModel)
         {
             graphs.Add(("speaker_encoder.onnx", selectedProvider, talkerMayFallBack));
-            if (File.Exists(modelFiles.SpeechTokenizerPath))
+            if (RequiresSpeechTokenizerPin(
+                    modelFiles.IsBaseModel,
+                    requestRequiresSpeechTokenizer,
+                    File.Exists(modelFiles.SpeechTokenizerPath)))
             {
                 graphs.Add(("tokenizer12hz_encode.onnx", speechTokenizerProvider, speechTokenizerMayFallBack));
             }
@@ -99,7 +117,8 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         PooledProviderRequest providerRequest,
         ExecutionProviderKind vocoderProvider,
         CancellationToken cancellationToken,
-        ExecutionProviderKind speechTokenizerProvider = ExecutionProviderKind.Cpu)
+        ExecutionProviderKind speechTokenizerProvider = ExecutionProviderKind.Cpu,
+        bool requestRequiresSpeechTokenizer = false)
     {
         string modelDir = modelFiles.RootDirectory;
 
@@ -116,7 +135,10 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         if (modelFiles.IsBaseModel)
         {
             acquirers.Add(() => PinAsync(modelDir, "speaker_encoder.onnx", providerRequest, cancellationToken));
-            if (File.Exists(modelFiles.SpeechTokenizerPath))
+            if (RequiresSpeechTokenizerPin(
+                    modelFiles.IsBaseModel,
+                    requestRequiresSpeechTokenizer,
+                    File.Exists(modelFiles.SpeechTokenizerPath)))
             {
                 acquirers.Add(() => PinAsync(modelDir, "tokenizer12hz_encode.onnx", providerRequest with { Provider = speechTokenizerProvider }, cancellationToken));
             }
