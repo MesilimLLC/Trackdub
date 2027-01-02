@@ -55,6 +55,14 @@ Visual conditioning uses an explicit grid anchor. `SourceOrigin` preserves the o
 
 `TrackdubSession.ProposeVisualTracksAsync` enumerates the real source PTS once per source, decodes the union of requested shot frames in one verified session, and publishes deterministic proposal tracks through `VisualTrackProposalService`. Proposal identity includes the project/media source, shot, detector model/revision/graph/recipe and sampling policy. A same-evidence rerun is a no-op. Changed evidence replaces only unreferenced proposals; manual, confirmed, bound, active or conditioning-referenced tracks are preserved, and ambiguous ID/overlap conflicts publish nothing. Proposals never confirm a speaker.
 
+## Multi-shot semantic orchestration and mask preparation
+
+`RegionalAudioTrim` plans exact or inward-contained separation audio ranges using checked `Int128` rational clock arithmetic. Per-edge trim caps (0–100 ms, default 20 ms) are verified directly as exact rational durations without rounding caps up to PTS ticks, LCM jumps, or outward rounding. Container audio stream start offsets (`IRegionalSourceAudioProbe`) are converted exactly to the decoder's `1/sample_rate` clock; fractional conversions block rather than rounding.
+
+`TrackdubSession.PrepareMultiShotMasksAsync` validates all targets upfront in mask-optional mode (`MultiShotTargetValidator`), exports all missing/stale shot frames in one verified `IExactSourceFrameSession.ExportFramesAsync` pass, and releases the project lock before returning. `TrackdubSession.PublishPreparedMasksAsync` recomputes the trim and `InferenceRange` grid, verifies per-mask byte counts/SHA-256 against `MaskReviewEvidence.ReviewedMasks` and `TrackerRecipeJson`/`TrackerRecipeSha256`, and publishes complete coverage via `VisualConditioningPublicationService`.
+
+`TrackdubSession.SeparateReviewedShotsAsync` acquires a single batch-owned `ProjectLock`, probes audio format and enumerates real PTS once, validates every shot target upfront before any model executes, and separates shots sequentially (concurrency = 1) with non-owning child leases, per-shot `InferenceRange` masks, explicit `CombinedWithGenericFallback` support, and ordered per-shot/parent receipts (never a merged cross-shot WAV).
+
 ## Explicit overlap and face review
 
 With a current reviewed project and locally installed, hash-pinned model package:

@@ -328,6 +328,7 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, OpenVinoWhisperEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperCppAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperOnnxAudioTranscriptionEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperDinTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, Qwen3AsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, NemotronAsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, ParakeetTdtOnnxAudioTranscriptionEngine>());
@@ -467,6 +468,12 @@ public static partial class CompositionRoot
                 fullPrecision: true,
                 fullPrecisionHashes: sp.GetRequiredService<BundledModelManifestRegistry>().Entries
                     .FirstOrDefault(entry => entry.ModelId == QwenForcedAligner.FullPrecisionModelId)?.DownloadFileHashes));
+        services.AddSingleton<IForcedAlignerAdapter>(sp =>
+            new QwenDinForcedAligner(
+                ResolveForcedAlignerModelRoot(sp, QwenDinForcedAligner.DefaultModelId),
+                sp.GetService<ILogger<QwenDinForcedAligner>>(),
+                expectedFileHashes: sp.GetRequiredService<BundledModelManifestRegistry>().Entries
+                    .FirstOrDefault(entry => entry.ModelId == QwenDinForcedAligner.DefaultModelId)?.DownloadFileHashes));
         services.TryAddSingleton<IForcedAligner>(sp =>
             new RoutedForcedAligner(
                 sp.GetServices<IForcedAlignerAdapter>(),
@@ -560,9 +567,13 @@ public static partial class CompositionRoot
         }
         catch (FileNotFoundException)
         {
+            BundledModelManifestRegistry registry = sp.GetRequiredService<BundledModelManifestRegistry>();
+            string canonicalId = registry.TryResolve(modelId, out BundledModelManifestResolution? resolution) && resolution is not null
+                ? resolution.Entry.ModelId
+                : modelId;
             return System.IO.Path.Join(
                 sp.GetRequiredService<TrackdubStoragePaths>().ModelCacheDirectory,
-                modelId);
+                canonicalId);
         }
     }
 }
