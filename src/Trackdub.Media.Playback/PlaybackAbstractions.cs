@@ -320,9 +320,9 @@ public sealed class PlaybackService(
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly object deferredDisposalLock = new();
     private readonly List<PendingDeferredDisposal> pendingDeferredDisposals = [];
+    private readonly List<BackendOpenOperation> backendOpenOperations = [];
     private IPlaybackBackend? backend;
     private Task? backendOpenWork;
-    private CancellationToken backendOpenCancellationToken;
     private IPlaybackFrameSink? pendingFrameSink;
     private long openGeneration;
 
@@ -435,10 +435,18 @@ public sealed class PlaybackService(
                     });
             }
 
-            backendOpenWork = sameBackend && backendOpenWork is not null
-                ? Task.WhenAll(backendOpenWork, openWork.Task)
-                : openWork.Task;
-            backendOpenCancellationToken = ct;
+            if (sameBackend && backendOpenWork is not null)
+            {
+                backendOpenOperations.RemoveAll(operation => operation.Work.IsCompleted);
+                backendOpenOperations.Add(new BackendOpenOperation(openWork.Task, ct));
+                backendOpenWork = Task.WhenAll(backendOpenWork, openWork.Task);
+            }
+            else
+            {
+                backendOpenOperations.Clear();
+                backendOpenOperations.Add(new BackendOpenOperation(openWork.Task, ct));
+                backendOpenWork = openWork.Task;
+            }
         }
         finally
         {
@@ -646,10 +654,7 @@ public sealed class PlaybackService(
 
         // Wait outside the gate: a cancelled open still needs the gate in its own cancel
         // handler before openWork completes, and holding it here would deadlock that handoff.
-        foreach (Task disposal in deferredDisposals)
-        {
-            await disposal.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
-        }
+        await Task.WhenAll(deferredDisposals).WaitAsync(ct).ConfigureAwait(false);
 
         lock (deferredDisposalLock)
         {
@@ -696,22 +701,36 @@ public sealed class PlaybackService(
         {
             var previous = backend as IDisposable;
             Task? openWork = backendOpenWork;
-            CancellationToken openToken = backendOpenCancellationToken;
+            BackendOpenOperation[] openOperations = [.. backendOpenOperations];
             backend = null;
             backendOpenWork = null;
-            backendOpenCancellationToken = default;
+            backendOpenOperations.Clear();
             if (previous is not null && openWork is { IsCompleted: false })
             {
                 Task disposal = DisposeAfterOpenAsync(previous, openWork);
-                _ = disposal.ContinueWith(
-                    static task => _ = task.Exception,
-                    CancellationToken.None,
-                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
+                var pending = new PendingDeferredDisposal(openWork, openOperations, disposal);
                 lock (deferredDisposalLock)
                 {
-                    pendingDeferredDisposals.Add(new PendingDeferredDisposal(openWork, openToken, disposal));
+                    pendingDeferredDisposals.Add(pending);
                 }
+
+                _ = disposal.ContinueWith(
+                    completed =>
+                    {
+                        if (completed.IsFaulted)
+                        {
+                            _ = completed.Exception;
+                            return;
+                        }
+
+                        lock (deferredDisposalLock)
+                        {
+                            pendingDeferredDisposals.Remove(pending);
+                        }
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
             }
             else
             {
@@ -742,7 +761,12 @@ public sealed class PlaybackService(
             {
                 // A deferred disposal whose non-cancelled open is still running must not block
                 // Reset; a cancelled open will finish through its cancel handler and can be awaited.
-                if (!deferred.OpenWork.IsCompleted && !deferred.OpenToken.IsCancellationRequested)
+                bool openWillFinishOnCancellation =
+                    deferred.OpenWork.IsCompleted ||
+                    (deferred.Operations.Count > 0 &&
+                     deferred.Operations.All(operation =>
+                         operation.Work.IsCompleted || operation.Cancellation.IsCancellationRequested));
+                if (!openWillFinishOnCancellation)
                 {
                     continue;
                 }
@@ -759,18 +783,31 @@ public sealed class PlaybackService(
         try
         {
             await openWork.ConfigureAwait(false);
+        }
+        catch
+        {
+            // The open's failure or cancellation is handled by its caller; disposal still runs.
+        }
+
+        try
+        {
             disposableBackend.Dispose();
         }
         catch (Exception ex)
         {
-            // Observe late cleanup failures here too; ResetAsync rethrows when it awaits a
-            // completed deferred disposal.
+            // Failed disposals stay recorded so a later ResetAsync (for example preview release
+            // after cancel-cleanup swallowed the first error) still reports the failure.
             System.Diagnostics.Trace.TraceError("Deferred playback backend disposal failed: {0}", ex);
             throw;
         }
     }
 
-    private sealed record PendingDeferredDisposal(Task OpenWork, CancellationToken OpenToken, Task Disposal);
+    private sealed record BackendOpenOperation(Task Work, CancellationToken Cancellation);
+
+    private sealed record PendingDeferredDisposal(
+        Task OpenWork,
+        IReadOnlyList<BackendOpenOperation> Operations,
+        Task Disposal);
 
     private bool AttachPendingFrameSinkToCurrentBackend()
     {
