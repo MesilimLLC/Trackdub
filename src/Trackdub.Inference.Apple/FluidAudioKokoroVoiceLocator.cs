@@ -57,10 +57,12 @@ public static class FluidAudioKokoroVoiceLocator
             return;
         }
 
-        IEnumerable<string> files;
+        // EnumerateFiles is lazy: construction does not walk the tree, so traversal
+        // failures surface only while the results are materialized.
+        List<string> files;
         try
         {
-            files = Directory.EnumerateFiles(root, "*.bin", SearchOption.AllDirectories);
+            files = [.. Directory.EnumerateFiles(root, "*.bin", SearchOption.AllDirectories)];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

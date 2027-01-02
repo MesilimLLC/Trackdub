@@ -25,4 +25,33 @@ public sealed class FluidAudioKokoroVoiceLocatorTests
             Directory.Delete(root, recursive: true);
         }
     }
+
+    [Fact]
+    public void DiscoverVoiceIds_ignores_inaccessible_subdirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string root = Path.Join(Path.GetTempPath(), $"trackdub-kokoro-locator-denied-{Guid.NewGuid():N}");
+        string voices = Path.Join(root, "voices");
+        string blocked = Path.Join(root, "blocked");
+        Directory.CreateDirectory(voices);
+        Directory.CreateDirectory(blocked);
+        File.WriteAllBytes(Path.Join(voices, "af_heart.bin"), [1]);
+        File.WriteAllBytes(Path.Join(blocked, "skip.bin"), [2]);
+        File.SetUnixFileMode(blocked, UnixFileMode.None);
+        try
+        {
+            IReadOnlyList<string> voiceIds = FluidAudioKokoroVoiceLocator.DiscoverVoiceIds(root);
+
+            Assert.All(voiceIds, voiceId => Assert.Equal("af_heart", voiceId));
+        }
+        finally
+        {
+            File.SetUnixFileMode(blocked, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }
