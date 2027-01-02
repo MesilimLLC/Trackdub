@@ -5,9 +5,8 @@ namespace Trackdub.Inference.Onnx.Tests.Qwen3Tts;
 
 public sealed class Qwen3TtsPooledSessionsTests
 {
-    // The speech tokenizer is pinned and admission-checked only for ICL requests on a Base
-    // bundle that actually ships the graph; speaker-embedding-only cloning and CustomVoice
-    // must not pay its CPU-bucket estimate.
+    // This covers the lower-level selector, not engine acceptance: the engine requires a
+    // transcript for Base cloning, so its accepted Base requests always use ICL mode.
     [Theory]
     [InlineData(true, true, true, true)]
     [InlineData(true, false, true, false)]

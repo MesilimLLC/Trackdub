@@ -21,6 +21,9 @@ namespace Trackdub.Inference.Onnx.Qwen3Tts;
 /// or <see cref="Pipeline.VoiceClonePipeline"/> (Base + consent-gated cloning). Execution provider
 /// selection comes from <see cref="Runtime.Planning.StageRuntimePlan"/>; model roots from the
 /// bundled manifest via <see cref="Qwen3TtsModelFiles"/>.</para>
+/// <para>Base cloning requires a reference transcript and always uses ICL mode, including
+/// speech-tokenizer admission and pinning when the bundle contains that graph. The lower-level
+/// voice-clone pipeline supports embedding-only synthesis, but this adapter does not expose it.</para>
 /// <para>Reports the ONNX EP used through <see cref="IStageRuntimeExecutionReporter"/> for pipeline provenance.</para>
 /// </remarks>
 public sealed class Qwen3TtsEngine(
@@ -80,8 +83,8 @@ public sealed class Qwen3TtsEngine(
             }
         }
 
-        // Only an ICL (refText-carrying) request encodes reference audio with the speech
-        // tokenizer, so only those requests pin it or pay its admission estimate.
+        // The transcript guard makes every accepted Base clone request an ICL request.
+        // CustomVoice requests do not need the speech tokenizer.
         bool requiresSpeechTokenizer = isCloneRequest
             && !string.IsNullOrWhiteSpace(request.VoiceCloneReference!.ReferenceTranscript);
 
@@ -115,8 +118,7 @@ public sealed class Qwen3TtsEngine(
             // DirectML runs the language model on the GPU but the vocoder session is
             // explicitly CPU-backed, so account the full operation against CPU admission.
             // TensorRT-RTX Base ICL synthesis likewise runs its speech tokenizer on CPU (see
-            // CreatePinnedPipelineAsync), so it also takes CPU admission; speaker-embedding-only
-            // Base synthesis and CustomVoice are unchanged.
+            // CreatePinnedPipelineAsync), so it also takes CPU admission; CustomVoice is unchanged.
             ExecutionProviderKind admissionProvider = pipeline.SelectedProvider is ExecutionProviderKind.DirectMl
                 || (pipeline.IsBaseModel && requiresSpeechTokenizer && pipeline.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
                 ? ExecutionProviderKind.Cpu

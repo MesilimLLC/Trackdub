@@ -43,18 +43,12 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
     public QwenPooledSession? SpeechTokenizer { get; }
 
     /// <summary>
-    /// Fails before any residency pin when the graphs <see cref="CreateAsync"/> pins cannot all
-    /// fit their buckets' budgets. Pins are held until the engine is disposed and are never
-    /// evictable, so an unfittable set would pin the first graphs and then wait forever for the
-    /// rest. The talker prefill, decode and code predictor graphs are also leased together for
-    /// each synthesis; the vocoder and speaker encoder run on their own providers.
-    /// </summary>
-    /// <summary>
     /// The speech tokenizer (<c>tokenizer12hz_encode.onnx</c>) is only needed to encode the
     /// reference audio for ICL mode, i.e. when a Base request carries a reference transcript.
-    /// Speaker-embedding-only cloning and CustomVoice must not pay its residency pin or its
-    /// admission estimate: on memory-constrained machines that alone can push the CPU bucket
-    /// over budget and reject a pipeline that would otherwise fit.
+    /// CustomVoice does not pay its residency pin or admission estimate.
+    /// This selector also supports lower-level embedding-only requests, but
+    /// <see cref="Qwen3TtsEngine"/> requires transcripts for Base cloning, so all accepted
+    /// Base engine requests remain subject to speech-tokenizer admission and pinning.
     /// </summary>
     internal static bool RequiresSpeechTokenizerPin(
         bool isBaseModel,
@@ -62,6 +56,13 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         bool speechTokenizerFileExists) =>
         isBaseModel && requestCarriesRefText && speechTokenizerFileExists;
 
+    /// <summary>
+    /// Fails before any residency pin when the graphs <see cref="CreateAsync"/> pins cannot all
+    /// fit their buckets' budgets. Pins are held until the engine is disposed and are never
+    /// evictable, so an unfittable set would pin the first graphs and then wait forever for the
+    /// rest. The talker prefill, decode and code predictor graphs are also leased together for
+    /// each synthesis; the vocoder and speaker encoder run on their own providers.
+    /// </summary>
     internal static void ValidateAdmission(
         Qwen3TtsModelFiles modelFiles,
         PooledProviderRequest providerRequest,
