@@ -22,10 +22,10 @@ public static class PlaybackNativePrewarm
             {
                 LibMpvNativeLibrary.EnsureLoaded(runtimeLibraryPath);
             }
-            catch (DllNotFoundException)
+            catch (Exception)
             {
                 // Best-effort warm-up only; the real open path will retry and
-                // fall back to LibVLC via AvaloniaPlaybackCapabilityProbe if this fails.
+                // report playback as unavailable if this fails.
             }
         });
     }

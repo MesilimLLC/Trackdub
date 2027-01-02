@@ -37,7 +37,7 @@ public enum TransientFailureKind
 /// <see langword="true"/> when the exception's runtime type name or message
 /// maps to a known transient classification. Pure reflection + message
 /// matching so Domain has no upward package dependency (Microsoft.Data.Sqlite,
-/// ONNX Runtime, LibVLC, SharpCompress, etc. are not referenced). See
+/// ONNX Runtime, SharpCompress, etc. are not referenced). See
 /// <c>docs/internal/pipeline-readiness-spec.md</c> §4.1 + §7 for the
 /// platform-gated heuristics.
 /// </summary>

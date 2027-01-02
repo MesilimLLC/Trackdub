@@ -70,28 +70,6 @@ Each entry should include:
 - attribution required? yes
 - notes: Managed NuGet analyzers used for project glossary matching in Arabic, Japanese, and Chinese. Lockfiles pin the Lucene.NET/ICU4N transitive closure used by this beta package family, and composition tests instantiate/tokenize through the registered analyzers as a runtime-load smoke test. Korean glossary matching remains on Trackdub's managed fallback scanner; no native dictionaries, Java runtime, Python runtime, or sidecar tokenizer is added in this slice.
 
-## LibVLCSharp (.NET bindings for LibVLC)
-
-- name: LibVLCSharp
-- version / revision: centrally pinned in Directory.Packages.props
-- source URL: <https://www.nuget.org/packages/LibVLCSharp>
-- license: LGPL-2.1-or-later
-- commercial use allowed? yes
-- redistribution allowed? yes, provided LGPL-2.1 obligations are met (dynamic linking, no source modifications)
-- attribution required? yes
-- notes: .NET bindings for the LibVLC media framework. Trackdub links to LibVLC dynamically (LGPL compliance). No modifications are made to the LibVLC or LibVLCSharp source. Used in `Trackdub.Media.Playback` as one of two composited playback backends (libmpv is the primary compositor; LibVLC is the fallback). Bundling the native LibVLC runtime and any Avalonia-specific video-rendering control is a packaging concern of the consuming desktop product, not the public core, and is documented in that product's own third-party notices.
-
-## LibVLC on Linux (system-installed)
-
-- name: LibVLC (system package)
-- version / revision: system-provided (distro package manager)
-- source URL: <https://www.videolan.org/vlc/>
-- license: LGPL-2.1-or-later
-- commercial use allowed? yes
-- redistribution allowed? n/a — not bundled; users install via their system package manager
-- attribution required? yes (license notice in documentation)
-- notes: On Linux, no NuGet runtime package is available. `Trackdub.Media.Playback`'s `LibVlcRuntimeLocator` falls back to the system-installed `libvlc.so`. End users must install VLC (e.g., `sudo apt install vlc` or equivalent) for the LibVLC playback backend to function.
-
 ## Trackdub.OnnxRuntime.Dnnl.Native (generated package)
 
 - name: ONNX Runtime with oneDNN/DNNL execution provider

@@ -1,13 +1,10 @@
-# Playback native runtime layout (libmpv / LibVLC)
+# Playback native runtime layout (libmpv)
 
 Avalonia video preview uses composited frame backends. Native libraries must be present where
-[`LibMpvRuntimeLocator`](../../src/Trackdub.Media.Playback/LibMpvRuntimeLocator.cs) and
-[`LibVlcRuntimeLocator`](../../src/Trackdub.Media.Playback/LibVlcRuntimeLocator.cs) probe,
+[`LibMpvRuntimeLocator`](../../src/Trackdub.Media.Playback/LibMpvRuntimeLocator.cs) probes,
 relative to `AppContext.BaseDirectory` (the published app folder).
 
-**Primary strategy:** ship libmpv under `native/{rid}/` in publish output. LibVLC on Windows and
-macOS comes from NuGet (`VideoLAN.LibVLC.Windows` / `VideoLAN.LibVLC.Mac`). On Linux, LibVLC is
-typically the system package (`vlc` / `libvlc`).
+**Primary strategy:** ship libmpv under `native/{rid}/` in publish output.
 
 **Fallback (optional):** startup bootstrap may download libmpv into the user profile when bundled
 copies are missing (Windows `%LocalAppData%\Trackdub\native\{rid}`, macOS
@@ -43,11 +40,6 @@ automatically.
   native/
     win-x64/
       libmpv-2.dll          # also accepts libmpv-1.dll, mpv-2.dll, mpv-1.dll
-  libvlc/                   # from VideoLAN.LibVLC.Windows
-    win-x64/
-      libvlc.dll
-      libvlccore.dll
-      plugins/...
 ```
 
 Flat `{base}/libmpv-2.dll` is also probed when walking parent directories.
@@ -59,11 +51,6 @@ Flat `{base}/libmpv-2.dll` is also probed when walking parent directories.
   native/
     osx-arm64/              # or osx-x64
       libmpv.2.dylib        # also libmpv.1.dylib, libmpv.dylib
-  libvlc/                   # from VideoLAN.LibVLC.Mac
-    osx-arm64/
-      libvlc.dylib
-      libvlccore.dylib
-      plugins/...
 ```
 
 User-cache fallback: `~/Library/Application Support/Trackdub/native/{rid}/`.
@@ -78,28 +65,21 @@ native/
     libmpv.so.2             # also libmpv.so.1, libmpv.so
 ```
 
-**LibVLC (default: system install):**
-
-- Bundled: `libvlc/linux-x64/libvlc.so` (if you ship a tree).
-- Otherwise locator checks `/usr/lib`, `/usr/lib/x86_64-linux-gnu`, `/usr/lib/aarch64-linux-gnu`,
-  `/usr/lib64` for `libvlc.so` / `libvlc.so.*`.
-
-Install example: `sudo apt install vlc` (Debian/Ubuntu).
+Without a bundle, install libmpv from the distribution, for example `sudo apt install libmpv2` (Debian/Ubuntu).
 
 ## Backend selection
 
 [`AvaloniaPlaybackCapabilityProbe`](../../src/Trackdub.App.Avalonia/Playback/AvaloniaPlaybackCapabilityProbe.cs)
 sets `PreferredBackend = LibMpv` when `ILibMpvRuntimeLocator.ResolveRuntimeLibraryPath()` is
-non-null; otherwise `LibVlc`.
+non-null. It is the only Avalonia playback backend.
 
-[`PlaybackService`](../../src/Trackdub.Media.Playback/PlaybackAbstractions.cs) retries LibVLC if
-LibMpv open fails.
+If libmpv is missing or fails to open, [`PlaybackService`](../../src/Trackdub.Media.Playback/PlaybackAbstractions.cs) reports
+playback as unavailable.
 
 ## Verification checklist
 
 1. **Locators** — After publish or `dotnet run`, paths resolve:
    - `ILibMpvRuntimeLocator.ResolveRuntimeLibraryPath()` → non-null when `native/{rid}/` is present.
-   - `ILibVlcRuntimeLocator.ResolveRuntimePath()` → non-null (bundled `libvlc/` or Linux system path).
 
 2. **Probe** — Open a project with video; UI `PlaybackSummary` should show `Backend: LibMpv` when
    libmpv is bundled.
@@ -112,4 +92,4 @@ On failures, check `%LOCALAPPDATA%\Trackdub\trackdub.log` (Windows) or platform 
 ## Debug logging
 
 In **Debug** / `TRACKDUB_DEV_BUILD`, [`AvaloniaPlaybackComposition`](../../src/Trackdub.App.Avalonia/Playback/AvaloniaPlaybackComposition.cs)
-logs resolved libmpv and LibVLC paths once at startup (when a logger is available).
+logs the resolved libmpv path once at startup (when a logger is available).
