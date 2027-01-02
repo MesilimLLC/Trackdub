@@ -501,7 +501,7 @@ public sealed class PlaybackServiceTests
         resetWatch.Stop();
 
         Assert.True(
-            resetWatch.Elapsed < TimeSpan.FromSeconds(5),
+            resetWatch.Elapsed < TimeSpan.FromSeconds(4),
             $"ResetAsync should be capped before the slow open returns, took {resetWatch.Elapsed}.");
         Assert.Equal(0, backend.DisposeCount);
 
