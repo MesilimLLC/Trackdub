@@ -660,14 +660,25 @@ public sealed class PlaybackService(
         Task allDisposals = Task.WhenAll(deferredDisposals);
         using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         waitCts.CancelAfter(DeferredDisposalWaitCap);
+        bool observedCompletion = false;
         try
         {
             await allDisposals.WaitAsync(waitCts.Token).ConfigureAwait(false);
+            observedCompletion = true;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // Wait cap elapsed; slow disposals finish in the background and keep any fault
             // recorded for a later ResetAsync to report.
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            observedCompletion = allDisposals.IsCompleted;
+            throw;
         }
         finally
         {
@@ -675,7 +686,7 @@ public sealed class PlaybackService(
             {
                 pendingDeferredDisposals.RemoveAll(deferred =>
                     deferredDisposals.Contains(deferred.Disposal) &&
-                    (allDisposals.IsCompleted || deferred.Disposal.IsCompletedSuccessfully));
+                    (observedCompletion || deferred.Disposal.IsCompletedSuccessfully));
             }
         }
     }
