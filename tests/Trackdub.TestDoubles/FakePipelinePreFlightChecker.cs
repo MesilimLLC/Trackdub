@@ -32,8 +32,14 @@ public sealed class FakePipelinePreFlightChecker : IPipelinePreFlightChecker
     public Task EnsureModelsAvailableAsync(
         string stageName,
         CancellationToken cancellationToken = default,
-        string? sourceLanguageCode = null)
+        string? sourceLanguageCode = null,
+        string? preferredModelAlias = null,
+        string? preferredModelVariantAlias = null,
+        bool requirePreferredModelAlias = false)
     {
+        _ = preferredModelAlias;
+        _ = preferredModelVariantAlias;
+        _ = requirePreferredModelAlias;
         cancellationToken.ThrowIfCancellationRequested();
         CallCount++;
         _checkedStageNames.Add(stageName);

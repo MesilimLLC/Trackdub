@@ -158,6 +158,37 @@ public sealed class PipelinePreFlightCheckerTests
         Assert.Equal("pt-BR", capturedSourceLanguage);
     }
 
+    [Fact]
+    public async Task EnsureModelsAvailableAsync_passes_preferred_model_alias_for_asr_planning()
+    {
+        string? capturedAlias = null;
+        bool capturedRequireAlias = false;
+        string? capturedVariant = null;
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = req =>
+            {
+                capturedAlias = req.PreferredModelAlias;
+                capturedRequireAlias = req.RequirePreferredModelAlias;
+                capturedVariant = req.PreferredModelVariantAlias;
+                return new StageRuntimePlan { Stage = req.Stage, Status = StageRuntimePlanStatus.Ready };
+            }
+        };
+        IPipelinePreFlightChecker checker = new RuntimePlannerPreFlightChecker(planner);
+
+        await checker.EnsureModelsAvailableAsync(
+            StageNames.Asr,
+            TestContext.Current.CancellationToken,
+            sourceLanguageCode: "en",
+            preferredModelAlias: "fluid-audio-parakeet",
+            preferredModelVariantAlias: "v3",
+            requirePreferredModelAlias: true);
+
+        Assert.Equal("fluid-audio-parakeet", capturedAlias);
+        Assert.True(capturedRequireAlias);
+        Assert.Equal("v3", capturedVariant);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static StageRuntimePlan BlockedPlan(

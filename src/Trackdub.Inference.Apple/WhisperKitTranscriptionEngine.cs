@@ -141,12 +141,24 @@ public sealed class WhisperKitTranscriptionEngine(
             AppleTranscriptSegmentPayload item = finalPayloads[i];
             double start = Math.Max(0.0, item.StartSeconds);
             double end = Math.Max(start, item.EndSeconds);
+            string text = StripSpecialTokens(item.Text);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
             segments.Add(new RecognizedTranscriptSegment(
-                Index: i,
+                Index: segments.Count,
                 StartSeconds: start,
                 EndSeconds: end,
-                Text: item.Text.Trim(),
+                Text: text,
                 DetectedLanguage: payload.Locale ?? sourceLanguage));
+        }
+
+        if (expectSpeech && segments.Count == 0)
+        {
+            LastExecutionSummary = BuildExecutionSummary(plan, variant, response, "WhisperKit returned zero final transcript segments.");
+            throw new AppleWorkerException("empty_final_transcript", "WhisperKit completed with zero final transcript segments.");
         }
 
         return segments;
@@ -190,5 +202,33 @@ public sealed class WhisperKitTranscriptionEngine(
             PlannedAcceleration: planned,
             VerifiedAcceleration: verified,
             ExecutionVerificationLevel: verificationLevel);
+    }
+
+    internal static string StripSpecialTokens(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        var builder = new System.Text.StringBuilder(text.Length);
+        int index = 0;
+        while (index < text.Length)
+        {
+            if (index + 1 < text.Length && text[index] == '<' && text[index + 1] == '|')
+            {
+                int close = text.IndexOf("|>", index + 2, StringComparison.Ordinal);
+                if (close >= 0)
+                {
+                    index = close + 2;
+                    continue;
+                }
+            }
+
+            builder.Append(text[index]);
+            index++;
+        }
+
+        return string.Join(' ', builder.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 }

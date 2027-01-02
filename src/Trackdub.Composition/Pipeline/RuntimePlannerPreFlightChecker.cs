@@ -17,7 +17,10 @@ public sealed class RuntimePlannerPreFlightChecker(
     public async Task EnsureModelsAvailableAsync(
         string stageName,
         CancellationToken cancellationToken = default,
-        string? sourceLanguageCode = null)
+        string? sourceLanguageCode = null,
+        string? preferredModelAlias = null,
+        string? preferredModelVariantAlias = null,
+        bool requirePreferredModelAlias = false)
     {
         RuntimeStage? stage = MapStageNameToRuntimeStage(stageName);
         if (stage is null)
@@ -28,9 +31,13 @@ public sealed class RuntimePlannerPreFlightChecker(
         StageRuntimePlanningRequest planningRequest = await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
             new StageRuntimePlanningRequest(
                 stage.Value,
+                PreferredModelAlias: preferredModelAlias,
                 SourceLanguage: string.Equals(stageName, StageNames.Asr, StringComparison.OrdinalIgnoreCase)
                     ? sourceLanguageCode
-                    : null),
+                    : null,
+                RequirePreferredModelAlias: requirePreferredModelAlias
+                    || !string.IsNullOrWhiteSpace(preferredModelAlias),
+                PreferredModelVariantAlias: preferredModelVariantAlias),
             runtimePlanningPreferences,
             cancellationToken).ConfigureAwait(false);
 

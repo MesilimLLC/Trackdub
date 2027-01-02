@@ -1,5 +1,6 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Inference.Apple;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Kokoro;
 using Trackdub.Infrastructure.Logging;
@@ -10,13 +11,31 @@ namespace Trackdub.Composition.Tts;
 /// Holds the process-wide Kokoro catalog, initialized asynchronously during host startup.
 /// Scope resolution reads the current snapshot and never performs filesystem enumeration.
 /// </summary>
-public sealed class KokoroVoiceCatalogHolder(
-    BenchmarkModelPathResolver modelPathResolver,
-    IApplicationLogger logger)
+public sealed class KokoroVoiceCatalogHolder
 {
+    private readonly BenchmarkModelPathResolver modelPathResolver;
+    private readonly IApplicationLogger logger;
+    private readonly string? fluidAudioKokoroModelsDirectory;
     private readonly SemaphoreSlim initializeGate = new(1, 1);
     private IVoiceCatalog catalog = KokoroVoiceCatalog.KnownAvailable();
     private volatile bool initialized;
+
+    public KokoroVoiceCatalogHolder(
+        BenchmarkModelPathResolver modelPathResolver,
+        IApplicationLogger logger)
+        : this(modelPathResolver, logger, fluidAudioKokoroModelsDirectory: null)
+    {
+    }
+
+    internal KokoroVoiceCatalogHolder(
+        BenchmarkModelPathResolver modelPathResolver,
+        IApplicationLogger logger,
+        string? fluidAudioKokoroModelsDirectory)
+    {
+        this.modelPathResolver = modelPathResolver ?? throw new ArgumentNullException(nameof(modelPathResolver));
+        this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        this.fluidAudioKokoroModelsDirectory = fluidAudioKokoroModelsDirectory;
+    }
 
     public IVoiceCatalog Current => Volatile.Read(ref catalog);
 
@@ -75,6 +94,30 @@ public sealed class KokoroVoiceCatalogHolder(
 
     private async Task LoadCatalogCoreAsync()
     {
+        IVoiceCatalog onnxCatalog = await LoadOnnxCatalogAsync().ConfigureAwait(false);
+        IReadOnlyList<string> appleVoiceIds = FluidAudioKokoroVoiceLocator.DiscoverVoiceIds(fluidAudioKokoroModelsDirectory);
+        if (appleVoiceIds.Count == 0)
+        {
+            Volatile.Write(ref catalog, onnxCatalog);
+            return;
+        }
+
+        HashSet<string> mergedIds = new(StringComparer.Ordinal);
+        foreach (VoiceCatalogEntry voice in onnxCatalog.GetVoices())
+        {
+            mergedIds.Add(voice.VoiceId);
+        }
+
+        foreach (string voiceId in appleVoiceIds)
+        {
+            mergedIds.Add(voiceId);
+        }
+
+        Volatile.Write(ref catalog, KokoroVoiceCatalog.FromVoiceIds(mergedIds));
+    }
+
+    private async Task<IVoiceCatalog> LoadOnnxCatalogAsync()
+    {
         try
         {
             BenchmarkModelCandidate candidate = modelPathResolver.ResolveSingle("kokoro-onnx");
@@ -84,23 +127,23 @@ public sealed class KokoroVoiceCatalogHolder(
                 modelRootPath = KokoroVoiceCatalog.ResolveRootContainingVoices(modelRootPath);
                 if (!string.IsNullOrWhiteSpace(modelRootPath))
                 {
-                    IVoiceCatalog loadedCatalog = await KokoroVoiceCatalog.LoadAsync(modelRootPath).ConfigureAwait(false);
-                    Volatile.Write(ref catalog, loadedCatalog);
+                    return await KokoroVoiceCatalog.LoadAsync(modelRootPath).ConfigureAwait(false);
                 }
             }
+
+            return KokoroVoiceCatalog.Empty();
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            // The model root is absent (not installed, or removed by an uninstall):
-            // publish the honest empty catalog instead of the known-available list,
-            // which would advertise voices that cannot be synthesized.
-            logger.LogWarning("Kokoro model root is absent; publishing an empty voice catalog.", ex);
-            Volatile.Write(ref catalog, KokoroVoiceCatalog.Empty());
+            // The ONNX model root is absent (not installed, or removed by an uninstall).
+            // Apple FluidAudio Kokoro voices may still be present and are merged by the caller.
+            logger.LogWarning("Kokoro ONNX model root is absent; checking Apple Kokoro voice packs.", ex);
+            return KokoroVoiceCatalog.Empty();
         }
         catch (Exception ex)
         {
             logger.LogWarning("Kokoro model path could not be resolved or catalog loaded; using known-available voices.", ex);
-            Volatile.Write(ref catalog, KokoroVoiceCatalog.KnownAvailable());
+            return KokoroVoiceCatalog.KnownAvailable();
         }
     }
 }
