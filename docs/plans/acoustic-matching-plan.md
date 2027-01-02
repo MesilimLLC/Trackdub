@@ -221,7 +221,14 @@ coverage and false acceptance on contaminated and dry controls, then test
 held-out real scenes blind against manual profiles. Record evidence count,
 confidence, rejection reason and selected profile. Explicit overrides win.
 Below threshold use an approved environment preset or dry. If qualification
-fails, ship 3A alone. Defer face-area modulation and distance simulation.
+fails, ship 3A alone.
+
+## Phase 3C — Speaker distance and acoustic perspective
+
+The [follow-up specification](../specs/acoustic-matching-phase-3c.md)
+defines optional face-area modulation, calibrated camera and microphone
+range, and distance simulation. Require 3A for rendering. Only recorded
+perspective estimation depends on 3B. Qualify each driver independently.
 
 ## Phase 4 — defaults and migration
 
