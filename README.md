@@ -155,7 +155,7 @@ product carries tiered features, activation, and support.
 
 ## Requirements
 
-- .NET 11 SDK (11.0.100)
+- .NET 11 SDK (11.0.101)
 - FFmpeg (for audio/video processing)
 - libmpv (for playback)
 - Optional: Docker with the NVIDIA Container Toolkit, for the Linux GPU container
