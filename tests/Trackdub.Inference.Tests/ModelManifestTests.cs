@@ -2387,7 +2387,7 @@ public sealed partial class ModelManifestLoaderTests
                 manifest.DownloadFileSources[file],
                 StringComparison.Ordinal);
         });
-        Assert.Equal(["default", "windows-rtx"], manifest.Variants.Select(v => v.Alias));
+        Assert.Equal(["default", "windows-rtx-din"], manifest.Variants.Select(v => v.Alias));
         Assert.Equal(
             ["encoder.onnx", "decoder_joint.onnx"],
             manifest.Optimization!.Olive!.Components);

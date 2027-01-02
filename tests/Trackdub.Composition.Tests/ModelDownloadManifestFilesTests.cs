@@ -275,7 +275,7 @@ public sealed class ModelDownloadManifestFilesTests
     }
 
     [Fact]
-    public void ResolveRequiredFiles_for_nemotron_asr_windows_rtx_excludes_fp32_weights()
+    public void ResolveRequiredFiles_for_nemotron_asr_windows_rtx_din_excludes_fp32_weights()
     {
         Assert.True(
             BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
@@ -283,7 +283,7 @@ public sealed class ModelDownloadManifestFilesTests
         BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
             candidate.ModelId.Equals("tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx", StringComparison.OrdinalIgnoreCase));
 
-        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry, "windows-rtx");
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry, "windows-rtx-din");
 
         Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
         Assert.Contains("NOTICE.md", files, StringComparer.OrdinalIgnoreCase);
