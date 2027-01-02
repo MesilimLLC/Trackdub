@@ -319,8 +319,8 @@ public sealed class SortFormerDiarizationEngineTests
             // Confirm TRT-RTX (or its documented DirectML fallback on non-NVIDIA hardware) was
             // actually selected — not a silent CPU fallback the caller never notices.
             string selectedProvider = engine.LastExecutionSummary!.SelectedProvider;
-            string expectedTensorRtRtx = ExecutionProviderLabelFormatter.Format(ExecutionProviderKind.TensorRTRtx);
-            string expectedDirectMl = ExecutionProviderLabelFormatter.Format(ExecutionProviderKind.DirectML);
+            string expectedTensorRtRtx = ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx);
+            string expectedDirectMl = ProviderNames.FormatProviderLabel(ExecutionProviderKind.DirectMl);
 
             Assert.Contains(
                 selectedProvider,
