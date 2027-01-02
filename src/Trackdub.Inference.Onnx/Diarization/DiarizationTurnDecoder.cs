@@ -59,7 +59,7 @@ internal static class DiarizationTurnDecoder
             }
 
             double spanStart = Math.Clamp(start * step, 0d, durationSeconds);
-            double spanEnd = end == frames ? durationSeconds : Math.Clamp(end * step, spanStart, durationSeconds);
+            double spanEnd = Math.Clamp(end * step, spanStart, durationSeconds);
             if (spanEnd <= spanStart)
             {
                 return;
