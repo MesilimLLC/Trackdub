@@ -20,6 +20,7 @@ public sealed partial class RuntimePlannerTests
         Assert.Equal("asr", entry.Task);
         Assert.Equal("nemotron-asr", entry.EngineFamily);
         Assert.Equal(NemotronAsrPinnedRevision, entry.Revision);
+        Assert.Contains("trt-rtx", entry.ExpectedRuntime ?? string.Empty);
         Assert.Equal("d569fbe78b48fbb04e169d324f5d25463838ceed7b5fc3bfe209872441979bd9", entry.Sha256);
 
         string[] expectedFiles =
@@ -109,5 +110,6 @@ public sealed partial class RuntimePlannerTests
         Assert.Equal(
             Path.GetFullPath(Path.Join(root, "windows-rtx/encoder_step.onnx")),
             Path.GetFullPath(plan.ModelEntryPath!));
+        Assert.DoesNotContain(plan.Warnings, warning => warning.Code == RuntimePlanWarningCode.ExpectedRuntimeMismatch);
     }
 }

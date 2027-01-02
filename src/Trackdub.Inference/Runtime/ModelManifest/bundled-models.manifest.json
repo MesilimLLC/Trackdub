@@ -1519,7 +1519,7 @@
           ]
         }
       },
-      "expected_runtime": "windows-ml|onnxruntime-migraphx|onnxruntime-directml",
+      "expected_runtime": "trt-rtx|windows-ml|onnxruntime-migraphx|onnxruntime-directml",
       "provider_id": "tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx",
       "variants": [
         {

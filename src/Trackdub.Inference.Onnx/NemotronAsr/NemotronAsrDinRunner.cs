@@ -124,6 +124,14 @@ internal static partial class NemotronAsrDinRunner
         return NemotronAsrLanguagePrompts.ResolvePromptIndex(meta.PromptDictionary, sourceLanguage, autoPromptId);
     }
 
+    internal static int ComputeEncodedFrames(DinMetadata meta, int curChunkLen, long preCacheFrames)
+    {
+        long effFrames = curChunkLen - preCacheFrames;
+        return effFrames <= 0
+            ? 0
+            : (int)Math.Min((effFrames + meta.SubsamplingFactor - 1) / meta.SubsamplingFactor, meta.ValidOutLen);
+    }
+
     public static (string Text, string? DetectedLanguage) DecodeVocabTokens(
         IReadOnlyDictionary<long, string> vocab,
         IEnumerable<long> tokenIds,
@@ -585,10 +593,7 @@ internal static partial class NemotronAsrDinRunner
                 cacheLastChannelLen[0] = encOut.Single(static o => string.Equals(o.Name, "next_cache_last_channel_len", StringComparison.Ordinal)).AsTensor<int>().GetValue(0);
                 encMs += sw.Elapsed.TotalMilliseconds;
 
-                long effFrames = curChunkLen - meta.PreEncodeCacheFramesNext;
-                int encodedFrames = effFrames <= 0
-                    ? 0
-                    : (int)Math.Min((effFrames + meta.SubsamplingFactor - 1) / meta.SubsamplingFactor, meta.ValidOutLen);
+                int encodedFrames = ComputeEncodedFrames(meta, curChunkLen, preCacheFrames);
 
                 sw.Restart();
                 for (int t = 0; t < encodedFrames; t++)

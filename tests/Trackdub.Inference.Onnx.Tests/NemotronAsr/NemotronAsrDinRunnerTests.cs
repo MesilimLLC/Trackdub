@@ -74,6 +74,40 @@ public sealed class NemotronAsrDinRunnerTests
     }
 
     [Fact]
+    public void ComputeEncodedFrames_SubtractsCacheActuallyPresentInChunk()
+    {
+        var meta = new NemotronAsrDinRunner.DinMetadata(
+            BlankTokenId: 13087,
+            MaxSymbolsPerStep: 10,
+            DecoderHiddenSize: 640,
+            JointDim: 1024,
+            NumDecoderLayers: 2,
+            SampleRate: 16_000,
+            NumMelBins: 128,
+            SubsamplingFactor: 8,
+            MaxMelFrames: 121,
+            ChunkFeatureFramesFirst: 98,
+            ChunkFeatureFramesNext: 112,
+            ShiftFeatureFramesFirst: 98,
+            ShiftFeatureFramesNext: 112,
+            PreEncodeCacheFramesFirst: 0,
+            PreEncodeCacheFramesNext: 9,
+            ValidOutLen: 14,
+            RightContext: 13,
+            AttentionCacheShape: [24, 1, 28, 1024],
+            ConvolutionCacheShape: [24, 1, 1024, 8],
+            DefaultPromptId: 0,
+            StripLangTags: true,
+            PromptDictionary: new Dictionary<string, long>());
+
+        // First chunk: no pre-encode cache present, so all 98 frames count (ceil(98/8)=13).
+        Assert.Equal(13, NemotronAsrDinRunner.ComputeEncodedFrames(meta, curChunkLen: 98, preCacheFrames: 0));
+        // Next chunk: 9 cache frames + 112 new frames; only the 112 new frames count (112/8=14).
+        Assert.Equal(14, NemotronAsrDinRunner.ComputeEncodedFrames(meta, curChunkLen: 121, preCacheFrames: 9));
+        Assert.Equal(0, NemotronAsrDinRunner.ComputeEncodedFrames(meta, curChunkLen: 9, preCacheFrames: 9));
+    }
+
+    [Fact]
     public void NormalizeBaseLanguage_StripsLocaleSuffixForDashAndUnderscoreForms()
     {
         Assert.Equal("es", NemotronAsrDinRunner.NormalizeBaseLanguage("es-ES"));
