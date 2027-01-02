@@ -164,6 +164,11 @@ internal static class DiarizationTurnDecoder
                     continue;
                 }
 
+                if (probability < 0f || probability > 1f)
+                {
+                    throw new InvalidOperationException($"Expected {options.ModelLabel} probabilities in [0, 1].");
+                }
+
                 if (probability >= options.OverlapThreshold)
                 {
                     activeSpeakerCount++;
