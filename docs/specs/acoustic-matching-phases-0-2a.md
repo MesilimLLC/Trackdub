@@ -14,13 +14,30 @@ owns visual loading, pan, receipt transport and the base resume fingerprint.
 | 1 | Phase 0 and pan Phase 2 | Compatible settings, measured clip receipts and resume checks | Exact legacy on/off output |
 | 2A | Phase 1 and frozen acceptance margins | Explicit local EQ candidate | Change spectral stage only for opted-in runs |
 
-Keep enablement separate from algorithm selection. Introduce a versioned
-acoustic mode in project mix settings, execution options and saved plans.
-Missing mode means `Legacy` for both new and old projects. Offer `LocalEqV1`
-only by explicit selection through the same preview and export options.
-Reject unknown modes with actionable validation. Switching off bypasses
-both effects regardless of stored mode. Switching back on restores the
-chosen mode. The lip-sync driver always runs with both effects disabled.
+Keep enablement separate from algorithm selection. The project mix setting is
+the persisted source of truth. At a project-bound run boundary, an omitted
+per-run override inherits the project value; an explicit override applies to
+that invocation and is not persisted unless a separate project-settings
+update is requested. The owning entry point resolves project settings plus
+any explicit run override before constructing `DubbingSessionOptions`; the
+options passed into the engine are effective values, not unresolved
+preferences. Direct SDK callers may set the effective values on
+`DubbingSessionOptions` without a project. A saved mix plan is a derived
+snapshot, not an override. Rebuild it when its setting snapshot differs from
+the current effective option. Missing project mode means `Legacy`, including
+for new projects. `LocalEqV1` requires explicit selection. Unknown mode
+values fail validation. Switching the enable toggle off bypasses both effects
+regardless of mode. The lip-sync driver always runs with both effects
+disabled.
+
+Apply these resolution rules to project settings, per-run options and saved
+`mix-plan.json` snapshots. `ApplyAcousticMatch` and `AcousticMatchMode` are
+canonical. `ApplyTimbrePolish` is a read-compatible legacy alias for the
+enablement value. A run override wins for that run; it does not write back to
+project settings. A saved plan records the resolved enablement and mode that
+created it, plus the project-settings revision used for the snapshot. It
+cannot override newer project or explicit per-run values. Rebuild the plan
+when any effective snapshot value differs.
 
 | Enabled | Effective mode | Spectral stage | Room stage |
 | --- | --- | --- | --- |
@@ -28,12 +45,38 @@ chosen mode. The lip-sync driver always runs with both effects disabled.
 | Yes | Legacy | Existing matcher | Existing snippet convolution |
 | Yes | LocalEqV1 | Qualified local EQ or bypass | Existing snippet convolution |
 
+The stable configured mode enum is `AcousticMatchMode { Legacy = 0,
+LocalEqV1 = 1, PooledEqV1 = 2 }`. `PooledEqV1` is reserved for Phase 2B.2;
+Phase 2A rejects it as unsupported. The effective receipt enum adds
+`Off = 0` and uses `Legacy = 1`, `LocalEqV1 = 2`, `PooledEqV1 = 3`.
+
 A spectral skip passes unchanged speech to the room stage. A room skip
 preserves the spectral result. Keep the order EQ, room, pan, mix. Neither
 a successful benchmark nor a version bump changes project selection.
 Require a separate reviewed promotion decision for new-project defaults
 and a separate migration decision for existing projects. Retain the legacy
 path while any supported selection depends on it.
+
+For JSON, `ApplyAcousticMatch` is canonical and `ApplyTimbrePolish` is a
+legacy alias. If both are present, canonical wins independent of property
+order. Each spelling may occur at most once under ordinal case-insensitive
+property-name matching; any present value must have the required JSON type.
+Both distinct canonical and legacy properties may be present. Explicit
+`null`, wrong JSON types or duplicate spellings are invalid. Project settings
+with no enablement use the historical `true` default. A project-bound run
+request with no override member inherits the project value. A standalone
+`DubbingSessionOptions` uses its historical `true` default when the member is
+missing. Saved `mix-plan.json` with no member is read as a legacy snapshot
+with `true`, then rebuilt if it differs from current effective settings. New
+JSON writes only `ApplyAcousticMatch`.
+
+`AcousticMatchMode` accepts one exact, case-sensitive enum string. Missing
+project mode or missing standalone `DubbingSessionOptions` mode means
+`Legacy`. A project-bound run request with no mode override inherits the
+project mode. A saved plan with no mode is a legacy snapshot. Explicit
+`null`, numbers, other JSON types, unknown strings and duplicate property
+names under ordinal case-insensitive matching are invalid. If project and
+run values are both supplied, the run value wins for that invocation.
 
 ## 2. Phase 0 — evidence before tuning
 
@@ -58,6 +101,11 @@ legacy observations unmeasured. Never infer success from a toggle.
    Include impulses, aligned speech, gain-only changes, silence, clipping,
    sparse speech, bleed, competing speech, filtering, separation artifacts,
    boundary contamination, shifted starts and shortened takes.
+   Add known-transfer recovery cases by applying a deterministic, known
+   spectral curve to clean speech. Recovery of that curve within a tolerance
+   frozen before tuning is a hard Phase 2A gate. Include narrow and broad
+   curves and channel filtering so stratification cannot pass by dropping
+   the bins where the known effect occurs.
 2. Use three to five real scenes for exploration and rejection only. Include
    cross-language dialogue and off-screen speech. Separate calibration and
    held-out scenes by source and speaker. Freeze a broader independent set
@@ -77,29 +125,96 @@ legacy observations unmeasured. Never infer success from a toggle.
    LSD that fails preservation or listening checks.
 5. Commit a versioned threshold table before candidate tuning. Include
    units, direction, minimum observations, acceptable regressions per
-   class, confidence rule, baseline repeatability and resource budgets.
+   class, a maximum false-skip rate by fixture class, confidence rule,
+   baseline repeatability and resource budgets. A false skip is a labeled
+   usable example rejected or left unverified by the candidate gate.
    Missing thresholds or insufficient evidence yield **unqualified**.
    Keep held-out results out of threshold selection.
+
+### Phase 0 observation and read contract
+
+Add an optional `IAcousticStageObserver` seam around the production renderer.
+It reports read-only sample views for `DryTake`, `AfterSpectral`,
+`AfterRoom`, `AfterPan`, `RangePreNormalize` and `FinalRange`, each tagged
+with clip/span ID, sample rate, channel layout, frame origin and frame count.
+Views are valid only during the callback. Observers cannot mutate buffers or
+change control flow. With no observer, the render path must do no capture,
+copy or callback work. A standalone acoustic fixture command uses this seam
+before the pan-lab exists and writes isolated spectral artifacts.
+
+The same fixture harness installs an `IAudioRangeReadObserver` at artifact
+range reads. It records artifact role/hash, requested half-open source frame
+range, actual guarded read range and owning dependency. The preview test
+asserts the actual reads are inside the dependency closure plus explicitly
+declared STFT/resampler support. Checking only the planner's dependency list
+does not satisfy the no-unrelated-read requirement.
+
+### Audio-quality evidence and false-skip policy
+
+Quality records identify evidence source, source revision, metric version,
+measurements and one of `Qualified`, `Rejected`, `Insufficient` or
+`Unverified`. Use these evidence sources:
+
+- Sample inspection provides finite-value, clipping/saturation, true-peak,
+  voiced-activity and local-noise measurements.
+- Accepted transcript intervals provide positive overlap evidence when
+  different speaker IDs overlap. Transcript non-overlap is not proof that
+  bleed or an untranscribed speaker is absent.
+- Existing separation receipts may provide versioned per-speaker confidence,
+  residual or bleed measurements when the producer actually records them.
+  Missing metadata stays `Unverified`; do not invent a confidence score.
+- Boundary contamination uses exact stem/source alignment, segment bounds,
+  available pre/post speech regions and the candidate's declared analysis
+  support. Unavailable context remains unverified.
+
+Hard measurable vetoes include non-finite samples, clipping beyond the
+calibrated limit, known competing-speaker overlap and known separation
+failure. Candidate audio proxies for bleed or artifact detection require
+labeled fixture and held-out evidence for both detection and false-skip rate.
+Do not declare a stem clean solely because it is a vocal stem. Unknown
+competing-speech or separation evidence excludes a pooled donor. For local
+EQ, unknown evidence is recorded and admitted only if the versioned local
+gate passes its Phase 0 false-skip and listening budgets. If a class lacks
+labels or exceeds its predeclared false-skip budget, that gate is
+unqualified. Phase 2A must skip safely for that class until better evidence
+is available.
 
 ## 3. Phase 1 — compatible control and truthful evidence
 
 ### Settings and public API
 
 Use `ApplyAcousticMatch` as the canonical setting and “Match scene acoustics”
-as the UI label. Preserve `DubbingSessionOptions.ApplyTimbrePolish` with its
-existing public bool getter and init accessor forwarding to the same value.
-Keep existing public constructor signatures, named arguments and record
-deconstruction shapes. Add new members without changing positional arity.
-Retain CLI aliases and TUI behavior. Defer compiler obsolescence warnings
-until a reviewed deprecation window so warning-as-error clients still build.
+as the UI label. `DubbingSessionOptions` is currently a non-positional record
+with a parameterless construction shape. Preserve the existing public
+`ApplyTimbrePolish` bool getter and init accessor. Implement both properties
+over one `_applyAcousticMatch` field initialized to `true`. The generated
+record copy operation copies that single field, and synthesized equality and
+hashing compare the effective field once. If C# code initializes both
+properties, the last init setter executed wins. The JSON converter has
+canonical-key precedence instead, independent of JSON property order. Keep
+the old property accessor names and init metadata for source and binary
+compatibility. Do not add either setting to a positional parameter list.
+Use the same JSON converter for `DubbingSessionOptions` wherever it is
+serialized. It reads the legacy and canonical aliases with canonical
+precedence and writes only `ApplyAcousticMatch`; reflection serialization
+that emits both aliases is not a supported wire format.
 
-Read both legacy JSON casings. Canonical wins regardless of property order.
-Explicit false survives. Missing enablement retains the historical true.
-Write only the canonical setting to new documents. Normalize legacy keys
-before snapshot comparison. Exercise settings mappers, saved mix plans,
+`MixPlan` is a non-positional record with an explicit public constructor.
+Phase 1 preserves its existing constructor signature, the
+`ApplyTimbrePolish` parameter name, and public property. Add
+`ApplyAcousticMatch` over the same backing value, and include the resolved
+`AcousticMatchMode` and source settings revision as non-positional snapshot
+properties. Its `with` copies and synthesized equality compare the shared
+enablement value once. If C# initializes both aliases, the last init setter
+wins; JSON canonical-key precedence is independent of order. Use the same
+canonical JSON read/write rules above for `MixPlan`; new files write only
+`ApplyAcousticMatch`. `MixPlanBuilder` receives resolved values and never
+resolves project settings itself.
+
+Retain CLI aliases and TUI behavior. Exercise settings mappers, saved plans,
 requests, SDK, CLI, UI, export manifests and lip synthesis. Compile an old
 source caller with warnings as errors and run a prebuilt old client against
-the new assemblies. Review any public API baseline delta.
+the new assemblies. Review the public API baseline.
 
 ### Visual gate and receipt scope
 
@@ -108,21 +223,153 @@ eligibility. Use the following table for **all acoustic modes through 2A**.
 
 | Pan | Selected revision | Visual evidence | Revision and offset inputs |
 | --- | --- | --- | --- |
-| Off | Any | `NotLoaded` | null and rational 0/1, no read or probe |
-| On | None | `NoVisualMap` | null and rational 0/1, no read or probe |
+| Off, mode Legacy or LocalEqV1 | Any | `NotRequested` | null and rational 0/1, no read or probe |
+| On | None | `NoRevision` | null and rational 0/1, no read or probe; per-clip association is `NoVisualMap` |
 | On | Valid | `Loaded` | Verified revision and cached audio origin offset |
-| On | Selected but unusable | Pan §6.1 failure | No successful render or reusable receipt |
+| On | Selected but unusable | Required pan failure | No successful render or reusable receipt |
 
-Do not synthesize `NotEligible` from a disabled loader. Preserve pan's
-diagnostic association fields when present. Mark acoustic scope `Clip`.
-No span claims applied EQ, wet values or pooling in these phases. Retain
-visual diagnostics separately from actual DSP outcomes.
+`VisualEvidenceState` is a render-level field. `VisualAssociationStatus` and
+`VisualPoolingEligibility` on each clip are nullable. With `NotRequested` or
+`AuxiliaryUnavailable`, leave them null. With `NoRevision`, the requested
+resolver reports `NoVisualMap` and visual pooling is `NotEligible`. With
+`Loaded`, preserve the exact pan resolver values. Never synthesize
+`NotEligible` from a loader that was not requested. Mark acoustic scope
+`Clip`. No span claims applied EQ, wet values or pooling in these phases.
+`VisualEvidenceState` describes the pan visual loader. Phase 2B.1's optional
+pooled lookup has a separate `MixAcousticVisualEvidence.State`, so both
+evidence outcomes can be represented independently.
+The persisted evidence states are `NotRequested`, `NoRevision`, `Loaded`,
+`AuxiliaryUnavailable` and `LegacyUnspecified`. A required pan failure is a
+structured failed-stage result with no reusable `MixRenderReceipt`.
 
-Extend `MixClipAcousticReceipt` inside `MixRenderReceipt`. Record requested
-and effective algorithm, stage status, stable reason, actual wet fraction,
-LSD units and before/after values, voiced support, gain and compensation
-bounds, applied compensation and any limiting. Unavailable values are
-null. Preserve old receipts as historical data without inventing measurements.
+### Receipt schema and acoustic Phase 1 fields
+
+Pan Phase 2 introduces `MixRenderReceipt.SchemaVersion = 1` and the
+render-level visual evidence state above. Acoustic Phase 1 writes
+`SchemaVersion = 2`. Pan curve math and spectral algorithm versions are
+independent fields and version counters. Schema 2 also adds render-header
+`FingerprintFormatVersion`, `AcousticPipelineVersion`, `ReuseDisposition`,
+the canonical `FingerprintInputs` record and its `InputFingerprint` digest.
+Increment the acoustic pipeline version when DSP, calibration interpretation,
+quality gates or acoustic eligibility semantics change with identical inputs.
+
+Schema 2 adds these exact `MixClipAcousticReceipt` fields, with unavailable
+measurements null and enums serialized by stable names. Reason codes are
+stable machine codes, never localized or raw exception messages. Durations
+and measurements are finite `double?`; frame counts are nonnegative
+`long?`; version identifiers and reason codes are `string?`.
+
+| Field | Meaning |
+| --- | --- |
+| `RequestedMode` | Configured mode, including when disabled |
+| `EffectiveMode` | `Off`, `Legacy`, `LocalEqV1` or `PooledEqV1` actually selected; Phase 2A rejects pooled mode |
+| `Scope` | `Clip` for Phase 1; `None` when disabled |
+| `SpectralStatus`, `SpectralReasonCode`, `SpectralFailureClass` | Applied, skipped, fallback or disabled with stable reason and failure class |
+| `SpectralAlgorithmVersion`, `SpectralCalibrationVersion` | Exact algorithm and frozen calibration identifiers |
+| `ReferenceVoicedFrameCount`, `TakeVoicedFrameCount` | Frames accepted by each voiced mask |
+| `ReferenceVoicedSeconds`, `TakeVoicedSeconds` | Accepted support duration for each side |
+| `SpectralWetRatio`, `SpectralLsdBeforeDb`, `SpectralLsdAfterDb` | Applied wet and measured dB-domain LSD |
+| `RmsCompensationDb` | Actual constant clip compensation, signed in dB |
+| `GainLimitApplied`, `AppliedGainMinDb`, `AppliedGainMaxDb`, `LimitReasonCode` | Whether and how the curve was bounded |
+| `RoomToneStatus`, `RoomToneReasonCode`, `RoomToneFailureClass`, `RoomToneAlgorithmVersion`, `RoomToneCalibrationVersion`, `RoomToneWetRatio` | Independent room stage outcome and provenance |
+| `FallbackFromMode`, `FallbackToMode`, `FallbackReasonCode` | Requested path, actual replacement and stable cause; all null without fallback |
+
+The receipt enum and nullability contract is:
+
+```csharp
+public enum EffectiveAcousticMatchMode
+{
+    Off = 0,
+    Legacy = 1,
+    LocalEqV1 = 2,
+    PooledEqV1 = 3,
+}
+
+public enum AcousticFailureClass
+{
+    Deterministic = 0,
+    Retryable = 1,
+}
+
+public enum AcousticProcessingScope
+{
+    None = 0,
+    Clip = 1,
+    Span = 2,
+}
+
+public sealed record MixClipAcousticReceipt(
+    AcousticMatchMode RequestedMode,
+    EffectiveAcousticMatchMode EffectiveMode,
+    AcousticProcessingScope Scope,
+    MixAcousticStageStatus SpectralStatus,
+    string? SpectralReasonCode,
+    AcousticFailureClass? SpectralFailureClass,
+    string? SpectralAlgorithmVersion,
+    string? SpectralCalibrationVersion,
+    long? ReferenceVoicedFrameCount,
+    long? TakeVoicedFrameCount,
+    double? ReferenceVoicedSeconds,
+    double? TakeVoicedSeconds,
+    double? SpectralWetRatio,
+    double? SpectralLsdBeforeDb,
+    double? SpectralLsdAfterDb,
+    double? RmsCompensationDb,
+    bool? GainLimitApplied,
+    double? AppliedGainMinDb,
+    double? AppliedGainMaxDb,
+    string? LimitReasonCode,
+    MixAcousticStageStatus RoomToneStatus,
+    string? RoomToneReasonCode,
+    AcousticFailureClass? RoomToneFailureClass,
+    string? RoomToneAlgorithmVersion,
+    string? RoomToneCalibrationVersion,
+    double? RoomToneWetRatio,
+    AcousticMatchMode? FallbackFromMode,
+    AcousticMatchMode? FallbackToMode,
+    string? FallbackReasonCode);
+```
+
+`RequestedMode` is always the configured enum, including while disabled.
+`EffectiveMode` is `Off` when disabled. In that case `Scope` is `None` and
+stage outcomes are `Disabled`; stage measurement, version, limiting and
+fallback fields are null. For an enabled stage that did not run, retain its
+status and stable reason/failure class while stage measurements stay null.
+For a stage that ran, report actual measurements; a limiter reports
+`GainLimitApplied = false` when checked but not needed, and `true` with
+limits/reason when applied. `Scope` is `Clip` through Phase 1 and `Span` for
+Phase 2B pooled spectral outcomes. Room-tone stays clip-scoped.
+
+`MixRenderReceipt` also adds render-wide `ReuseDisposition` with
+`Reusable`, `RetryRequired` and `IncompleteInputs`. Schema 2 writes the
+`FingerprintFormatVersion = 2` canonical record described below.
+
+For schema 2, spectral and room stages are clip-scoped. Phase 2B.1 adds
+span-level evidence in schema 3 without reinterpreting these clip fields.
+Schema 1 reads as schema 2 with `RequestedMode = Legacy`, effective mode
+`Off` or `Legacy` derived from the old enable flag, and `Scope = None` or
+`Clip` to match. Preserve `SpectralStatus`, map the schema 1 stable
+`SpectralReason` to `SpectralReasonCode`, and map `SpectralWet`,
+`SpectralLsdBefore` and `SpectralLsdAfter` to their schema 2 `...Ratio` and
+`...Db` names. Preserve `RoomToneStatus`, map `RoomToneReason` to
+`RoomToneReasonCode` and `RoomToneWet` to `RoomToneWetRatio`.
+Set algorithm/calibration versions, voiced support, compensation, limits,
+failure classes and fallback fields null because schema 1 did not record
+them. Preserve existing schema 1 visual state and clip values. When
+`RestoreOriginalPan` is false, normalize pan version, options hash and map
+revision to null and offset to 0/1. When pan is active, preserve its schema 1
+header values as historical diagnostics; they do not make its V1 digest
+reusable.
+If a historical schema 1 receipt lacks `VisualEvidenceState`, use
+`LegacyUnspecified`; do not infer that the map was loaded from `NoVisualMap`
+or `NotEligible`. Keep its format 1 digest as historical data, set
+`FingerprintInputs = null` and `ReuseDisposition = IncompleteInputs`, and
+force one rerender before reuse. New writes use schema 2 and format 2.
+Receipts without any schema 1 mix receipt remain ordinary legacy manifests.
+Schema 2 reads as schema 3 with `SpanEvidenceState = LegacyUnspecified` and
+an empty span array; it does not claim that no spans were eligible. New
+schema 3 writes use `NotRequested` when pooled span resolution did not run
+and `Captured` when it ran and recorded every evaluated span.
 
 | Status | Required interpretation | Examples |
 | --- | --- | --- |
@@ -139,71 +386,245 @@ Remove unused fallback impulse and counter helpers after confirming no callers.
 Propagate cancellation. Preserve existing stage inputs on recoverable DSP
 failure. Never turn pan's required evidence errors into DSP skips.
 
+Every skipped stage has a stable reason and a `Deterministic` or `Retryable`
+failure class. Missing artifacts, measured insufficiency, unsupported mode
+and known conflicts are deterministic when their complete inputs are hashed.
+Transient reads, artifact-store outages and environment-dependent DSP
+failures are retryable. Cancellation has no reusable receipt. A manifest with
+a retryable stage outcome uses `ReuseDisposition = RetryRequired`; the
+resume evaluator must reject it even when the fingerprint matches. If any
+required content hash is unavailable, use `IncompleteInputs`. A deterministic
+skip can be reused only when its evidence and active mode are complete in the
+fingerprint.
+
 ### Fingerprint and resume
 
-Extend `MixRenderReceipt.ComputeInputFingerprint` once for both execution
-snapshot and manifest. Retain pan's version and options rules. Normalize
-inactive revision and `AudioStartOffsetFromVideoOrigin` as above. Include
-effective acoustic mode, algorithm and calibration versions, active settings,
-sample rate and channels, stable clip IDs, original and fitted intervals,
-take and reference content identities, and the selected legacy room source
-and pre-roll window when used. Distinguish absent artifacts from unknown
-hashes. Reuse verified artifact hashes. Never key by path alone.
+Use one versioned `MixReceiptFingerprintInputV2` record and one hash routine
+for `DubbingExecutionSnapshot`, preview, `ExportStageHandler` and
+`ExportManifest.MixReceipt`. The record is created by a shared application
+builder from resolved effective options and the complete prepared `MixPlan`.
+Domain owns its immutable primitive value types and deterministic canonical
+encoding. `MixRenderReceipt.ComputeInputFingerprint(input)` is the only hash
+entry point. Format version 2 supersedes the six-input pan fingerprint. A
+manifest with only the older fingerprint is readable for history but must
+rerender once before it can be reused.
 
-Extend pan §7.3's little-endian encoding with ordinal field order, invariant
-numbers, exact rational offsets, explicit nulls and stable tie breakers.
-Sort unordered dependencies by stable IDs and interval, retaining real
-multiplicity. Preserve order where it changes audio. Exclude diagnostics,
-wall time, cache hits and inactive candidate settings. Existing
-`ExportResumeGating` keys still cover format, enablement, pan, loudness
-and target LUFS, source/speech/ducking/background gains, subtitle options
-and encoder. Continue comparing them alongside the receipt fingerprint.
+The root record has this exact field shape; nested records are immutable
+Domain value types:
 
-Capture the synchronous baseline in `DubbingExecutionSnapshot`. Complete
-active dependencies asynchronously in `DubbingPipelineEngine` before
-resume assessment. Persist the same value in `ExportStageHandler`.
-Keep both `StageArtifactResumeEvaluator` entry points free of probes and
-analysis. Fail closed on missing required hashes, missing snapshot key,
-fingerprint mismatch or an unprovable candidate selection. Preserve pan
-§7.3 legacy manifest behavior only for equivalent legacy output. A failed
-transient DSP read must not make a degraded export reusable as a success.
+```csharp
+public sealed record MixReceiptFingerprintInputV2(
+    int FingerprintFormatVersion,
+    bool ApplyAcousticMatch,
+    AcousticMatchMode? EffectiveAcousticMode,
+    int? AcousticPipelineVersion,
+    bool RestoreOriginalPan,
+    int? PanPipelineVersion,
+    string? PanMappingOptionsSha256,
+    Guid? VisualMapRevisionId,
+    MixVisualEvidenceState PanVisualEvidenceState,
+    RationalValue AudioStartOffsetFromVideoOrigin,
+    MixRenderFormatFingerprintInput RenderFormat,
+    ImmutableArray<MixArtifactFingerprintInput> Artifacts,
+    ImmutableArray<MixSpeechClipFingerprintInput> SpeechClips,
+    ImmutableArray<MixAcousticReferenceFingerprintInput> AcousticReferences,
+    ImmutableArray<MixTimelineMediaFingerprintInput> TimelineMedia,
+    ImmutableArray<MixDuckingFingerprintInput> DuckingRegions,
+    ImmutableArray<MixPoolFingerprintInput> Pools,
+    MixAcousticVisualEvidence? AcousticVisualEvidence);
+```
+
+`FingerprintFormatVersion` is exactly `2`. `EffectiveAcousticMode` and
+`AcousticPipelineVersion` are null when matching is disabled; the enable bit
+remains included so toggling changes the digest. When matching is enabled,
+the effective mode and active pipeline version are required. The pan fields
+are required only when `RestoreOriginalPan` is true; otherwise pan version,
+options hash and map revision are null, `PanVisualEvidenceState` is
+`NotRequested`, and offset is exactly 0/1.
+`AcousticVisualEvidence` is null except when pooled mode requests optional
+visual input. It contains the selected revision (nullable), typed visual
+evidence state, stable unavailable cause and failure class (when unavailable),
+and verified offset (nullable unless loaded), as defined in the Phase 2B.1
+specification.
+
+The V2 record covers all mix-affecting inputs:
+
+| Record section | Canonical contents |
+| --- | --- |
+| Versions and controls | Fingerprint format version; active pan and acoustic pipeline versions; resolved enablement and mode; output sample rate, channel layout and mix format |
+| Pan evidence | When pan is enabled, options hash, map revision, visual evidence state and exact rational audio offset. When disabled, pan version, options hash and revision are null, evidence is `NotRequested`, and offset is 0/1 |
+| Source artifacts | Verified hashes for normalized source, original mix, vocal stem and ambiance stem when their contents affect the render |
+| Speech takes | Stable clip/segment IDs, original and fitted intervals, start/duration, gain/fade inputs, take hash and fit-map identity |
+| Acoustic references | Exact source sample windows, source/stem alignment, resampler version, analysis rate, channel layout and spectral aggregation rule; legacy room-convolution source hash and exact pre-roll sample window when active |
+| Background and timeline media | Content hashes, stable IDs, source ranges, placement, gain, channel mapping and loop/trim behavior for background, ambiance and media clips |
+| Ducking | Ordered duck regions, source/trigger identity, start/end and lead/tail, mix gain and algorithm version |
+| Environment and pools | When pooled mode is active, environment revision/assignments, scope, channel-profile revision, speaker evidence, speech-map anchors, donor membership and synthesis keys |
+
+Nested value contracts are fixed as follows. `MixRenderFormatFingerprintInput`
+contains sample rate, output channel layout, sample encoding and mix-format
+version. `MixArtifactFingerprintInput` contains a stable artifact role, a
+`Present`/`Absent` state and SHA-256. `Present` requires a verified hash;
+`Absent` requires a null hash. A required artifact whose hash is unknown
+returns an `Incomplete` build result and produces no fingerprint record.
+Unknown is never serialized as absent or as a null hash. Speech-clip values
+contain stable clip and segment IDs, original and fitted half-open intervals,
+resolved start/duration, gain/fade inputs, take artifact identity, fit-map
+identity and complete synthesis key. Acoustic-reference values contain the
+exact half-open source-frame interval, source/stem alignment, resampler
+version, analysis rate, channel layout, downmix/aggregation rule and declared
+filter support. When legacy room convolution is active, include its source
+artifact identity and exact half-open pre-roll frame interval here.
+Timeline-media values contain stable ID, verified artifact
+identity, source interval, placement, gain, channel mapping and loop/trim
+behavior. Ducking values contain trigger/source identity, ordered start/end,
+lead/tail, gain and algorithm version. Pool values contain the canonical
+pool-key digest, environment and assignment revisions, scope, channel-profile
+revision, speaker evidence revisions, speech-map anchors, ordered donor
+membership and gate/algorithm versions. Collections preserve multiplicity;
+their required ordering is specified below.
+
+This record covers background, ambiance, media-clip and ducking-region
+content. Existing export gating separately covers downstream container,
+subtitle and encoder choices. Reuse verified artifact hashes where available.
+A path, revision label or declared dependency without a verified content
+hash is insufficient. Missing required hashes produce `IncompleteInputs`.
+
+Canonical encoding uses ordinal field order, explicit nulls, invariant
+numbers, exact rational offsets and deterministic collection ordering. Sort
+artifacts by stable role; speech clips by clip ID then segment ID; reference
+windows by clip ID, source start frame, end frame and artifact role; timeline
+media by stable media ID then timeline start and source range; duck regions by
+timeline start, end and trigger ID; pools by pool-key digest, with members by
+clip ID, source interval, mapped output interval and evidence version. Keep
+all repeated entries. Preserve order where it changes audio. Encode GUIDs as
+RFC 4122 bytes, integers and IEEE-754 finite doubles little-endian, strings
+as UTF-8 with a byte-length prefix, and rational values as signed numerator
+plus positive denominator. Explicit nulls have a distinct tag from empty
+values. Exclude timestamps, warnings, cache hits, raw exception text and
+inactive DSP settings.
+`PanMappingOptionsSha256` and pan pipeline version are null whenever pan is
+off. Changing inactive pan defaults does not invalidate reuse. A pooled mode
+may independently include its active visual evidence state, revision and
+offset.
+
+`DubbingExecutionSnapshot.CaptureExecutionSnapshot` stores the reserved
+`INCOMPLETE:2` sentinel until the complete input record is resolved. This
+sentinel is not a hash and can never match. `DubbingPipelineEngine` replaces
+it with the complete V2 digest before resume assessment. `PreviewMixWorkflow`
+uses the same builder and record. Every direct `ExportStageHandler` call
+uses that builder, including calls outside `DubbingPipelineEngine`. If the
+record cannot be completed, the handler may render but marks the manifest
+non-reusable. `ExportManifest.MixReceipt` stores the same complete canonical
+record and digest. `StageArtifactResumeEvaluator` remains pure and accepts
+reuse only for a complete V2 digest matching the snapshot and a reusable
+receipt.
+
+Acoustic skips have a stable reason code and `Deterministic` or `Retryable`
+failure class. Missing stems, unsupported mode and measured insufficiency
+are deterministic while all evidence and hashes remain unchanged. Transient
+artifact reads, store outages and environment-dependent DSP failures are
+retryable. Any receipt with a retryable acoustic failure has
+`ReuseDisposition = RetryRequired`; resume rejects it even when the input
+digest matches. Cancellation produces no reusable manifest. Deterministic
+fallbacks may be reused only when their evidence and mode are fingerprinted.
 
 ## 4. Phase 2A — local spectral candidate
 
-1. Retain the original transcript interval independently of placement.
-   Read only its usable vocal-stem samples. Analyze the actual fitted take.
-   Exclude boundary padding and partial windows. Use audio-only evidence
-   for every clip, including no-map, off-screen and uncertain cases.
-2. Estimate a local noise floor and select voiced frames adaptively on
-   each side. Reject clipping, low support, competing speech, bleed and
-   separation artifacts using versioned, fixture-calibrated checks. Record
-   each rejection reason. Unknown cleanliness fails qualification.
-3. Compare distributions without assuming simultaneous phonemes across
-   languages. Stratify voiced frames by shared coarse spectral shape
-   (for example low/high spectral tilt and centroid bins fixed in Phase 0).
-   Match bin mass to the smaller supported fraction on either side,
-   normalize weights and cap individual frame influence. Reject insufficient
-   common support. Compare against unweighted and gain-only controls on
-   cross-language fixtures. Do not tune solely for reference similarity.
-4. Remove broadband level from each envelope. Compute the smoothed
-   reference-minus-take curve in dB, bound gain and blend with the dry
-   signal. Sweep limits below the legacy ±12 dB and start wet-ceiling
-   trials at 0.5. Reduce authority for weak support or extreme mismatch.
-   Pin window and hop in time, FFT rounding, quefrency cutoff, padding,
-   overlap-add normalization and wet law in the versioned candidate.
-5. Bound RMS compensation to ±3 dB initially, skip near-silence and limit
-   boost to available headroom. Preserve sample count and alignment.
-   Compensate algorithmic delay before cropping. Test an impulse through
-   a forced known curve and aligned speech through the full path. Require
-   zero direct-path sample lag at both rates, check group delay over the
-   passband against the frozen tolerance, and verify no drift at clip ends.
-   Measure the direct path separately from reflected energy.
-6. For preview, inspect plan metadata for the requested window. Materialize
-   intersecting takes, required reference windows, room pre-roll and prior
-   dry activity needed for ducking only. Analyze complete participating
-   clips so seeking does not change their curves. Cache by active dependency
-   fingerprint with bounded memory. Compare cold/warm and full-render
-   slices before range normalization. Assert unrelated audio is never read.
+### Signal contract
+
+The matcher reads the original vocal-stem interval and the complete rendered
+take. The take's natural duration is preserved. No source-to-take affine
+stretch is inferred from the ratio of transcript and TTS durations. If an
+actual time-stretch was performed, its explicit fit metadata is recorded;
+otherwise the local spectral estimator compares whole eligible voiced-frame
+distributions and does not claim temporal phoneme alignment.
+
+Reference and take are converted to the candidate's explicit analysis sample
+rate by a deterministic anti-aliased polyphase windowed-sinc resampler. Equal
+rates bypass resampling. Its coefficient version, delay and crop convention
+are part of the algorithm version. Source read intervals are half-open and
+converted to integer frames with floor at the start and ceil at the end,
+then bounded by the declared analysis guards. Resampling may read only its
+declared filter support beyond the semantic interval.
+
+For mono, analyze the mono channel. For stereo, compute each channel's STFT
+and average channel powers before estimating the envelope. Do not time-domain
+downmix, since that can cancel out-of-phase speech. Apply one identical EQ
+curve to both take channels and preserve channel layout. Unsupported layouts
+receive a stable skip reason until a candidate defines them.
+
+All matching, LSD and known-transfer tests use the same versioned common
+band. Its lower edge is the greater of the configured lower edge and the
+lowest reliably resolved analysis bin. Its upper edge is the lesser of the
+configured upper edge and the highest valid bin below both signal Nyquist
+limits. Edge-bin exclusions, window/hop durations, FFT rounding, cepstral
+cutoff, padding, voiced mask and weighting are frozen in the calibration.
+Numerical band edges and support thresholds remain subject to Phase 0.
+
+### Evidence and transfer estimation
+
+1. Use the Phase 0 quality evidence contract. Audio proxies must have labeled
+   support and a false-skip budget. Known overlap, clipping and measured
+   separation failure veto the affected frames. Missing separation metadata
+   remains unverified for pooling. Audio-only local EQ is eligible only when
+   its own versioned gate meets held-out false-skip and listening budgets.
+2. Select voiced frames independently on each side. Estimate the source
+   noise floor from annotated or detected non-speech intervals with recorded
+   provenance. When no usable interval exists, mark the noise estimate
+   unverified and apply the measured local gate. Record exact accepted frame
+   support and every rejection reason.
+3. Compare distributions without simultaneous phoneme assumptions. Compare
+   the selected stratification against both unweighted and gain-only
+   controls. Stratification based on channel-dependent features passes only
+   if the known-transfer recovery gate succeeds, including a channel-filtered
+   reference and a take with different spectral tilt.
+4. Remove broadband level independently from both envelopes. Derive the
+   smoothed reference-minus-take curve in dB over the shared band. Constrain
+   the curve's adjacent-bin slope per octave using a calibration parameter.
+   Use the same frequency grid and curve for all frames in a clip.
+5. Wet blending interpolates the correction in dB. For each bin, multiply
+   the estimated curve by wet, convert that dB gain to linear amplitude and
+   apply it to the complex STFT coefficient before overlap-add. Do not
+   crossfade a processed waveform against dry audio. The wet ceiling, gain
+   bounds, slope bound, smoothing and wet law are versioned calibration
+   parameters. No value is chosen before Phase 0 measurement.
+6. A known-transfer fixture is a hard gate before tuning or promoting the
+   candidate. Measure recovered-vs-known gain error over supported bins,
+   impulse alignment, passband group delay and end-to-end speech preservation
+   at both sample rates and channel layouts. Freeze tolerance and minimum
+   support before comparing candidate stratification methods.
+
+### Level and timing behavior
+
+Compute level compensation as one constant for the entire clip from the
+complete accepted voiced-frame set. Form the union of accepted voiced sample
+intervals, count each sample once, and calculate ordinary RMS over that
+union for both dry and EQ output. Do not use a moving window or duplicate
+overlapping STFT samples in the RMS sum. Apply the
+compensation after spectral EQ and before room convolution, pan, mix and
+range peak normalization. Desired compensation is dry voiced RMS minus EQ
+voiced RMS in dB, constrained by the calibrated compensation bounds and the
+remaining pre-room true-peak headroom. Define headroom as the configured
+pre-room true-peak ceiling minus the EQ output's measured true peak using a
+versioned oversampled reconstruction. Record requested and applied gain and
+whether headroom limited it. Room and final-mix peak checks remain separate.
+
+Preserve take length and direct-path timing. Compensate known resampler and
+STFT algorithmic delay before crop. Test impulses with forced curves and
+aligned speech through the full spectral path. Freeze maximum direct-path
+lag and group-delay tolerance from Phase 0. Reflective room tails are not
+part of the spectral stage's direct-path alignment metric.
+
+Before parameter sweeps, add acceptance tests for deterministic resampling
+and exact frame boundaries, stereo anti-cancellation, common-band selection,
+bounded curve slope, dB wet interpolation, constant voiced-window RMS
+compensation and pre-room headroom limiting. For preview, inspect plan
+metadata, materialize intersecting takes and required reference windows,
+include only declared resampler/STFT support, prior room tails and prior dry
+activity needed for ducking. Analyze complete participating clips so seeking
+does not change their curves. Cache by the canonical active fingerprint,
+verify cold/warm equivalence, and use range-read instrumentation to prove
+unrelated audio is never read.
 
 ## 5. Merge and qualification checks
 

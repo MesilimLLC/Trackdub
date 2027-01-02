@@ -34,9 +34,12 @@ for every supported mode. Phase 2B does not change room processing.
 
 The pool speaker key is the stable project speaker ID carried by the accepted
 transcript or a reviewed speaker assignment. Preserve the identity source and
-revision. Missing, disputed or conflicting identity is unresolved. A face
-track ID, clip ID, provider name, or matching voice sound alone is not a
-speaker identity.
+revision. Valid provenance is an accepted transcript speaker assignment
+revision or a reviewed speaker-identity binding revision. Preserve the
+assignment ID. If both sources exist and disagree, identity is conflicted.
+Missing, disputed or conflicting identity is unresolved. A face-track ID,
+clip ID, provider name, or matching voice sound alone is not a speaker
+identity.
 
 The synthesized voice key is a versioned canonical tuple:
 
@@ -76,7 +79,7 @@ revision ID and schema version. Each assignment has:
 | Channel profile key | Stable profile ID, revision and kind (`Direct`, `Telephone`, `Radio`, `Other` or `Unknown`) |
 | Source interval | Half-open interval `[start, end)` on normalized source-audio time |
 | Provenance | `ExplicitReviewed` or `ShotDerivedProvisional` |
-| Evidence reference | Required source revision and shot ID for shot-derived entries |
+| Evidence reference | Required assignment revision for explicit entries; source revision and shot ID for shot-derived entries |
 
 For `Room` scope, the environment ID identifies a room or acoustically
 consistent space, while the channel profile identifies the recording path.
@@ -120,7 +123,15 @@ product decisions, described in the roadmap.
 Resolve picture and source evidence against the original, pre-reflow transcript
 interval. Do not read a vocal reference from a shifted placement timestamp.
 Map eligible source sub-intervals onto the actual fitted dubbed speech with a
-versioned `SpeechTimeMap` supplied with the mix plan.
+versioned `SpeechTimeMap` supplied with the mix plan. Reflow translates only
+the output origin. It does not scale speech duration. `TailOverhangFitter`
+truncation limits the retained output and source image; it does not compress
+the remaining transcript interval to fill a shortened take. A uniform affine
+map is valid only when an explicit time-stretch operation actually changed
+the speech rate and supplied its fit metadata. A naturally longer or shorter
+TTS take is not a time-stretch. Map it with validated word/phonetic alignment
+anchors when available. Without those anchors, mark correspondence
+`Unmapped`; do not scale the original interval to the TTS duration.
 
 The map contains the clip ID, source-audio timebase, output-mix timebase,
 ordered source/output anchors, mapping kind, and per-piece mapping status.
@@ -130,8 +141,8 @@ time to frames using the output mix sample rate.
 
 | Mapping kind | Rule |
 | --- | --- |
-| Translation | Preserve source duration and shift output placement |
-| Uniform fit | Affine map between retained source and fitted output intervals |
+| Translation | Preserve source duration and shift output placement during reflow |
+| Uniform fit | Affine map only for a recorded uniform time-stretch transform |
 | Piecewise fit | Interpolate only between explicit adjacent anchors |
 | Truncated | Map only retained source intervals; discarded source has no image |
 | Unmapped or uncertain | No reference contribution or pooled application on the affected piece |
@@ -156,7 +167,7 @@ reason. Never collapse “not requested” into “not eligible,” or “unknow
 
 | Evidence | States |
 | --- | --- |
-| Visual load | `NotRequested`, `NoRevision`, `Loaded`, `AuxiliaryUnavailable`, `RequiredFailure` |
+| Visual load | `NotRequested`, `NoRevision`, `Loaded`, `AuxiliaryUnavailable`, `LegacyUnspecified` |
 | Visual span | Existing pan resolver status and exact span bounds |
 | Speaker identity | `Verified`, `Missing`, `Conflict` with source and revision |
 | Environment | `Resolved`, `Unknown`, `Conflict` with assignment IDs and provenance |
@@ -166,9 +177,10 @@ reason. Never collapse “not requested” into “not eligible,” or “unknow
 | Synthesized voice | Complete `SynthesizedVoiceKey` or a stable missing-field reason |
 
 The pan plan's `VisualAssociationResolver` owns visual statuses. Acoustic
-code consumes per-span statuses and preserves them. In particular,
-`ConfirmedVisible` and `ConfirmedOverlap` never imply clean audio.
-Map pan eligibility only as visual permission: `ContributeAndReceive` allows
+code consumes per-span `span.VisualPoolingEligibility` and preserves it. In
+particular, `ConfirmedVisible` and `ConfirmedOverlap` never imply clean
+audio. Map visual pooling eligibility only as visual permission:
+`ContributeAndReceive` allows
 donor consideration, `ReceiveOnly` forbids donation while allowing recipient
 consideration, and `NotEligible` grants neither permission from visual
 evidence. A separately verified identity and explicit environment can still
@@ -250,7 +262,9 @@ remains independent.
 
 Pan's loud failure contract remains unchanged whenever
 `RestoreOriginalPan == true`. If the map is required by pan and unusable,
-the render fails as specified in pan §6.1.
+the render fails as specified in pan §6.1 and returns a structured stage
+failure without a reusable mix receipt. `RequiredFailure` is an error-result
+state, never a successful receipt's `VisualEvidenceState`.
 
 When pan is off and the explicitly selected mode is pooled EQ, visual data is
 an optional donor enhancement. If a revision is selected, attempt verified
@@ -258,17 +272,94 @@ loading and the regional audio-origin probe needed to map its shots. On a
 load, checksum, source-match or probe failure, discard all visual-derived
 eligibility and continue with valid explicit environment assignments and
 Phase 2A local EQ. Record `AuxiliaryUnavailable`, the typed cause and the
-degraded stage outcome in preview and export receipts. Do not turn this into
-a successful pooled result or reuse the failed map. If no revision is
-selected, record `NoRevision` without probing.
+degraded stage outcome in preview and export receipts. Emit the structured,
+non-blocking warning `AcousticVisualEvidenceUnavailable` with the typed cause
+and recovery hint. Do not turn this into a successful visual-pooled result
+or reuse the failed map. If no revision is selected, record `NoRevision`
+without probing.
+
+The stable optional-load cause enum is `AcousticVisualUnavailableCause`:
+`RepositoryMissing`, `RevisionNotFound`, `InvalidStructure`,
+`ChecksumMismatch`, `SourceMismatch`, `TransientReadFailure` and
+`AudioOriginProbeFailure`. `NoRevision` is a normal evidence state and has no
+cause. `AuxiliaryUnavailable` requires one cause and its
+`Deterministic`/`Retryable` class. Map the first five causes to
+`Deterministic`; map the last two to `Retryable`. The structured warning has
+exact fields `Code`, `Cause`, `FailureClass`, `RevisionId` and
+`RecoveryAction`; `Code` is always `AcousticVisualEvidenceUnavailable`, and
+`RecoveryAction` is one of `RestoreRepository`, `SelectOrRebuildRevision`,
+`RebuildVisualMap`, `VerifySourceBinding` or `RetryOperation`. Map repository
+missing to restore, revision not found to select/rebuild, invalid structure
+or checksum mismatch to rebuild, source mismatch to verify binding, and
+transient I/O or probe failure to retry. The warning is non-blocking and
+contains no raw exception text.
+
+```csharp
+public enum AcousticVisualUnavailableCause
+{
+    RepositoryMissing = 0,
+    RevisionNotFound = 1,
+    InvalidStructure = 2,
+    ChecksumMismatch = 3,
+    SourceMismatch = 4,
+    TransientReadFailure = 5,
+    AudioOriginProbeFailure = 6,
+}
+
+public enum AcousticVisualRecoveryAction
+{
+    RestoreRepository = 0,
+    SelectOrRebuildRevision = 1,
+    RebuildVisualMap = 2,
+    VerifySourceBinding = 3,
+    RetryOperation = 4,
+}
+
+public sealed record MixAcousticVisualEvidence(
+    MixVisualEvidenceState State,
+    Guid? RevisionId,
+    AcousticVisualUnavailableCause? Cause,
+    AcousticFailureClass? FailureClass,
+    RationalValue? VerifiedAudioOffset);
+
+public sealed record AcousticVisualEvidenceUnavailableWarning(
+    string Code,
+    AcousticVisualUnavailableCause Cause,
+    AcousticFailureClass FailureClass,
+    Guid RevisionId,
+    AcousticVisualRecoveryAction RecoveryAction);
+```
+
+Use one immutable `MixAcousticVisualEvidence` value in the render receipt and
+the V2 fingerprint input. Its fields are `State`, `RevisionId`, `Cause`,
+`FailureClass` and `VerifiedAudioOffset`. When pooled mode does not request
+visual evidence, the receipt field is null. When requested, `NoRevision`
+requires null revision/cause/failure/offset; `Loaded` requires a revision and
+verified offset with null cause/failure; `AuxiliaryUnavailable` requires the
+selected revision and typed cause/failure class with null offset.
+`LegacyUnspecified` is read-only for historical receipts and cannot qualify
+donors or support pooled reuse. `NotRequested` is represented by a null
+receipt field, not by a value whose state could be mistaken for a failed
+lookup.
+
+Corrupt content, source-hash mismatch and invalid map structure are
+`Deterministic` until their hashed revision/source inputs change. A missing
+repository/configuration is deterministic for the current application
+configuration. Transient file I/O and audio-origin probe failures are
+`Retryable`. A retryable auxiliary failure sets `ReuseDisposition` to
+`RetryRequired`, even when local EQ produced an otherwise valid file. A
+deterministic degraded result may be reused when its revision, state and
+cause are fingerprinted. Repairing the map changes the evidence state and
+forces a rerender. Cancellation propagates and writes no reusable manifest.
 
 If pan is off and pooled EQ is not selected, do not read visual data or probe
 the offset. If both features are off, do neither. Keep cancellation distinct
 from an auxiliary failure.
 
-The optional-load outcome is a fingerprint input. Include the selected
-revision ID and typed evidence state when pooled mode requests visual data.
-Include the verified offset only on success. A repair from
+The optional-load outcome is a fingerprint input. `AcousticVisualEvidence`
+contains the selected revision ID, typed evidence state, cause and failure
+class when pooled mode requests visual data. Include the verified offset only
+on success. A repair from
 `AuxiliaryUnavailable` to `Loaded` must invalidate the degraded export.
 Raw exception text, timing and transient diagnostics are not fingerprint
 inputs. Preserve the pan fingerprint's existing inputs and gate.
@@ -307,9 +398,10 @@ upgrade a denied or unresolved span.
 
 ### 4.2 Receipt
 
-Extend the existing shared `MixRenderReceipt`. Keep clip-level pan
-diagnostics and add acoustic span records in deterministic source/output
-order. Each record includes evidence states, identity and environment source,
+Write `MixRenderReceipt.SchemaVersion = 3`. Keep the schema 2 clip-level
+acoustic fields defined by the Phase 1 spec. Add the render-level
+`MixAcousticVisualEvidence` above and acoustic span records in deterministic
+source/output order. Each span record includes evidence states, identity and environment source,
 mapping result, donor and receiver decisions, pool key digest, exact donor
 intervals and rejection reasons, independent reference/take support,
 phonetic-stratum summaries, curve/profile version, status, and any applied
@@ -321,6 +413,14 @@ LSD using the Phase 0 units, compensation, delay correction, and boundary
 transition summary. Keep thresholds and algorithm versions explicit. A
 clip-level rollup is diagnostic only and never drives DSP.
 
+Schema 3 adds `SpanEvidenceState` and an ordered `Spans` collection to each
+clip acoustic receipt. `SpanEvidenceState` is `NotRequested`, `Captured` or
+`LegacyUnspecified`. `Captured` includes one record per evaluated span,
+including ineligible and rejected spans. An empty captured array means the
+resolver ran and found no spans. `NotRequested` means resolution did not run.
+Schema 2 migration sets `LegacyUnspecified` and an empty array. It must not
+be interpreted as zero spans or denied eligibility.
+
 Status semantics follow Phase 1. In pooled mode, a qualified local EQ used
 because a pool was unavailable is `Fallback`, with requested path, cause
 and replacement recorded. If local EQ is the selected mode, it is
@@ -329,8 +429,11 @@ with its reason. A deliberate off state is `Disabled`.
 
 ### 4.3 Fingerprints and preview dependencies
 
-Extend the pan-owned receipt fingerprint with acoustic inputs in a separate
-versioned component. Include only inputs active in the selected mode:
+Populate the canonical `MixReceiptFingerprintInputV2` record defined by the
+Phase 0–2A specification. There is one record and one encoding. Phase 2B.1
+fills its existing optional environment, speech-map and pooled-dependency
+fields and increments `AcousticPipelineVersion`; it does not introduce a
+second hash format or builder. Include only inputs active in the selected mode:
 
 - mode and acoustic algorithm/gate versions;
 - environment revision and canonical assignment IDs, stable speaker and
@@ -340,17 +443,25 @@ versioned component. Include only inputs active in the selected mode:
   truncation state;
 - canonical pool membership sorted by pool key, clip ID, source interval,
   mapped output interval and evidence version, retaining multiplicity;
-- verified existing artifact hashes for source, vocal stem and take, plus
-  the synthesis key and render format;
+- verified artifact hashes for source, vocal stem, take, background, ambiance
+  and media clips, plus the synthesis key and mix format;
+- exact reference sample windows, source/stem alignment, resampler and
+  downmix rule, plus the assignment and provisional-context gate versions;
+- all active background, ambiance and media-clip content identities and
+  ducking-region inputs from the canonical record, even when they are not
+  direct donors;
 - optional visual revision, typed load outcome and verified audio offset
   only when pooled mode requested auxiliary visual evidence;
 - effective profile and sound-affecting parameters when room processing is
-  active.
+  active. Mix gains, media placement and ducking-region inputs use the same
+  canonical fields defined in the Phase 0–2A record.
 
 Reuse the artifact store's verified hashes. Do not hash paths, raw error
 messages, list insertion order, unselected modes or inactive DSP settings.
 Sort unordered inputs deterministically and preserve order where it changes
-audio. Existing export-gating keys remain independently checked.
+audio. Existing export-gating keys remain independently checked. If an
+active required hash is missing, the canonical builder returns `Incomplete`
+and that export cannot be marked reusable.
 
 Prepare preview dependencies from plan metadata by closure: requested output
 spans, takes intersecting those spans, each compatible pool's actual donors,
@@ -359,7 +470,9 @@ them, prior room tails and prior dry activity needed by ducking. Analyze each
 donor over its complete eligible interval so a seek cannot alter the curve.
 Do not analyze unrelated dialogue across a feature. Cache by the canonical
 active fingerprint and invalidate every affected pool when a donor,
-assignment, mapping or evidence input changes.
+assignment, mapping or evidence input changes. Assert actual reads with
+Phase 0's range-read observer. Its allowed interval includes only declared
+STFT and resampler support beyond the half-open semantic interval.
 
 ## 5. Thresholds explicitly left to measurement
 

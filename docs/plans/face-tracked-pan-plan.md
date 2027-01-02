@@ -206,7 +206,7 @@ Output: `MixVisualAssociationResult` containing the clip-level `MixClipVisualAss
 
 Executed once during `MixVisualAssociationIndex.Prepare` (and per-clip only for `SpeakerId` and `binding.AssociationEvidence`):
 
-1. If `Revision is null`, no index is built; clips return `Status = NoVisualMap`, `AcousticPooling = NotEligible`, empty spans.
+1. If `Revision is null`, no index is built; clips return `Status = NoVisualMap`, `VisualPoolingEligibility = NotEligible`, empty spans.
 2. Call `Revision.Map.Validate()` once in `Prepare`.
 3. **Mandatory source fingerprint (defense-in-depth layer):** Whenever `Revision` is non-null, `ExpectedSourceSha256` MUST be a valid 64-character ASCII hex string. Omission, blankness, mismatch against `map.Source.Sha256` (case-insensitive), `ExpectedProjectId` mismatch, `ExpectedMediaAssetId` mismatch, or `ExpectedSource` mismatch (when provided) yields `Status = SourceMismatch`. Workflows MUST always supply `mediaAsset.FingerprintSha256` and fail loudly at load time (Section 6.1); `SourceMismatch` inside the resolver is therefore unreachable in production workflows and exists strictly as defense-in-depth for direct library/test calls (where it centers cleanly).
 4. Per clip, if `SpeakerId is null || SpeakerId == Guid.Empty`, return `Status = MissingSpeaker`.
@@ -249,7 +249,7 @@ Executed once during `MixVisualAssociationIndex.Prepare` (and per-clip only for 
    - `DetectorProviderVersion`: `track.ProviderVersion`.
    - `StartSeconds`, `EndSeconds`: mapped back to audio WAV seconds using Section 3.1.
 
-### 4.4 Shared Status Enum and Acoustic Pooling Eligibility
+### 4.4 Shared Status Enum and Visual Pooling Eligibility
 
 ```csharp
 public enum MixVisualAssociationStatus
@@ -273,7 +273,7 @@ public enum MixVisualAssociationStatus
     CrossShot,
 }
 
-public enum AcousticPoolingEligibility
+public enum VisualPoolingEligibility
 {
     NotEligible = 0,
     ReceiveOnly = 1,
@@ -284,7 +284,7 @@ public enum AcousticPoolingEligibility
 
 **Domain rule for acoustic reference pooling** (shared with `acoustic-matching-plan.md`):
 
-- **Spans are authoritative for visual evidence.** Use per-span `span.AcousticPooling` even on `CrossShot` clips. Preserve each shot boundary and ID. The [Phase 2B.1 acoustic specification](../specs/acoustic-matching-phase-2b1.md) defines how these statuses combine with independent environment, identity, timing and audio-quality evidence. Visual eligibility alone cannot qualify audio or preclude audio-only local EQ.
+- **Spans are authoritative for visual evidence.** Use per-span `span.VisualPoolingEligibility` even on `CrossShot` clips. Preserve each shot boundary and ID. The [Phase 2B.1 acoustic specification](../specs/acoustic-matching-phase-2b1.md) defines how these statuses combine with independent environment, identity, timing and audio-quality evidence. Visual eligibility alone cannot qualify audio or preclude audio-only local EQ.
 - Per-span eligibility:
   - `ConfirmedVisible` → `ContributeAndReceive`.
   - `ConfirmedOverlap` → **`ReceiveOnly`**. May receive a qualified compatible curve. Never donate mixed reference audio.
@@ -299,7 +299,7 @@ public enum AcousticPoolingEligibility
   - If all spans share a single shot and identical status → that status.
   - If spans cover `>= 2` distinct non-null `ShotId`s → `CrossShot`.
   - Otherwise (single shot with a mix of `ConfirmedVisible`/`ConfirmedOverlap` and unresolved/`OffScreen`/`Uncertain`/`NoShot` spans) → `PartialCoverage` (or the dominant unresolved status when zero spans are confirmed).
-- `AcousticPoolingEligibility` (**display/diagnostic-only**; consumers MUST switch on per-span `span.AcousticPooling` and MUST NOT drop `MixedPerSpan` clips via a clip-level switch):
+- `VisualPoolingEligibility` (**display/diagnostic-only**; consumers MUST switch on per-span `span.VisualPoolingEligibility` and MUST NOT drop `MixedPerSpan` clips via a clip-level switch):
   - `ContributeAndReceive` when single-shot, single-track, and every span is `ConfirmedVisible`.
   - `ReceiveOnly` when single-shot, single-track, and every span is `ConfirmedVisible` or `ConfirmedOverlap` (with at least one `ConfirmedOverlap`).
   - `MixedPerSpan` (clip-level only, never emitted on a span) when multi-span or `CrossShot` and at least one span is `ContributeAndReceive` or `ReceiveOnly`.
@@ -308,7 +308,7 @@ public enum AcousticPoolingEligibility
 - `TrackId` (`Guid?`): populated **only** when single-shot and every confirmed span shares one track; `null` otherwise.
 - `DetectorProviderVersion` (`string?`): single version string when uniform across confirmed spans; deterministic ordinal-sorted, distinct, comma-joined string (e.g., `"blazeface@1.0,metrika-small@1.0"`) when multiple versions contributed across spans; `null` when zero confirmed spans exist. (Per-span exact `DetectorProviderVersion` lives on `MixVisualSpanSummary`.)
 - `MeanFaceAreaFraction` (`double?`): populated **only** when single-shot and single-track (matching `ShotId` and `TrackId` so two shots are never blended); `null` on `CrossShot` or unresolved.
-- `Spans` (`ImmutableArray<MixVisualSpanSummary>`): persisted lightweight summary (`StartSeconds`, `EndSeconds`, `ShotId`, `TrackId`, `Status`, `AcousticPooling`, `DetectorProviderVersion`, `MeanFaceAreaFraction`) — zero raw observation arrays stored on `MixPlan`.
+- `Spans` (`ImmutableArray<MixVisualSpanSummary>`): persisted lightweight summary (`StartSeconds`, `EndSeconds`, `ShotId`, `TrackId`, `Status`, `VisualPoolingEligibility`, `DetectorProviderVersion`, `MeanFaceAreaFraction`) — zero raw observation arrays stored on `MixPlan`.
 
 Backward-compatible additions to `MixSpeechClip` (`src/Trackdub.Domain/Mixing/MixPlan.cs:129-139`) as optional `init` properties (preserving constructor compatibility and legacy `mix-plan.json` deserialization):
 
@@ -353,7 +353,7 @@ Immutable record in `src/Trackdub.Application/Mixing/PanMappingOptions.cs`, with
 | `BoundarySliverToleranceSeconds` | `0.005` | fixed (`0.005 s`) | Shot-boundary rounding sliver guard (Section 3.3). |
 | `ColinearPruneTolerance` | `1e-4` | fixed (`1e-4`) | Maximum balance error when pruning redundant colinear knots post-ramp. |
 
-Pipeline logic versioning lives in **Domain** (`MixRenderReceipt.CurrentPanPipelineVersion = 1` in `src/Trackdub.Domain/Mixing/MixRenderReceipt.cs`) so Domain never references Application. Increment it whenever resolver semantics, quality-gate rules, smoothing, or ramp algorithms change with identical `PanMappingOptions`. `PanMappingOptions` supplies only its canonical `ComputeSha256()` string to `MixRenderReceipt.ComputeInputFingerprint(...)` (Section 7.3).
+Pipeline logic versioning lives in **Domain** (`MixRenderReceipt.CurrentPanPipelineVersion = 1` in `src/Trackdub.Domain/Mixing/MixRenderReceipt.cs`) so Domain never references Application. Increment it whenever resolver semantics, quality-gate rules, smoothing, or ramp algorithms change with identical `PanMappingOptions`. Add the canonical `PanMappingOptions.ComputeSha256()` value to the V2 input record only when pan is active (Section 7.3).
 
 `PanMappingOptions.Default` starts with these provisional values and is updated with Phase 0's recorded measurements before Phase 2 ships (and re-verified in Phase 3 with real tracks). `PanMappingOptions.Validate()` rejects non-finite, out-of-range, or inconsistent values (including requiring `CoverageRadiusSeconds > 0`, `SingleObservationMiddleMargin ∈ [0, 0.5)`, and logging/enforcing the mutual-consistency invariant `2 * CoverageRadiusSeconds * MinimumObservationDensityFps >= MinimumCoverageFraction` so a perfectly regular track at the density floor is never rejected).
 
@@ -512,6 +512,15 @@ public enum MixAcousticStageStatus
     Fallback = 3,
 }
 
+public enum MixVisualEvidenceState
+{
+    NotRequested = 0,
+    NoRevision = 1,
+    Loaded = 2,
+    AuxiliaryUnavailable = 3,
+    LegacyUnspecified = 4,
+}
+
 public sealed record MixClipPanReceipt(
     MixPanSource Source,
     PanCurveMode CurveMode,
@@ -544,15 +553,17 @@ public sealed record MixClipReceipt(
     Guid? SpeakerId,
     Guid? ShotId,
     Guid? VisualTrackId,
-    MixVisualAssociationStatus VisualAssociationStatus,
-    AcousticPoolingEligibility AcousticPoolingEligibility,
+    MixVisualAssociationStatus? VisualAssociationStatus,
+    VisualPoolingEligibility? VisualPoolingEligibility,
     MixClipPanReceipt Pan,
     MixClipAcousticReceipt Acoustic);
 
 public sealed record MixRenderReceipt(
     int SchemaVersion,
+    int FingerprintFormatVersion,
     int PanPipelineVersion,
     string InputFingerprint,
+    MixVisualEvidenceState VisualEvidenceState,
     Guid? VisualMapRevisionId,
     string? PanMappingOptionsSha256,
     RationalValue AudioStartOffsetFromVideoOrigin,
@@ -573,11 +584,35 @@ public sealed record MixRenderReceipt(
 }
 ```
 
+This is the Pan Phase 2 schema 1 shape. It writes `FingerprintFormatVersion = 1`
+and computes the historical six-input digest shown above. Acoustic Phase 1
+upgrades receipts to schema 2 and fingerprint format 2, replacing the V1
+method with the canonical `MixReceiptFingerprintInputV2` method. Schema 2
+adds the nullable canonical input record and `ReuseDisposition`; Phase 2B.1
+schema 3 adds `MixAcousticVisualEvidence`. A schema 1 receipt remains
+historical and must rerender before reuse. Incomplete V2 input writes a null
+digest and `ReuseDisposition = IncompleteInputs`; retryable stage failure
+writes `RetryRequired`. Neither outcome resumes as reusable.
+
+`ReuseDisposition` has these exact schema 2+ values:
+
+```csharp
+public enum MixReceiptReuseDisposition
+{
+    Reusable = 0,
+    RetryRequired = 1,
+    IncompleteInputs = 2,
+}
+```
+
 Naming and compatibility rules:
 
-- **Canonical name from day 1:** The receipt uses **`ApplyAcousticMatch`** (never `ApplyTimbrePolish` in the new schema). A custom JSON converter or deserialization hook accepts legacy `"applyTimbrePolish"` / `"ApplyTimbrePolish"` as an alias when reading older serialized payloads, writing only `ApplyAcousticMatch`. `MixPlan.ApplyTimbrePolish` remains untouched until acoustic matching Phase 1 performs the settings/UI rename.
+- **Pan Phase 2 receipt version:** New receipts use `SchemaVersion = 1`. `VisualEvidenceState` is render-wide. `VisualAssociationStatus` and `VisualPoolingEligibility` are nullable on each clip. `NotRequested` and `AuxiliaryUnavailable` require null clip fields. `NoRevision` may carry `NoVisualMap` and `NotEligible`, because the resolver was requested and absence is known. `Loaded` carries the actual resolver result. `RequiredFailure` produces a structured failure and no reusable `MixRenderReceipt`.
+- **Evidence state ownership:** `VisualEvidenceState` records the pan visual loader. With pan disabled it is `NotRequested`. Phase 2B.1's optional acoustic lookup is recorded independently in `MixAcousticVisualEvidence`; a failed optional lookup may therefore have pan `VisualEvidenceState = NotRequested` and acoustic state `AuxiliaryUnavailable` in the same receipt.
+- **Pan fingerprint compatibility:** Pan Phase 2 fingerprint format 1 contains `PanPipelineVersion`, `VisualMapRevisionId`, `PanMappingOptionsSha256`, `RestoreOriginalPan`, `ApplyAcousticMatch`, and `AudioStartOffsetFromVideoOrigin`. Acoustic Phase 1 replaces it with the single `MixReceiptFingerprintInputV2` format 2 record. The receipt stores the format version. Format 1 is historical and cannot be resumed after format 2 is introduced.
+- **Canonical name from day 1:** The receipt and all new JSON use **`ApplyAcousticMatch`**. A custom converter accepts `ApplyTimbrePolish` as a legacy alias and writes only the canonical name. Acoustic Phase 1 preserves `MixPlan`'s explicit public constructor signature, legacy parameter name and public property; the new canonical property forwards to the same stored value. `MixPlan` has no deconstruction API to preserve. Saved plans snapshot resolved enablement and mode and cannot override current effective options. See the [Phase 1 contract](../specs/acoustic-matching-phases-0-2a.md) for the shared backing value and canonical JSON rules.
 - **Separation of association vs. quality-gate outcomes:** `MixClipReceipt.VisualAssociationStatus` records the Domain association outcome (e.g., `ConfirmedVisible`, `ConfirmedOverlap`, `PartialCoverage`, `CrossShot`). If a confirmed span fails the pan track quality gate (Section 5.3), `Pan.Source` becomes `CenterFallback` and `Pan.Reason` records the exact gate failure (`ZeroObservations`, `SingleObservationOutsideMiddle`, `SingleObservationSpanTooLong`, `BelowCoverageFloor`, `ExceedsMaxObservationGap`, `BelowObservationDensity`).
-- **Receipt header defaults:** `PanMappingOptionsSha256` is populated from the active `PanMappingOptions.ComputeSha256()` (defaulting to `PanMappingOptions.Default.ComputeSha256()` when omitted). In Phases 0–2, `VisualMapRevisionId` is `null` and `AudioStartOffsetFromVideoOrigin` is `new RationalValue(0, 1)` when no visual map exists or when `RestoreOriginalPan` is `false`.
+- **Receipt header defaults:** `PanMappingOptionsSha256` is populated from the active `PanMappingOptions.ComputeSha256()` only when `RestoreOriginalPan` is true. It is null when pan is inactive. In Phases 0–2A, `VisualMapRevisionId` is null and `AudioStartOffsetFromVideoOrigin` is `new RationalValue(0, 1)` when no map is selected or when pan is false. Pooled acoustic visual evidence is recorded by its own active inputs under Phase 2B.1.
 - **Multi-span aggregation on `MixClipPanReceipt`:** When a cross-shot or partial clip spans multiple confirmed sub-spans (`ConfirmedVisible`/`ConfirmedOverlap`), the receipt reports **weakest-link (worst-case)** gate metrics across those confirmed spans so it highlights the weakest link: `ObservationDensityFps = min(...)`, `MaxObservationGapSeconds = max(...)`, `CoverageFraction = min(...)` (`null` when zero confirmed spans exist). `DetectorProviderVersion` uses the single version string when uniform across confirmed spans, or a deterministic ordinal-sorted, distinct, comma-joined string (e.g., `"blazeface@1.0,metrika-small@1.0"`) when multiple detector versions contributed (`null` when zero confirmed spans exist).
 - **Acoustic fields in Pan Phase 2:** Populate truthful `Disabled` (when toggle off) or `Applied` / `Skipped` (with reason `"NotMeasuredInPanPhase2"` / `"VocalStemMissing"` / `"SourceTooShort"`) without altering existing spectral/room-tone DSP behavior.
 - **Surfacing (all optional/nullable for backward compatibility):**
@@ -613,31 +648,66 @@ Add `SpeechTakePanMixing` benchmarks in `src/Trackdub.Benchmarks.Micro/MediaMixi
 - Time-varying subdivided piecewise-linear ramp (25 Hz curve with crossing + cut ramp).
 - Assert zero per-call heap allocation and compare throughput directly against baseline before Phase 2 merges.
 
-### 7.3 General Receipt-Input Export Resume Invalidation
+### 7.3 Canonical Receipt Fingerprint and Export Resume
 
-Export resume invalidation is expressed as **"receipt inputs changed"**. Pan inputs below remain gated by pan. Acoustic Phase 2B.1 adds active acoustic dependencies, including optional visual evidence state, in its versioned fingerprint component.
+Acoustic Phase 1 supersedes the six-input pan fingerprint with the single
+`MixReceiptFingerprintInputV2` defined in the [acoustic Phase 0–2A
+specification](../specs/acoustic-matching-phases-0-2a.md). The same immutable
+record feeds preview, execution snapshots, direct export calls and manifests.
+There is one Domain canonical encoder and one SHA-256 method. `FingerprintFormatVersion`
+is 2. `StageArtifactResumeEvaluator` remains pure and never probes or reads
+media.
 
-- Canonical little-endian SHA-256 `MixRenderReceipt.ComputeInputFingerprint(...)` (owned in **Domain**, `src/Trackdub.Domain/Mixing/MixRenderReceipt.cs`, so Domain never references Application) computed from:
-  0. `MixRenderReceipt.CurrentPanPipelineVersion` (`int`, incremented whenever curve math, smoothing, quality-gate rules, or resolver semantics change with identical options)
-  1. `VisualMapRevisionId` (nullable GUID sentinel; in Phases 0–2A, `null` when no map exists or when `RestoreOriginalPan` is `false`)
-  2. `PanMappingOptionsSha256` (always populated from active `PanMappingOptions.ComputeSha256()`, defaulting to `PanMappingOptions.Default.ComputeSha256()`)
-  3. `RestoreOriginalPan` (bool)
-  4. `ApplyAcousticMatch` (bool)
-  5. `AudioStartOffsetFromVideoOrigin` (`Numerator`, `Denominator`; in Phases 0–2A, `RationalValue(0, 1)` when `VisualMapRevisionId` is `null` or `RestoreOriginalPan` is `false`)
-  Keep inputs 1 and 5 gated by pan through acoustic Phase 2A. Change loading and fingerprinting together if auxiliary visual evidence is later enabled.
-- **Async fingerprint precomputation and exact populating entry points (zero `ffprobe` in `StageArtifactResumeEvaluator`):**
-  - `StageArtifactResumeEvaluator` (`CanResumeStage` and `CanResumeStageAsync`) MUST remain pure and MUST NEVER invoke `ffprobe` or `IRegionalSourceAudioProbe`.
-  - Production entry points populating `ExportResumeGating.MixReceiptInputFingerprintKey` (covering all paths to `DubbingPipelineEngine.ResumeAssessment.cs:94`, the sole production caller of `StageArtifactResumeEvaluator.CanResumeStageAsync` for Export manifest gating):
-    1. `DubbingExecutionSnapshot.CaptureExecutionSnapshot` (`src/Trackdub.Application/Dubbing/DubbingExecutionSnapshot.cs`): synchronously writes the baseline fingerprint (`VisualMapRevisionId = null`, `AudioStartOffsetFromVideoOrigin = RationalValue(0, 1)`, `PanMappingOptions.Default.ComputeSha256()`, `MixRenderReceipt.CurrentPanPipelineVersion`, `options.RestoreOriginalPan`, `options.ApplyTimbrePolish`).
-    2. `DubbingPipelineEngine` (`src/Trackdub.Application/Dubbing/DubbingPipelineEngine.cs`, alongside `UpdateExecutionSnapshotWithSourceAudioKind` at line 224, before `ResumeAssessment.cs:94`): asynchronously recomputes `MixReceiptInputFingerprintKey` using `AudioOriginOffsetCache` only when `options.RestoreOriginalPan == true` and `initialProjectState.VisualMapRevisionId is not null`.
-    3. `ExportStageHandler`: writes the matching `MixRenderReceipt.ComputeInputFingerprint(...)` into `ExportManifest.MixReceipt.InputFingerprint`.
-  - Any future custom resume caller outside `DubbingPipelineEngine` must populate `ExportResumeGating.MixReceiptInputFingerprintKey` or accept fail-closed export reruns.
-- **`StageArtifactResumeEvaluator` rule (`src/Trackdub.Application/Transcripts/StageArtifactResumeEvaluator.cs:650-681`):**
-  - If `manifest.MixReceipt is not null`: perform pure synchronous ordinal string equality between `manifest.MixReceipt.InputFingerprint` and `snapshot[ExportResumeGating.MixReceiptInputFingerprintKey]`. Fail closed (`return false`) if the snapshot key is missing or differs.
-  - If `manifest.MixReceipt is null` (legacy manifest predating Phase 2): preserve existing backward-compatible resume behavior **unless** `RestoreOriginalPan == true` and `state.VisualMapRevisionId is not null`, in which case return `false` so the export reruns with face-tracked pan.
+When pan is active, populate `PanPipelineVersion`,
+`PanMappingOptionsSha256`, `VisualMapRevisionId`, `RestoreOriginalPan` and the
+exact `AudioStartOffsetFromVideoOrigin`. When pan is inactive, normalize the
+pan pipeline version, options hash and map revision to null and the offset to
+`RationalValue(0, 1)`. Changing inactive pan options, map revisions or offsets
+does not invalidate export reuse. `ApplyAcousticMatch` remains a separate
+control. Inactive acoustic mode and DSP parameters are null in the active
+input record. Phase 2B.1 may include its own optional visual revision and
+load state when pooled mode explicitly requested that evidence.
+
+The V2 record covers every mix-affecting artifact and parameter. This
+includes normalized source, original mix, vocal and ambiance stems, speech
+takes and fit data, exact acoustic reference windows and alignment, media
+clip content/ranges/placement/gain, background content, ducking regions and
+mix controls. Reuse verified artifact hashes. Do not rely on paths, declared
+inputs or revision labels as content identity. Downstream container, subtitle
+and encoder choices remain separately checked by export gating.
+
+`DubbingExecutionSnapshot.CaptureExecutionSnapshot` writes the reserved
+`INCOMPLETE:2` snapshot value. It is a typed incomplete state represented by
+a reserved string in the current dictionary, never a hash. The async
+`MixReceiptFingerprintInputBuilder` replaces it with a complete V2 digest
+before resume assessment. `PreviewMixWorkflow` uses the same builder. Every
+`ExportStageHandler` invocation also calls the builder, including direct
+calls outside `DubbingPipelineEngine`. If active content cannot be hashed,
+render may proceed with `ReuseDisposition = IncompleteInputs`; the resulting
+manifest is not reusable. `ExportManifest.MixReceipt` stores the complete
+canonical input record and the digest built from that record.
+
+Format 1 is preserved for historical reads. `StageArtifactResumeEvaluator`
+accepts reuse only when the current snapshot and manifest both contain a
+complete V2 digest, the digests match ordinally, the receipt schema is
+supported, and `ReuseDisposition == Reusable`. A schema 1 or fingerprint
+format 1 manifest is rerendered once to establish V2 inputs.
+
+Each acoustic stage reason has `Deterministic` or `Retryable` failure class.
+Missing stem, unavailable pool, measured insufficiency and known conflicts
+are deterministic when all corresponding inputs are complete. Transient
+artifact reads, store outages and environment-dependent DSP errors are
+retryable. A matching digest never makes a retryable degraded export reusable.
+Persist `ReuseDisposition = RetryRequired` for that result and refuse resume.
+Cancellation has no reusable manifest.
+
+The pan verification matrix therefore asserts that changing
+`PanMappingOptionsSha256`, map revision or audio offset invalidates only when
+`RestoreOriginalPan` is true. With pan false, mutate those inactive values
+and assert they normalize away. A selected pooled-acoustic mode has separate
+active evidence tests in the acoustic specification.
 
 ---
-
 ## 8. Phase 0–2 Roadmap, Golden Vectors, Fake Harness, and Verification Matrix
 
 ### 8.1 Phase 0: Fixtures, Sweep Harness, and Golden Vectors (`scripts/pan-sweep/`)
@@ -695,8 +765,8 @@ Runs immediately with Python 3 stdlib (zero .NET 11 dependency):
 | Curve builder | Soft/clamped `tanh`, hard bound clamp, smoothing reset at shot cuts, gap hold + ease-to-center, boundary extrapolation cap + ease + `ExtrapolatedLeadSeconds`/`ExtrapolatedTailSeconds` + pinned `IsExtrapolated` knots, inter-clip and mid-clip cut ramps, colinear pruning runs strictly after ramps, `FacePannedFraction` exactness, Python golden vectors within `1e-6`. |
 | Renderer | Constant-power subdivision (`|Δbalance| <= 0.025`) asserts `max gain err < 1e-4` and `max power err < 1e-4` on `[-0.5, +0.5]` and `[-1, +1]`; curve interpolation exactness; mono ignores pan; fallback hierarchy split (no-map → `MixRmsFallback`, map-present unresolved → `CenterFallback`, never mix-RMS); `DubbedSpeechDriverRenderer` stays centered; `TailOverhangFitter` shortened take stops reading curve cleanly. |
 | Loud error policy | With `RestoreOriginalPan == true` and non-null `VisualMapRevisionId`, missing repo, `null` return, corrupt JSON/SHA throw, load-time source mismatch, or failed audio probe fails mix build loudly and message contains recovery instruction (*"Re-run visual tracking for this source, clear the visual map revision, or disable Restore Original Pan to mix without face tracking."*). Through acoustic Phase 2A, when `RestoreOriginalPan == false`, workflows do not load or probe visual evidence. In pooled mode, acoustic Phase 2B.1 may request it as an auxiliary input. Failure records a degraded acoustic outcome and continues through eligible explicit-environment or local-EQ paths. |
-| Independence & parity | All 4 combinations of `RestoreOriginalPan` × `ApplyTimbrePolish` verified in `MixPlanBuilder` (association resolved whenever a revision is explicitly supplied, even with `RestoreOriginalPan == false`) and in workflows (`RestoreOriginalPan == false` skips loading); preview window starting mid-timeline produces **identical pan automation / gain curves** (matching stereo L/R balance ratios and matching samples after normalizing both renders over the overlapping slice, accounting for `normalizePeak: true`), including cut ramps; partial-preview receipts legitimately differ in range-scoped `MeanBalance`. |
-| Receipts & persistence | `MixRenderReceipt` (Domain) owns `CurrentPanPipelineVersion` and `ComputeInputFingerprint`, writes `ApplyAcousticMatch` and `PanPipelineVersion`, and reads legacy `ApplyTimbrePolish` alias; multi-span clips report weakest-link `min` density / `max` gap / `min` coverage and deterministic sorted comma-joined `DetectorProviderVersion`; legacy `mix-plan.json` and `ExportManifest` deserialize cleanly; `DubbingExecutionSnapshot.CaptureExecutionSnapshot` and `DubbingPipelineEngine` populate `MixReceiptInputFingerprintKey`, and `StageArtifactResumeEvaluator` never invokes `ffprobe`; pan resumes invalidate on pan inputs. Acoustic Phase 2B.1 extends the same fingerprint with only active acoustic inputs, including selected auxiliary visual revision and typed load state when pooled mode requests it. |
+| Independence & parity | Through acoustic Phase 2A, all 4 combinations of `RestoreOriginalPan` × `ApplyAcousticMatch` are checked in plan building and workflows. Pan-off skips loading and probing. Changing map revision, pan options or offset invalidates only with pan enabled. With pan off, mutate all three and verify reuse. Preview windows retain identical pan automation and gain curves, including cut ramps, and range-scoped receipt statistics may differ. |
+| Receipts & persistence | Pan Phase 2 writes receipt schema 1 with explicit visual evidence state and nullable association/visual-pooling fields. Acoustic Phase 1 migrates to schema 2 and canonical fingerprint format 2, preserving legacy data without invented measurements. Phase 2B.1 adds schema 3 span evidence and render-level optional acoustic visual evidence with explicit states. `MixReceiptFingerprintInputV2` is built identically for snapshot, preview, export and manifest. The snapshot incomplete sentinel cannot match. Direct `ExportStageHandler` calls build the same record. Retryable acoustic failures are never reusable. `StageArtifactResumeEvaluator` stays pure. |
 | E2E SDK & benchmarks | `ProposeVisualTracksAsync` → `ReviewVisualBindingAsync` → `MixPlanBuilder` → `PreviewRangeRenderer` via fake decoder/detector harness; `MediaMixingBenchmarks` baseline vs. ramp shows zero per-call heap allocation and no regression. |
 
 ### 8.4 Non-Goals and Deferred Work
@@ -706,4 +776,4 @@ Runs immediately with Python 3 stdlib (zero .NET 11 dependency):
 - Distance simulation from face area is deferred. Preserve per-span evidence without assuming that camera framing measures distance.
 - Lip-sync or dubbed audio timing modifications.
 - Flipping `RestoreOriginalPan` default to `true` (Phase 3 decision based on real-track listening evidence).
-- Renaming `MixPlan.ApplyTimbrePolish` or UI/project-setting toggles (owned by `acoustic-matching-plan.md` Phase 1; only the new `MixRenderReceipt` uses `ApplyAcousticMatch` from day 1).
+- Removing the public `MixPlan.ApplyTimbrePolish` compatibility alias (owned by a separate reviewed deprecation decision; Phase 1 uses `ApplyAcousticMatch` as the canonical property and JSON name).
