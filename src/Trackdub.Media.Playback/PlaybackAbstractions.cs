@@ -319,6 +319,7 @@ public sealed class PlaybackService(
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private IPlaybackBackend? backend;
+    private Task? backendOpenWork;
     private IPlaybackFrameSink? pendingFrameSink;
     private long openGeneration;
 
@@ -407,6 +408,7 @@ public sealed class PlaybackService(
         PlaybackCapabilityAssessment assessment;
         IPlaybackBackend? primary;
         long myGeneration;
+        var openWork = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -416,6 +418,7 @@ public sealed class PlaybackService(
             state = BackendState.Opening;
 
             primary = backendFactory.Create(assessment.PreferredBackend);
+            bool sameBackend = ReferenceEquals(backend, primary);
             ReplaceBackend(primary);
             if (primary is null)
             {
@@ -428,6 +431,10 @@ public sealed class PlaybackService(
                         WarningMessage = BuildBackendUnavailableWarning(CurrentAssessment)
                     });
             }
+
+            backendOpenWork = sameBackend && backendOpenWork is not null
+                ? Task.WhenAll(backendOpenWork, openWork.Task)
+                : openWork.Task;
         }
         finally
         {
@@ -437,35 +444,13 @@ public sealed class PlaybackService(
         // Phase 2 (slow, gate-free): the actual libmpv open — this is what used to hold
         // the gate for up to ~15s and starve GetSnapshotAsync/transport calls. Only ever touches
         // the local `primary` instance, never the shared `backend` field.
-        string? primaryOpenError = null;
+        PlaybackSnapshot snapshot;
         try
         {
-            await primary.OpenAsync(source, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            primaryOpenError = ex.Message;
-        }
-
-        PlaybackSnapshot snapshot;
-        if (primaryOpenError is not null)
-        {
-            // Open failed; avoid querying snapshot from a potentially unusable backend.
-            snapshot = new PlaybackSnapshot
-            {
-                IsLoaded = false,
-                WarningMessage = primaryOpenError
-            };
-        }
-        else
-        {
+            string? primaryOpenError = null;
             try
             {
-                snapshot = await primary.GetSnapshotAsync(ct).ConfigureAwait(false);
+                await primary.OpenAsync(source, ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -473,28 +458,62 @@ public sealed class PlaybackService(
             }
             catch (Exception ex)
             {
-                // Snapshot retrieval failed after open; degrade gracefully so fallback /
-                // unavailability logic can complete lifecycle transition.
-                snapshot = new PlaybackSnapshot
-                {
-                    IsLoaded = false,
-                    WarningMessage = ex.Message
-                };
+                primaryOpenError = ex.Message;
             }
+
+            if (primaryOpenError is not null)
+            {
+                snapshot = PlaybackSnapshot.Empty with { WarningMessage = primaryOpenError };
+            }
+            else
+            {
+                try
+                {
+                    snapshot = await primary.GetSnapshotAsync(ct).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    snapshot = PlaybackSnapshot.Empty with { WarningMessage = ex.Message };
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                if (Interlocked.Read(ref openGeneration) == myGeneration)
+                {
+                    Interlocked.Increment(ref openGeneration);
+                    state = BackendState.None;
+                    CurrentAssessment = null;
+                    ReplaceBackend(null);
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            throw;
+        }
+        finally
+        {
+            openWork.TrySetResult();
         }
 
         // Phase 3 (fast, gated): commit the result. If a newer OpenAsync has since started
         // (myGeneration is stale), this call was superseded during its gate-free phase — its
-        // backend instance(s) are either already disposed (Phase 1 of the newer call replaced
-        // `backend` out from under us) or were never attached; dispose them here (Dispose is
-        // idempotent) and return without touching shared state.
+        // backend has already been detached by the newer call; return without touching shared state.
         await gate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             if (Interlocked.Read(ref openGeneration) != myGeneration)
             {
-                // Dispose each backend independently so one throw cannot skip the other.
-                DisposeIndependently(primary as IDisposable);
                 return new PlaybackOpenResult(
                     assessment,
                     IsBackendAvailable: false,
@@ -585,7 +604,7 @@ public sealed class PlaybackService(
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return backend is null
+            return state == BackendState.Opening || backend is null
                 ? PlaybackSnapshot.Empty
                 : await backend.GetSnapshotAsync(ct).ConfigureAwait(false);
         }
@@ -650,39 +669,25 @@ public sealed class PlaybackService(
 
     private void ReplaceBackend(IPlaybackBackend? nextBackend)
     {
-        if (!ReferenceEquals(backend, nextBackend) &&
-            backend is IDisposable disposableBackend)
+        if (!ReferenceEquals(backend, nextBackend))
         {
-            _ = DisposeBackendWhenSafeAsync(disposableBackend);
+            if (backend is IDisposable disposableBackend)
+            {
+                _ = DisposeBackendWhenSafeAsync(disposableBackend, backendOpenWork);
+            }
+
+            backendOpenWork = null;
         }
 
         backend = nextBackend;
         AttachPendingFrameSinkToCurrentBackend();
     }
 
-    private async Task DisposeBackendWhenSafeAsync(IDisposable disposableBackend)
+    private static async Task DisposeBackendWhenSafeAsync(IDisposable disposableBackend, Task? openWork)
     {
-        Task? inFlightOpenSnapshot = null;
-        await gate.WaitAsync().ConfigureAwait(false);
-        try
+        if (openWork is not null)
         {
-            inFlightOpenSnapshot = inFlightOpenTask;
-        }
-        finally
-        {
-            gate.Release();
-        }
-
-        if (inFlightOpenSnapshot is not null)
-        {
-            try
-            {
-                await inFlightOpenSnapshot.ConfigureAwait(false);
-            }
-            catch
-            {
-                // Ignore open failures here; disposal must still proceed once open exits.
-            }
+            await openWork.ConfigureAwait(false);
         }
 
         disposableBackend.Dispose();
