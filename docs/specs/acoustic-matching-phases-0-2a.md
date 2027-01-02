@@ -193,7 +193,11 @@ Pan Phase 2 also makes preview adopt the existing export tail-fitting policy
 before acoustic Phase 1 measures PCM parity; that preview behavior change is
 part of the post-pan baseline, not an acoustic Phase 1 change.
 
-Ownership is singular: `PlanMixAsync` resolves effective settings, loads
+For enabled pooled mode, apply the [alignment entry-point rules](acoustic-matching-phase-2b1.md#alignment-production-and-acceptance)
+before either operation, including direct calls. Preview never waits for
+provider work. Export waits before attempting resume.
+
+`PlanMixAsync` resolves effective settings, loads
 required or auxiliary visual evidence once, probes/caches offset, invokes
 the pure `MixPlanBuilder`, builds fit recipes, fingerprint inputs and
 dependency closure. `MaterializePreparedMixAsync` revalidates frozen inputs,
@@ -326,7 +330,14 @@ public sealed record PreviewMixCacheKey(
 Hash the V2 encoding in declaration order prefixed by the length-prefixed
 UTF-8 string `PreviewMixCacheKey`. Projection version starts at 1. Encode
 the half-open range at mix rate and scope as `None`, `RangePeak` or
-`FullOutput`. Full-output normalization includes all peak dependencies.
+`FullOutput`. For projection version 1, `FullOutput` seeds the entire
+`Controls.OutputExtent`. Include every possible peak contributor across
+that extent (speech, beds, timeline media, effect tails and their transitive
+dependencies). Compute the peak from the full pre-normalization mix, apply
+the resulting gain and return only the requested slice. A separate peak
+artifact cannot replace any dependency in this version. The wider reads
+are part of the declared closure. `None` and `RangePeak` seed only the
+requested interval.
 Keep root scalars and singleton settings unchanged, including visual
 states, revisions, render format and all global controls.
 `Controls.OutputExtent` stays full-plan. Project any nested per-item
@@ -346,7 +357,27 @@ that closure in canonical order. Include only referenced artifact hashes.
 `MembershipSha256` hashes the V2-encoded sorted list of dependency edges
 (owner ID, role, dependency ID, nullable source and output intervals,
 fit-recipe digest or null, candidate key or null), ordered by those fields
-with nulls last and duplicates retained. Use a range root for seeds.
+with nulls last and duplicates retained. Use these wire types and rules.
+
+- `OwnerId` and `DependencyId` are non-null strings of 64 lowercase ASCII
+  hex characters. Encode them as length-prefixed V2 strings and compare
+  ordinally. Each ID is SHA-256 over a V2 tuple in the order given here.
+- The sole seed owner is `RangeRootId = H("PreviewRangeRootV1",
+  OutputStartFrame, OutputEndFrame, NormalizationScope)`. Use Int64 mix
+  frames and the exact scope name as a string. Use the requested range
+  even for `FullOutput`. The wider seed set changes the edges.
+- For any dependency use `H("PreviewNodeV1", CollectionName, Item)`.
+  CollectionName is the exact V2 root array field name. Item is the
+  canonical projected member, including only its retained nested entries.
+  Build closure before assigning IDs. Omit edges and cache keys from Item.
+  Reference the same ID when that node owns another edge. Identical members
+  share an ID and retain every edge occurrence.
+- Role is the ordinal string naming the dependency collection. Encode each
+  interval as two nullable Int64 frame bounds (both present or both absent)
+  and each optional digest as a nullable lowercase hex string. Compare
+  intervals start then end, numerically. Never use paths or enumeration
+  indices as IDs. Use the same one-byte nullable tags as the span IDs
+  (zero for absent, one followed by the payload for present).
 Exclude rejected nonmembers' hashes and generation counters.
 
 #### Receipt scope and stale inputs
@@ -482,6 +513,9 @@ Each schema 2 `FitResults` entry is a `MixFitResultReceipt` with `ClipId`,
 `FailedOriginalRetained`), `OriginalTakeSha256`, `OriginalFrameCount`,
 `OriginalSampleRate`, nullable `MeasuredFittedSha256`,
 `MeasuredFittedFrameCount`, `MeasuredFittedSampleRate` and `Tempo`,
+paired nullable Int64 `MeasuredAudibleStartFrame` and
+`MeasuredAudibleEndFrame` (half-open output mix frames after placement
+and clipping, including bypass or original retained, null if inaudible),
 `BackendId`, `BackendVersion`, `BackendArtifactDigest` (planned), nullable
 `ActualEngine` and `UsedFallback` from the stretch result (preserved on
 cache hits, null without a result), and nullable
@@ -741,7 +775,11 @@ returns an `Incomplete` build result and produces no fingerprint record.
 Unknown is never serialized as absent or as a null hash. Speech-clip values
 contain stable clip and segment IDs, original half-open intervals,
 planned start/duration, gain/fade inputs, original take identity and fit
-recipe. Include synthesis keys or typed missing-field reasons only for
+recipe. The nested fit recipe includes `CapabilityDigest` as a nullable
+lowercase SHA-256 hex string in the canonical input and `RecipeDigest`.
+Require it whenever backend selection affects fitting. Encode null for a
+bypass independent of capability. Discovery failure for an active fit
+leaves identity incomplete and retryable. Include synthesis keys or typed missing-field reasons only for
 pooled mode. Acoustic-reference values contain the
 exact planned half-open source-frame interval, source/stem alignment, resampler
 version, analysis rate, channel layout, downmix/aggregation rule and declared
@@ -920,7 +958,11 @@ unrelated audio is never read.
   V1 non-reuse, filter installation/removal, rejected engine diagnostics
   and fit manifest loss. Compare projection bytes across entry points.
   Mutate range, normalization scope and off-window dependencies separately.
-  Verify measured compression cannot rewrite planned ducking.
+  Verify measured compression cannot rewrite planned ducking. Round-trip
+  audible bounds and vary only the capability digest. Pin range-root and
+  member ID vectors under reordered inputs. An off-range peak changes
+  FullOutput identity and gain even with a cached peak artifact. Confirm
+  RangePeak excludes that contributor when otherwise unrelated.
 - **Phase 1** — assert exact PCM parity against the post-pan baseline for
   both toggle values. Cover all visual table rows, both acoustic states,
   migration precedence, client compatibility, stage failure and cancellation.

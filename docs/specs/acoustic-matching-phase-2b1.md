@@ -198,7 +198,38 @@ Reserve `AlignmentCoverageBelowGate` for defined coverage below the floor.
 In Phase 2B.2 the Application alignment coordinator schedules work after
 take acceptance or a change to any key input for enabled pooled projects.
 On first opt-in, project reopen and explicit retry it reconciles missing
-work before planning, including direct export and preview entry points.
+work upstream. Apply these entry-point rules before `PlanMixAsync` for
+both direct calls and pipeline workflows.
+
+- Preview snapshots published artifacts for its candidate dependencies.
+  The coordinator queues or joins missing eligible work without waiting
+  for provider completion. It reports `Pending` as a scheduling state.
+  While correspondence is pending, render affected spans dry with
+  `AlignmentPending`. Exclude pending donors and select remaining paths
+  normally. Show a non-blocking alignment-pending warning and mark the
+  preview `RetryRequired` with no cache insertion. Keep already published
+  evidence usable. Publication triggers normal generation invalidation.
+  A subsequent preview uses the new evidence.
+- Export awaits reconciliation of all active candidate dependencies
+  before planning or assessing resume. Expose alignment progress and
+  cancellation. Await one attempt per missing key per invocation, sharing
+  in-flight work. Consume terminal outcomes under the rules below. Never
+  spin on a transient failure or reuse a pending preview as export.
+- Cancellation detaches the caller immediately and cancels provider work
+  when no session job or other caller needs it. A cancelled caller returns
+  no render or reusable receipt. Never publish partial provider output.
+  Session-owned preview jobs may complete for a still-current key.
+  Terminal `Unavailable` or `Invalid` outcomes have no pending warning.
+  A transient failure remains retryable.
+
+For preview, use the same conservative metadata closure as the preview
+key, including full-output contributors when requested. Recheck the
+generation after scheduling. Pending work bypasses cache lookup and
+insertion. For dry spans awaiting alignment, `AlignmentPending` with
+failure class `Retryable` takes precedence over `UnmappedSpeech`.
+Use `AlignmentRetryableFailure` for transient errors and reserve
+`UnmappedSpeech` for terminal missing correspondence.
+
 Phase 2B.1 exercises this only in the lab. Coalesce requests by SHA-256
 of the V2-encoded tuple in this order, prefixed by `SpeechAlignmentV1`:
 
@@ -254,7 +285,7 @@ and maximum uncertainty for pooled qualification. The gate is clip-scoped:
 below it, no span in that clip may donate or receive pooled EQ, with reason
 `AlignmentCoverageBelowGate`. Guarded span-local EQ remains available where
 its own span is safely bounded. In pooled mode a wholly unmapped clip stays dry,
-even when standalone local EQ could process it. Record `UnmappedSpeech`.
+even when standalone local EQ could process it. Use the alignment outcome reason above.
 
 | Mapping kind | Rule |
 | --- | --- |
@@ -647,7 +678,18 @@ for output gaps without a source image. Include it even if unused.
 Compute `PlannedSpanId` from the ordered tuple
 (`PlannedSpanV1`, project ID, clip ID, segment ID, normalized source rate,
 source start, source end). The first field is a literal domain tag.
+For the single reserved parent the exact tuple is
+`("PlannedSpanV1", ProjectId, ClipId, SegmentId, NormalizedSourceRate, null, null)`.
+Use the clip's normalized source clock even for an output-only gap.
 Placement, predictions, measured splits and eligibility do not change it.
+
+For both ID tuples encode each nullable source bound independently as
+one byte `0x00` for null with no payload, or `0x01` followed by a signed
+little-endian Int64 for a known frame. Reject half-null pairs. The reserved
+pair therefore contributes exactly two zero bytes. A known start at frame
+zero includes its presence byte and eight payload bytes. Use V2 strings
+for tags and lowercase parent digests, canonical GUID bytes for project,
+clip and segment IDs, Int32 rates in Hz and Int64 nominal output frames.
 
 In `MixAcousticSpanFingerprintInput` use `PlannedSpanId` and nullable
 Int64 `SourceStartFrame`, `SourceEndFrame`, `PredictedOutputStartFrame`,
@@ -664,7 +706,10 @@ within candidate pools, then evidence version, preserving multiplicity.
 Every measured child carries one required `PlannedParentSpanId`. Split at
 parent boundaries before merging render runs. Hash (`MeasuredSpanV1`,
 parent ID, source start/end, output rate, nominal output start/end) for
-`SpanId`. Keep child IDs stable across path changes. Emit each child once
+`SpanId`. For output-only children hash
+`("MeasuredSpanV1", PlannedParentSpanId, null, null, OutputRate, OutputStartFrame, OutputEndFrame)`
+using the reserved parent's digest and the same two null tags. Distinct
+output gaps have distinct nominal bounds. Keep child IDs stable across path changes. Emit each child once
 in output order, never count the parent again. Intersect the independent
 voiced mask with each disjoint child interval for fractions. Merged runs
 retain all child IDs, use the first child in output order for ties and
@@ -736,7 +781,7 @@ nullable `EnvironmentScope`, nullable `ChannelProfileKey`,
 frames use the normalized source rate; output/guard/fade frames use the
 output mix rate. For unmapped output with no defensible source interval, leave both source
 bounds null and retain the known output range. Unmapped output records `Skipped / Dry` with
-`UnmappedSpeech` and no curve. Keep span scope even if all output is dry.
+the alignment outcome reason from §1.3 and no curve. Keep span scope even if all output is dry.
 Use these authoritative results for the following acceptance fixture.
 
 | Span | Requested | Status / actual | Reason |
@@ -835,6 +880,11 @@ or dry output with an explicit receipt.
   reviewed inputs. Verify no donation or pan changes. Split a planned
   parent, shuffle null predictions and downgrade one child. Assert stable
   bytes, parent links, sibling identity and fractions.
+- Pin parent and child encoding vectors for null pairs, frame zero and
+  multiple output gaps. Reject half-null bounds.
+- Hold a provider open and verify preview returns pending dry audio while
+  direct and pipeline export wait. Cancel one waiter without cancelling
+  another, then verify publication invalidates the pending preparation.
 - Verify provider deduplication, stale publication, retry and restart.
   Distinguish zero voiced support from low coverage. Test loss at and
   above the frozen limit, missing thresholds and empty baselines.
