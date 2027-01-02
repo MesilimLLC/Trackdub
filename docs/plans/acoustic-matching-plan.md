@@ -81,97 +81,61 @@ prepare audio. The renderer consumes prepared parameters.
 | 0 | Reproducible measurements and exploratory listening | Start now |
 | 1 | Clip receipts, compatibility and resume safety | Requires pan Phase 2 and Phase 0, preserve legacy PCM |
 | 2A | Audio-only local EQ | Explicit opt-in, legacy room unchanged |
-| 2B | Environment-aware pooling | Blocked on decisions below, separate opt-in |
+| 2B.1 | Environment, speech-time, evidence and eligibility contracts | Lab-only resolver, no audio behavior change |
+| 2B.2 | Pooled EQ and measured quality gates | Explicit opt-in after Phase 0 qualification |
 | 3A | Calibrated profile DSP | Independent opt-in with explicit profile |
 | 3B | Automatic estimation | Separate qualification and opt-in |
+| 3C | Environment authoring and project workflows | Separate product decision |
 | 4 | Defaults and migration | Separate reviewed decisions by project cohort |
 
-## Phase 2B — decisions required before specification
+## Phase 2B.1 — Implement resolved data contracts
 
-These are proposed constraints and test cases. Approve the identity model,
-independent evidence sources, mapping tolerances and degraded-mode policy
-before implementing pooling. Do not infer approval from the pan schema.
+The [Phase 2B.1 specification](../specs/acoustic-matching-phase-2b1.md)
+resolves environment and synthesis identities, speech-time mapping, evidence
+states, donor and receiver eligibility, optional visual loading, receipt
+semantics, fingerprints and preview dependency closure. Implement these
+contracts and their deterministic resolver tests in the lab or fixture
+harness. Do not expose a project mode or change rendered audio in this phase.
 
-### Environment and voice identity
+Shot-derived environment IDs are provisional and unique per shot. They need
+a measured context-consistency pass before pooling, since a shot can contain
+an acoustic change. Explicit reviewed assignments can split a shot or link
+shots. Pool eligibility always uses the resolved environment ID and channel
+profile, never a clip-level shot rollup. Confirmed visible spans can donate
+only after audio gates pass.
+Confirmed overlap, off-screen, no-map and unavailable visual evidence cannot
+donate. Independently identified recipients may receive only when their
+environment, channel and complete synthesis key match an already qualified
+pool. Clean audio-only local EQ remains available without visual data.
 
-Introduce a stable, versioned environment-segment ID with time bounds and
-provenance. Begin with conservative shot-derived segments where necessary.
-Allow explicit splits inside a shot and verified links across reverse angles
-in the same room. Keep segment IDs for provenance and use the resolved
-environment ID for pooling. Never merge solely because the speaker matches.
-Test a room change within a take and two angles of one conversation.
+Pan-required map failures remain fatal under pan §6.1. Optional acoustic
+lookups degrade to recorded local-EQ or dry behavior and enter the resume
+fingerprint. Keep pan and acoustic evidence states independent.
 
-Group clean references by speaker and resolved environment. Qualify
-synthesized support separately within that group by provider, model and
-revision, voice or enrollment revision, language, sample rate, generation
-settings affecting sound and render configuration. Include channel treatment
-in compatibility checks. Derive a curve for each qualified combination.
-A receiving take need not donate frames. Insufficient synthesized support
-for one configuration cannot disqualify another.
+## Phase 2B.2 — Qualify and apply pooled EQ
 
-### Evidence, permission and fallback
+Requires Phase 2B.1 and Phase 0 fixture evidence. Pair source and synthesized
+frames independently, cap each clip's contribution, compare matched phonetic
+or acoustic strata across languages and reject contaminated/outlier spans.
+Use the exact pool key and per-span decisions from Phase 2B.1. A receiving
+take does not need to donate frames. A missing or unqualified pool falls back
+to clean Phase 2A local EQ, then to an explicit dry skip when local evidence
+is also unqualified.
 
-Treat pan §4.4 as the authoritative **visual** input per span. Never use
-clip rollups, inferred face size or pan fallback to grant permission.
-Resolve any additional permission separately with recorded provenance.
-
-| Evidence | Contribution | Receiving proposal |
-| --- | --- | --- |
-| Confirmed visible | Only after clean audio checks | Qualified compatible pool |
-| Confirmed overlap | Never | Compatible pool without self-contribution, otherwise dry spectral stage |
-| Off-screen or no map | Never from visual evidence alone | Independently verified speaker and environment may receive a compatible pool |
-| Uncertain or conflicting | Never | Withhold pooled EQ while conflict persists |
-
-For clean single-speaker audio without a qualified pool, retain Phase 2A
-local EQ, including no-map, uncertain and off-screen cases. Reject unsafe
-overlap or bleed. Record the chosen path and evidence independently of
-pan. No visual map is required for local correction.
-
-Keep pan §6.1 loud failures when pan requires a selected map. For opted-in
-pooling alone, propose optional visual loading. Discard unusable evidence,
-warn with the precise cause and recovery guidance, then use safe audio-only
-processing. Never use a mismatched map. Distinguish absent, unused, failed
-and verified evidence. Align preview, export and snapshot gates in the
-same change. Prevent degraded exports from masking repaired evidence on
-resume. Test all toggle combinations with missing, valid and corrupt maps.
-
-### Analysis and timing
-
-- Read only eligible original sub-spans, intersected with environment bounds.
-  Guard both boundaries. Reject clipping, bleed, competing speech, separation
-  artifacts and robust span outliers. Use adaptive voiced masks, capped
-  total weight per clip and matched phonetic or acoustic strata across
-  languages. Qualify each side separately before deriving a bounded curve.
-  Perturb overlap audio and prove no donor statistics change.
-- Proposed mapping for uniform fitting maps source time `t` to
-  `placedStart + (t - originalStart) * fittedDuration / originalDuration`.
-  Reflow changes the origin. Truncation clips the retained interval without
-  stretching discarded speech. Use actual fit metadata and piecewise speech
-  anchors for nonuniform edits. Exclude uncertain boundaries from donors
-  and withhold pooled correction where correspondence is unknown.
-- Before coding, freeze window support and guard duration, fade length,
-  minimum usable voiced interior after both fades, and allowable out-of-span
-  residual in dB relative to dry speech plus an absolute silence floor.
-  Measure leakage with impulses and discontinuities across sample rates.
-  Skip pooled processing on spans too short for the guards and fades.
-- Resolve preview dependencies from full-plan metadata. Analyze only the
-  intersecting clips, their actual donors, relevant environments, prior
-  tails and ducking history. Cache by fingerprint. Canonicalize membership
-  by stable environment, speaker, configuration, segment and sample bounds
-  before hashing, including eligibility and evidence versions. Reordering
-  equivalent donors must preserve the hash. Editing an off-window donor
-  must invalidate affected previews. Test against full-render slices.
+Phase 0 must set all audio support, contamination, stratum, contribution-cap,
+boundary, fade, leakage, spectral, compensation and resource thresholds.
+Until then pooled curves are unqualified and disabled. No illustrative DSP
+number in review notes becomes a product default.
 
 ## Environment authoring — separate product decision
 
-Specify persistence, schema migration, revision history, editing, CLI and
-UI authoring, validation, gap and overlap semantics and fingerprinting
-before shipping editable ranges. Proposed precedence is speaker override,
-then timeline assignment, then explicit project fallback. Reject conflicting
-equal-priority assignments. Support simultaneous in-room and remote speakers.
-Model telephone and radio as channel profiles independent of room selection.
-No automatic ranges on migration. Profile DSP can be tested with fixture
-assignments before this product work ships.
+The Phase 2B.1 data contract fixes assignment shape, precedence, gaps,
+conflicts, speaker scope, provenance and fingerprint behavior. A separate
+product decision is still needed for user-facing editing, import/export,
+revision history, migration UX and project workflows. Do not invent an
+implicit project-wide room fallback. Support simultaneous speaker
+assignments. Telephone and radio remain channel profiles independent of room
+identity. Do not generate automatic persistent assignments during migration.
 
 
 ## Phase 3A — Render calibrated room profiles
