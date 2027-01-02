@@ -318,6 +318,9 @@ public sealed class PlaybackService(
     IPlaybackBackendFactory backendFactory)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly object deferredDisposalLock = new();
+    private readonly List<PendingDeferredDisposal> pendingDeferredDisposals = [];
+    private readonly List<BackendOpenOperation> backendOpenOperations = [];
     private IPlaybackBackend? backend;
     private Task? backendOpenWork;
     private IPlaybackFrameSink? pendingFrameSink;
@@ -432,9 +435,18 @@ public sealed class PlaybackService(
                     });
             }
 
-            backendOpenWork = sameBackend && backendOpenWork is not null
-                ? Task.WhenAll(backendOpenWork, openWork.Task)
-                : openWork.Task;
+            if (sameBackend && backendOpenWork is not null)
+            {
+                backendOpenOperations.RemoveAll(operation => operation.Work.IsCompleted);
+                backendOpenOperations.Add(new BackendOpenOperation(openWork.Task, ct));
+                backendOpenWork = Task.WhenAll(backendOpenWork, openWork.Task);
+            }
+            else
+            {
+                backendOpenOperations.Clear();
+                backendOpenOperations.Add(new BackendOpenOperation(openWork.Task, ct));
+                backendOpenWork = openWork.Task;
+            }
         }
         finally
         {
@@ -616,6 +628,7 @@ public sealed class PlaybackService(
 
     public async Task ResetAsync(CancellationToken ct)
     {
+        List<Task>? deferredDisposals;
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -627,10 +640,25 @@ public sealed class PlaybackService(
             CurrentAssessment = null;
             pendingFrameSink = null;
             ReplaceBackend(null);
+            deferredDisposals = CollectDeferredDisposalsToAwait();
         }
         finally
         {
             gate.Release();
+        }
+
+        if (deferredDisposals is null)
+        {
+            return;
+        }
+
+        // Wait outside the gate: a cancelled open still needs the gate in its own cancel
+        // handler before openWork completes, and holding it here would deadlock that handoff.
+        await Task.WhenAll(deferredDisposals).WaitAsync(ct).ConfigureAwait(false);
+
+        lock (deferredDisposalLock)
+        {
+            pendingDeferredDisposals.RemoveAll(deferred => deferredDisposals.Contains(deferred.Disposal));
         }
     }
 
@@ -673,11 +701,36 @@ public sealed class PlaybackService(
         {
             var previous = backend as IDisposable;
             Task? openWork = backendOpenWork;
+            BackendOpenOperation[] openOperations = [.. backendOpenOperations];
             backend = null;
             backendOpenWork = null;
+            backendOpenOperations.Clear();
             if (previous is not null && openWork is { IsCompleted: false })
             {
-                _ = DisposeAfterOpenAsync(previous, openWork);
+                Task disposal = DisposeAfterOpenAsync(previous, openWork);
+                var pending = new PendingDeferredDisposal(openWork, openOperations, disposal);
+                lock (deferredDisposalLock)
+                {
+                    pendingDeferredDisposals.Add(pending);
+                }
+
+                _ = disposal.ContinueWith(
+                    completed =>
+                    {
+                        if (completed.IsFaulted)
+                        {
+                            _ = completed.Exception;
+                            return;
+                        }
+
+                        lock (deferredDisposalLock)
+                        {
+                            pendingDeferredDisposals.Remove(pending);
+                        }
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
             }
             else
             {
@@ -699,19 +752,66 @@ public sealed class PlaybackService(
         AttachPendingFrameSinkToCurrentBackend();
     }
 
+    private List<Task>? CollectDeferredDisposalsToAwait()
+    {
+        lock (deferredDisposalLock)
+        {
+            List<Task>? disposals = null;
+            foreach (PendingDeferredDisposal deferred in pendingDeferredDisposals)
+            {
+                // A deferred disposal whose non-cancelled open is still running must not block
+                // Reset; a cancelled open will finish through its cancel handler and can be awaited.
+                bool openWillFinishOnCancellation =
+                    deferred.OpenWork.IsCompleted ||
+                    (deferred.Operations.Count > 0 &&
+                     deferred.Operations.All(operation =>
+                         operation.Work.IsCompleted || operation.Cancellation.IsCancellationRequested));
+                if (!openWillFinishOnCancellation)
+                {
+                    continue;
+                }
+
+                (disposals ??= []).Add(deferred.Disposal);
+            }
+
+            return disposals;
+        }
+    }
+
     private static async Task DisposeAfterOpenAsync(IDisposable disposableBackend, Task openWork)
     {
         try
         {
             await openWork.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Open cancellation is handled by its caller; disposal still runs.
+        }
+        catch (Exception)
+        {
+            // Open failures are handled by its caller; disposal still runs.
+        }
+
+        try
+        {
             disposableBackend.Dispose();
         }
         catch (Exception ex)
         {
-            // Reset cannot wait for an in-flight native open. Observe late cleanup failures here.
+            // Failed disposals stay recorded so a later ResetAsync (for example preview release
+            // after cancel-cleanup swallowed the first error) still reports the failure.
             System.Diagnostics.Trace.TraceError("Deferred playback backend disposal failed: {0}", ex);
+            throw;
         }
     }
+
+    private sealed record BackendOpenOperation(Task Work, CancellationToken Cancellation);
+
+    private sealed record PendingDeferredDisposal(
+        Task OpenWork,
+        IReadOnlyList<BackendOpenOperation> Operations,
+        Task Disposal);
 
     private bool AttachPendingFrameSinkToCurrentBackend()
     {

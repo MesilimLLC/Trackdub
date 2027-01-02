@@ -453,6 +453,153 @@ public sealed class PlaybackServiceTests
     }
 
     [Fact]
+    public async Task Reset_after_cancelled_open_propagates_deferred_disposal_failure()
+    {
+        var backend = new GatedPlaybackBackend(blockOpen: true)
+        {
+            FailDispose = true,
+            DisposeDelay = TimeSpan.FromMilliseconds(800),
+        };
+        var service = new PlaybackService(
+            new PlaybackCapabilityProbe(),
+            new SequencedPlaybackBackendFactory(backend));
+        using var cancellation = new CancellationTokenSource();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        Task<PlaybackOpenResult> openTask = service.OpenAsync(CreateSource(), cancellation.Token);
+        await backend.OpenStarted.Task.WaitAsync(ct);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => openTask.WaitAsync(ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
+
+        Assert.Equal(BackendState.None, service.State);
+        Assert.Equal(1, backend.DisposeCount);
+    }
+
+    [Fact]
+    public async Task Reset_after_cancelled_open_waits_for_deferred_disposal()
+    {
+        var backend = new GatedPlaybackBackend(blockOpen: true)
+        {
+            DisposeDelay = TimeSpan.FromMilliseconds(200),
+        };
+        var service = new PlaybackService(
+            new PlaybackCapabilityProbe(),
+            new SequencedPlaybackBackendFactory(backend));
+        using var cancellation = new CancellationTokenSource();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        Task<PlaybackOpenResult> openTask = service.OpenAsync(CreateSource(), cancellation.Token);
+        await backend.OpenStarted.Task.WaitAsync(ct);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => openTask.WaitAsync(ct));
+        await service.ResetAsync(ct);
+
+        Assert.Equal(1, backend.DisposeCount);
+        Assert.True(backend.Disposed.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Reset_waits_for_all_eligible_deferred_disposals_before_failing()
+    {
+        var firstBackend = new GatedPlaybackBackend(blockOpen: true)
+        {
+            FailDispose = true,
+        };
+        var secondDisposalStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecondDisposal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondBackend = new GatedPlaybackBackend(blockOpen: true)
+        {
+            DisposeStarted = secondDisposalStarted,
+            DisposeRelease = releaseSecondDisposal,
+        };
+        var service = new PlaybackService(
+            new PlaybackCapabilityProbe(),
+            new SequencedPlaybackBackendFactory(firstBackend, secondBackend));
+        using var firstCancellation = new CancellationTokenSource();
+        using var secondCancellation = new CancellationTokenSource();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        Task<PlaybackOpenResult> firstOpen = service.OpenAsync(CreateSource(), firstCancellation.Token);
+        await firstBackend.OpenStarted.Task.WaitAsync(ct);
+        firstCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => firstOpen.WaitAsync(ct));
+
+        Task<PlaybackOpenResult> secondOpen = service.OpenAsync(CreateSource(), secondCancellation.Token);
+        await secondBackend.OpenStarted.Task.WaitAsync(ct);
+        secondCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondOpen.WaitAsync(ct));
+
+        Task resetTask = service.ResetAsync(ct);
+        try
+        {
+            await secondDisposalStarted.Task.WaitAsync(ct);
+            Assert.False(resetTask.IsCompleted);
+        }
+        finally
+        {
+            releaseSecondDisposal.TrySetResult();
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => resetTask);
+
+        Assert.Equal(1, firstBackend.DisposeCount);
+        Assert.Equal(1, secondBackend.DisposeCount);
+        Assert.True(secondBackend.Disposed.Task.IsCompleted);
+    }
+
+    [Fact]
+    public async Task Reset_does_not_wait_for_other_open_when_latest_same_backend_open_is_cancelled()
+    {
+        var backend = new OverlappingOpenPlaybackBackend();
+        var service = new PlaybackService(new PlaybackCapabilityProbe(), backend);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        Task<PlaybackOpenResult> firstOpen = service.OpenAsync(CreateSource(), ct);
+        await backend.OpenStartedAt(0).WaitAsync(ct);
+        using var secondCancellation = new CancellationTokenSource();
+        Task<PlaybackOpenResult> secondOpen = service.OpenAsync(CreateSource(), secondCancellation.Token);
+        await backend.OpenStartedAt(1).WaitAsync(ct);
+        secondCancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondOpen.WaitAsync(ct));
+
+        await service.ResetAsync(ct).WaitAsync(TimeSpan.FromSeconds(1), ct);
+        Assert.Equal(0, backend.DisposeCount);
+
+        backend.CompleteOpen(0);
+        PlaybackOpenResult firstResult = await firstOpen.WaitAsync(ct);
+        Assert.False(firstResult.IsBackendAvailable);
+        await backend.Disposed.Task.WaitAsync(ct);
+        Assert.Equal(1, backend.DisposeCount);
+    }
+
+    [Fact]
+    public async Task Reset_immediately_after_cancel_propagates_deferred_disposal_failure()
+    {
+        var backend = new GatedPlaybackBackend(blockOpen: true)
+        {
+            FailDispose = true,
+            DisposeDelay = TimeSpan.FromMilliseconds(200),
+        };
+        var service = new PlaybackService(
+            new PlaybackCapabilityProbe(),
+            new SequencedPlaybackBackendFactory(backend));
+        using var cancellation = new CancellationTokenSource();
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        Task<PlaybackOpenResult> openTask = service.OpenAsync(CreateSource(), cancellation.Token);
+        await backend.OpenStarted.Task.WaitAsync(ct);
+        cancellation.Cancel();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => openTask.WaitAsync(ct));
+        Assert.Equal(1, backend.DisposeCount);
+    }
+
+    [Fact]
     public async Task Reset_during_open_traces_deferred_disposal_failure_and_disposes_once()
     {
         var backend = new GatedPlaybackBackend(blockOpen: true) { FailDispose = true };
@@ -732,6 +879,12 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
 
     public bool FailDispose { get; init; }
 
+    public TimeSpan DisposeDelay { get; init; }
+
+    public TaskCompletionSource? DisposeStarted { get; init; }
+
+    public TaskCompletionSource? DisposeRelease { get; init; }
+
     public async Task OpenAsync(MediaSourceDescriptor source, CancellationToken ct)
     {
         OpenStarted.TrySetResult();
@@ -770,8 +923,62 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
     public void Dispose()
     {
         Interlocked.Increment(ref disposeCount);
+        DisposeStarted?.TrySetResult();
+        DisposeRelease?.Task.GetAwaiter().GetResult();
+        if (DisposeDelay > TimeSpan.Zero)
+            Thread.Sleep(DisposeDelay);
         Disposed.TrySetResult();
         if (FailDispose)
             throw new InvalidOperationException("Backend disposal failed.");
+    }
+}
+
+internal sealed class OverlappingOpenPlaybackBackend : IPlaybackBackend, IPlaybackBackendFactory, IDisposable
+{
+    private readonly TaskCompletionSource[] openStarted =
+    [
+        new(TaskCreationOptions.RunContinuationsAsynchronously),
+        new(TaskCreationOptions.RunContinuationsAsynchronously),
+    ];
+
+    private readonly TaskCompletionSource[] allowOpen =
+    [
+        new(TaskCreationOptions.RunContinuationsAsynchronously),
+        new(TaskCreationOptions.RunContinuationsAsynchronously),
+    ];
+
+    private int openIndex;
+    private int disposeCount;
+
+    public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public int DisposeCount => Volatile.Read(ref disposeCount);
+
+    public IPlaybackBackend Create(PlaybackBackendKind kind) => this;
+
+    public Task OpenStartedAt(int index) => openStarted[index].Task;
+
+    public void CompleteOpen(int index) => allowOpen[index].TrySetResult();
+
+    public async Task OpenAsync(MediaSourceDescriptor source, CancellationToken ct)
+    {
+        int index = Interlocked.Increment(ref openIndex) - 1;
+        openStarted[index].TrySetResult();
+        await allowOpen[index].Task.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    public Task PlayAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public Task PauseAsync(CancellationToken ct) => Task.CompletedTask;
+
+    public Task SeekAsync(TimeSpan position, CancellationToken ct) => Task.CompletedTask;
+
+    public Task<PlaybackSnapshot> GetSnapshotAsync(CancellationToken ct) =>
+        Task.FromResult(PlaybackSnapshot.Empty with { IsLoaded = true });
+
+    public void Dispose()
+    {
+        Interlocked.Increment(ref disposeCount);
+        Disposed.TrySetResult();
     }
 }
