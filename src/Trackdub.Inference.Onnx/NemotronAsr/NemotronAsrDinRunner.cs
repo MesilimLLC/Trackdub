@@ -118,24 +118,10 @@ internal static partial class NemotronAsrDinRunner
 
     public static long ResolvePromptId(DinMetadata meta, string? sourceLanguage)
     {
-        if (!string.IsNullOrWhiteSpace(sourceLanguage))
-        {
-            string trimmed = sourceLanguage.Trim();
-            if (meta.PromptDictionary.TryGetValue(trimmed, out long exact))
-            {
-                return exact;
-            }
-
-            int dash = trimmed.IndexOf('-', StringComparison.Ordinal);
-            if (dash > 0 && meta.PromptDictionary.TryGetValue(trimmed[..dash], out long baseId))
-            {
-                return baseId;
-            }
-        }
-
-        return meta.PromptDictionary.TryGetValue("auto", out long autoId)
+        long autoPromptId = meta.PromptDictionary.TryGetValue("auto", out long autoId)
             ? autoId
             : meta.DefaultPromptId;
+        return NemotronAsrLanguagePrompts.ResolvePromptIndex(meta.PromptDictionary, sourceLanguage, autoPromptId);
     }
 
     public static (string Text, string? DetectedLanguage) DecodeVocabTokens(

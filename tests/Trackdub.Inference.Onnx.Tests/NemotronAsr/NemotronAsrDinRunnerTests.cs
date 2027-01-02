@@ -68,6 +68,9 @@ public sealed class NemotronAsrDinRunnerTests
         Assert.Equal(3, NemotronAsrDinRunner.ResolvePromptId(meta, "es-MX"));
         Assert.Equal(101, NemotronAsrDinRunner.ResolvePromptId(meta, "zz-ZZ"));
         Assert.Equal(101, NemotronAsrDinRunner.ResolvePromptId(meta, null));
+        Assert.Equal(0, NemotronAsrDinRunner.ResolvePromptId(meta, "en"));
+        Assert.Equal(0, NemotronAsrDinRunner.ResolvePromptId(meta, "en_US"));
+        Assert.Equal(2, NemotronAsrDinRunner.ResolvePromptId(meta, "es_ES"));
     }
 
     [Fact]
