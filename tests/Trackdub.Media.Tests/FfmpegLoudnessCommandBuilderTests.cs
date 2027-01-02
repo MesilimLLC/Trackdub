@@ -1,6 +1,7 @@
 using Trackdub.Contracts;
 using Trackdub.Media.Loudness;
 using Trackdub.Media.Process;
+using Trackdub.Media.Waveforms;
 
 namespace Trackdub.Media.Tests;
 
@@ -36,8 +37,9 @@ public sealed class FfmpegLoudnessCommandBuilderTests
             stats);
 
         Assert.Contains(
-            "loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-19.6:measured_TP=-2.2:measured_LRA=6.8:measured_thresh=-30.1:offset=-0.4:linear=true:print_format=json",
+            "volume=5.6dB,alimiter=limit=0.8414:attack=5:release=50:level=0",
             arguments);
+        Assert.DoesNotContain(arguments, argument => argument.Contains("loudnorm", StringComparison.Ordinal));
         Assert.Contains("pcm_s16le", arguments);
         Assert.Contains("48000", arguments);
     }
@@ -127,11 +129,95 @@ public sealed class FfmpegLoudnessCommandBuilderTests
         Assert.Equal(double.NegativeInfinity, stats.InputIntegratedLufs);
         Assert.Equal(double.PositiveInfinity, stats.InputTruePeak);
         Assert.Equal(double.NegativeInfinity, stats.TargetOffset);
-        Assert.Contains("measured_I=-14", filter);
-        Assert.Contains("measured_TP=-1.5", filter);
-        Assert.Contains("offset=0", filter);
+        Assert.StartsWith("volume=0dB,alimiter=", filter);
         Assert.DoesNotContain("-inf", filter, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("=inf", filter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void BuildSecondPassFilter_uses_linear_gain_when_true_peak_headroom_is_enough()
+    {
+        var stats = new LoudnormStats(
+            InputIntegratedLufs: -16d,
+            InputTruePeak: -8d,
+            InputLra: 4d,
+            InputThreshold: -26d,
+            OutputIntegratedLufs: -14d,
+            TargetOffset: 0d);
+
+        string filter = FfmpegLoudnessCommandBuilder.BuildSecondPassFilter(-14d, stats);
+
+        Assert.Equal("volume=2dB", filter);
+        Assert.False(FfmpegLoudnessCommandBuilder.LinearGainExceedsTruePeak(-14d, stats));
+    }
+
+    [RequiresFfmpegFact]
+    public async Task NormalizeAsync_preserves_quiet_to_loud_ratio()
+    {
+        string tempDirectory = Path.Join(Path.GetTempPath(), $"trackdub-loudness-ratio-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDirectory);
+        string inputPath = Path.Join(tempDirectory, "mix.wav");
+        string outputPath = Path.Join(tempDirectory, "normalized.wav");
+        WriteSteppedWave(inputPath, sampleRate: 48000, loudAmplitude: 0.4f, quietAmplitude: 0.08f);
+
+        try
+        {
+            var normalizer = new FfmpegLoudnessNormalizer();
+            await normalizer.NormalizeAsync(
+                new LoudnessNormalizationRequest(inputPath, outputPath, -14d),
+                TestContext.Current.CancellationToken);
+
+            double inputRatioDb = MeasureHalfRatioDb(inputPath);
+            double outputRatioDb = MeasureHalfRatioDb(outputPath);
+            Assert.InRange(outputRatioDb, inputRatioDb - 0.75d, inputRatioDb + 0.75d);
+        }
+        finally
+        {
+            Directory.Delete(tempDirectory, recursive: true);
+        }
+    }
+
+    private static void WriteSteppedWave(string path, int sampleRate, float loudAmplitude, float quietAmplitude)
+    {
+        int frames = sampleRate * 2;
+        using var stream = File.Create(path);
+        using var writer = new BinaryWriter(stream);
+        int dataBytes = frames * 2;
+        writer.Write("RIFF"u8);
+        writer.Write(36 + dataBytes);
+        writer.Write("WAVE"u8);
+        writer.Write("fmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(sampleRate);
+        writer.Write(sampleRate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(dataBytes);
+        for (int frame = 0; frame < frames; frame++)
+        {
+            float amplitude = frame < sampleRate ? loudAmplitude : quietAmplitude;
+            short sample = (short)Math.Round(amplitude * Math.Sin(2d * Math.PI * 440d * frame / sampleRate) * short.MaxValue);
+            writer.Write(sample);
+        }
+    }
+
+    private static double MeasureHalfRatioDb(string path)
+    {
+        WaveMonoSamples audio = WavePcm16.ReadAllMonoSamplesAsync(path).GetAwaiter().GetResult();
+        int half = Math.Min(audio.SampleRate, audio.Samples.Length / 2);
+        double loud = 0d;
+        double quiet = 0d;
+        for (int frame = 0; frame < half; frame++)
+        {
+            loud += audio.Samples[frame] * audio.Samples[frame];
+            int quietIndex = audio.SampleRate + frame;
+            quiet += audio.Samples[quietIndex] * audio.Samples[quietIndex];
+        }
+
+        return 10d * Math.Log10(quiet / loud);
     }
 
     [Fact]

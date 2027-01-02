@@ -62,6 +62,7 @@ public sealed class FfmpegLoudnessNormalizer : ILoudnessNormalizer
         }
 
         LoudnormStats stats = FfmpegLoudnessCommandBuilder.ParseStats(firstPass.StandardError);
+        bool limiterRequired = FfmpegLoudnessCommandBuilder.LinearGainExceedsTruePeak(targetLufs, stats);
         ProcessResult secondPass = await processRunner
             .RunAsync(
                 ffmpegPath,
@@ -81,12 +82,80 @@ public sealed class FfmpegLoudnessNormalizer : ILoudnessNormalizer
             throw new InvalidOperationException("ffmpeg completed without producing normalized audio.");
         }
 
-        LoudnormStats? outputStats = FfmpegLoudnessCommandBuilder.TryParseStats(secondPass.StandardError);
+        var warnings = new List<string>();
+        if (limiterRequired)
+        {
+            warnings.Add(
+                "Linear loudness gain would exceed the -1.5 dBTP ceiling, so peaks were limited to keep the dubbed mix dynamics, including dialogue ducking.");
+        }
+
+        LoudnormStats outputStats = await MeasureAsync(ffmpegPath, outputPath, targetLufs, cancellationToken)
+            .ConfigureAwait(false);
+        if (double.IsFinite(outputStats.InputTruePeak) &&
+            outputStats.InputTruePeak > FfmpegLoudnessCommandBuilder.TruePeakCeilingDb)
+        {
+            double trimDb = FfmpegLoudnessCommandBuilder.TruePeakCeilingDb - outputStats.InputTruePeak;
+            string trimmedPath = outputPath + ".tp.wav";
+            try
+            {
+                ProcessResult trimPass = await processRunner
+                    .RunAsync(
+                        ffmpegPath,
+                        FfmpegLoudnessCommandBuilder.BuildGainArguments(outputPath, trimmedPath, trimDb),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (trimPass.ExitCode != 0)
+                {
+                    throw new InvalidOperationException(FfmpegErrorFormatter.BuildFailureMessage(
+                        "ffmpeg true-peak trim",
+                        trimPass.ExitCode,
+                        trimPass.StandardError));
+                }
+
+                File.Copy(trimmedPath, outputPath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(trimmedPath))
+                {
+                    File.Delete(trimmedPath);
+                }
+            }
+
+            outputStats = await MeasureAsync(ffmpegPath, outputPath, targetLufs, cancellationToken)
+                .ConfigureAwait(false);
+            warnings.Add(
+                $"True peak stayed above -1.5 dBTP after limiting, so the export was lowered by {trimDb:0.##} dB.");
+        }
+
         return new LoudnessNormalizationResult(
             outputPath,
             targetLufs,
-            outputStats?.OutputIntegratedLufs ?? stats.OutputIntegratedLufs,
-            Warnings: []);
+            double.IsFinite(outputStats.InputIntegratedLufs) ? outputStats.InputIntegratedLufs : null,
+            warnings);
+    }
+
+    private async Task<LoudnormStats> MeasureAsync(
+        string ffmpegPath,
+        string inputPath,
+        double targetLufs,
+        CancellationToken cancellationToken)
+    {
+        ProcessResult pass = await processRunner
+            .RunAsync(
+                ffmpegPath,
+                FfmpegLoudnessCommandBuilder.BuildFirstPassArguments(inputPath, targetLufs),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (pass.ExitCode != 0)
+        {
+            throw new InvalidOperationException(FfmpegErrorFormatter.BuildFailureMessage(
+                "ffmpeg loudness measurement",
+                pass.ExitCode,
+                pass.StandardError));
+        }
+
+        return FfmpegLoudnessCommandBuilder.ParseStats(pass.StandardError);
     }
 
     public async Task<LoudnessAnalysisResult> AnalyzeAsync(
@@ -122,8 +191,11 @@ public sealed class FfmpegLoudnessNormalizer : ILoudnessNormalizer
 
 internal static class FfmpegLoudnessCommandBuilder
 {
-    private const double TruePeak = -1.5d;
+    internal const double TruePeakCeilingDb = -1.5d;
+    private const double TruePeak = TruePeakCeilingDb;
     private const double LoudnessRange = 11d;
+    private const double LimiterAttackMs = 5d;
+    private const double LimiterReleaseMs = 50d;
 
     public static IReadOnlyList<string> BuildFirstPassArguments(string inputPath, double targetLufs)
     {
@@ -223,10 +295,71 @@ internal static class FfmpegLoudnessCommandBuilder
             CultureInfo.InvariantCulture,
             $"loudnorm=I={NormalizeTargetLufs(targetLufs):0.##}:TP={TruePeak:0.##}:LRA={LoudnessRange:0.##}:print_format=json");
 
-    internal static string BuildSecondPassFilter(double targetLufs, LoudnormStats stats) =>
-        string.Create(
+    public static IReadOnlyList<string> BuildGainArguments(string inputPath, string outputPath, double gainDb)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(inputPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        return
+        [
+            "-y",
+            "-hide_banner",
+            "-nostats",
+            "-loglevel",
+            "error",
+            "-i",
+            inputPath,
+            "-af",
+            FormatVolumeFilter(gainDb),
+            "-ar",
+            "48000",
+            "-c:a",
+            "pcm_s16le",
+            outputPath
+        ];
+    }
+
+    internal static double ResolveLinearGainDb(double targetLufs, LoudnormStats stats)
+    {
+        double target = NormalizeTargetLufs(targetLufs);
+        if (!double.IsFinite(stats.InputIntegratedLufs))
+        {
+            return 0d;
+        }
+
+        return target - stats.InputIntegratedLufs;
+    }
+
+    internal static bool LinearGainExceedsTruePeak(double targetLufs, LoudnormStats stats)
+    {
+        double gainDb = ResolveLinearGainDb(targetLufs, stats);
+        if (double.IsPositiveInfinity(stats.InputTruePeak))
+        {
+            return true;
+        }
+
+        return double.IsFinite(stats.InputTruePeak) && stats.InputTruePeak + gainDb > TruePeak;
+    }
+
+    internal static string BuildSecondPassFilter(double targetLufs, LoudnormStats stats)
+    {
+        double gainDb = ResolveLinearGainDb(targetLufs, stats);
+        string volume = FormatVolumeFilter(gainDb);
+        if (!LinearGainExceedsTruePeak(targetLufs, stats))
+        {
+            return volume;
+        }
+
+        // loudnorm linear=true falls back to dynamic normalization when the LUFS target
+        // cannot be reached without breaking the true-peak ceiling. Dynamic gain rides
+        // the waveform and lifts ducked dialogue back toward the original bed.
+        double limit = Math.Pow(10d, TruePeak / 20d);
+        return string.Create(
             CultureInfo.InvariantCulture,
-            $"loudnorm=I={NormalizeTargetLufs(targetLufs):0.##}:TP={TruePeak:0.##}:LRA={LoudnessRange:0.##}:measured_I={FormatFilterNumber(stats.InputIntegratedLufs, NormalizeTargetLufs(targetLufs), -99d, 0d)}:measured_TP={FormatFilterNumber(stats.InputTruePeak, TruePeak, -99d, 99d)}:measured_LRA={FormatFilterNumber(stats.InputLra, 0d, 0d, 99d)}:measured_thresh={FormatFilterNumber(stats.InputThreshold, -70d, -99d, 0d)}:offset={FormatFilterNumber(stats.TargetOffset, 0d, -99d, 99d)}:linear=true:print_format=json");
+            $"{volume},alimiter=limit={limit:0.####}:attack={LimiterAttackMs:0.##}:release={LimiterReleaseMs:0.##}:level=0");
+    }
+
+    private static string FormatVolumeFilter(double gainDb) =>
+        string.Create(CultureInfo.InvariantCulture, $"volume={gainDb:0.##}dB");
 
     private static double ParseRequired(string? value, string propertyName) =>
         ParseOptional(value)
@@ -257,12 +390,6 @@ internal static class FfmpegLoudnessCommandBuilder
         return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
             ? parsed
             : null;
-    }
-
-    private static string FormatFilterNumber(double value, double fallback, double minimum, double maximum)
-    {
-        double finiteValue = double.IsFinite(value) ? value : fallback;
-        return Math.Clamp(finiteValue, minimum, maximum).ToString("0.##", CultureInfo.InvariantCulture);
     }
 
     private static IEnumerable<string> EnumerateJsonObjects(string value)
