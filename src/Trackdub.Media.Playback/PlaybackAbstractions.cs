@@ -671,26 +671,46 @@ public sealed class PlaybackService(
     {
         if (!ReferenceEquals(backend, nextBackend))
         {
-            if (backend is IDisposable disposableBackend)
-            {
-                _ = DisposeBackendWhenSafeAsync(disposableBackend, backendOpenWork);
-            }
-
+            var previous = backend as IDisposable;
+            Task? openWork = backendOpenWork;
+            backend = null;
             backendOpenWork = null;
+            if (previous is not null && openWork is { IsCompleted: false })
+            {
+                _ = DisposeAfterOpenAsync(previous, openWork);
+            }
+            else
+            {
+                // Detach before disposal so a failed reset cannot release the same backend twice.
+                try
+                {
+                    previous?.Dispose();
+                }
+                catch
+                {
+                    state = BackendState.Failed;
+                    (nextBackend as IDisposable)?.Dispose();
+                    throw;
+                }
+            }
         }
 
         backend = nextBackend;
         AttachPendingFrameSinkToCurrentBackend();
     }
 
-    private static async Task DisposeBackendWhenSafeAsync(IDisposable disposableBackend, Task? openWork)
+    private static async Task DisposeAfterOpenAsync(IDisposable disposableBackend, Task openWork)
     {
-        if (openWork is not null)
+        try
         {
             await openWork.ConfigureAwait(false);
+            disposableBackend.Dispose();
         }
-
-        disposableBackend.Dispose();
+        catch (Exception ex)
+        {
+            // Reset cannot wait for an in-flight native open. Observe late cleanup failures here.
+            System.Diagnostics.Trace.TraceError("Deferred playback backend disposal failed: {0}", ex);
+        }
     }
 
     private bool AttachPendingFrameSinkToCurrentBackend()

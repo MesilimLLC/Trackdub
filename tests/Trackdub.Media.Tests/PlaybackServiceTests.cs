@@ -409,6 +409,22 @@ public sealed class PlaybackServiceTests
     }
 
     [Fact]
+    public async Task Reset_propagates_disposal_failure_and_detaches_backend_once()
+    {
+        var backend = new GatedPlaybackBackend { FailDispose = true };
+        var service = new PlaybackService(
+            new PlaybackCapabilityProbe(),
+            new SequencedPlaybackBackendFactory(backend));
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await service.OpenAsync(CreateSource(), ct);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.ResetAsync(ct));
+        await service.ResetAsync(ct);
+
+        Assert.Equal(1, backend.DisposeCount);
+    }
+
+    [Fact]
     public async Task Reset_during_open_delays_disposal_until_open_finishes_and_disposes_once()
     {
         var backend = new GatedPlaybackBackend(blockOpen: true);
@@ -661,6 +677,8 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
 
     public int DisposeCount => Volatile.Read(ref disposeCount);
 
+    public bool FailDispose { get; init; }
+
     public async Task OpenAsync(MediaSourceDescriptor source, CancellationToken ct)
     {
         OpenStarted.TrySetResult();
@@ -700,5 +718,7 @@ internal sealed class GatedPlaybackBackend(bool blockOpen = false, bool blockSna
     {
         Interlocked.Increment(ref disposeCount);
         Disposed.TrySetResult();
+        if (FailDispose)
+            throw new InvalidOperationException("Backend disposal failed.");
     }
 }
