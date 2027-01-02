@@ -89,8 +89,28 @@ internal static class ModelDownloadManifestFiles
         }
 
         IReadOnlyList<string> substitutedFiles = ResolveInstalledVariantRequiredFiles(entry, installedRelativePath);
+
+        // The installed variant stands in for the default variant, so drop the default
+        // variant's complete file set (not just its benchmark entry) unless the
+        // substituted variant also requires the file. Otherwise a DIN-only install
+        // keeps the default variant's companion files (config, decoder, tokenizer)
+        // in the required set and verification reports a complete install as corrupt.
+        var substitutedSet = new HashSet<string>(substitutedFiles, StringComparer.OrdinalIgnoreCase);
+        var excludedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { defaultRelativePath };
+        foreach (BundledModelManifestVariant defaultVariant in ResolveDefaultDownloadVariants(entry))
+        {
+            foreach (string file in defaultVariant.DownloadFiles)
+            {
+                excludedFiles.Add(NormalizeRelativePath(file));
+            }
+
+            excludedFiles.Add(NormalizeRelativePath(Path.GetRelativePath(entry.RootDirectory, defaultVariant.EntryPath)));
+        }
+
+        excludedFiles.ExceptWith(substitutedSet);
+
         return requiredFiles
-            .Where(path => !path.Equals(defaultRelativePath, StringComparison.OrdinalIgnoreCase))
+            .Where(path => !excludedFiles.Contains(path))
             .Concat(substitutedFiles)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();

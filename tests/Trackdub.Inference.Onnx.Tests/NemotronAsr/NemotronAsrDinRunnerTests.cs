@@ -74,6 +74,17 @@ public sealed class NemotronAsrDinRunnerTests
     }
 
     [Fact]
+    public void NormalizeBaseLanguage_StripsLocaleSuffixForDashAndUnderscoreForms()
+    {
+        Assert.Equal("es", NemotronAsrDinRunner.NormalizeBaseLanguage("es-ES"));
+        Assert.Equal("es", NemotronAsrDinRunner.NormalizeBaseLanguage("es_ES"));
+        Assert.Equal("en", NemotronAsrDinRunner.NormalizeBaseLanguage(" en_US "));
+        Assert.Equal("es", NemotronAsrDinRunner.NormalizeBaseLanguage("es"));
+        Assert.Null(NemotronAsrDinRunner.NormalizeBaseLanguage(null));
+        Assert.Null(NemotronAsrDinRunner.NormalizeBaseLanguage(" "));
+    }
+
+    [Fact]
     public void DecodeVocabTokens_StripsLanguageTagsAndCapturesLanguage()
     {
         var vocab = new Dictionary<long, string>

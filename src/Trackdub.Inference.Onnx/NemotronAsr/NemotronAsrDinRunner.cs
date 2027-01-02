@@ -743,14 +743,16 @@ internal static partial class NemotronAsrDinRunner
         }
     }
 
-    private static string? NormalizeBaseLanguage(string? language)
+    internal static string? NormalizeBaseLanguage(string? language)
     {
         if (string.IsNullOrWhiteSpace(language))
         {
             return null;
         }
 
-        string trimmed = language.Trim().ToLowerInvariant();
+        // Normalize underscore locales (es_ES) the same way prompt resolution does,
+        // otherwise the forced segment language would keep the full es_es tag.
+        string trimmed = language.Trim().Replace('_', '-').ToLowerInvariant();
         int dash = trimmed.IndexOf('-', StringComparison.Ordinal);
         return dash > 0 ? trimmed[..dash] : trimmed;
     }
