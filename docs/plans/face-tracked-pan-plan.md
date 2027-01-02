@@ -788,7 +788,7 @@ Runs immediately with Python 3 stdlib (zero .NET 11 dependency):
 
 - Surround / Atmos placement (stereo balance only).
 - Automatic speaker identification or unreviewed-proposal panning.
-- Distance simulation belongs to [acoustic Phase 3C](../specs/acoustic-matching-phase-3c.md). Preserve per-span evidence. The optional estimator reads timestamped observations from the shared visual index. Face size never selects a speaker or changes stereo balance.
+- Distance simulation belongs to [acoustic Phase 3D](../specs/acoustic-matching-phase-3d.md). Preserve per-span evidence. The optional estimator reads timestamped observations from the shared visual index. Face size never selects a speaker or changes stereo balance.
 - Lip-sync or dubbed audio timing modifications.
 - Flipping `RestoreOriginalPan` default to `true` (Phase 3 decision based on real-track listening evidence).
 - Removing the public `MixPlan.ApplyTimbrePolish` compatibility alias (owned by a separate reviewed deprecation decision; Phase 1 uses `ApplyAcousticMatch` as the canonical property and JSON name).
