@@ -318,8 +318,11 @@ public sealed class PlaybackService(
     IPlaybackBackendFactory backendFactory)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly object deferredDisposalLock = new();
+    private readonly List<PendingDeferredDisposal> pendingDeferredDisposals = [];
     private IPlaybackBackend? backend;
     private Task? backendOpenWork;
+    private CancellationToken backendOpenCancellationToken;
     private IPlaybackFrameSink? pendingFrameSink;
     private long openGeneration;
 
@@ -435,6 +438,7 @@ public sealed class PlaybackService(
             backendOpenWork = sameBackend && backendOpenWork is not null
                 ? Task.WhenAll(backendOpenWork, openWork.Task)
                 : openWork.Task;
+            backendOpenCancellationToken = ct;
         }
         finally
         {
@@ -616,6 +620,7 @@ public sealed class PlaybackService(
 
     public async Task ResetAsync(CancellationToken ct)
     {
+        List<Task>? deferredDisposals;
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -627,10 +632,28 @@ public sealed class PlaybackService(
             CurrentAssessment = null;
             pendingFrameSink = null;
             ReplaceBackend(null);
+            deferredDisposals = CollectDeferredDisposalsToAwait();
         }
         finally
         {
             gate.Release();
+        }
+
+        if (deferredDisposals is null)
+        {
+            return;
+        }
+
+        // Wait outside the gate: a cancelled open still needs the gate in its own cancel
+        // handler before openWork completes, and holding it here would deadlock that handoff.
+        foreach (Task disposal in deferredDisposals)
+        {
+            await disposal.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+        }
+
+        lock (deferredDisposalLock)
+        {
+            pendingDeferredDisposals.RemoveAll(deferred => deferredDisposals.Contains(deferred.Disposal));
         }
     }
 
@@ -673,11 +696,22 @@ public sealed class PlaybackService(
         {
             var previous = backend as IDisposable;
             Task? openWork = backendOpenWork;
+            CancellationToken openToken = backendOpenCancellationToken;
             backend = null;
             backendOpenWork = null;
+            backendOpenCancellationToken = default;
             if (previous is not null && openWork is { IsCompleted: false })
             {
-                _ = DisposeAfterOpenAsync(previous, openWork);
+                Task disposal = DisposeAfterOpenAsync(previous, openWork);
+                _ = disposal.ContinueWith(
+                    static task => _ = task.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+                lock (deferredDisposalLock)
+                {
+                    pendingDeferredDisposals.Add(new PendingDeferredDisposal(openWork, openToken, disposal));
+                }
             }
             else
             {
@@ -699,6 +733,27 @@ public sealed class PlaybackService(
         AttachPendingFrameSinkToCurrentBackend();
     }
 
+    private List<Task>? CollectDeferredDisposalsToAwait()
+    {
+        lock (deferredDisposalLock)
+        {
+            List<Task>? disposals = null;
+            foreach (PendingDeferredDisposal deferred in pendingDeferredDisposals)
+            {
+                // A deferred disposal whose non-cancelled open is still running must not block
+                // Reset; a cancelled open will finish through its cancel handler and can be awaited.
+                if (!deferred.OpenWork.IsCompleted && !deferred.OpenToken.IsCancellationRequested)
+                {
+                    continue;
+                }
+
+                (disposals ??= []).Add(deferred.Disposal);
+            }
+
+            return disposals;
+        }
+    }
+
     private static async Task DisposeAfterOpenAsync(IDisposable disposableBackend, Task openWork)
     {
         try
@@ -708,10 +763,14 @@ public sealed class PlaybackService(
         }
         catch (Exception ex)
         {
-            // Reset cannot wait for an in-flight native open. Observe late cleanup failures here.
+            // Observe late cleanup failures here too; ResetAsync rethrows when it awaits a
+            // completed deferred disposal.
             System.Diagnostics.Trace.TraceError("Deferred playback backend disposal failed: {0}", ex);
+            throw;
         }
     }
+
+    private sealed record PendingDeferredDisposal(Task OpenWork, CancellationToken OpenToken, Task Disposal);
 
     private bool AttachPendingFrameSinkToCurrentBackend()
     {
