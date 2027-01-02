@@ -614,6 +614,13 @@ public sealed class PlaybackService(
         await gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // Re-check inside the gate to close the race where OpenAsync entered Opening after
+            // the pre-check but before we acquired the gate.
+            if (state == BackendState.Opening)
+            {
+                return;
+            }
+
             if (backend is not null)
             {
                 await action(backend).ConfigureAwait(false);
