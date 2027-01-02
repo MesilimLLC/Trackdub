@@ -610,4 +610,47 @@ public sealed class SortFormerDiarizationEngineTests
         Assert.Throws<InvalidOperationException>(() =>
             SortFormerDiarizationEngine.DecodeFrameActivity(tensor, durationSeconds: 10));
     }
+
+    [Fact]
+    public void DecodeTurns_NonFiniteCellDoesNotDropLaterSlotsInFrame()
+    {
+        // Per-cell tolerance: a NaN in slot 0 must not discard slot 1's activity
+        // in the same frame (a `break` instead of `continue` would).
+        var tensor = new DenseTensor<float>(new float[]
+        {
+            float.NaN, 0.9f, 0f, 0f,
+            0f, 0f, 0f, 0f,
+            0f, 0f, 0f, 0f
+        }, [3, 4]);
+
+        var options = new DiarizationDecodeOptions(
+            MaxSupportedSpeakers: 4,
+            ModelLabel: "SortFormer",
+            TreatNonFiniteAsSilence: true);
+        IReadOnlyList<DiarizedSpeakerTurn> turns =
+            DiarizationTurnDecoder.DecodeTurns(tensor, durationSeconds: 3, modelAlias: null, options);
+
+        DiarizedSpeakerTurn turn = Assert.Single(turns);
+        Assert.Equal("spk_1", turn.SpeakerKey);
+        Assert.Equal(0, turn.StartSeconds);
+        Assert.Equal(1, turn.EndSeconds);
+        Assert.False(turn.HasOverlap);
+    }
+
+    [Fact]
+    public void SortFormerFrameActivity_NonFiniteCellDoesNotDropLaterSlotsInFrame()
+    {
+        var tensor = new DenseTensor<float>(new float[]
+        {
+            float.NaN, 0.9f, 0f, 0f,
+            0.8f, 0.1f, 0.1f, 0.1f
+        }, [2, 4]);
+
+        DiarizationFrameActivity? activity =
+            SortFormerDiarizationEngine.DecodeFrameActivity(tensor, durationSeconds: 2);
+        Assert.NotNull(activity);
+        Assert.Collection(activity!.Spans,
+            s => { Assert.Equal((0d, 1d), (s.StartSeconds, s.EndSeconds)); Assert.Equal([1], s.ActiveSlots); },
+            s => { Assert.Equal((1d, 2d), (s.StartSeconds, s.EndSeconds)); Assert.Equal([0], s.ActiveSlots); });
+    }
 }
