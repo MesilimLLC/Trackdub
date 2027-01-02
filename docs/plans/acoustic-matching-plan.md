@@ -68,168 +68,119 @@ to end through the renderer; grep for it in `Trackdub.Media.Tests` returns
 nothing. The combined chain is unverified as a chain, and there is no
 listening fixture or A/B measurement of what polish buys on a known room.
 
-## Shared contracts and ownership
+## Implementation boundary
 
-The [face-tracked pan plan](face-tracked-pan-plan.md) owns visual association,
-pan automation, visual loading, and the shared receipt. Its sections 4.4,
-6 and 7 govern this work. Keep speaker identity, camera shot and acoustic
-environment separate. A reverse angle can share a room. The same speaker
-can move rooms or switch to a telephone.
+The [Phase 0, 1 and 2A specification](../specs/acoustic-matching-phases-0-2a.md)
+defines the implementation and test contract. The [pan plan](face-tracked-pan-plan.md)
+owns visual associations, timing evidence, pan automation and the shared
+receipt. Keep Domain and `MixPlanBuilder` pure. Workflows load evidence and
+prepare audio. The renderer consumes prepared parameters.
 
-- Use `MixVisualAssociationResolver` once through the pan plumbing.
-  `MixPlanBuilder` stays synchronous and pure. Workflows supply the verified
-  revision, `ExpectedSourceSha256` and `AudioStartOffsetFromVideoOrigin`.
-  Prepare acoustic analysis from the full mix plan before selecting the preview window.
-  Keep file reads and signal analysis outside Domain. The renderer consumes
-  prepared curves and room parameters without inspecting tracks or bindings.
-- Use the original pre-reflow transcript interval for association and vocal
-  reference reads. Keep the pan plan's half-open span boundaries and timebase
-  conversion. Map spans to the actual take timeline after reflow and tail
-  fitting using the same mapping as pan. Bound and report extrapolation.
-  Exclude extrapolated audio from reference analysis.
-- Switch only on `VisualAssociation.Spans[*].AcousticPooling`. Clip status,
-  clip-level eligibility (including `MixedPerSpan`), face size and the chosen
-  pan fallback are diagnostic only. Preserve per-span shot IDs even when the
-  clip's aggregate shot ID is null.
-
-| Span eligibility | Add paired frames to pool | Receive pooled EQ |
+| Phase | Deliverable | Release boundary |
 | --- | --- | --- |
-| `ContributeAndReceive` (confirmed visible) | Yes, after quality checks | Yes |
-| `ReceiveOnly` (confirmed overlap) | Never | Yes, if a qualified pool exists |
-| `NotEligible` (including off-screen or uncertain) | Never | Never |
+| 0 | Reproducible measurements and exploratory listening | Start now |
+| 1 | Clip receipts, compatibility and resume safety | Requires pan Phase 2 and Phase 0, preserve legacy PCM |
+| 2A | Audio-only local EQ | Explicit opt-in, legacy room unchanged |
+| 2B | Environment-aware pooling | Blocked on decisions below, separate opt-in |
+| 3A | Calibrated profile DSP | Independent opt-in with explicit profile |
+| 3B | Automatic estimation | Separate qualification and opt-in |
+| 4 | Defaults and migration | Separate reviewed decisions by project cohort |
 
-Process each span of a `CrossShot` clip independently. Never use overlap
-audio to build a local substitute when its pool is missing. With no spans
-or an ineligible span, skip pooled EQ and record why. A separately selected
-room profile can still apply without visual evidence.
+## Phase 2B — decisions required before specification
 
-## Phases
+These are proposed constraints and test cases. Approve the identity model,
+independent evidence sources, mapping tolerances and degraded-mode policy
+before implementing pooling. Do not infer approval from the pan schema.
 
-### Phase 0 — Establish the baseline
+### Environment and voice identity
 
-**Can start now.** Freeze dry and current renders, source revision, input
-hashes, render options and reproducible recipes. Keep restricted media
-outside Git. Use the pan fixture schema and runner where available. Keep
-temporary baseline instrumentation out of the production receipt format.
-Record observed skip rates and mark unobservable paths as unmeasured.
+Introduce a stable, versioned environment-segment ID with time bounds and
+provenance. Begin with conservative shot-derived segments where necessary.
+Allow explicit splits inside a shot and verified links across reverse angles
+in the same room. Keep segment IDs for provenance and use the resolved
+environment ID for pooling. Never merge solely because the speaker matches.
+Test a room change within a take and two angles of one conversation.
 
-- Pair synthetic speech fixtures with known impulse responses, including a
-  dry control, with three to five real scenes covering dry and reverberant
-  interiors, exterior and filtered dialogue. Include vocal and ambiance
-  stems, original mix and dubbed takes. Reserve held-out examples.
-- Include score and HVAC contamination, separation artifacts, silence,
-  short lines, overlap, off-screen speech, rapid cuts, a continuous line
-  across shots, reverse angles in one room and one speaker in different rooms.
-- Render dry, frozen legacy and candidate with identical pan and mix inputs.
-  Randomize and level-match listening copies. Keep raw renders for loudness,
-  true peak, clipping, mono fold-down, tail energy and decay error checks.
-  Record wall time, peak memory and repeated-preview cost.
-- Measure level-normalized log-spectral distance (LSD) over a common band
-  with fixed units, framing and voiced masks. Report adjacent-line variation
-  in **output** band levels on matched phonetic material and deviation from
-  the corresponding reference. Reusing a curve alone cannot pass this test.
-- Before tuning, publish acceptance margins for preservation, consistency,
-  estimation error, latency and memory from baseline repeatability and
-  product budgets. Record blind human judgments of scene fit, naturalness,
-  intelligibility and speaker identity by fixture class, including ties.
-  Retain listener counts and disagreements. Do not tune without fixtures
-  or select defaults from LSD alone.
+Group clean references by speaker and resolved environment. Qualify
+synthesized support separately within that group by provider, model and
+revision, voice or enrollment revision, language, sample rate, generation
+settings affecting sound and render configuration. Include channel treatment
+in compatibility checks. Derive a curve for each qualified combination.
+A receiving take need not donate frames. Insufficient synthesized support
+for one configuration cannot disqualify another.
 
-### Phase 1 — Receipts, compatibility and resume safety
+### Evidence, permission and fallback
 
-**Requires Phase 0 and pan Phase 2.** Preserve current audio for both toggle
-states. Delete the unused synthetic fallback and redundant counters once
-their callers have been checked. Keep dry output on insufficient evidence.
+Treat pan §4.4 as the authoritative **visual** input per span. Never use
+clip rollups, inferred face size or pan fallback to grant permission.
+Resolve any additional permission separately with recorded provenance.
 
-- Extend `MixRenderReceipt` and its `MixClipAcousticReceipt`. Keep the
-  existing spectral and room fields, with `Disabled`, `Applied`, `Skipped`
-  or `Fallback`, stable reason codes, actual wet values and measured LSD
-  before/after where available. Leave unavailable measurements null.
-  Add ordered span details for mixed outcomes, pool key, eligibility,
-  voiced counts, gain limits, compensation, profile, confidence, seed and
-  tail truncation as applicable. Preserve pan's detector versions and
-  rollups. Include tail-only contributors. Test preview and persisted export.
-- Rename `ApplyTimbrePolish` to `ApplyAcousticMatch` (“Match scene
-  acoustics”) across project settings, saved plans, contracts, snapshots,
-  CLI/TUI and desktop consumers. Read both legacy JSON casings, preserve
-  explicit false, prefer the canonical field on conflict and write only the
-  canonical name. Retain legacy CLI aliases. Test old projects, manifests
-  and public callers. Keep `DubbedSpeechDriverRenderer` explicitly dry.
-- Extend `MixRenderReceipt.ComputeInputFingerprint` and
-  `ExportResumeGating.MixReceiptInputFingerprintKey` from this phase.
-  Preserve pan inputs and add an acoustic pipeline version and effective
-  strength. As each feature lands include its active inputs, covering
-  stem/source and take content hashes, render format, original and fitted
-  intervals, voice configuration, ordered pool membership and profile
-  settings. Hash deterministic inputs available before rendering.
-  Bump the version for changed DSP, estimation or seed rules.
-- Keep the synchronous baseline in `DubbingExecutionSnapshot`, complete
-  the fingerprint asynchronously in `DubbingPipelineEngine` before resume
-  assessment and persist the same value in `ExportStageHandler`. Keep
-  `StageArtifactResumeEvaluator` pure. Rerun on missing required inputs
-  or mismatched fingerprints. Preserve pan's legacy manifest rule for
-  unchanged behavior. Require a fresh render when a legacy manifest cannot
-  establish equivalence after an enabled DSP change.
-- Test both resume entry points with unchanged and individually mutated
-  inputs. Test disabled, applied, missing prerequisite and processing
-  failure paths through the renderer. Preserve the input to a failed stage,
-  propagate cancellation and distinguish failures from deliberate skips.
+| Evidence | Contribution | Receiving proposal |
+| --- | --- | --- |
+| Confirmed visible | Only after clean audio checks | Qualified compatible pool |
+| Confirmed overlap | Never | Compatible pool without self-contribution, otherwise dry spectral stage |
+| Off-screen or no map | Never from visual evidence alone | Independently verified speaker and environment may receive a compatible pool |
+| Uncertain or conflicting | Never | Withhold pooled EQ while conflict persists |
 
-### Phase 2A — Bound the spectral correction
+For clean single-speaker audio without a qualified pool, retain Phase 2A
+local EQ, including no-map, uncertain and off-screen cases. Reject unsafe
+overlap or bleed. Record the chosen path and evidence independently of
+pan. No visual map is required for local correction.
 
-**Requires Phase 1.** Measure isolated per-segment EQ first. Keep the pan-only
-visual load gate until Phase 2B.
+Keep pan §6.1 loud failures when pan requires a selected map. For opted-in
+pooling alone, propose optional visual loading. Discard unusable evidence,
+warn with the precise cause and recovery guidance, then use safe audio-only
+processing. Never use a mismatched map. Distinguish absent, unused, failed
+and verified evidence. Align preview, export and snapshot gates in the
+same change. Prevent degraded exports from masking repaired evidence on
+resume. Test all toggle combinations with missing, valid and corrupt maps.
 
-- Remove overall level from both voiced envelopes before estimating spectral
-  shape. Use duration-based windows and hops, rate-aware cepstral smoothing
-  and a documented tuning rate. Compare 16 and 48 kHz on the common band.
-- Sweep smaller gain limits from the legacy ±12 dB and wet ceilings starting
-  at 0.5. Reduce authority with sparse evidence or extreme mismatch. Test
-  these hypotheses against the frozen baseline. Select the smallest effective
-  correction. Bound dry-relative RMS compensation to ±3 dB initially and
-  measure headroom before normalization. Skip unstable or silent inputs.
-- Retain this candidate as the control for Phase 2B. Require listening and
-  preservation gates before promotion.
+### Analysis and timing
 
-### Phase 2B — Pool paired envelopes by reviewed span
+- Read only eligible original sub-spans, intersected with environment bounds.
+  Guard both boundaries. Reject clipping, bleed, competing speech, separation
+  artifacts and robust span outliers. Use adaptive voiced masks, capped
+  total weight per clip and matched phonetic or acoustic strata across
+  languages. Qualify each side separately before deriving a bounded curve.
+  Perturb overlap audio and prove no donor statistics change.
+- Proposed mapping for uniform fitting maps source time `t` to
+  `placedStart + (t - originalStart) * fittedDuration / originalDuration`.
+  Reflow changes the origin. Truncation clips the retained interval without
+  stretching discarded speech. Use actual fit metadata and piecewise speech
+  anchors for nonuniform edits. Exclude uncertain boundaries from donors
+  and withhold pooled correction where correspondence is unknown.
+- Before coding, freeze window support and guard duration, fade length,
+  minimum usable voiced interior after both fades, and allowable out-of-span
+  residual in dB relative to dry speech plus an absolute silence floor.
+  Measure leakage with impulses and discontinuities across sample rates.
+  Skip pooled processing on spans too short for the guards and fades.
+- Resolve preview dependencies from full-plan metadata. Analyze only the
+  intersecting clips, their actual donors, relevant environments, prior
+  tails and ducking history. Cache by fingerprint. Canonicalize membership
+  by stable environment, speaker, configuration, segment and sample bounds
+  before hashing, including eligibility and evidence versions. Reordering
+  equivalent donors must preserve the hash. Editing an off-window donor
+  must invalidate affected previews. Test against full-render slices.
 
-**Requires Phase 2A and pan Phases 1–2.** This is the first visual consumer
-in acoustic matching. In one change expand the preview, export, lab and
-snapshot gates to `RestoreOriginalPan || ApplyAcousticMatch`, including
-revision and cached offset fingerprint inputs. Keep pan automation
-independent. With both off, perform no visual load or probe.
+## Environment authoring — separate product decision
 
-With no selected revision use pan's null revision and zero offset defaults.
-With a selected revision follow pan §6.1 for missing, corrupt or mismatched
-maps and probe failures. Fail preview and export with the specified causes
-and recovery guidance naming both controls. Test all four toggle combinations
-with absent, valid and broken revisions.
+Specify persistence, schema migration, revision history, editing, CLI and
+UI authoring, validation, gap and overlap semantics and fingerprinting
+before shipping editable ranges. Proposed precedence is speaker override,
+then timeline assignment, then explicit project fallback. Reject conflicting
+equal-priority assignments. Support simultaneous in-room and remote speakers.
+Model telephone and radio as channel profiles independent of room selection.
+No automatic ranges on migration. Profile DSP can be tested with fixture
+assignments before this product work ships.
 
-- Group eligible vocal frames by `(SpeakerId, span.ShotId)`. Pair with
-  voiced synthesized frames from the corresponding mapped spans. Keep
-  incompatible synthesized voices or render configurations separate within
-  the key. Use stable ordering, minimum voiced duration on both sides and
-  documented weighting so long lines cannot dominate unchecked.
-- Derive one smoothed, bounded transfer curve and wet setting per qualified
-  pair of envelopes. Apply it to eligible receiving spans, including overlap.
-  Crossfade within eligible boundaries and fade to dry inside the eligible
-  side of a gap. Never leak correction into an ineligible span.
-- For insufficient evidence use the measured Phase 2A local correction only
-  on clean contributing spans, otherwise stay dry with a reason. Do not
-  borrow a speaker-wide or unverified cross-shot curve.
-- Test mixed eligibility, overlap-only pools, reflow, shortened takes and
-  previews starting mid-span. Alter an overlap reference and verify the
-  pool is unchanged. Promote pooling only if held-out output consistency
-  improves over 2A without a listening or preservation regression.
 
-### Phase 3A — Render calibrated room profiles
+## Phase 3A — Render calibrated room profiles
 
-**Requires a measured spectral baseline.** Qualify this independently of
-automatic estimation. Replace program-snippet convolution with selectable
-dry, small interior, reverberant interior and exterior profiles. Start dry
-when no qualified profile is available. Store explicit environment ranges
-on the project timeline so adjacent shots can share a profile. A shot
-boundary alone neither selects a new room nor resets a tail.
+Qualify dry, small interior, reverberant interior and exterior profiles
+independently of automatic estimation. Run only for explicitly opted-in
+projects with a defined profile or explicit dry choice. Keep legacy projects
+on their existing convolution. A missing requested profile in candidate mode
+must record a dry fallback. No silent replacement of existing project audio.
 
 - Use deterministic early reflections and a shaped, decaying diffuse late
   field. Calibrate wet limits and decay per profile. Keep direct speech on
@@ -247,11 +198,13 @@ boundary alone neither selects a new room nor resets a tail.
   10.0 s with a tail through 10.8 s and a preview starting at 10.2 s,
   overlapping tails, seeks, cuts, mono, stereo and repeated renders.
 - Compare dry, legacy, EQ-only, room-only and combined renders to detect
-  excessive coloration. Retire snippet convolution when the replacement
-  passes listening, preservation and resource gates. Keep the legacy
-  baseline as fixture output only.
+  excessive coloration. Start with reduced EQ authority when a wet room
+  is active. Compare unchanged, reduced and bypassed EQ under blinded
+  joint calibration. Freeze profile-specific limits before promotion.
+  Verify direct-path alignment and compensated group delay independently
+  of intentional early reflection delays.
 
-### Phase 3B — Qualify automatic estimation separately
+## Phase 3B — Qualify automatic estimation separately
 
 **Optional after 3A.** Estimate decay from isolated events and clean speech
 offsets. Reject score, stationary noise, overlap and separation artifacts.
@@ -265,28 +218,12 @@ confidence, rejection reason and selected profile. Explicit overrides win.
 Below threshold use an approved environment preset or dry. If qualification
 fails, ship 3A alone. Defer face-area modulation and distance simulation.
 
-### Phase 4 — Defaults and release
+## Phase 4 — defaults and migration
 
-**Requires qualified spectral and room behavior.** Use one effective
-strength setting (off, subtle, standard). Derive `ApplyAcousticMatch` from
-strength for existing consumers. Migrate explicit on to standard and off
-to off. Preserve historical defaults for legacy documents missing the field.
-Test round trips, old aliases and resume invalidation for strength changes.
-
-Enable by default for new projects only if blind comparisons favor the
-combined result across fixture classes and preservation gates pass.
-Otherwise default off. Publish the evidence, limits, skip reasons and
-resource costs. Remove superseded production paths.
-
-## Definition of done
-
-- Every rendered speech contributor has truthful stage and span outcomes
-  in the shared receipt. Visual evidence failures follow the pan contract.
-- Dry output is bit-identical to the pre-change dry path for identical
-  range, format and pan inputs. Preview and export share one renderer,
-  prepared parameters and pre-normalization samples within tested tolerance.
-- Approved curves use only eligible evidence. Held-out measurements and
-  listening results justify each enabled feature and the selected default.
-- Legacy settings, lip-sync isolation, resume invalidation and range tests
-  pass. Record targeted tests and the full-suite baseline with any failures
-  distinguished from regressions. Unqualified estimation remains disabled.
+Require broader held-out coverage and independent blind listening beyond
+the exploratory scenes. Compare combined processing with dry and legacy
+by fixture class. Require preservation, alignment and resource gates.
+Decide new-project defaults separately from existing-project upgrades.
+Strength (off, subtle, standard) must never implicitly select a new algorithm.
+Keep supported legacy modes until an explicit migration and rollback plan
+is approved. Publish evidence, limitations and skip reasons for each release.
