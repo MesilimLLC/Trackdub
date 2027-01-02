@@ -2364,7 +2364,7 @@ public sealed partial class ModelManifestLoaderTests
         Assert.True(manifest.RedistributionAllowed);
         Assert.True(manifest.RequiresAttribution);
         Assert.False(manifest.RequiresUserConsent);
-        Assert.Equal("b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae", manifest.Revision);
+        Assert.Equal("eab33589dd7f7dbc8483c46f23520081f3817110", manifest.Revision);
         Assert.Equal(HashVerificationMode.Required, manifest.HashVerificationPolicy.Mode);
         Assert.Equal("encoder.onnx", manifest.BenchmarkEntry);
         Assert.Contains("nemotron-3.5-asr", manifest.Aliases, StringComparer.OrdinalIgnoreCase);
@@ -2372,22 +2372,18 @@ public sealed partial class ModelManifestLoaderTests
             [
                 "README.md",
                 "NOTICE.md",
-                "LICENSE.OpenMDW-1.1",
-                "config.json",
-                "encoder.onnx",
-                "encoder.onnx.data",
-                "decoder_joint.onnx",
-                "tokenizer.model"
+                "LICENSE.OpenMDW-1.1"
             ],
             manifest.DownloadFiles);
-        Assert.All(manifest.DownloadFiles, file =>
+        Assert.All(manifest.DownloadFileSources.Keys, file =>
         {
             Assert.True(manifest.DownloadFileHashes.ContainsKey(file), $"Missing hash for '{file}'.");
             Assert.StartsWith(
-                "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/",
+                "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/",
                 manifest.DownloadFileSources[file],
                 StringComparison.Ordinal);
         });
+        Assert.Equal(["default", "windows-rtx"], manifest.Variants.Select(v => v.Alias));
         Assert.Equal(
             ["encoder.onnx", "decoder_joint.onnx"],
             manifest.Optimization!.Olive!.Components);

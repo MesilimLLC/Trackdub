@@ -95,6 +95,14 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         CancellationToken cancellationToken)
     {
         string encoderModelPath = request.EntryPath;
+        if (NemotronAsrDinRunner.IsDinExportEntry(encoderModelPath))
+        {
+            // DIN Deploy bundle (encoder_step + predict_step, no decoder_joint.onnx):
+            // the FP32 probe below would throw before creating any session.
+            await SmokeTestNemotronDinAsrAsync(request, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         string decoderJointPath = ResolveNemotronDecoderJointPath(encoderModelPath);
         NemotronAsrEncoderTrtProfiles.SessionOptions sessionOptions =
             NemotronAsrEncoderTrtProfiles.BuildRuntimeOptions(encoderModelPath, decoderJointPath);
@@ -111,6 +119,69 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         Tensor<float> encoded = encoderResults.Single(static result => result.Name == "encoded").AsTensor<float>();
         using var decoderInputs = CreateNemotronDecoderInputs(sessionLease.DecoderJointSession.InputMetadata, encoded);
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> _ = sessionLease.DecoderJointSession.RunWithRetry(decoderInputs.Values, maxAttempts: 1, cancellationToken: cancellationToken, provider: request.ExecutionProvider);
+    }
+
+    private static async Task SmokeTestNemotronDinAsrAsync(
+        ExecutionProviderSmokeTestRequest request,
+        CancellationToken cancellationToken)
+    {
+        string encoderStepPath = request.EntryPath;
+        string root = Path.GetDirectoryName(encoderStepPath)
+            ?? throw new InvalidOperationException("Nemotron DIN ASR smoke test could not resolve model root.");
+        NemotronAsrDinRunner.DinMetadata meta =
+            NemotronAsrDinRunner.LoadMetadata(Path.Join(root, "metadata.json"));
+
+        // Mirror NemotronAsrDinRunner.TranscribeAsync lease keys (preprocessor CPU,
+        // encoder_step/predict_step on the requested provider with TRT-RTX profiles)
+        // so the sessions proven here are the ones the ASR stage reuses.
+        OnnxExecutionSessionFactory.PooledSessionRequest BuildRequest(string? profile) =>
+            new()
+            {
+                EngineFamily = NemotronAsrOnnxAudioTranscriptionEngine.EngineFamilyName,
+                ModelId = request.ModelId,
+                Variant = request.Variant,
+                Provider = profile is null ? ExecutionProviderKind.Cpu : request.ExecutionProvider,
+                DeviceIndex = profile is null ? null : request.DeviceIndex,
+                AdapterLuid = profile is null ? null : request.AdapterLuid,
+                PlannedDeviceKind = profile is null ? null : request.PlannedDeviceKind,
+                HardwareVendorId = profile is null ? null : request.HardwareVendorId,
+                HardwareDeviceId = profile is null ? null : request.HardwareDeviceId,
+                HardwareBindingKey = profile is null ? null : request.HardwareBindingKey,
+                RequirePreferredExecutionProvider = profile is not null && request.RequirePreferredExecutionProvider,
+                HasExplicitProviderPreference = profile is not null && request.HasExplicitProviderPreference,
+                AllowTrtInitFallback = profile is not null && !request.RequirePreferredExecutionProvider && request.ExecutionProvider != ExecutionProviderKind.TensorRTRtx,
+                CancellationToken = cancellationToken,
+                AdditionalTrtOptions = profile is not null && request.ExecutionProvider == ExecutionProviderKind.TensorRTRtx
+                    ? new Dictionary<string, string>
+                    {
+                        ["enable_cuda_graph"] = "1",
+                        ["nv_profile_min_shapes"] = profile,
+                        ["nv_profile_opt_shapes"] = profile,
+                        ["nv_profile_max_shapes"] = profile,
+                    }
+                    : null,
+            };
+
+        using OnnxExecutionSessionFactory.SingleSessionLease preLease = await OnnxExecutionSessionFactory
+            .CreatePooledSingleAsync(BuildRequest(null), Path.Join(root, "preprocessor.onnx"))
+            .ConfigureAwait(false);
+        EnsureSelectedProviderMatchesRequested(ExecutionProviderKind.Cpu, preLease.SelectedProvider);
+
+        using OnnxExecutionSessionFactory.SingleSessionLease encLease = await OnnxExecutionSessionFactory
+            .CreatePooledSingleAsync(BuildRequest(NemotronAsrDinRunner.BuildEncoderProfile(meta)), encoderStepPath)
+            .ConfigureAwait(false);
+        EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, encLease.SelectedProvider, request.AllowPolicyProviderSelection, encLease.BootstrapDetail);
+
+        using OnnxExecutionSessionFactory.SingleSessionLease predLease = await OnnxExecutionSessionFactory
+            .CreatePooledSingleAsync(BuildRequest(NemotronAsrDinRunner.BuildPredictorProfile(meta)), Path.Join(root, "predict_step.onnx"))
+            .ConfigureAwait(false);
+        EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, predLease.SelectedProvider, request.AllowPolicyProviderSelection, predLease.BootstrapDetail);
+
+        float[] initHidden = NemotronAsrDinRunner.ReadFloat32(Path.Join(root, "decoder_init_hidden.f32"));
+        float[] initCell = NemotronAsrDinRunner.ReadFloat32(Path.Join(root, "decoder_init_cell.f32"));
+        using var state = new NemotronAsrDinRunner.DinBoundRunner(encLease.Session, predLease.Session, meta, initHidden, initCell);
+        long promptId = NemotronAsrDinRunner.ResolvePromptId(meta, sourceLanguage: null);
+        state.DecodeRegion(preLease.Session, promptId, new float[meta.SampleRate], cancellationToken);
     }
 
     private static async Task SmokeTestParakeetTdtAsync(

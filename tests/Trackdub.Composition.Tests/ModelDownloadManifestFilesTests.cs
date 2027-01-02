@@ -253,6 +253,85 @@ public sealed class ModelDownloadManifestFilesTests
     }
 
     [Fact]
+    public void ResolveRequiredFiles_for_nemotron_asr_default_excludes_windows_rtx_weights()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
+            candidate.ModelId.Equals("tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry);
+
+        Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("NOTICE.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("LICENSE.OpenMDW-1.1", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("encoder.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("encoder.onnx.data", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("decoder_joint.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("config.json", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("tokenizer.model", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain(files, f => f.StartsWith("windows-rtx/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ResolveRequiredFiles_for_nemotron_asr_windows_rtx_excludes_fp32_weights()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
+            candidate.ModelId.Equals("tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx", StringComparison.OrdinalIgnoreCase));
+
+        IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFiles(entry, "windows-rtx");
+
+        Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("NOTICE.md", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("LICENSE.OpenMDW-1.1", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/preprocessor.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/encoder_step.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/predict_step.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/metadata.json", files, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("windows-rtx/vocab.txt", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("encoder.onnx", files, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("decoder_joint.onnx", files, StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ResolveRequiredFilesForInstalledRoot_for_nemotron_asr_din_only_install_excludes_default_variant_files()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error ?? "Bundled model manifest was not found.");
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate =>
+            candidate.ModelId.Equals("tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx", StringComparison.OrdinalIgnoreCase));
+        string modelRoot = Path.Join(Path.GetTempPath(), $"trackdub-nemotron-asr-din-installed-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Join(modelRoot, "windows-rtx"));
+        File.WriteAllBytes(Path.Join(modelRoot, "windows-rtx", "encoder_step.onnx"), [0x4F, 0x4E, 0x4E, 0x58]);
+
+        try
+        {
+            IReadOnlyList<string> files = ModelDownloadManifestFiles.ResolveRequiredFilesForInstalledRoot(entry, modelRoot);
+
+            Assert.Contains("README.md", files, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("windows-rtx/encoder_step.onnx", files, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("windows-rtx/predict_step.onnx", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("encoder.onnx", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("encoder.onnx.data", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("decoder_joint.onnx", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("config.json", files, StringComparer.OrdinalIgnoreCase);
+            Assert.DoesNotContain("tokenizer.model", files, StringComparer.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(modelRoot))
+            {
+                Directory.Delete(modelRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void ResolveRequiredFiles_for_nemotron_diarization_default_excludes_windows_rtx_weights()
     {
         Assert.True(

@@ -1427,17 +1427,25 @@
       "voice_cloning": false,
       "commercial_use_verified": true,
       "source_url": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx",
-      "revision": "b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae",
+      "revision": "eab33589dd7f7dbc8483c46f23520081f3817110",
       "sha256": "d569fbe78b48fbb04e169d324f5d25463838ceed7b5fc3bfe209872441979bd9",
       "download_file_hashes": {
-        "README.md": "fbb27387c4623cb26fbc41ab437abc7c1b2e46f62f42b55c1f35fbae7e84a1e2",
+        "README.md": "86c6d19373f201e0ee03a396c58a220ddc322ba23f2c032deecf3486fb557b7a",
         "NOTICE.md": "ac42c7fd4ca0da402b8aa53bfefdec1ae7b03a344d9170fd23cdf017e3e4855e",
         "LICENSE.OpenMDW-1.1": "2ab44b68365473c112f5092211a38f231cb23e50de68b75a13369adbd76a74df",
         "config.json": "b0289e196d11a17e3c661bbadfe455c87de4baffc1a5e652a5779f5d687c5db0",
         "encoder.onnx": "d569fbe78b48fbb04e169d324f5d25463838ceed7b5fc3bfe209872441979bd9",
         "encoder.onnx.data": "7584f85df76bc9ae6fbdfa53aa8d97b07a842525d1c501d536d77fd9e4f57ac7",
         "decoder_joint.onnx": "634dfadf24cb4f73c2fae170b36611d68db48186426882cbc8f7e02ed9f2bb29",
-        "tokenizer.model": "ce3895e40806f02a26c3a225161b96ef682d6c0054bae32a245dec4258d7d291"
+        "tokenizer.model": "ce3895e40806f02a26c3a225161b96ef682d6c0054bae32a245dec4258d7d291",
+        "windows-rtx/preprocessor.onnx": "6a7b234332f9194822f1d934a684e23e1f2d7904106f82ccc199d79d6f10ad9c",
+        "windows-rtx/encoder_step.onnx": "5556aca8ce51e2dcaba72de0a5c2e85b237dcc641bad5cfaadf33a7037211c66",
+        "windows-rtx/predict_step.onnx": "aa1e8d679597f6108ce8d7ed768e542837ecbad60d327ea0e4e2a0376f6ddbf6",
+        "windows-rtx/metadata.json": "5704fd07c2ac041264d30018e6036df0a10cc3544acaaabfd375071fac7aecb8",
+        "windows-rtx/decoder_init_hidden.f32": "1c2a1e5495727f8381e8c16a5304b9129e594e2b3709420eb752b988cbb2f7d3",
+        "windows-rtx/decoder_init_cell.f32": "d3cf2f4b7824a9bd13e9ccd92e4f65d4d8fdf6a2bc2530a4b29647681f7caad5",
+        "windows-rtx/tokenizer.model": "ce3895e40806f02a26c3a225161b96ef682d6c0054bae32a245dec4258d7d291",
+        "windows-rtx/vocab.txt": "a7d904f7cb3db4115f31dbbb3d3221195fc11dad2a069fb5d710b49741717b2d"
       },
       "hash_verification": {
         "mode": "required"
@@ -1452,22 +1460,25 @@
       "download_files": [
         "README.md",
         "NOTICE.md",
-        "LICENSE.OpenMDW-1.1",
-        "config.json",
-        "encoder.onnx",
-        "encoder.onnx.data",
-        "decoder_joint.onnx",
-        "tokenizer.model"
+        "LICENSE.OpenMDW-1.1"
       ],
       "download_file_sources": {
-        "README.md": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/README.md",
-        "NOTICE.md": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/NOTICE.md",
-        "LICENSE.OpenMDW-1.1": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/LICENSE.OpenMDW-1.1",
-        "config.json": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/config.json",
-        "encoder.onnx": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/encoder.onnx",
-        "encoder.onnx.data": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/encoder.onnx.data",
-        "decoder_joint.onnx": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/decoder_joint.onnx",
-        "tokenizer.model": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/b3ea33d792e4edd1ea9ffe222d250bc3239ee4ae/tokenizer.model"
+        "README.md": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/README.md",
+        "NOTICE.md": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/NOTICE.md",
+        "LICENSE.OpenMDW-1.1": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/LICENSE.OpenMDW-1.1",
+        "config.json": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/config.json",
+        "encoder.onnx": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/encoder.onnx",
+        "encoder.onnx.data": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/encoder.onnx.data",
+        "decoder_joint.onnx": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/decoder_joint.onnx",
+        "tokenizer.model": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/tokenizer.model",
+        "windows-rtx/preprocessor.onnx": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/preprocessor.onnx",
+        "windows-rtx/encoder_step.onnx": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/encoder_step.onnx",
+        "windows-rtx/predict_step.onnx": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/predict_step.onnx",
+        "windows-rtx/metadata.json": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/metadata.json",
+        "windows-rtx/decoder_init_hidden.f32": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/decoder_init_hidden.f32",
+        "windows-rtx/decoder_init_cell.f32": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/decoder_init_cell.f32",
+        "windows-rtx/tokenizer.model": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/tokenizer.model",
+        "windows-rtx/vocab.txt": "https://huggingface.co/tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx/resolve/eab33589dd7f7dbc8483c46f23520081f3817110/windows-rtx/vocab.txt"
       },
       "optimization": {
         "olive": {
@@ -1508,9 +1519,39 @@
           ]
         }
       },
-      "expected_runtime": "windows-ml|onnxruntime-migraphx|onnxruntime-directml",
+      "expected_runtime": "trt-rtx|windows-ml|onnxruntime-migraphx|onnxruntime-directml",
       "provider_id": "tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx",
-      "variants": []
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "encoder.onnx",
+          "is_default": true,
+          "download_files": [
+            "config.json",
+            "encoder.onnx",
+            "encoder.onnx.data",
+            "decoder_joint.onnx",
+            "tokenizer.model"
+          ]
+        },
+        {
+          "alias": "windows-rtx",
+          "entry_path": "windows-rtx/encoder_step.onnx",
+          "supported_providers": [
+            "trt-rtx"
+          ],
+          "download_files": [
+            "windows-rtx/preprocessor.onnx",
+            "windows-rtx/encoder_step.onnx",
+            "windows-rtx/predict_step.onnx",
+            "windows-rtx/metadata.json",
+            "windows-rtx/decoder_init_hidden.f32",
+            "windows-rtx/decoder_init_cell.f32",
+            "windows-rtx/tokenizer.model",
+            "windows-rtx/vocab.txt"
+          ]
+        }
+      ]
     },
     {
       "model_id": "tonythethompson/parakeet-tdt-0.6b-v3-onnx",
