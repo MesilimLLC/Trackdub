@@ -231,6 +231,205 @@ public sealed class PreviewRangeRendererTests
     }
 
     [Fact]
+    public void LevelQuietTake_raises_quiet_speech_and_leaves_normal_takes_unchanged()
+    {
+        float[] quiet = [0.03f, -0.03f, 0.03f, -0.03f];
+        float[] leveled = PreviewRangeRenderer.LevelQuietTake(quiet);
+        Assert.InRange(Math.Abs(leveled[0]), 0.068f, 0.074f);
+
+        float[] normal = [0.25f, -0.25f, 0.25f, -0.25f];
+        Assert.Same(normal, PreviewRangeRenderer.LevelQuietTake(normal));
+    }
+
+    [Theory]
+    [InlineData(0.005f, 0.05f)]
+    [InlineData(0.009f, 0.07079458f)]
+    [InlineData(0.0001f, 0.001f)]
+    [InlineData(0.01f, 0.07079458f)]
+    public void LevelQuietTake_boosts_subthreshold_speech_with_bounded_gain(float sample, float expected)
+    {
+        float[] input = [0f, sample, -sample, 0f];
+
+        float[] leveled = PreviewRangeRenderer.LevelQuietTake(input);
+
+        Assert.Equal(0f, leveled[0]);
+        Assert.InRange(leveled[1], expected - 0.00001f, expected + 0.00001f);
+        Assert.InRange(leveled[2], -expected - 0.00001f, -expected + 0.00001f);
+        Assert.Equal(0f, leveled[3]);
+    }
+
+    [Fact]
+    public void LevelQuietTake_leaves_silence_unchanged()
+    {
+        float[] silence = [0f, 0f, 0f];
+
+        Assert.Same(silence, PreviewRangeRenderer.LevelQuietTake(silence));
+    }
+
+    [Fact]
+    public void LevelTakePhrases_raises_a_quiet_phrase_to_the_louder_phrase()
+    {
+        const int sampleRate = 1000;
+        var samples = new float[sampleRate * 2];
+        for (int index = 100; index < 700; index++)
+        {
+            samples[index] = index % 2 == 0 ? 0.04f : -0.04f;
+        }
+
+        for (int index = 1100; index < 1800; index++)
+        {
+            samples[index] = index % 2 == 0 ? 0.12f : -0.12f;
+        }
+
+        float[] leveled = PreviewRangeRenderer.LevelTakePhrases(samples, sampleRate);
+        float quiet = PhraseSpeechRms(leveled, 120, 680);
+        float loud = PhraseSpeechRms(leveled, 1120, 1780);
+        Assert.InRange(quiet, loud * 0.9f, loud * 1.1f);
+        Assert.InRange(loud, 0.11f, 0.13f);
+    }
+
+    [Fact]
+    public void LevelTakePhrases_leaves_an_even_take_unchanged()
+    {
+        const int sampleRate = 1000;
+        var samples = new float[sampleRate * 2];
+        for (int index = 100; index < 700; index++)
+        {
+            samples[index] = index % 2 == 0 ? 0.12f : -0.12f;
+        }
+
+        for (int index = 1100; index < 1800; index++)
+        {
+            samples[index] = index % 2 == 0 ? 0.12f : -0.12f;
+        }
+
+        Assert.Same(samples, PreviewRangeRenderer.LevelTakePhrases(samples, sampleRate));
+    }
+
+    [Fact]
+    public void LevelTakeSpeechWindows_raises_a_mid_phrase_sag_and_leaves_the_pause()
+    {
+        const int sampleRate = 1000;
+        var samples = new float[sampleRate * 3];
+        FillTone(samples, 100, 700, 0.12f);
+        FillTone(samples, 1000, 1800, 0.03f);
+        FillTone(samples, 2100, 2800, 0.12f);
+
+        float[] leveled = PreviewRangeRenderer.LevelTakeSpeechWindows(samples, sampleRate);
+        float quiet = WindowRms(leveled, 1200, 1600);
+        float loud = WindowRms(leveled, 2300, 2600);
+        float pause = WindowRms(leveled, 800, 900);
+        float originalPause = WindowRms(samples, 800, 900);
+
+        Assert.True(quiet > WindowRms(samples, 1200, 1600) * 1.5f);
+        Assert.InRange(quiet, loud * 0.7f, loud * 1.15f);
+        Assert.InRange(pause, originalPause * 0.9f, originalPause * 1.1f);
+        Assert.True(leveled.Max(sample => Math.Abs(sample)) <= 0.90f);
+    }
+
+    [Fact]
+    public void LevelTakeSpeechWindows_leaves_an_even_take_unchanged()
+    {
+        const int sampleRate = 1000;
+        var samples = new float[sampleRate * 2];
+        FillTone(samples, 100, 700, 0.12f);
+        FillTone(samples, 1100, 1800, 0.12f);
+
+        Assert.Same(samples, PreviewRangeRenderer.LevelTakeSpeechWindows(samples, sampleRate));
+    }
+
+    private static void FillTone(float[] samples, int start, int end, float amplitude)
+    {
+        for (int index = start; index < end; index++)
+        {
+            samples[index] = index % 2 == 0 ? amplitude : -amplitude;
+        }
+    }
+
+    private static float WindowRms(float[] samples, int start, int end)
+    {
+        double sum = 0d;
+        for (int index = start; index < end; index++)
+        {
+            sum += samples[index] * samples[index];
+        }
+
+        return (float)Math.Sqrt(sum / (end - start));
+    }
+
+    private static float PhraseSpeechRms(float[] samples, int start, int end)
+    {
+        double sum = 0d;
+        int count = 0;
+        for (int index = start; index < end; index++)
+        {
+            if (Math.Abs(samples[index]) <= 0.01f)
+            {
+                continue;
+            }
+
+            sum += samples[index] * samples[index];
+            count++;
+        }
+
+        return count == 0 ? 0f : (float)Math.Sqrt(sum / count);
+    }
+
+    [Fact]
+    public async Task RenderAsync_boosts_a_quiet_take_so_it_is_not_buried_under_the_bed()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.Media.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            string sourcePath = Path.Join(tempRoot, "source.wav");
+            string takePath = Path.Join(tempRoot, "take.wav");
+            string outputPath = Path.Join(tempRoot, "preview.wav");
+            WriteConstantWave(sourcePath, sampleRate: 1000, durationSeconds: 2.0d, amplitude: 0f);
+            WriteConstantWave(takePath, sampleRate: 1000, durationSeconds: 0.5d, amplitude: 0.03f);
+
+            Guid projectId = Guid.NewGuid();
+            Guid segmentId = Guid.NewGuid();
+            var store = new FakeArtifactStore();
+            store.SeedPath(ProjectArtifactPaths.NormalizedAudioRelativePath, sourcePath);
+            store.SeedPath("artifacts/tts/take.wav", takePath);
+            var plan = new MixPlan(
+                projectId,
+                MediaAssetId: null,
+                ArtifactKind.NormalizedAudio,
+                ProjectArtifactPaths.NormalizedAudioRelativePath,
+                SourceGainDb: 0d,
+                DubbedSpeechGainDb: 0d,
+                DuckingGainDb: -13d,
+                DuckingLeadSeconds: 0.05d,
+                DuckingTailSeconds: 0.18d,
+                DateTimeOffset.UtcNow,
+                SpeechClips:
+                [
+                    new MixSpeechClip(0, segmentId, 0.5d, 1.0d, Guid.NewGuid(), Guid.NewGuid(), "artifacts/tts/take.wav", 0.5d, IsSilentGap: false, WarningMessage: null)
+                ],
+                DuckingRegions: [],
+                Warnings: [],
+                ApplyTimbrePolish: false);
+            var renderer = new PreviewRangeRenderer(store);
+
+            await renderer.RenderAsync(
+                new PreviewRangeRenderRequest(plan, StartSeconds: 0d, EndSeconds: 2d, outputPath),
+                TestContext.Current.CancellationToken);
+
+            float[] outputSamples = ReadMonoSamples(outputPath, out _);
+            Assert.InRange(outputSamples[700], 0.066f, 0.076f);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task RenderAsync_resamples_long_lower_rate_takes_without_collapsing_to_one_sample()
     {
         string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.Media.Tests", Guid.NewGuid().ToString("N"));

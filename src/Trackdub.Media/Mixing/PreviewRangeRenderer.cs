@@ -141,6 +141,9 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
                 float[] takeSamples = take.SampleRate == sampleRate
                     ? take.Samples
                     : ResampleLinear(take.Samples, take.SampleRate, sampleRate);
+                takeSamples = LevelTakePhrases(takeSamples, sampleRate);
+                takeSamples = LevelQuietTake(takeSamples);
+                takeSamples = LevelTakeSpeechWindows(takeSamples, sampleRate);
                 float[] envelopeMatched = request.MixPlan.ApplyTimbrePolish
                     ? await TryApplySpectralEnvelopeAsync(takeSamples, clip, request.MixPlan.VocalStemRelativePath, sampleRate, cancellationToken)
                     : takeSamples;
@@ -771,6 +774,475 @@ public sealed class PreviewRangeRenderer(IArtifactStore artifactStore) : IPrevie
         }
 
         return result;
+    }
+
+    // Kokoro and other TTS takes are not loudness-matched. A quiet take sits under the
+    // ducked original, so the dubbed line follows the source speaker's level changes.
+    // A take can also drop for one phrase and jump back on the next, which is heard as
+    // the dubbed voice suddenly returning to normal volume halfway through a line.
+    private const float QuietTakeTargetSpeechRms = 0.07079458f;
+    private const float QuietTakePeakCeiling = 0.8912509f;
+    private const float QuietTakeSpeechThreshold = 0.01f;
+    private const float QuietTakeFallbackMaxGain = 10f;
+    private const double TakePhraseMinimumSeconds = 0.15d;
+    private const double TakePhraseGapSeconds = 0.12d;
+    private const double TakePhraseRampSeconds = 0.008d;
+    private const double TakeSpeechWindowSeconds = 0.05d;
+    private const float TakeSpeechWindowPeakFloor = 0.02f;
+    private const double TakeSpeechWindowPercentile = 0.9d;
+    private const double TakeSpeechWindowMaxGainDb = 15d;
+    private const float TakeSpeechPausePeak = 0.015f;
+    private const double TakeSpeechPauseRampSeconds = 0.008d;
+
+    internal static float[] LevelTakePhrases(float[] samples, int sampleRate)
+    {
+        if (sampleRate <= 0 || samples.Length == 0)
+        {
+            return samples;
+        }
+
+        List<(int Start, int End)> phrases = FindTakePhrases(samples, sampleRate);
+        if (phrases.Count < 2)
+        {
+            return samples;
+        }
+
+        float[] phraseRms = new float[phrases.Count];
+        float[] phrasePeak = new float[phrases.Count];
+        float loudestRms = 0f;
+        for (int index = 0; index < phrases.Count; index++)
+        {
+            (int start, int end) = phrases[index];
+            phraseRms[index] = MeasurePhraseSpeechRms(samples, start, end);
+            phrasePeak[index] = MeasurePhrasePeak(samples, start, end);
+            if (phraseRms[index] > loudestRms)
+            {
+                loudestRms = phraseRms[index];
+            }
+        }
+
+        if (loudestRms <= 0f)
+        {
+            return samples;
+        }
+
+        float[]? leveled = null;
+        int rampSamples = Math.Max(1, (int)Math.Round(sampleRate * TakePhraseRampSeconds));
+        for (int index = 0; index < phrases.Count; index++)
+        {
+            if (phraseRms[index] <= 0f || phrasePeak[index] <= 0f)
+            {
+                continue;
+            }
+
+            float gain = loudestRms / phraseRms[index];
+            float peakLimitedGain = QuietTakePeakCeiling / phrasePeak[index];
+            if (gain > peakLimitedGain)
+            {
+                gain = peakLimitedGain;
+            }
+
+            if (gain <= 1.01f)
+            {
+                continue;
+            }
+
+            leveled ??= (float[])samples.Clone();
+            ApplyPhraseGain(leveled, phrases[index].Start, phrases[index].End, gain, rampSamples);
+        }
+
+        return leveled ?? samples;
+    }
+
+    private static List<(int Start, int End)> FindTakePhrases(float[] samples, int sampleRate)
+    {
+        int minimumPhraseSamples = Math.Max(1, (int)Math.Round(sampleRate * TakePhraseMinimumSeconds));
+        int minimumGapSamples = Math.Max(1, (int)Math.Round(sampleRate * TakePhraseGapSeconds));
+        var phrases = new List<(int Start, int End)>();
+        int index = 0;
+        while (index < samples.Length)
+        {
+            while (index < samples.Length && Math.Abs(samples[index]) <= QuietTakeSpeechThreshold)
+            {
+                index++;
+            }
+
+            if (index >= samples.Length)
+            {
+                break;
+            }
+
+            int start = index;
+            int lastSpeech = index;
+            index++;
+            while (index < samples.Length)
+            {
+                if (Math.Abs(samples[index]) > QuietTakeSpeechThreshold)
+                {
+                    lastSpeech = index;
+                    index++;
+                    continue;
+                }
+
+                int gapStart = index;
+                while (index < samples.Length && Math.Abs(samples[index]) <= QuietTakeSpeechThreshold)
+                {
+                    index++;
+                }
+
+                if (index - gapStart >= minimumGapSamples)
+                {
+                    break;
+                }
+            }
+
+            int end = lastSpeech + 1;
+            if (end - start >= minimumPhraseSamples)
+            {
+                phrases.Add((start, end));
+            }
+        }
+
+        return phrases;
+    }
+
+    private static float MeasurePhraseSpeechRms(float[] samples, int start, int end)
+    {
+        double sumSquares = 0d;
+        int speechSamples = 0;
+        for (int index = start; index < end; index++)
+        {
+            if (Math.Abs(samples[index]) <= QuietTakeSpeechThreshold)
+            {
+                continue;
+            }
+
+            sumSquares += samples[index] * samples[index];
+            speechSamples++;
+        }
+
+        return speechSamples == 0 ? 0f : (float)Math.Sqrt(sumSquares / speechSamples);
+    }
+
+    private static float MeasurePhrasePeak(float[] samples, int start, int end)
+    {
+        float peak = 0f;
+        for (int index = start; index < end; index++)
+        {
+            float magnitude = Math.Abs(samples[index]);
+            if (magnitude > peak)
+            {
+                peak = magnitude;
+            }
+        }
+
+        return peak;
+    }
+
+    private static void ApplyPhraseGain(float[] samples, int start, int end, float gain, int rampSamples)
+    {
+        int length = end - start;
+        int ramp = Math.Min(rampSamples, Math.Max(1, length / 2));
+        for (int index = start; index < end; index++)
+        {
+            int offset = index - start;
+            float amount = gain;
+            if (offset < ramp)
+            {
+                amount = 1f + ((gain - 1f) * offset / ramp);
+            }
+            else if (offset >= length - ramp)
+            {
+                amount = 1f + ((gain - 1f) * (length - 1 - offset) / ramp);
+            }
+
+            samples[index] *= amount;
+        }
+    }
+
+    internal static float[] LevelQuietTake(float[] samples)
+    {
+        double sumSquares = 0d;
+        int speechSamples = 0;
+        float peak = 0f;
+        for (int index = 0; index < samples.Length; index++)
+        {
+            float magnitude = Math.Abs(samples[index]);
+            if (magnitude > peak)
+            {
+                peak = magnitude;
+            }
+
+            if (magnitude > QuietTakeSpeechThreshold)
+            {
+                sumSquares += samples[index] * samples[index];
+                speechSamples++;
+            }
+        }
+
+        if (peak <= 0f)
+        {
+            return samples;
+        }
+
+        bool useFallback = speechSamples == 0;
+        if (useFallback)
+        {
+            float threshold = peak * 0.1f;
+            foreach (float sample in samples)
+            {
+                if (Math.Abs(sample) > threshold)
+                {
+                    sumSquares += (double)sample * sample;
+                    speechSamples++;
+                }
+            }
+        }
+
+        if (speechSamples == 0)
+        {
+            return samples;
+        }
+
+        float speechRms = (float)Math.Sqrt(sumSquares / speechSamples);
+        if (speechRms >= QuietTakeTargetSpeechRms)
+        {
+            return samples;
+        }
+
+        float gain = QuietTakeTargetSpeechRms / speechRms;
+        if (useFallback)
+        {
+            gain = Math.Min(gain, QuietTakeFallbackMaxGain);
+        }
+
+        float peakLimitedGain = QuietTakePeakCeiling / peak;
+        if (gain > peakLimitedGain)
+        {
+            gain = peakLimitedGain;
+        }
+
+        if (gain <= 1.01f)
+        {
+            return samples;
+        }
+
+        var leveled = new float[samples.Length];
+        for (int index = 0; index < samples.Length; index++)
+        {
+            leveled[index] = samples[index] * gain;
+        }
+
+        return leveled;
+    }
+
+    // Phrase averages can match while one phrase still sags in the middle and the next
+    // phrase comes back louder. Raise short speech windows toward the take's louder
+    // speech, and leave pauses at the level they already have.
+    internal static float[] LevelTakeSpeechWindows(float[] samples, int sampleRate)
+    {
+        if (sampleRate <= 0 || samples.Length == 0)
+        {
+            return samples;
+        }
+
+        int windowSamples = Math.Max(1, (int)Math.Round(sampleRate * TakeSpeechWindowSeconds));
+        int windowCount = (samples.Length + windowSamples - 1) / windowSamples;
+        if (windowCount < 3)
+        {
+            return samples;
+        }
+
+        var windowRms = new float[windowCount];
+        var windowPeak = new float[windowCount];
+        var speechRms = new List<float>(windowCount);
+        for (int window = 0; window < windowCount; window++)
+        {
+            int start = window * windowSamples;
+            int end = Math.Min(samples.Length, start + windowSamples);
+            double sumSquares = 0d;
+            float windowMagnitudePeak = 0f;
+            for (int index = start; index < end; index++)
+            {
+                float magnitude = Math.Abs(samples[index]);
+                if (magnitude > windowMagnitudePeak)
+                {
+                    windowMagnitudePeak = magnitude;
+                }
+
+                sumSquares += samples[index] * samples[index];
+            }
+
+            windowPeak[window] = windowMagnitudePeak;
+            windowRms[window] = (float)Math.Sqrt(sumSquares / (end - start));
+            if (windowMagnitudePeak >= TakeSpeechWindowPeakFloor && windowRms[window] > 0f)
+            {
+                speechRms.Add(windowRms[window]);
+            }
+        }
+
+        if (speechRms.Count < 3)
+        {
+            return samples;
+        }
+
+        speechRms.Sort();
+        int percentileIndex = (int)Math.Round((speechRms.Count - 1) * TakeSpeechWindowPercentile);
+        float referenceRms = speechRms[Math.Clamp(percentileIndex, 0, speechRms.Count - 1)];
+        float maxGain = (float)Math.Pow(10d, TakeSpeechWindowMaxGainDb / 20d);
+        var windowGain = new float[windowCount];
+        bool changed = false;
+        for (int window = 0; window < windowCount; window++)
+        {
+            float gain = 1f;
+            if (windowPeak[window] >= TakeSpeechWindowPeakFloor &&
+                windowRms[window] > 0f &&
+                windowRms[window] < referenceRms)
+            {
+                gain = referenceRms / windowRms[window];
+                if (gain > maxGain)
+                {
+                    gain = maxGain;
+                }
+
+                float peakLimitedGain = QuietTakePeakCeiling / windowPeak[window];
+                if (gain > peakLimitedGain)
+                {
+                    gain = peakLimitedGain;
+                }
+
+                if (gain <= 1.02f)
+                {
+                    gain = 1f;
+                }
+                else
+                {
+                    changed = true;
+                }
+            }
+
+            windowGain[window] = gain;
+        }
+
+        if (!changed)
+        {
+            return samples;
+        }
+
+        var leveled = new float[samples.Length];
+        for (int index = 0; index < samples.Length; index++)
+        {
+            leveled[index] = samples[index] * InterpolateWindowGain(windowGain, windowSamples, index);
+        }
+
+        RestoreTakePauses(samples, leveled, sampleRate);
+
+        float leveledPeak = 0f;
+        for (int index = 0; index < leveled.Length; index++)
+        {
+            float magnitude = Math.Abs(leveled[index]);
+            if (magnitude > leveledPeak)
+            {
+                leveledPeak = magnitude;
+            }
+        }
+
+        if (leveledPeak > QuietTakePeakCeiling)
+        {
+            float scale = QuietTakePeakCeiling / leveledPeak;
+            for (int index = 0; index < leveled.Length; index++)
+            {
+                leveled[index] *= scale;
+            }
+
+            RestoreTakePauses(samples, leveled, sampleRate);
+        }
+
+        return leveled;
+    }
+
+    private static float InterpolateWindowGain(float[] windowGain, int windowSamples, int sampleIndex)
+    {
+        double center = ((sampleIndex / windowSamples) * windowSamples) + (windowSamples / 2d);
+        if (sampleIndex <= center)
+        {
+            return windowGain[0];
+        }
+
+        int last = windowGain.Length - 1;
+        double lastCenter = (last * windowSamples) + (windowSamples / 2d);
+        if (sampleIndex >= lastCenter)
+        {
+            return windowGain[last];
+        }
+
+        int window = sampleIndex / windowSamples;
+        double windowCenter = (window * windowSamples) + (windowSamples / 2d);
+        int next = sampleIndex < windowCenter ? window - 1 : window;
+        if (next < 0)
+        {
+            return windowGain[0];
+        }
+
+        if (next >= last)
+        {
+            return windowGain[last];
+        }
+
+        double nextCenter = (next * windowSamples) + (windowSamples / 2d);
+        double followingCenter = ((next + 1) * windowSamples) + (windowSamples / 2d);
+        double span = followingCenter - nextCenter;
+        if (span <= 0d)
+        {
+            return windowGain[next];
+        }
+
+        double amount = (sampleIndex - nextCenter) / span;
+        return windowGain[next] + ((windowGain[next + 1] - windowGain[next]) * (float)amount);
+    }
+
+    private static void RestoreTakePauses(float[] original, float[] leveled, int sampleRate)
+    {
+        int radius = Math.Max(1, (int)Math.Round(sampleRate * 0.005d));
+        int ramp = Math.Max(1, (int)Math.Round(sampleRate * TakeSpeechPauseRampSeconds));
+        var pause = new bool[original.Length];
+        for (int index = 0; index < original.Length; index++)
+        {
+            int start = Math.Max(0, index - radius);
+            int end = Math.Min(original.Length, index + radius + 1);
+            float localPeak = 0f;
+            for (int cursor = start; cursor < end; cursor++)
+            {
+                float magnitude = Math.Abs(original[cursor]);
+                if (magnitude > localPeak)
+                {
+                    localPeak = magnitude;
+                }
+            }
+
+            pause[index] = localPeak < TakeSpeechPausePeak;
+        }
+
+        for (int index = 0; index < original.Length; index++)
+        {
+            if (!pause[index])
+            {
+                continue;
+            }
+
+            int distance = 0;
+            while (distance < ramp &&
+                   index - distance >= 0 &&
+                   index + distance < original.Length &&
+                   pause[index - distance] &&
+                   pause[index + distance])
+            {
+                distance++;
+            }
+
+            float blend = distance >= ramp ? 0f : distance / (float)ramp;
+            leveled[index] = original[index] + ((leveled[index] - original[index]) * blend);
+        }
     }
 
     private static float DecibelsToLinear(double decibels)
